@@ -100,6 +100,9 @@
                 <div class="d-flex align-items-center">
                     <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
                     <h2 class="mb-0 fw-bold">🗓️ DAILY SCHEDULING PORTAL</h2>
+                    {% if is_test_server %}
+                    <span class="badge bg-warning text-dark fs-6 fw-bold border border-dark ms-3">TEST SERVER (5002)</span>
+                    {% endif %}
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <button id="btnSyncScheduleProfiles" class="btn btn-warning fw-bold shadow-sm" onclick="syncScheduleProfiles()">

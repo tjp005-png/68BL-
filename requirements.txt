@@ -1,0 +1,11 @@
+flask
+flask-socketio
+simple-websocket
+pandas
+numpy
+openpyxl
+xlrd
+pdfplumber
+pypdf
+reportlab
+pyinstaller

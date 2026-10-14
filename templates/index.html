@@ -25,7 +25,12 @@
             <div class="card-body ch-red-bg d-flex align-items-center p-4" style="border-radius: 0 0 8px 8px;">
                 <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors Logo" style="height: 60px; margin-right: 20px; background-color: white; padding: 5px; border-radius: 8px;">
                 <div>
-                    <h1 class="mb-0 fw-bold">Facility Operations Hub</h1>
+                    <div class="d-flex align-items-center gap-3">
+                        <h1 class="mb-0 fw-bold">Facility Operations Hub</h1>
+                        {% if is_test_server %}
+                        <span class="badge bg-warning text-dark fs-6 fw-bold border border-dark px-3 py-1">TEST SERVER (5002)</span>
+                        {% endif %}
+                    </div>
                     <p class="mb-0 fs-5 opacity-75">Buttonwillow, CA</p>
                 </div>
             </div>

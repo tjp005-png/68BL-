@@ -462,7 +462,8 @@ def create_annotated_pdf(original_pdf_stream, output_buffer, picklist_data):
                     if w > h:
                         cx, cy = w - 75, 45
                     else:
-                        cx, cy = x - 15, y + 5
+                        # Position circle stamp safely above the drum ID text
+                        cx, cy = x - 15, y + 38
 
                     is_double = len(text) > 2
                     radius, font_size = (32, 30) if is_double else (28, 32)

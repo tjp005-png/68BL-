@@ -39,11 +39,47 @@ app.secret_key = 'clh-secret-session-key-2026'
 app.config['TEMPLATES_AUTO_RELOAD'] = True
 socketio.init_app(app)
 
+import re
+
+def is_running_test_server():
+    port_env = os.environ.get('PORT', '')
+    db_env = os.environ.get('DB_PATH', '')
+    return (
+        port_env == '5002' or 
+        'test_database' in db_env.lower() or 
+        'truck_log_app_dev' in os.getcwd().lower() or 
+        os.environ.get('FLASK_ENV') == 'development'
+    )
+
+@app.context_processor
+def inject_server_mode():
+    return {'is_test_server': is_running_test_server()}
+
 @app.after_request
 def add_header(response):
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
     response.headers['Pragma'] = 'no-cache'
     response.headers['Expires'] = '-1'
+
+    if is_running_test_server() and response.status_code == 200 and 'text/html' in response.headers.get('Content-Type', ''):
+        try:
+            content = response.get_data(as_text=True)
+            if '<body' in content:
+                banner_html = (
+                    '<div class="d-print-none" style="background: repeating-linear-gradient(45deg, #b45309, #b45309 12px, #92400e 12px, #92400e 24px); '
+                    'color: #ffffff; text-align: center; font-weight: 700; font-size: 13px; padding: 7px 16px; '
+                    'position: sticky; top: 0; z-index: 999999; box-shadow: 0 3px 10px rgba(0,0,0,0.35); '
+                    'display: flex; align-items: center; justify-content: center; gap: 10px; border-bottom: 2px solid #78350f;">'
+                    '<span style="background: #fef3c7; color: #92400e; font-weight: 900; font-size: 11px; padding: 2px 10px; border-radius: 4px; letter-spacing: 1px;">TEST SERVER</span>'
+                    '<span>⚠️ Running on <b>Port 5002</b> &bull; Sandbox Database: <code>test_database.db</code> &bull; Changes will <b>NOT</b> affect Production</span>'
+                    '</div>'
+                )
+                content = re.sub(r'(<body[^>]*>)', r'\1' + banner_html, content, count=1, flags=re.IGNORECASE)
+                content = re.sub(r'<title>', '<title>[TEST SERVER] ', content, count=1, flags=re.IGNORECASE)
+                response.set_data(content)
+        except Exception:
+            pass
+
     return response
 
 
@@ -624,8 +660,8 @@ if __name__ == '__main__':
     import threading
     threading.Thread(target=_async_startup_upload_sync, daemon=True).start()
     
-    # Dev runs on 5002, Live/Production runs on 5000
-    port = 5002 if 'Truck_Log_App_Dev' in os.getcwd() else 5000
+    # Dev runs on 5002, Live/Production runs on 5000 (override via PORT env var)
+    port = int(os.environ.get('PORT', 5002 if 'Truck_Log_App_Dev' in os.getcwd() else 5000))
     
     # -------------------------------------------------------------
     # MASTER PROFILE & DATABASE STARTUP DIAGNOSTICS BANNER
