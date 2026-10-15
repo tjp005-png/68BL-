@@ -310,11 +310,19 @@ def export_daily_styled_excel():
         rec_rows = conn.execute('''
             SELECT TRIM(UPPER(t.profile_number)) as profile, p.generator, p.win_code,
                    COUNT(t.id) as received_count,
-                   SUM(t.gross_weight) as total_lbs,
+                   SUM(
+                       CASE
+                           WHEN t.net_weight IS NOT NULL AND t.net_weight > 0 THEN
+                               (CASE WHEN t.net_weight > 500 THEN t.net_weight ELSE t.net_weight * 2000.0 END)
+                           WHEN t.gross_weight > 0 AND t.exit_weight > 0 AND t.gross_weight > t.exit_weight THEN
+                               (t.gross_weight - t.exit_weight)
+                           ELSE COALESCE(t.gross_weight, 0)
+                       END
+                   ) as total_lbs,
                    AVG(t.measured_voc) as avg_voc
             FROM truck_logs t
             LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
-            WHERE t.date_received = ? AND (t.test_status IS NULL OR t.test_status != 'REJECTED')
+            WHERE t.date_received = ? AND (t.test_status IS NULL OR t.test_status NOT IN ('REJECTED', 'VOID'))
             GROUP BY TRIM(UPPER(t.profile_number))
         ''', (selected_date,)).fetchall()
         rec_map = {r['profile']: dict(r) for r in rec_rows if r['profile']}
@@ -547,7 +555,17 @@ def export_daily_styled_excel():
             row_num = 10 + idx
             ws1.row_dimensions[row_num].height = 20
             
-            lbs = float(t.get('gross_weight') or 0)
+            gross = float(t.get('gross_weight') or 0)
+            tare = float(t.get('exit_weight') or 0)
+            net_val = float(t.get('net_weight') or 0)
+            if net_val > 500:
+                lbs = net_val
+            elif net_val > 0:
+                lbs = net_val * 2000.0
+            elif gross > 0 and tare > 0 and gross > tare:
+                lbs = gross - tare
+            else:
+                lbs = gross
             voc = t.get('measured_voc')
             voc_val = float(voc) if voc is not None else None
             
@@ -848,7 +866,7 @@ def is_valid_profile_entry(prof):
 
 @reports_bp.route('/voc_audit')
 def voc_audit():
-    import openpyxl, glob, os, re, difflib
+    import openpyxl, glob, os, re, difflib, json
 
     selected_date = request.args.get('date', '')
     filter_typos_only = request.args.get('typos_only', 'false').lower() == 'true'
@@ -884,6 +902,16 @@ def voc_audit():
     total_files = len(voc_files)
     total_typos = 0
 
+    profile_cache_path = os.path.join(os.path.dirname(__file__), 'voc_profile_cache.json')
+    profile_cache = {}
+    cache_dirty = False
+    if os.path.exists(profile_cache_path):
+        try:
+            with open(profile_cache_path, 'r', encoding='utf-8') as f:
+                profile_cache = json.load(f)
+        except Exception:
+            profile_cache = {}
+
     for fpath in sorted(voc_files, reverse=True):
         fname = os.path.basename(fpath)
         match = re.match(r'(\d{2})(\d{2})(\d{4})VOC\.xlsx', fname, re.IGNORECASE)
@@ -895,37 +923,48 @@ def voc_audit():
             continue
 
         try:
-            wb = openpyxl.load_workbook(fpath, data_only=True, read_only=True)
-        except Exception:
+            mtime = os.path.getmtime(fpath)
+        except OSError:
             continue
 
-        file_actual_counts = {}
+        cached_entry = profile_cache.get(fname)
+        if cached_entry and cached_entry.get('mtime') == mtime:
+            file_actual_counts = cached_entry.get('counts', {})
+        else:
+            try:
+                wb = openpyxl.load_workbook(fpath, data_only=True, read_only=True)
+            except Exception:
+                continue
 
-        for sheet_name in ['35', 'NON-VOC']:
-            if sheet_name not in wb.sheetnames: continue
-            ws = wb[sheet_name]
-            
-            header_found = False
-            approval_col_idx = None
-            
-            for row in ws.iter_rows(values_only=True):
-                if not row: continue
-                row_str = [str(c or '').strip().upper() for c in row]
-                if 'APPROVAL #' in row_str or 'APPROVAL#' in row_str:
-                    header_found = True
-                    approval_col_idx = row_str.index('APPROVAL #') if 'APPROVAL #' in row_str else row_str.index('APPROVAL#')
-                    continue
+            file_actual_counts = {}
+
+            for sheet_name in ['35', 'NON-VOC']:
+                if sheet_name not in wb.sheetnames: continue
+                ws = wb[sheet_name]
                 
-                if header_found and approval_col_idx is not None and len(row) > approval_col_idx:
-                    raw_prof = row[approval_col_idx]
-                    if not raw_prof or str(raw_prof).strip().upper() in ['TOTAL', 'APPROVAL #', 'NONE', '']:
+                header_found = False
+                approval_col_idx = None
+                
+                for row in ws.iter_rows(values_only=True):
+                    if not row: continue
+                    row_str = [str(c or '').strip().upper() for c in row]
+                    if 'APPROVAL #' in row_str or 'APPROVAL#' in row_str:
+                        header_found = True
+                        approval_col_idx = row_str.index('APPROVAL #') if 'APPROVAL #' in row_str else row_str.index('APPROVAL#')
                         continue
                     
-                    prof_clean = str(raw_prof).strip().upper()
-                    if is_valid_profile_entry(prof_clean):
-                        file_actual_counts[prof_clean] = file_actual_counts.get(prof_clean, 0) + 1
+                    if header_found and approval_col_idx is not None and len(row) > approval_col_idx:
+                        raw_prof = row[approval_col_idx]
+                        if not raw_prof or str(raw_prof).strip().upper() in ['TOTAL', 'APPROVAL #', 'NONE', '']:
+                            continue
+                        
+                        prof_clean = str(raw_prof).strip().upper()
+                        if is_valid_profile_entry(prof_clean):
+                            file_actual_counts[prof_clean] = file_actual_counts.get(prof_clean, 0) + 1
 
-        wb.close()
+            wb.close()
+            profile_cache[fname] = {'mtime': mtime, 'counts': file_actual_counts}
+            cache_dirty = True
         scheduled_for_date = schedule_by_date.get(iso_date, {})
 
         for prof, actual_cnt in file_actual_counts.items():
@@ -969,6 +1008,13 @@ def voc_audit():
                 'scheduled_count': sched_cnt,
                 'variance': actual_cnt - sched_cnt
             })
+
+    if cache_dirty:
+        try:
+            with open(profile_cache_path, 'w', encoding='utf-8') as f:
+                json.dump(profile_cache, f)
+        except Exception:
+            pass
 
     return render_template(
         'voc_audit.html',

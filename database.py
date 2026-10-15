@@ -3,8 +3,12 @@ import sqlite3
 import os
 import re
 
+import threading
+import tempfile
+
 _excel_cache = None
 _excel_cache_mtime = None
+_excel_cache_lock = threading.Lock()
 
 import shared_state
 from shared_state import MASTER_EXCEL_PATH
@@ -84,7 +88,7 @@ def extract_color_from_text(text):
     matched = [c for c in colors if c in t]
     return "/".join(matched) if matched else None
 
-def sync_profile_from_wvi_file(conn, profile_number):
+def sync_profile_from_wvi_file(conn, profile_number, commit=True):
     r"""
     On-demand WVI File Sync (Per-Profile).
     Reads from I:\Buttonwillow\WAP\WVI\<PROFILE>.xls / .xlsx
@@ -110,7 +114,8 @@ def sync_profile_from_wvi_file(conn, profile_number):
         try:
             conn.execute("INSERT OR IGNORE INTO profile_wvi (profile, is_synced) VALUES (?, 1)", (profile_clean,))
             conn.execute("UPDATE profile_wvi SET is_synced = 1 WHERE TRIM(UPPER(profile)) = ?", (profile_clean,))
-            conn.commit()
+            if commit:
+                conn.commit()
         except Exception as ex:
             print(f"Error caching missing WVI for profile {profile_clean}: {ex}")
         return dict(w_row) if w_row else None
@@ -131,7 +136,8 @@ def sync_profile_from_wvi_file(conn, profile_number):
         try:
             conn.execute("INSERT OR IGNORE INTO profile_wvi (profile, is_synced) VALUES (?, 1)", (profile_clean,))
             conn.execute("UPDATE profile_wvi SET is_synced = 1 WHERE TRIM(UPPER(profile)) = ?", (profile_clean,))
-            conn.commit()
+            if commit:
+                conn.commit()
         except Exception as ex:
             print(f"Error caching missing WVI for profile {profile_clean}: {ex}")
         return dict(w_row) if w_row else None
@@ -308,17 +314,18 @@ def sync_profile_from_wvi_file(conn, profile_number):
             INSERT OR REPLACE INTO profile_wvi ({cols_str})
             VALUES ({placeholders})
         ''', vals_tuple)
-        conn.commit()
+        if commit:
+            conn.commit()
         return data
     except Exception as e:
         print(f"Error parsing WVI file {file_path} for {profile_clean}: {e}")
         return dict(w_row) if w_row else None
 
-def enrich_profile_from_wvi(conn, clean_profile):
+def enrich_profile_from_wvi(conn, clean_profile, commit=True):
     """Enriches a profile in the 'profiles' table with WVI specs (pH, color, sulfides, cyanide, etc.)."""
     try:
         # Trigger on-demand sync from WVI file if not already cached
-        sync_profile_from_wvi_file(conn, clean_profile)
+        sync_profile_from_wvi_file(conn, clean_profile, commit=commit)
 
         p_row = conn.execute("SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?", (clean_profile,)).fetchone()
         w_row = conn.execute("SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?", (clean_profile,)).fetchone()
@@ -392,14 +399,16 @@ def enrich_profile_from_wvi(conn, clean_profile):
                 sql = f"UPDATE profiles SET {', '.join(updates)} WHERE TRIM(UPPER(profile_number)) = ?"
                 params.append(clean_profile)
                 conn.execute(sql, params)
-                conn.commit()
+                if commit:
+                    conn.commit()
     except Exception as e:
         print(f"Error enriching profile {clean_profile} from WVI: {e}")
 
 def clear_excel_cache():
     global _excel_cache, _excel_cache_mtime
-    _excel_cache = None
-    _excel_cache_mtime = None
+    with _excel_cache_lock:
+        _excel_cache = None
+        _excel_cache_mtime = None
 
 def _load_excel_dataframe(excel_path):
     global _excel_cache, _excel_cache_mtime
@@ -407,61 +416,63 @@ def _load_excel_dataframe(excel_path):
     import shutil
     import io
     
-    try:
-        mtime = os.path.getmtime(excel_path)
-    except Exception:
-        if _excel_cache is not None:
-            return _excel_cache
-        raise
-        
-    if _excel_cache is not None and _excel_cache_mtime == mtime:
-        return _excel_cache
-    
-    def _read_file(target_path):
-        with open(target_path, 'rb') as f:
-            file_bytes = io.BytesIO(f.read())
-        with pd.ExcelFile(file_bytes, engine='openpyxl') as xl:
-            sheet_to_use = 'Data' if 'Data' in xl.sheet_names else 0
-            if sheet_to_use == 0 and len(xl.sheet_names) > 1:
-                for sname in xl.sheet_names:
-                    sample_df = pd.read_excel(xl, sheet_name=sname, nrows=5)
-                    for col in sample_df.columns:
-                        if str(col).strip().upper() in ['PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER']:
-                            sheet_to_use = sname
-                            break
-                    if sheet_to_use != 0:
-                        break
-            return pd.read_excel(xl, sheet_name=sheet_to_use)
-
-    try:
-        df = _read_file(excel_path)
-        _excel_cache = df
-        _excel_cache_mtime = mtime
-        return df
-    except PermissionError:
-        temp_copy = excel_path + ".tmp"
+    with _excel_cache_lock:
         try:
-            shutil.copy2(excel_path, temp_copy)
-            df = _read_file(temp_copy)
-            if os.path.exists(temp_copy):
-                try: os.remove(temp_copy)
-                except: pass
+            mtime = os.path.getmtime(excel_path)
+        except Exception:
+            if _excel_cache is not None:
+                return _excel_cache
+            raise
+            
+        if _excel_cache is not None and _excel_cache_mtime == mtime:
+            return _excel_cache
+        
+        def _read_file(target_path):
+            with open(target_path, 'rb') as f:
+                file_bytes = io.BytesIO(f.read())
+            with pd.ExcelFile(file_bytes, engine='openpyxl') as xl:
+                sheet_to_use = 'Data' if 'Data' in xl.sheet_names else 0
+                if sheet_to_use == 0 and len(xl.sheet_names) > 1:
+                    for sname in xl.sheet_names:
+                        sample_df = pd.read_excel(xl, sheet_name=sname, nrows=5)
+                        for col in sample_df.columns:
+                            if str(col).strip().upper() in ['PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER']:
+                                sheet_to_use = sname
+                                break
+                        if sheet_to_use != 0:
+                            break
+                return pd.read_excel(xl, sheet_name=sheet_to_use)
+
+        try:
+            df = _read_file(excel_path)
             _excel_cache = df
             _excel_cache_mtime = mtime
             return df
+        except PermissionError:
+            fd, temp_copy = tempfile.mkstemp(suffix=".xlsx", prefix="masterprofile_")
+            os.close(fd)
+            try:
+                shutil.copy2(excel_path, temp_copy)
+                df = _read_file(temp_copy)
+                _excel_cache = df
+                _excel_cache_mtime = mtime
+                return df
+            except Exception as e:
+                if _excel_cache is not None:
+                    return _excel_cache
+                raise e
+            finally:
+                if os.path.exists(temp_copy):
+                    try:
+                        os.remove(temp_copy)
+                    except OSError:
+                        pass
         except Exception as e:
-            if os.path.exists(temp_copy):
-                try: os.remove(temp_copy)
-                except: pass
             if _excel_cache is not None:
                 return _excel_cache
             raise e
-    except Exception as e:
-        if _excel_cache is not None:
-            return _excel_cache
-        raise e
 
-def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=False):
+def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=False, commit=True):
     if not profile_number or not str(profile_number).strip():
         return None
         
@@ -482,12 +493,12 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
         pass
         
     if not force_refresh and row and row['last_synced_mtime'] and excel_mtime and row['last_synced_mtime'] == excel_mtime:
-        enrich_profile_from_wvi(conn, clean_profile)
+        enrich_profile_from_wvi(conn, clean_profile, commit=commit)
         return conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
 
     try:
         if not os.path.exists(excel_path):
-            enrich_profile_from_wvi(conn, clean_profile)
+            enrich_profile_from_wvi(conn, clean_profile, commit=commit)
             return row
 
         df = _load_excel_dataframe(excel_path)
@@ -499,7 +510,7 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                 break
                 
         if not prof_col:
-            enrich_profile_from_wvi(conn, clean_profile)
+            enrich_profile_from_wvi(conn, clean_profile, commit=commit)
             return row
             
         matching = df[df[prof_col].astype(str).str.strip().str.upper() == clean_profile]
@@ -642,8 +653,9 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (clean_profile, generator, status_val, exp_date, waste_name, voc_percentage, win_code, excel_mtime, epa_id, lab_number, haz, rcra, comments, container_type))
             
-        conn.commit()
-        enrich_profile_from_wvi(conn, clean_profile)
+        if commit:
+            conn.commit()
+        enrich_profile_from_wvi(conn, clean_profile, commit=commit)
         
         return conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
 
@@ -675,7 +687,8 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                     wvi['state_waste_codes'], wvi['federal_waste_codes'], wvi['dot_description'], color_str, wvi['treatment_information'],
                     wvi['lab_num'], wvi['ldr'], time.time()
                 ))
-                conn.commit()
+                if commit:
+                    conn.commit()
                 return conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
         except Exception as wvi_e:
             print(f"Error querying profile_wvi for {clean_profile}: {wvi_e}")

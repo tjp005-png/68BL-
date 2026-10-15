@@ -190,11 +190,7 @@ def upgrade_db():
         if not column_exists(cursor, 'profiles', 'special_instructions'):
             cursor.execute('ALTER TABLE profiles ADD COLUMN special_instructions TEXT')
             
-        cursor.execute('''
-            UPDATE profiles 
-            SET win_code = 'CBP'
-            WHERE win_code IS NULL OR win_code = '' OR UPPER(win_code) = 'NONE';
-        ''')
+        # WIN code must reflect actual profile data from WVI/Master Profile; do not overwrite unknown codes with 'CBP'
         if not column_exists(cursor, 'profiles', 'state_waste_code'):
             cursor.execute('ALTER TABLE profiles ADD COLUMN state_waste_code TEXT')
         if not column_exists(cursor, 'profiles', 'federal_waste_code'):
@@ -439,6 +435,17 @@ def upgrade_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_profile_attachments_profile ON profile_attachments (profile_number)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_voc_analyzer_profile ON voc_analyzer_logs (profile_number)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_sulfide_logs_profile ON sulfide_testing_logs (profile_number)")
+
+        # Add expression indexes for case-insensitive TRIM(UPPER(...)) queries
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_profiles_upper_prof ON profiles (TRIM(UPPER(profile_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_truck_logs_upper_prof ON truck_logs (TRIM(UPPER(profile_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_daily_schedule_upper_prof ON daily_schedule (TRIM(UPPER(profile_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_profile_wvi_upper_prof ON profile_wvi (TRIM(UPPER(profile)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_wa_log_upper_prof ON waste_acceptance_log (TRIM(UPPER(profile_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_voc_analyzer_upper_prof ON voc_analyzer_logs (TRIM(UPPER(profile_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_sulfide_logs_upper_prof ON sulfide_testing_logs (TRIM(UPPER(profile_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_inv_upper_prof ON drum_inventory (TRIM(UPPER(inb_prof)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_queue_upper_prof ON drum_lab_queue (TRIM(UPPER(profile)))")
         
         conn.commit()
 
@@ -705,6 +712,7 @@ if __name__ == '__main__':
     if getattr(sys, 'frozen', False):
         socketio.run(app, host='0.0.0.0', port=port, allow_unsafe_werkzeug=True)
     else:
-        socketio.run(app, host='0.0.0.0', port=port, allow_unsafe_werkzeug=True, debug=True)
+        debug_mode = os.environ.get('FLASK_DEBUG', '0') == '1'
+        socketio.run(app, host='0.0.0.0', port=port, allow_unsafe_werkzeug=True, debug=debug_mode)
 
 

@@ -155,7 +155,7 @@ def determine_wap_parameters(profile_number, received_date, conn):
     
     profile_number = str(profile_number or '').strip().upper()
     from database import ensure_profile_exists
-    ensure_profile_exists(conn, profile_number)
+    ensure_profile_exists(conn, profile_number, commit=False)
     
     # 1. Check if CNOS profile (Liquid)
     is_cnos = False
@@ -270,8 +270,8 @@ def submit_truck():
             job_type = job_type_req
 
         from database import ensure_profile_exists
-        ensure_profile_exists(conn, profile_number)
-        profile = conn.execute('SELECT * FROM profiles WHERE profile_number = ?', (profile_number,)).fetchone()
+        ensure_profile_exists(conn, profile_number, commit=False)
+        profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_number,)).fetchone()
         
         if not profile or profile['status'] == 'NOT FOUND':
             return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400
@@ -532,8 +532,8 @@ def edit_truck(log_id):
             
             # Re-evaluate WAP logic for test_assigned
             from database import ensure_profile_exists
-            ensure_profile_exists(conn, profile_number)
-            profile = conn.execute('SELECT * FROM profiles WHERE profile_number = ?', (profile_number,)).fetchone()
+            ensure_profile_exists(conn, profile_number, commit=False)
+            profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_number,)).fetchone()
             
             if not profile or profile['status'] == 'NOT FOUND':
                 return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400
@@ -580,7 +580,7 @@ def edit_truck(log_id):
                         try:
                             import pandas as pd
                             exp_date = pd.to_datetime(raw_exp, errors='coerce')
-                            if pd.notna(exp_date) and exp_date < datetime.now():
+                            if pd.notna(exp_date) and exp_date.date() < datetime.now().date():
                                 is_las_profile = True
                         except: 
                             pass
@@ -603,10 +603,13 @@ def edit_truck(log_id):
                 else:
                     test_assigned = f"{base_sample_type} (Daily < 10)"
             else: # Large Bulk
-                if random.random() < 0.20:
-                    test_assigned = f"{base_sample_type} (Random 20%)"
+                if base_sample_type == 'LAS':
+                    test_assigned = 'LAS (Large Bulk)'
                 else:
-                    test_assigned = 'VISUAL'
+                    if random.random() < 0.20:
+                        test_assigned = f"{base_sample_type} (Random 20%)"
+                    else:
+                        test_assigned = 'VISUAL'
 
             # High VOC override rule
             if voc_percentage >= 50:

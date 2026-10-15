@@ -43,10 +43,19 @@ routes_reports._VOC_FILE_CACHE = {}
 routes_reports.get_voc_file_counts = lambda force_refresh=False: {}
 
 # Import Flask app and components
+import routes_backups
+TEST_I_DIR = os.path.abspath('test_i_dir')
+os.makedirs(TEST_I_DIR, exist_ok=True)
+routes_backups.I_DRIVE_DIR = TEST_I_DIR
+routes_backups.I_DRIVE_UPLOADS_DIR = os.path.abspath('test_i_uploads')
+routes_backups.sync_uploads_with_network = lambda: (0, 0)
+
+import email_utils
+email_utils.send_email_alert = lambda *args, **kwargs: True
+
 from app import app, upgrade_db
 from database import get_db_connection, auto_sanitize_expired_profiles, ensure_profile_exists, sync_profile_from_wvi_file
 from email_utils import generate_and_send_las_digest
-import routes_backups
 
 class TestPortalCoreSuite(unittest.TestCase):
 
@@ -260,6 +269,104 @@ class TestPortalCoreSuite(unittest.TestCase):
         row = conn.execute("SELECT is_synced FROM profile_wvi WHERE TRIM(UPPER(profile)) = 'TEST-WVI-NONE'").fetchone()
         self.assertIsNotNone(row)
         self.assertEqual(row['is_synced'], 1, "Missing WVI profile must be cached with is_synced = 1")
+        conn.close()
+
+    # -------------------------------------------------------------
+    # 10. WIN CODE PRESERVATION IN UPGRADE_DB
+    # -------------------------------------------------------------
+    def test_10_win_code_not_overwritten_by_upgrade_db(self):
+        """Verify upgrade_db does not overwrite null/custom win codes to CBP"""
+        conn = get_db_connection()
+        conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, win_code) VALUES ('P-NULL-WIN', 'Gen A', NULL)")
+        conn.commit()
+        upgrade_db()
+        row = conn.execute("SELECT win_code FROM profiles WHERE profile_number = 'P-NULL-WIN'").fetchone()
+        self.assertIsNone(row['win_code'])
+        conn.close()
+
+    # -------------------------------------------------------------
+    # 11. EXPORT WVI EXCEL WITH MEASURED_VOC
+    # -------------------------------------------------------------
+    def test_11_export_wvi_excel_uses_measured_voc(self):
+        """Verify export_wvi_excel queries measured_voc without throwing no such column error"""
+        conn = get_db_connection()
+        conn.execute('''
+            INSERT OR REPLACE INTO truck_logs (manifest_number, load_number, profile_number, measured_voc, date_received)
+            VALUES ('M-WVI-TEST', 'L-WVI-1', 'P-WVI-TEST', 45.0, ?)
+        ''', (date.today().isoformat(),))
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (profile_number, generator, win_code)
+            VALUES ('P-WVI-TEST', 'WVI Gen', 'CBP')
+        ''')
+        conn.commit()
+        conn.close()
+
+        res = self.client.get('/api/profile/P-WVI-TEST/wvi')
+        self.assertEqual(res.status_code, 200)
+
+    # -------------------------------------------------------------
+    # 12. PATH TRAVERSAL PROTECTION IN SERVE_PROFILE_UPLOAD
+    # -------------------------------------------------------------
+    def test_12_serve_profile_upload_path_traversal(self):
+        """Verify path traversal in serve_profile_upload is blocked with HTTP 400"""
+        res = self.client.get('/uploads/profiles/../../etc/passwd')
+        self.assertEqual(res.status_code, 400)
+
+    # -------------------------------------------------------------
+    # 13. REAL VOC_PERCENTAGE TYPE SAFETY (NO 'TBD' STRING POLLUTION)
+    # -------------------------------------------------------------
+    def test_13_add_master_profile_voc_pct_none(self):
+        """Verify add_master_profile stores None for 'TBD' instead of string 'TBD' in REAL column"""
+        payload = {
+            'profile_number': 'P-TBD-VOC',
+            'generator': 'TBD Gen',
+            'voc_percentage': 'TBD',
+            'status': 'ACTIVE',
+            'win_code': 'CBP'
+        }
+        res = self.client.post('/add_master_profile', data=payload, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        conn = get_db_connection()
+        row = conn.execute("SELECT voc_percentage FROM profiles WHERE profile_number = 'P-TBD-VOC'").fetchone()
+        self.assertIsNotNone(row)
+        self.assertIsNone(row['voc_percentage'])
+        conn.close()
+
+    # -------------------------------------------------------------
+    # 14. EDIT TRUCK LAS LARGE BULK PRESERVATION
+    # -------------------------------------------------------------
+    def test_14_edit_truck_preserves_las_large_bulk(self):
+        """Verify edit_truck assigns LAS (Large Bulk) for expiring LAS profile instead of reverting to VISUAL"""
+        conn = get_db_connection()
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (profile_number, generator, status, expiration_date, win_code)
+            VALUES ('P-LAS-BULK', 'Bulk Gen', 'EXPIRED', '2020-01-01', 'CBP')
+        ''')
+        conn.execute('''
+            INSERT INTO truck_logs (manifest_number, load_number, profile_number, gross_weight, date_received, test_assigned, test_status)
+            VALUES ('M-LAS-1', 'L-LAS-1', 'P-LAS-BULK', 50000, ?, 'LAS (Large Bulk)', 'WEIGHED IN')
+        ''', (date.today().isoformat(),))
+        log_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.commit()
+        conn.close()
+
+        payload = {
+            'manifest_number': 'M-LAS-1',
+            'load_number': 'L-LAS-1',
+            'profile_number': 'P-LAS-BULK',
+            'gross_weight': '50000',
+            'shipping_mode': 'Solid',
+            'job_type': 'Large Bulk',
+            'container_type': 'End Dump',
+            'date_received': date.today().isoformat()
+        }
+        res = self.client.post(f'/edit_truck/{log_id}', data=payload, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        conn = get_db_connection()
+        truck = conn.execute("SELECT test_assigned FROM truck_logs WHERE id = ?", (log_id,)).fetchone()
+        self.assertEqual(truck['test_assigned'], 'LAS (Large Bulk)')
         conn.close()
 
 if __name__ == '__main__':

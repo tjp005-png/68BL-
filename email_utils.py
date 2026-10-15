@@ -32,10 +32,14 @@ def send_via_outlook_app(subject, body, recipients, is_html=False):
     recipient_str = "; ".join(recipients)
     body_prop = "HTMLBody" if is_html else "Body"
     
+    recip_b64 = base64.b64encode(recipient_str.encode('utf-8')).decode('ascii')
     subj_b64 = base64.b64encode(subject.encode('utf-8')).decode('ascii')
     body_b64 = base64.b64encode(body.encode('utf-8')).decode('ascii')
     
     ps_code = f"""
+$recipBytes = [System.Convert]::FromBase64String("{recip_b64}")
+$recip = [System.Text.Encoding]::UTF8.GetString($recipBytes)
+
 $subjBytes = [System.Convert]::FromBase64String("{subj_b64}")
 $subj = [System.Text.Encoding]::UTF8.GetString($subjBytes)
 
@@ -44,7 +48,7 @@ $body = [System.Text.Encoding]::UTF8.GetString($bodyBytes)
 
 $Outlook = New-Object -ComObject Outlook.Application
 $Mail = $Outlook.CreateItem(0)
-$Mail.To = "{recipient_str}"
+$Mail.To = $recip
 $Mail.Subject = $subj
 $Mail.{body_prop} = $body
 $Mail.Send()

@@ -479,12 +479,12 @@ def add_master_profile():
 
     raw_voc_input = str(request.form.get('voc_percentage', '')).strip().upper()
     if raw_voc_input in ['TBD', '?', 'NONE', '']:
-        voc_pct = 'TBD'
+        voc_pct = None
     else:
         try:
             voc_pct = float(raw_voc_input)
         except (ValueError, TypeError):
-            voc_pct = 'TBD'
+            voc_pct = None
 
     status = request.form.get('status', 'S').strip().upper()
     treatment_recipe = request.form.get('treatment_recipe', '').strip()
@@ -562,17 +562,24 @@ def auto_sync_profiles():
         with closing(get_db_connection()) as conn:
             schedules = conn.execute('SELECT id, profile_number, voc_level, generator FROM daily_schedule WHERE schedule_date = ?', (date_str,)).fetchall()
             
-            for s in schedules:
-                prof_num = str(s['profile_number']).strip().upper()
+            distinct_profiles = {str(s['profile_number']).strip().upper() for s in schedules if s['profile_number']}
+            prof_cache = {}
+            for prof_num in distinct_profiles:
                 try:
-                    ensure_profile_exists(conn, prof_num, force_refresh=True)
-                except Exception as sync_err:
+                    ensure_profile_exists(conn, prof_num, force_refresh=True, commit=False)
+                except Exception:
                     pass
-                prof = conn.execute('''
+                prof_row = conn.execute('''
                     SELECT voc_percentage, generator, win_code 
                     FROM profiles 
                     WHERE TRIM(UPPER(profile_number)) = ?
                 ''', (prof_num,)).fetchone()
+                if prof_row:
+                    prof_cache[prof_num] = prof_row
+
+            for s in schedules:
+                prof_num = str(s['profile_number']).strip().upper()
+                prof = prof_cache.get(prof_num)
                 
                 if prof:
                     voc_raw = prof['voc_percentage']
@@ -595,8 +602,7 @@ def auto_sync_profiles():
                         updates_made = True
                         synced_count += 1
                         
-            if updates_made:
-                conn.commit()
+            conn.commit()
                 
         # Broadcast real-time update to all connected users
         if updates_made:
@@ -1119,6 +1125,8 @@ def api_profile_sulfide_log_item(log_id):
 @approvals_bp.route('/uploads/profiles/<path:filename>')
 def serve_profile_upload(filename):
     clean_fn = filename.replace('\\', '/').strip('/')
+    if '..' in clean_fn.split('/'):
+        return jsonify({'error': 'Invalid filename path'}), 400
     basename = os.path.basename(clean_fn)
     
     # Candidate search paths in priority order (I: Drive FIRST!)
@@ -1555,21 +1563,22 @@ def export_wvi_excel(profile_number):
     voc_from_profile = get_voc_ppm(p_row['voc_percentage']) if (p_row and p_row['voc_percentage'] is not None) else None
     voc_from_log = None
     try:
-        voc_analyzer_row = conn.execute('''
-            SELECT voc_analyzer_value FROM voc_analyzer_logs
-            WHERE TRIM(UPPER(profile_number)) = ? AND voc_analyzer_value IS NOT NULL AND voc_analyzer_value > 0
-            ORDER BY test_date DESC LIMIT 1
-        ''', (profile_clean,)).fetchone()
-        if voc_analyzer_row and voc_analyzer_row['voc_analyzer_value'] is not None:
-            voc_from_log = float(voc_analyzer_row['voc_analyzer_value'])
-        else:
-            truck_log_row = conn.execute('''
-                SELECT voc_ppm FROM truck_logs
-                WHERE TRIM(UPPER(profile_number)) = ? AND voc_ppm IS NOT NULL AND voc_ppm > 0
-                ORDER BY id DESC LIMIT 1
+        with closing(get_db_connection()) as conn:
+            voc_analyzer_row = conn.execute('''
+                SELECT voc_analyzer_value FROM voc_analyzer_logs
+                WHERE TRIM(UPPER(profile_number)) = ? AND voc_analyzer_value IS NOT NULL AND voc_analyzer_value > 0
+                ORDER BY test_date DESC LIMIT 1
             ''', (profile_clean,)).fetchone()
-            if truck_log_row and truck_log_row['voc_ppm'] is not None:
-                voc_from_log = float(truck_log_row['voc_ppm'])
+            if voc_analyzer_row and voc_analyzer_row['voc_analyzer_value'] is not None:
+                voc_from_log = float(voc_analyzer_row['voc_analyzer_value'])
+            else:
+                truck_log_row = conn.execute('''
+                    SELECT measured_voc FROM truck_logs
+                    WHERE TRIM(UPPER(profile_number)) = ? AND measured_voc IS NOT NULL AND measured_voc > 0
+                    ORDER BY id DESC LIMIT 1
+                ''', (profile_clean,)).fetchone()
+                if truck_log_row and truck_log_row['measured_voc'] is not None:
+                    voc_from_log = float(truck_log_row['measured_voc'])
     except Exception as ex:
         print(f"Error fetching logged VOC for profile {profile_clean}: {ex}")
 

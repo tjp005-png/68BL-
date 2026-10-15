@@ -162,29 +162,17 @@ def update_lab():
 @chemist_bp.route('/chemist/drums')
 def chemist_drums():
     with closing(get_db_connection()) as conn:
-        # Fetch all active jobs with pending/received labs in the queue
-        active_jobs = conn.execute('''
-            SELECT DISTINCT job_id 
-            FROM drum_lab_queue 
-            WHERE status != 'FINAL CODED' AND status != 'COMPLETED'
+        rows = conn.execute('''
+            SELECT job_id,
+                   COUNT(*) AS total_samples,
+                   SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending_samples,
+                   SUM(CASE WHEN status = 'RECEIVED' THEN 1 ELSE 0 END) AS received_samples
+            FROM drum_lab_queue
+            WHERE status NOT IN ('FINAL CODED', 'COMPLETED')
+              AND job_id IS NOT NULL AND TRIM(job_id) != ''
+            GROUP BY job_id
         ''').fetchall()
-        
-        jobs_list = []
-        for row in active_jobs:
-            job_id = row['job_id']
-            if not job_id: continue
-            
-            # Fetch count of pending samples and received samples
-            total_samples = conn.execute("SELECT COUNT(*) FROM drum_lab_queue WHERE job_id = ?", (job_id,)).fetchone()[0]
-            pending_samples = conn.execute("SELECT COUNT(*) FROM drum_lab_queue WHERE job_id = ? AND status = 'PENDING'", (job_id,)).fetchone()[0]
-            received_samples = conn.execute("SELECT COUNT(*) FROM drum_lab_queue WHERE job_id = ? AND status = 'RECEIVED'", (job_id,)).fetchone()[0]
-            
-            jobs_list.append({
-                'job_id': job_id,
-                'total_samples': total_samples,
-                'pending_samples': pending_samples,
-                'received_samples': received_samples
-            })
+        jobs_list = [dict(r) for r in rows]
             
     return render_template('chemist_drums.html', jobs=jobs_list)
 
@@ -484,7 +472,13 @@ LAS Tags: {', '.join(las_tags)}
 
 Note: This truck requires Load Acceptance Sampling / profile recertification / approval verification before processing.
 """
-                    send_email_alert(subj, body, recipients=['pereira.taylor@cleanharbors.com', 'pruett.jacob@cleanharbors.com'])
+                    import threading
+                    threading.Thread(
+                        target=send_email_alert,
+                        args=(subj, body),
+                        kwargs={'recipients': ['pereira.taylor@cleanharbors.com', 'pruett.jacob@cleanharbors.com']},
+                        daemon=True
+                    ).start()
     except Exception as alert_err:
         print(f"Error checking instant LAS alert: {alert_err}")
         
@@ -534,7 +528,7 @@ def edit_yellow_entry(log_id):
         conn.execute('''
             UPDATE truck_logs 
             SET truck_id = ?, manifest_number = ?, profile_number = ?, load_number = ?,
-                gross_weight = ?, net_weight = ?, date_received = ?, measured_voc = ?,
+                gross_weight = ?, exit_weight = 0, net_weight = ?, date_received = ?, measured_voc = ?,
                 container_type = ?, cell_location = ?, grid_location = ?, specific_gravity = ?
             WHERE id = ?
         ''', (ticket_number, manifest_number, profile_number, load_number,

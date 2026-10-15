@@ -97,81 +97,76 @@ def run_backup_logic():
     filename = f"database_backup_{timestamp}.db"
     dest_path = os.path.join(BACKUP_DIR, filename)
     
+    from contextlib import closing
     secondary_msg = ""
     try:
-        src = sqlite3.connect(DB_PATH)
-        dest = sqlite3.connect(dest_path)
-        with dest:
-            src.backup(dest)
-        dest.close()
-        
-        # Attempt secondary backup to thumbdrive
-        if os.path.exists("F:\\"):
-            try:
-                os.makedirs(SECONDARY_BACKUP_DIR, exist_ok=True)
-                thumb_dest_path = os.path.join(SECONDARY_BACKUP_DIR, filename)
-                dest_thumb = sqlite3.connect(thumb_dest_path)
-                with dest_thumb:
-                    src.backup(dest_thumb)
-                dest_thumb.close()
-                secondary_msg += " (Also saved to F: drive)"
-                
-                # Maintain rolling window of 10 backups on thumbdrive
-                all_thumb = sorted([f for f in os.listdir(SECONDARY_BACKUP_DIR) if f.startswith('database_backup_') and f.endswith('.db')])
-                if len(all_thumb) > 10:
-                    for old_file in all_thumb[:-10]:
-                        try:
-                            os.remove(os.path.join(SECONDARY_BACKUP_DIR, old_file))
-                        except OSError:
-                            pass
-            except Exception as e:
-                secondary_msg += f" (F: drive save failed: {e})"
-                
-        # Attempt I: drive sync (if the drive of I_DRIVE_DIR is mounted and we are not running directly from it)
-        i_db_path = os.path.join(I_DRIVE_DIR, "database.db")
-        drive_part = os.path.splitdrive(I_DRIVE_DIR)[0]
-        drive_exists = os.path.exists(drive_part + "\\") if drive_part else os.path.exists(os.path.dirname(os.path.abspath(I_DRIVE_DIR)))
-        if drive_exists and os.path.abspath(DB_PATH) != os.path.abspath(i_db_path):
-            try:
-                os.makedirs(I_DRIVE_DIR, exist_ok=True)
-                
-                # 1. Hot backup to I:\Buttonwillow\LAB\Inventory\database.db for startup sync
-                dest_i_db = sqlite3.connect(i_db_path)
-                with dest_i_db:
-                    src.backup(dest_i_db)
-                dest_i_db.close()
-                
-                # 2. Rolling timestamped backup in I:\Buttonwillow\LAB\Inventory\backups\
-                i_backup_dir = os.path.join(I_DRIVE_DIR, "backups")
-                os.makedirs(i_backup_dir, exist_ok=True)
-                i_timestamped_path = os.path.join(i_backup_dir, filename)
-                dest_i_timestamped = sqlite3.connect(i_timestamped_path)
-                with dest_i_timestamped:
-                    src.backup(dest_i_timestamped)
-                dest_i_timestamped.close()
-                
-                secondary_msg += " (Also synced to I: drive)"
-                
-                # Maintain rolling window of 10 backups on I: drive
-                all_i_backups = sorted([f for f in os.listdir(i_backup_dir) if f.startswith('database_backup_') and f.endswith('.db')])
-                if len(all_i_backups) > 10:
-                    for old_file in all_i_backups[:-10]:
-                        try:
-                            os.remove(os.path.join(i_backup_dir, old_file))
-                        except OSError:
-                            pass
-            except Exception as e:
-                secondary_msg += f" (I: drive sync failed: {e})"
-                
-        # Also sync profile attachment uploads to I: drive
-        try:
-            s_count, r_count = sync_uploads_with_network()
-            if s_count > 0 or r_count > 0:
-                secondary_msg += f" (Synced {s_count} uploads to network, restored {r_count})"
-        except Exception as upload_sync_err:
-            print(f"Uploads sync error: {upload_sync_err}")
+        with closing(sqlite3.connect(DB_PATH, timeout=30)) as src:
+            with closing(sqlite3.connect(dest_path, timeout=30)) as dest:
+                with dest:
+                    src.backup(dest)
             
-        src.close()
+            # Attempt secondary backup to thumbdrive
+            if os.path.exists("F:\\"):
+                try:
+                    os.makedirs(SECONDARY_BACKUP_DIR, exist_ok=True)
+                    thumb_dest_path = os.path.join(SECONDARY_BACKUP_DIR, filename)
+                    with closing(sqlite3.connect(thumb_dest_path, timeout=30)) as dest_thumb:
+                        with dest_thumb:
+                            src.backup(dest_thumb)
+                    secondary_msg += " (Also saved to F: drive)"
+                    
+                    # Maintain rolling window of 10 backups on thumbdrive
+                    all_thumb = sorted([f for f in os.listdir(SECONDARY_BACKUP_DIR) if f.startswith('database_backup_') and f.endswith('.db')])
+                    if len(all_thumb) > 10:
+                        for old_file in all_thumb[:-10]:
+                            try:
+                                os.remove(os.path.join(SECONDARY_BACKUP_DIR, old_file))
+                            except OSError:
+                                pass
+                except Exception as e:
+                    secondary_msg += f" (F: drive save failed: {e})"
+                    
+            # Attempt I: drive sync (if the drive of I_DRIVE_DIR is mounted and we are not running directly from it)
+            i_db_path = os.path.join(I_DRIVE_DIR, "database.db")
+            drive_part = os.path.splitdrive(I_DRIVE_DIR)[0]
+            drive_exists = os.path.exists(drive_part + "\\") if drive_part else os.path.exists(os.path.dirname(os.path.abspath(I_DRIVE_DIR)))
+            if drive_exists and os.path.abspath(DB_PATH) != os.path.abspath(i_db_path):
+                try:
+                    os.makedirs(I_DRIVE_DIR, exist_ok=True)
+                    
+                    # 1. Hot backup to I:\Buttonwillow\LAB\Inventory\database.db for startup sync
+                    with closing(sqlite3.connect(i_db_path, timeout=30)) as dest_i_db:
+                        with dest_i_db:
+                            src.backup(dest_i_db)
+                    
+                    # 2. Rolling timestamped backup in I:\Buttonwillow\LAB\Inventory\backups\
+                    i_backup_dir = os.path.join(I_DRIVE_DIR, "backups")
+                    os.makedirs(i_backup_dir, exist_ok=True)
+                    i_timestamped_path = os.path.join(i_backup_dir, filename)
+                    with closing(sqlite3.connect(i_timestamped_path, timeout=30)) as dest_i_timestamped:
+                        with dest_i_timestamped:
+                            src.backup(dest_i_timestamped)
+                    
+                    secondary_msg += " (Also synced to I: drive)"
+                    
+                    # Maintain rolling window of 10 backups on I: drive
+                    all_i_backups = sorted([f for f in os.listdir(i_backup_dir) if f.startswith('database_backup_') and f.endswith('.db')])
+                    if len(all_i_backups) > 10:
+                        for old_file in all_i_backups[:-10]:
+                            try:
+                                os.remove(os.path.join(i_backup_dir, old_file))
+                            except OSError:
+                                pass
+                except Exception as e:
+                    secondary_msg += f" (I: drive sync failed: {e})"
+                    
+            # Also sync profile attachment uploads to I: drive
+            try:
+                s_count, r_count = sync_uploads_with_network()
+                if s_count > 0 or r_count > 0:
+                    secondary_msg += f" (Synced {s_count} uploads to network, restored {r_count})"
+            except Exception as upload_sync_err:
+                print(f"Uploads sync error: {upload_sync_err}")
         
         # Maintain rolling window of maximum 10 backups on primary
         all_files = sorted([f for f in os.listdir(BACKUP_DIR) if f.startswith('database_backup_') and f.endswith('.db')])
@@ -187,6 +182,7 @@ def run_backup_logic():
         return False, str(e)
 
 def run_restore_logic(filename):
+    from contextlib import closing
     src_path = os.path.join(BACKUP_DIR, filename)
     
     if not os.path.exists(src_path):
@@ -194,12 +190,10 @@ def run_restore_logic(filename):
         
     try:
         # SQLite online backup in reverse to restore hot
-        src = sqlite3.connect(src_path)
-        dest = sqlite3.connect(DB_PATH)
-        with dest:
-            src.backup(dest)
-        dest.close()
-        src.close()
+        with closing(sqlite3.connect(src_path, timeout=30)) as src:
+            with closing(sqlite3.connect(DB_PATH, timeout=30)) as dest:
+                with dest:
+                    src.backup(dest)
         return True, "Database restored successfully."
     except Exception as e:
         return False, str(e)
