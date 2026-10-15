@@ -409,6 +409,82 @@ class TestPortalCoreSuite(unittest.TestCase):
         html = res.get_data(as_text=True)
         self.assertIn('3125319', html, "Numeric profile 3125319 must be rendered in the daily report table")
 
+    # -------------------------------------------------------------
+    # 16. TASK 9: CLEAR LAS TAG ON APPROVED CNIA PROFILES & STALE WA OVERRIDE
+    # -------------------------------------------------------------
+    def test_16_cnia_clear_las_and_stale_wa_override(self):
+        """Verify approved CNIA profiles clear LAS tags and stale WA log entries don't override active profiles"""
+        from schedule_utils import calculate_las_tags
+
+        # 1. calculate_las_tags on approved active CNIA with TBD voc
+        load_cnia_active = {
+            'profile_number': 'P-CNIA-01',
+            'routing_code': 'CNIA',
+            'profile_status': 'ACTIVE',
+            'expiration_date': '2030-01-01',
+            'voc_level': 'TBD',
+            'profile_voc_percentage': None,
+            'special_notes': '',
+            'special_handling': ''
+        }
+        tags = calculate_las_tags(load_cnia_active)
+        self.assertEqual(tags, [], "Approved, active CNIA profile must NOT have LAS or LAS VOC tags")
+
+        # 2. calculate_las_tags on expired CNIA must still trigger LAS RECERT
+        load_cnia_expired = {
+            'profile_number': 'P-CNIA-EXP',
+            'routing_code': 'CNIA',
+            'profile_status': 'EXPIRED',
+            'expiration_date': '2020-01-01',
+            'voc_level': 'TBD',
+            'profile_voc_percentage': None,
+            'special_notes': '',
+            'special_handling': ''
+        }
+        tags_exp = calculate_las_tags(load_cnia_expired)
+        self.assertIn('LAS RECERT', tags_exp, "Expired CNIA profile must trigger LAS RECERT")
+
+        # 3. Schedule portal query: Stale WA 'Needs Review' does NOT override ACTIVE profile
+        today_iso = date.today().isoformat()
+        conn = get_db_connection()
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, expiration_date, voc_percentage)
+            VALUES ('P-CNIA-SCHED', 'CNIA Gen Corp', 'ACTIVE', 'CNIA', '2030-01-01', 0.0)
+        ''')
+        conn.execute('''
+            INSERT OR REPLACE INTO waste_acceptance_log (profile_number, status, expiration_date, is_archived)
+            VALUES ('P-CNIA-SCHED', 'Needs Review', '2030-01-01', 0)
+        ''')
+        conn.execute('''
+            INSERT OR REPLACE INTO daily_schedule (schedule_date, profile_number, routing_code, generator, voc_level, load_count)
+            VALUES (?, 'P-CNIA-SCHED', 'CNIA', 'CNIA Gen Corp', '0', 2)
+        ''', (today_iso,))
+        conn.commit()
+        conn.close()
+
+        res = self.client.get(f'/schedule?date={today_iso}')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn('P-CNIA-SCHED', html)
+
+        # 4. add_master_profile assigns 0.0 VOC to CNIA when TBD/blank is submitted
+        payload = {
+            'profile_number': 'P-CNIA-ADD',
+            'generator': 'CNIA Added Gen',
+            'win_code': 'CNIA',
+            'voc_percentage': 'TBD',
+            'status': 'ACTIVE',
+            'expiration_date': '2030-01-01'
+        }
+        res = self.client.post('/add_master_profile', data=payload, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        conn = get_db_connection()
+        row = conn.execute("SELECT voc_percentage FROM profiles WHERE profile_number = 'P-CNIA-ADD'").fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(row['voc_percentage'], 0.0, "CNIA profile submitted with TBD VOC must be stored as 0.0")
+        conn.close()
+
 
 if __name__ == '__main__':
     print("=" * 70)

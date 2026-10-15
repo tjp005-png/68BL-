@@ -583,12 +583,17 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                     
         waste_name = str(get_col_val(['WASTE NAME', 'WASTE_NAME', 'WASTE DESCRIPTION', 'WASTE_DESCRIPTION', 'DESCRIPTION', 'COMMON NAME'])).strip()
         
+        win_code = str(get_col_val(['WIN CODE', 'WIN_CODE', 'WIN', 'ROUTING CODE', 'ROUTING_CODE', 'DISPOSAL CODE'])).strip()
+        is_cnia = ('CNIA' in win_code.upper()) or ('CNIA' in clean_profile)
+
         voc_val = get_col_val(['VOC #', 'VOC', 'VOC %', 'VOC_PERCENTAGE', 'VOC PERCENTAGE', 'VOC LEVEL', 'VOC_LEVEL', 'VOC PPM'], None)
         voc_percentage = 0.0
         if voc_val is not None:
             voc_str = str(voc_val).strip()
-            if voc_str.upper() in ['TBD', '?', 'NAN', 'NONE']:
-                voc_percentage = None
+            if voc_str.upper() in ['NONE', 'N/A', 'NA', '0', '0.0']:
+                voc_percentage = 0.0
+            elif voc_str.upper() in ['TBD', '?', 'NAN']:
+                voc_percentage = 0.0 if is_cnia else None
             else:
                 voc_match = re.search(r'(\d+\.?\d*)', voc_str)
                 if voc_match:
@@ -598,8 +603,6 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                         voc_percentage = 0.0
                 else:
                     voc_percentage = 0.0
-                    
-        win_code = str(get_col_val(['WIN CODE', 'WIN_CODE', 'WIN', 'ROUTING CODE', 'ROUTING_CODE', 'DISPOSAL CODE'])).strip()
         lab_number = str(get_col_val(['LAB #', 'LAB NUMBER', 'LAB_NUMBER', 'LAB NO', 'CP1', 'LAB'])).strip()
         if lab_number.lower() in ['nan', 'none']:
             lab_number = ''
@@ -626,16 +629,25 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
         else:
             container_type = 'Bulk Solid'
 
-        # Waste Acceptance Log override check (Waste Acceptance Log is HIGHEST PRIORITY)
+        # Waste Acceptance Log override check
         wa_override = conn.execute('''
-            SELECT expiration_date, status FROM waste_acceptance_log 
+            SELECT id, expiration_date, status FROM waste_acceptance_log 
             WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0
         ''', (clean_profile,)).fetchone()
         if wa_override:
             if wa_override['expiration_date'] and str(wa_override['expiration_date']).strip():
                 exp_date = str(wa_override['expiration_date']).strip()
-            if wa_override['status'] in ['Recertified', 'Complete', 'Released', 'ACTIVE']:
+            if wa_override['status'] in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
                 status_val = 'ACTIVE'
+            elif status_val == 'ACTIVE' and wa_override['status'] in ['Needs Review', 'Expired', 'INACTIVE']:
+                # Profile was approved in Master Profile Excel; update stale WA log status so schedule clears LAS
+                conn.execute('''
+                    UPDATE waste_acceptance_log
+                    SET status = 'Approved',
+                        expiration_date = CASE WHEN ? != 'No Date' THEN ? ELSE expiration_date END,
+                        last_updated = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                ''', (exp_date, exp_date, wa_override['id']))
 
         if row:
             conn.execute('''

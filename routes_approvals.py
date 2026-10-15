@@ -477,16 +477,21 @@ def add_master_profile():
     color = request.form.get('color', '').strip().upper()
     shipping_container_type = request.form.get('shipping_container_type', 'Containerized').strip()
 
+    is_cnia_prof = ('CNIA' in win_code) or ('CNIA' in profile_number)
     raw_voc_input = str(request.form.get('voc_percentage', '')).strip().upper()
-    if raw_voc_input in ['TBD', '?', 'NONE', '']:
-        voc_pct = None
+    if raw_voc_input in ['NONE', 'N/A', 'NA', '0', '0.0']:
+        voc_pct = 0.0
+    elif raw_voc_input in ['TBD', '?', '']:
+        voc_pct = 0.0 if is_cnia_prof else None
     else:
         try:
             voc_pct = float(raw_voc_input)
         except (ValueError, TypeError):
-            voc_pct = None
+            voc_pct = 0.0 if is_cnia_prof else None
 
-    status = request.form.get('status', 'S').strip().upper()
+    status = request.form.get('status', 'ACTIVE').strip().upper()
+    if status in ['A', 'ACT', 'APPROVED']:
+        status = 'ACTIVE'
     treatment_recipe = request.form.get('treatment_recipe', '').strip()
     sample_procedures = request.form.get('sample_procedures', '').strip()
     verification_procedures = request.form.get('verification_procedures', '').strip()
@@ -539,7 +544,34 @@ def add_master_profile():
                   dot_description, cyanide, sulfide, free_liquids, lab_number, color, treatment_recipe,
                   shipping_container_type, sample_procedures, verification_procedures,
                   unloading_instructions, excel_mtime))
+        # If profile is saved as ACTIVE, sync any open Waste Acceptance Log entry and active schedule rows
+        if status == 'ACTIVE':
+            conn.execute('''
+                UPDATE waste_acceptance_log
+                SET status = 'Approved',
+                    expiration_date = CASE WHEN ? != '' THEN ? ELSE expiration_date END,
+                    last_updated = CURRENT_TIMESTAMP
+                WHERE TRIM(UPPER(profile_number)) = ?
+                  AND COALESCE(is_archived, 0) = 0
+                  AND status IN ('Needs Review', 'Expired', 'INACTIVE')
+            ''', (expiration_date, expiration_date, profile_number))
+
+        sched_voc = '0' if (is_cnia_prof or voc_pct == 0.0) else (str(int(round(voc_pct))) if voc_pct is not None else 'TBD')
+        conn.execute('''
+            UPDATE daily_schedule
+            SET routing_code = CASE WHEN ? != '' THEN ? ELSE routing_code END,
+                generator = CASE WHEN ? != '' THEN ? ELSE generator END,
+                voc_level = ?
+            WHERE TRIM(UPPER(profile_number)) = ?
+        ''', (win_code, win_code, generator, generator, sched_voc, profile_number))
+
         conn.commit()
+
+    try:
+        from shared_state import socketio
+        socketio.emit('schedule_update', {'date': 'GLOBAL'})
+    except Exception:
+        pass
         
     return redirect(url_for('approvals_bp.approvals_portal', selected_profile=profile_number))
 
@@ -582,15 +614,17 @@ def auto_sync_profiles():
                 prof = prof_cache.get(prof_num)
                 
                 if prof:
+                    prof_win = str(prof['win_code'] or '').strip().upper()
+                    is_cnia = ('CNIA' in prof_win) or ('CNIA' in prof_num)
                     voc_raw = prof['voc_percentage']
-                    if voc_raw is not None and str(voc_raw).strip() not in ['', 'None', 'NAN', 'NULL']:
+                    if voc_raw is not None and str(voc_raw).strip() not in ['', 'None', 'NAN', 'NULL', 'TBD', '?']:
                         try:
                             val = float(voc_raw)
                             new_voc = str(int(round(val)))
                         except (ValueError, TypeError):
-                            new_voc = 'TBD'
+                            new_voc = '0' if is_cnia else 'TBD'
                     else:
-                        new_voc = 'TBD'
+                        new_voc = '0' if is_cnia else 'TBD'
                         
                     # Only update the database IF the values are actually different
                     if new_voc != str(s['voc_level']) or str(prof['generator']) != str(s['generator']):

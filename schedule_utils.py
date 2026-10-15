@@ -29,12 +29,10 @@ def calculate_las_tags(load):
     p_voc = load.get('profile_voc_percentage')
     p_voc_str = str(p_voc).strip().upper() if p_voc is not None else ''
 
-    # 1. LAS VOC Check: VOC value is TBD
-    is_voc_tbd = (voc_val in ['TBD', '?']) or (p_voc_str in ['TBD', '?'])
-    if is_voc_tbd:
-        tags.append('LAS VOC')
+    # Check CNIA and approval status
+    is_cnia = ('CNIA' in win_code) or ('CNIA' in profile_num)
 
-    # 2. LAS RECERT Check: Expiration date has passed or profile status is EXPIRED
+    # 1. LAS RECERT Check: Expiration date has passed or profile status is EXPIRED
     is_expired = False
     if prof_status in ['EXPIRED', 'RECERTIFICATION', 'EXP']:
         is_expired = True
@@ -49,9 +47,17 @@ def calculate_las_tags(load):
     if is_expired:
         tags.append('LAS RECERT')
 
+    # CNIA asbestos profiles are visual-only and exempt from VOC testing if approved and active
+    is_approved_status = prof_status in ['A', 'ACTIVE', 'APPROVED', 'RECERTIFIED', 'COMPLETE', 'RELEASED']
+    is_cnia_approved_active = is_cnia and is_approved_status and (not is_expired)
+
+    # 2. LAS VOC Check: VOC value is TBD
+    is_voc_tbd = (voc_val in ['TBD', '?']) or (p_voc_str in ['TBD', '?'])
+    if is_voc_tbd and not is_cnia_approved_active:
+        tags.append('LAS VOC')
+
     # 3. Standard LAS Check (Inactive status or CNIA asbestos requirement)
-    is_asbestos = ('CNIA' in win_code) or ('CNIA' in profile_num)
-    is_asbestos_trigger = is_asbestos
+    is_asbestos_trigger = is_cnia and not is_cnia_approved_active
     if is_asbestos_trigger and clean_exp in ['nodate', '', 'blank', 'none', 'nan', 'nat', 'null', 'na', 'tbd', '0', 'false']:
         is_asbestos_trigger = False
 
@@ -70,6 +76,9 @@ def calculate_las_tags(load):
     if (has_las_handling or is_asbestos_trigger or is_inactive_status) and not las_in_notes:
         if 'LAS RECERT' not in tags and 'LAS VOC' not in tags:
             tags.append('LAS')
+
+    if is_cnia_approved_active:
+        tags = [t for t in tags if t != 'LAS']
 
     return tags
 
