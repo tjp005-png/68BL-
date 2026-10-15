@@ -13,11 +13,11 @@ receiving_bp = Blueprint('receiving_bp', __name__)
 def home():
     today_str = date.today().isoformat() 
     with closing(get_db_connection()) as conn:
-        pending_trucks_raw = conn.execute("SELECT * FROM truck_logs WHERE exit_weight IS NULL AND test_status != 'REJECTED' ORDER BY id DESC").fetchall()
+        pending_trucks_raw = conn.execute("SELECT * FROM truck_logs WHERE exit_weight IS NULL AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED') ORDER BY id DESC").fetchall()
         
         # Get active (unreleased) LAS profile numbers
         active_las_profiles = {row['profile_number'].strip().upper() for row in conn.execute(
-            "SELECT DISTINCT profile_number FROM truck_logs WHERE test_assigned LIKE 'LAS%' AND test_status != 'RELEASED'"
+            "SELECT DISTINCT profile_number FROM truck_logs WHERE test_assigned LIKE 'LAS%' AND UPPER(COALESCE(test_status, '')) NOT IN ('RELEASED', 'REJECTED', 'VOID', 'VOIDED')"
         ).fetchall() if row['profile_number']}
         
         # Get released (RELEASED status) LAS profile numbers
@@ -252,7 +252,7 @@ def submit_truck():
         # Check for duplicates on check-in
         duplicate = conn.execute('''
             SELECT id FROM truck_logs 
-            WHERE date_received = ? AND test_status != 'REJECTED'
+            WHERE date_received = ? AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
               AND TRIM(UPPER(manifest_number)) = TRIM(UPPER(?)) 
               AND TRIM(UPPER(load_number)) = TRIM(UPPER(?))
         ''', (received_date, manifest_number, load_number)).fetchone()
@@ -277,29 +277,40 @@ def submit_truck():
             return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400
 
         
-        # Count non-rejected loads overall for the profile
+        # Count non-rejected, non-void loads overall for the profile
         overall_count = conn.execute('''
             SELECT COUNT(*) FROM truck_logs 
-            WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?)) AND test_status != 'REJECTED'
+            WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?))
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
         ''', (profile_number,)).fetchone()[0]
         
-        # Count non-rejected loads daily for the profile
+        # Count non-rejected, non-void loads daily for the profile
         daily_count = conn.execute('''
             SELECT COUNT(*) FROM truck_logs 
             WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?)) 
               AND date_received = ? 
-              AND test_status != 'REJECTED'
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
         ''', (profile_number, received_date)).fetchone()[0]
         
-        # Auto-fetch the Sales Order from today's schedule
+        # Auto-fetch the Sales Order from today's schedule (case-insensitive, prioritizing non-blank)
         schedule_entry = conn.execute('''
             SELECT sales_order FROM daily_schedule 
-            WHERE profile_number = ? AND schedule_date = ?
+            WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?)) AND schedule_date = ?
+            ORDER BY CASE WHEN TRIM(COALESCE(sales_order, '')) != '' THEN 0 ELSE 1 END
+            LIMIT 1
         ''', (profile_number, received_date)).fetchone()
         sales_order = schedule_entry['sales_order'] if schedule_entry else 'UNSCHEDULED'
         
         try: voc_percentage = float(profile['voc_percentage']) if profile and profile['voc_percentage'] is not None else 0.0
         except: voc_percentage = 0.0
+
+        # Custom VOC override from form submission if provided (e.g. Yellow Entry)
+        custom_voc = request.form.get('voc_percentage', '').strip()
+        if custom_voc != '':
+            try:
+                voc_percentage = float(custom_voc)
+            except (ValueError, TypeError):
+                pass
 
         is_las_profile = False
         is_asbestos = False
@@ -516,7 +527,7 @@ def edit_truck(log_id):
             # Check for duplicates on edit
             duplicate = conn.execute('''
                 SELECT id FROM truck_logs 
-                WHERE date_received = ? AND test_status != 'REJECTED'
+                WHERE date_received = ? AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                   AND TRIM(UPPER(manifest_number)) = TRIM(UPPER(?)) 
                   AND TRIM(UPPER(load_number)) = TRIM(UPPER(?))
                   AND id != ?
@@ -541,14 +552,16 @@ def edit_truck(log_id):
             
             overall_count = conn.execute('''
                 SELECT COUNT(*) FROM truck_logs 
-                WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?)) AND test_status != 'REJECTED' AND id != ?
+                WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?))
+                  AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+                  AND id != ?
             ''', (profile_number, log_id)).fetchone()[0]
             
             daily_count = conn.execute('''
                 SELECT COUNT(*) FROM truck_logs 
                 WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?)) 
                   AND date_received = ? 
-                  AND test_status != 'REJECTED'
+                  AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                   AND id != ?
             ''', (profile_number, received_date, log_id)).fetchone()[0]
             
@@ -630,9 +643,10 @@ def edit_truck(log_id):
             
         else:
             # --- COMPLETED TRUCK EDIT (REPORTS SCREEN) ---
-            truck = conn.execute('SELECT date_received, profile_number FROM truck_logs WHERE id = ?', (log_id,)).fetchone()
+            truck = conn.execute('SELECT date_received, profile_number, test_status FROM truck_logs WHERE id = ?', (log_id,)).fetchone()
             date_received_db = truck['date_received'] if truck else date.today().isoformat()
             old_profile = truck['profile_number'] if truck else ''
+            current_status = str(truck['test_status'] or '').upper() if truck else ''
             
             exit_weight_raw = request.form.get('exit_weight', '0')
             try: exit_weight = float(exit_weight_raw.replace(',', '')) if exit_weight_raw.strip() else 0.0
@@ -640,12 +654,12 @@ def edit_truck(log_id):
             
             cell_location = request.form.get('cell_location', '')
             grid_location = request.form.get('grid_location', '')
-            date_received = request.form.get('date_received', date.today().isoformat())
+            date_received = request.form.get('date_received', '').strip() or date_received_db
             
             # Check for duplicates on edit
             duplicate = conn.execute('''
                 SELECT id FROM truck_logs 
-                WHERE date_received = ? AND test_status != 'REJECTED'
+                WHERE date_received = ? AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                   AND TRIM(UPPER(manifest_number)) = TRIM(UPPER(?)) 
                   AND TRIM(UPPER(load_number)) = TRIM(UPPER(?))
                   AND id != ?
@@ -659,7 +673,16 @@ def edit_truck(log_id):
                 shipping_mode = shipping_mode_req if shipping_mode_req else 'Solid'
                 job_type = job_type_req if job_type_req else 'Standard'
             
-            net_weight_tons = (gross_weight - exit_weight) / 2000.0 if exit_weight > 0 else 0.0
+            # Unified weight calculation:
+            # 1. Scale truck with both weights: (gross - tare) / 2000
+            # 2. In-progress scale truck (WEIGHED IN): 0.0 tons (prevent vehicle chassis metal counted as waste)
+            # 3. Yellow Entry / Retroactive ticket (exit_weight == 0): gross_weight IS net pounds
+            if exit_weight > 0 and gross_weight > exit_weight:
+                net_weight_tons = (gross_weight - exit_weight) / 2000.0
+            elif current_status == 'WEIGHED IN':
+                net_weight_tons = 0.0
+            else:
+                net_weight_tons = gross_weight / 2000.0
             
             # Extract lab values
             specific_gravity = request.form.get('specific_gravity')

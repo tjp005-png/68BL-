@@ -76,8 +76,8 @@ def build_2026voc_excel(trucks, selected_date):
     except Exception:
         dt_received = selected_date
 
-    active_trucks = [t for t in trucks if t.get('test_status') != 'VOID']
-    voided_trucks = [t for t in trucks if t.get('test_status') == 'VOID']
+    active_trucks = [t for t in trucks if str(t.get('test_status') or '').strip().upper() not in ('VOID', 'VOIDED')]
+    voided_trucks = [t for t in trucks if str(t.get('test_status') or '').strip().upper() in ('VOID', 'VOIDED')]
 
     for t in active_trucks:
         wmu_cell = str(t.get('cell_location', '') or '').strip().upper()
@@ -322,7 +322,7 @@ def export_daily_styled_excel():
                    AVG(t.measured_voc) as avg_voc
             FROM truck_logs t
             LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
-            WHERE t.date_received = ? AND (t.test_status IS NULL OR t.test_status NOT IN ('REJECTED', 'VOID'))
+            WHERE t.date_received = ? AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
             GROUP BY TRIM(UPPER(t.profile_number))
         ''', (selected_date,)).fetchall()
         rec_map = {r['profile']: dict(r) for r in rec_rows if r['profile']}
@@ -564,6 +564,8 @@ def export_daily_styled_excel():
                 lbs = net_val * 2000.0
             elif gross > 0 and tare > 0 and gross > tare:
                 lbs = gross - tare
+            elif str(t.get('test_status') or '').upper() == 'WEIGHED IN':
+                lbs = 0.0
             else:
                 lbs = gross
             voc = t.get('measured_voc')
@@ -1050,16 +1052,16 @@ def reports():
             schedule_dict[prof_clean] = schedule_dict.get(prof_clean, 0) + row['sched_loads']
         total_scheduled = sum(schedule_dict.values())
         
-        # Pulls truck counts and exact tonnage sent to Unit 35
+        # Pulls truck counts and exact tonnage sent to Unit 35 (excluding REJECTED and VOID; prioritizing measured_voc)
         actual_data = conn.execute('''
             SELECT 
                 TRIM(UPPER(t.profile_number)) as profile_number, 
                 COUNT(t.id) as total_trucks, 
                 SUM(CASE WHEN t.cell_location LIKE '35%' THEN (CASE WHEN t.net_weight > 500 THEN t.net_weight / 2000.0 ELSE t.net_weight END) ELSE 0 END) as total_tons, 
-                MAX(p.voc_percentage) as profile_voc 
+                ROUND(AVG(COALESCE(t.measured_voc, p.voc_percentage, 0.0)), 2) as profile_voc 
             FROM truck_logs t 
             LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number)) 
-            WHERE t.test_status != 'REJECTED' AND t.date_received = ? 
+            WHERE UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED') AND t.date_received = ? 
             GROUP BY TRIM(UPPER(t.profile_number))
         ''', (selected_date,)).fetchall()
         
@@ -1431,7 +1433,7 @@ def compliance_data():
             actual_rows = conn.execute('''
                 SELECT date_received, COUNT(id) as actual
                 FROM truck_logs
-                WHERE date_received BETWEEN ? AND ? AND test_status != 'REJECTED'
+                WHERE date_received BETWEEN ? AND ? AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                 GROUP BY date_received
             ''', (start_str, end_str)).fetchall()
             actual_map = {r['date_received']: r['actual'] for r in actual_rows}
@@ -1522,7 +1524,7 @@ def compliance_data():
             traffic_rows = conn.execute('''
                 SELECT date_received, COUNT(id) as traffic
                 FROM truck_logs
-                WHERE date_received BETWEEN ? AND ? AND test_status != 'REJECTED'
+                WHERE date_received BETWEEN ? AND ? AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                 GROUP BY date_received
             ''', (start_str, end_str)).fetchall()
             traffic_map = {r['date_received']: r['traffic'] for r in traffic_rows}
@@ -1564,7 +1566,7 @@ def compliance_data():
             rows = conn.execute('''
                 SELECT date_received, cell_location, SUM(net_weight) as tons
                 FROM truck_logs
-                WHERE date_received BETWEEN ? AND ? AND exit_weight IS NOT NULL AND test_status != 'REJECTED'
+                WHERE date_received BETWEEN ? AND ? AND exit_weight IS NOT NULL AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                 GROUP BY date_received, cell_location
                 ORDER BY date_received ASC
             ''', (start_str, end_str)).fetchall()
@@ -1644,7 +1646,7 @@ def compliance_data():
             rows = conn.execute('''
                 SELECT time_in, COUNT(id) as count
                 FROM truck_logs
-                WHERE date_received BETWEEN ? AND ? AND time_in IS NOT NULL AND time_in != ''
+                WHERE date_received BETWEEN ? AND ? AND time_in IS NOT NULL AND time_in != '' AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                 GROUP BY time_in
             ''', (start_str, end_str)).fetchall()
             
@@ -2111,7 +2113,7 @@ def compliance_export_excel():
         actual_rows = conn.execute('''
             SELECT date_received, COUNT(id) as actual
             FROM truck_logs
-            WHERE date_received BETWEEN ? AND ? AND test_status != 'REJECTED'
+            WHERE date_received BETWEEN ? AND ? AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
             GROUP BY date_received
         ''', (start_str, end_str)).fetchall()
         actual_map = {r['date_received']: r['actual'] for r in actual_rows}

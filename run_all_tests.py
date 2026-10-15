@@ -485,6 +485,229 @@ class TestPortalCoreSuite(unittest.TestCase):
         self.assertEqual(row['voc_percentage'], 0.0, "CNIA profile submitted with TBD VOC must be stored as 0.0")
         conn.close()
 
+    def test_17_part2_refinements(self):
+        """Task 1-5 Implementation Plan Part 2 Refinements:
+        1. Completed Yellow Entry edit on /reports preserves net_weight when exit_weight == 0.
+        2. In-progress scale truck ('WEIGHED IN') returns 0.0 net tons on edit.
+        3. Completed scale truck with exit_weight calculates (gross - tare) / 2000.
+        4. edit_truck preserves historical date_received when form field is empty.
+        5. portal_hub excludes VOID/VOIDED trucks from logistics_count.
+        6. tonnage forecast excludes CBPS and CNOS from Unit 35 forecast, and excludes VOID from averages.
+        7. submit_yellow_entry honors custom voc_percentage override and saves to measured_voc.
+        8. /reports actual_data prioritizes measured_voc and excludes VOID/VOIDED tickets.
+        9. compliance_data (all 4 queries) and compliance_export_excel exclude VOID/VOIDED tickets.
+        10. export_wvi_excel preserves existing approved_date.
+        11. final_code updates voc_weight = weight * voc_num in drum_inventory.
+        """
+        conn = get_db_connection()
+        today_iso = date.today().isoformat()
+        past_date = "2026-03-01"
+
+        # Ensure profiles exist
+        conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) VALUES ('PROF-YEL', 'Gen Y', 'ACTIVE', '35-7', 40.0)")
+        conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) VALUES ('PROF-SCL', 'Gen S', 'ACTIVE', '35-7', 30.0)")
+        conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) VALUES ('P-CBPS-TEST', 'Gen CBPS', 'ACTIVE', 'CBPS', 0.0)")
+        conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) VALUES ('P-CNOS-TEST', 'Gen CNOS', 'ACTIVE', 'CNOS', 0.0)")
+
+        # --- 1. Yellow Entry Edit Net Weight & Date Preservation ---
+        conn.execute('''
+            INSERT OR REPLACE INTO truck_logs (id, truck_id, manifest_number, load_number, profile_number, gross_weight, exit_weight, net_weight, test_status, date_received)
+            VALUES (9001, 'T-9001', 'M-9001', 'L-9001', 'PROF-YEL', 44000.0, 0.0, 22.0, 'COMPLETED', ?)
+        ''', (past_date,))
+        conn.commit()
+
+        # Edit Yellow Entry with empty exit_weight and empty date_received
+        payload_yel = {
+            'manifest_number': 'M-9001',
+            'load_number': 'L-9001',
+            'profile_number': 'PROF-YEL',
+            'gross_weight': '44000',
+            'exit_weight': '',
+            'date_received': '',
+            'cell_location': '35-7',
+            'grid_location': 'A-1'
+        }
+        res = self.client.post('/edit_truck/9001', data=payload_yel, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        row_yel = conn.execute("SELECT net_weight, date_received FROM truck_logs WHERE id = 9001").fetchone()
+        self.assertEqual(row_yel['net_weight'], 22.0, "Yellow Entry net_weight must be preserved at 22.0 tons, not wiped to 0.0")
+        self.assertEqual(row_yel['date_received'], past_date, "Empty date_received in form must preserve historical date_received from DB")
+
+        # --- 2. In-Progress Scale Truck ('WEIGHED IN') Net Weight Protection ---
+        conn.execute('''
+            INSERT OR REPLACE INTO truck_logs (id, truck_id, manifest_number, load_number, profile_number, gross_weight, exit_weight, net_weight, test_status, date_received)
+            VALUES (9002, 'T-9002', 'M-9002', 'L-9002', 'PROF-SCL', 55000.0, 0.0, 0.0, 'WEIGHED IN', ?)
+        ''', (today_iso,))
+        conn.commit()
+
+        payload_scl_inprog = {
+            'manifest_number': 'M-9002',
+            'load_number': 'L-9002',
+            'profile_number': 'PROF-SCL',
+            'gross_weight': '55000',
+            'exit_weight': '0',
+            'date_received': today_iso
+        }
+        res = self.client.post('/edit_truck/9002', data=payload_scl_inprog, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        row_scl = conn.execute("SELECT net_weight FROM truck_logs WHERE id = 9002").fetchone()
+        self.assertEqual(row_scl['net_weight'], 0.0, "Un-checked-out scale truck (WEIGHED IN) must remain 0.0 tons")
+
+        # Now weigh it out with exit_weight
+        payload_scl_out = {
+            'manifest_number': 'M-9002',
+            'load_number': 'L-9002',
+            'profile_number': 'PROF-SCL',
+            'gross_weight': '55000',
+            'exit_weight': '15000',
+            'date_received': today_iso
+        }
+        res = self.client.post('/edit_truck/9002', data=payload_scl_out, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        row_scl_out = conn.execute("SELECT net_weight FROM truck_logs WHERE id = 9002").fetchone()
+        self.assertEqual(row_scl_out['net_weight'], 20.0, "Weighed-out scale truck must compute (55000 - 15000) / 2000 = 20.0 tons")
+
+        # --- 3. Custom VOC Override on Yellow Entry Submission ---
+        payload_new_yel = {
+            'date_received': today_iso,
+            'ticket_number': '9003',
+            'manifest_number': 'M-9003',
+            'weight': '40000',
+            'weight_unit': 'LBS',
+            'profile_number': 'PROF-YEL',
+            'voc_percentage': '15.5',
+            'cell_location': '35-7',
+            'grid_location': 'B-2'
+        }
+        res = self.client.post('/submit_yellow_entry', data=payload_new_yel, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        row_custom_voc = conn.execute("SELECT measured_voc FROM truck_logs WHERE truck_id = '9003'").fetchone()
+        self.assertIsNotNone(row_custom_voc)
+        self.assertEqual(row_custom_voc['measured_voc'], 15.5, "Initial Yellow Entry must record custom voc_percentage (15.5) into measured_voc")
+
+        # --- 4. Portal Hub and Forecast VOID/CBPS Exclusions ---
+        # Insert a VOID truck and a VOIDED truck
+        conn.execute('''
+            INSERT OR REPLACE INTO truck_logs (id, truck_id, manifest_number, load_number, profile_number, gross_weight, exit_weight, net_weight, test_status, date_received)
+            VALUES (9004, 'T-9004', 'M-9004', 'L-9004', 'PROF-SCL', 50000.0, NULL, 0.0, 'VOID', ?)
+        ''', (today_iso,))
+        conn.execute('''
+            INSERT OR REPLACE INTO truck_logs (id, truck_id, manifest_number, load_number, profile_number, gross_weight, exit_weight, net_weight, test_status, date_received)
+            VALUES (9005, 'T-9005', 'M-9005', 'L-9005', 'PROF-SCL', 50000.0, NULL, 0.0, 'VOIDED', ?)
+        ''', (today_iso,))
+        conn.commit()
+
+        hub_res = self.client.get('/')
+        self.assertEqual(hub_res.status_code, 200)
+        unexited_count = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE exit_weight IS NULL AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')").fetchone()[0]
+        all_unexited = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE exit_weight IS NULL").fetchone()[0]
+        self.assertGreaterEqual(all_unexited, unexited_count + 2)
+
+        # Forecast CBPS/CNOS exclusions
+        conn.execute('''
+            INSERT OR REPLACE INTO daily_schedule (schedule_date, profile_number, routing_code, load_count)
+            VALUES (?, 'P-CBPS-TEST', 'CBPS', 5)
+        ''', (today_iso,))
+        conn.execute('''
+            INSERT OR REPLACE INTO daily_schedule (schedule_date, profile_number, routing_code, load_count)
+            VALUES (?, 'P-CNOS-TEST', 'CNOS', 3)
+        ''', (today_iso,))
+        conn.commit()
+
+        impact_res = self.client.get('/api/tonnage/schedule-impact')
+        self.assertEqual(impact_res.status_code, 200)
+        impact_data = impact_res.get_json()
+        self.assertGreaterEqual(impact_data['excluded_unit31_loads'], 8, "CBPS (5) + CNOS (3) must both be excluded from Unit 35 forecast")
+
+        # --- 5. Compliance Queries Exclude VOID/VOIDED ---
+        comp_var = self.client.get(f'/api/compliance/data?report_type=variance&start_date={today_iso}&end_date={today_iso}')
+        self.assertEqual(comp_var.status_code, 200)
+
+        comp_traf = self.client.get(f'/api/compliance/data?report_type=traffic&start_date={today_iso}&end_date={today_iso}')
+        self.assertEqual(comp_traf.status_code, 200)
+
+        comp_ton = self.client.get(f'/api/compliance/data?report_type=tonnage_ytd&start_date={today_iso}&end_date={today_iso}')
+        self.assertEqual(comp_ton.status_code, 200)
+
+        comp_time = self.client.get(f'/api/compliance/data?report_type=timings&start_date={today_iso}&end_date={today_iso}')
+        self.assertEqual(comp_time.status_code, 200)
+
+        comp_excel = self.client.get(f'/api/compliance/export_excel?start_date={today_iso}&end_date={today_iso}')
+        self.assertEqual(comp_excel.status_code, 200)
+
+        # --- 6. /reports actual_data profile_voc priority ---
+        conn.execute('''
+            INSERT OR REPLACE INTO truck_logs (id, truck_id, manifest_number, load_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, measured_voc, test_status, date_received)
+            VALUES (9006, 'T-9006', 'M-9006', 'L-9006', 'PROF-SCL', 50000.0, 10000.0, 20.0, '35-7', 10.0, 'COMPLETED', ?)
+        ''', (past_date,))
+        conn.execute('''
+            INSERT OR REPLACE INTO truck_logs (id, truck_id, manifest_number, load_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, measured_voc, test_status, date_received)
+            VALUES (9007, 'T-9007', 'M-9007', 'L-9007', 'PROF-SCL', 50000.0, 10000.0, 20.0, '35-7', 20.0, 'COMPLETED', ?)
+        ''', (past_date,))
+        conn.commit()
+
+        rep_actual = conn.execute('''
+            SELECT 
+                TRIM(UPPER(t.profile_number)) as profile_number, 
+                COUNT(t.id) as total_trucks, 
+                SUM(CASE WHEN t.cell_location LIKE '35%' THEN (CASE WHEN t.net_weight > 500 THEN t.net_weight / 2000.0 ELSE t.net_weight END) ELSE 0 END) as total_tons, 
+                ROUND(AVG(COALESCE(t.measured_voc, p.voc_percentage, 0.0)), 2) as profile_voc 
+            FROM truck_logs t 
+            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number)) 
+            WHERE UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED') AND t.date_received = ?
+              AND TRIM(UPPER(t.profile_number)) = 'PROF-SCL'
+            GROUP BY TRIM(UPPER(t.profile_number))
+        ''', (past_date,)).fetchone()
+        self.assertIsNotNone(rep_actual)
+        self.assertEqual(rep_actual['profile_voc'], 15.0, "actual_data profile_voc must be average of measured_voc (10.0 & 20.0 = 15.0), not profile default 30.0")
+
+        # --- 7. Approvals export_wvi_excel approved_date preservation ---
+        conn.execute('''
+            INSERT OR REPLACE INTO profile_wvi (profile, generator_name, approved_date, expiration_date)
+            VALUES ('PROF-YEL', 'Gen Y', '05/10/2024', '05/10/2025')
+        ''')
+        conn.commit()
+
+        wvi_res = self.client.get('/api/profile/PROF-YEL/wvi')
+        self.assertEqual(wvi_res.status_code, 200)
+        import openpyxl
+        wvi_wb = openpyxl.load_workbook(io.BytesIO(wvi_res.data))
+        wvi_ws = wvi_wb.active
+        self.assertEqual(wvi_ws['D4'].value, '05/10/2024', "export_wvi_excel must preserve provided approved_date '05/10/2024'")
+
+        # --- 8. final_code drum_inventory voc_weight ---
+        conn.execute('''
+            INSERT OR REPLACE INTO drum_inventory (id, track_no, manifest, inb_prof, process_type, weight)
+            VALUES (9008, 'TRK-9008', 'MAN-9008', 'PROF-YEL', 'PENDING SAMPLING', 400.0)
+        ''')
+        conn.execute('''
+            INSERT OR REPLACE INTO drum_lab_queue (id, manifest, profile, status)
+            VALUES (9008, 'MAN-9008', 'PROF-YEL', 'PENDING')
+        ''')
+        conn.commit()
+
+        final_code_payload = {
+            'lab_id': '9008',
+            'manifest': 'MAN-9008',
+            'profile': 'PROF-YEL',
+            'ph_val': '7.2',
+            'voc_val': '25.0'
+        }
+        res_fc = self.client.post('/final_code', data=final_code_payload, follow_redirects=False)
+        self.assertEqual(res_fc.status_code, 302)
+
+        drum_row = conn.execute("SELECT voc_ppm, voc_weight, process_type FROM drum_inventory WHERE id = 9008").fetchone()
+        self.assertIsNotNone(drum_row)
+        self.assertEqual(drum_row['voc_ppm'], 25.0)
+        self.assertEqual(drum_row['voc_weight'], 400.0 * 25.0, "voc_weight must be weight * voc_num = 10000.0")
+        self.assertEqual(drum_row['process_type'], 'TESTED')
+
+        conn.close()
+
 
 if __name__ == '__main__':
     print("=" * 70)

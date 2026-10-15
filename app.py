@@ -460,7 +460,7 @@ print("[DEBUG] 4. upgrade_db() completed successfully.")
 @app.route('/')
 def portal_hub(): 
     with closing(get_db_connection()) as conn:
-        logistics_count = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE exit_weight IS NULL AND test_status != 'REJECTED'").fetchone()[0]
+        logistics_count = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE exit_weight IS NULL AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')").fetchone()[0]
         drums_count = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE process_type = 'PENDING SAMPLING'").fetchone()[0]
         
         lab_bulk = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE test_status = 'WEIGHED IN' AND test_assigned NOT LIKE 'LAS%'").fetchone()[0]
@@ -510,7 +510,7 @@ def tonnage_schedule_impact():
             FROM truck_logs
             WHERE exit_weight IS NOT NULL
               AND net_weight > 0
-              AND test_status != 'REJECTED'
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
               AND COALESCE(cell_location, '') NOT LIKE '31%'
         ''').fetchone()
         facility_average = float(facility_average_row['avg_tons'] or 20.0)
@@ -528,7 +528,7 @@ def tonnage_schedule_impact():
                 FROM truck_logs
                 WHERE exit_weight IS NOT NULL
                   AND net_weight > 0
-                  AND test_status != 'REJECTED'
+                  AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                   AND COALESCE(cell_location, '') NOT LIKE '31%'
                 GROUP BY TRIM(UPPER(profile_number))
             ''').fetchall()
@@ -553,7 +553,8 @@ def tonnage_schedule_impact():
         loads = max(0, int(row['load_count'] or 0))
         profile_number = str(row['profile_number'] or '').strip().upper()
         routing_code = str(row['routing_code'] or '').strip().upper()
-        if 'CNOS' in profile_number or 'CNOS' in routing_code:
+
+        if 'CNOS' in profile_number or 'CNOS' in routing_code or 'CBPS' in profile_number or 'CBPS' in routing_code:
             excluded_unit31_loads += loads
             continue
 

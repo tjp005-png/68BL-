@@ -246,11 +246,12 @@ def final_code():
     voc_val = request.form.get('voc_val')
     
     with closing(get_db_connection()) as conn:
+        voc_num = float(voc_val) if voc_val else 0.0
         conn.execute('''
             UPDATE drum_inventory 
-            SET process_type = 'TESTED', ph = ?, voc_ppm = ?
+            SET process_type = 'TESTED', ph = ?, voc_ppm = ?, voc_weight = weight * ?
             WHERE manifest = ? AND inb_prof = ? AND process_type = 'PENDING SAMPLING'
-        ''', (ph_val, voc_val, manifest, profile))
+        ''', (ph_val, voc_val, voc_num, manifest, profile))
         
         conn.execute("UPDATE drum_lab_queue SET status = 'FINAL CODED' WHERE id = ?", (lab_id,))
         conn.commit()

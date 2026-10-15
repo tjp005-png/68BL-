@@ -1662,7 +1662,7 @@ def export_wvi_excel(profile_number):
     combined['approved_date'] = format_date_serial_or_string(combined['approved_date'])
     combined['expiration_date'] = format_date_serial_or_string(combined['expiration_date'])
     
-    if combined['expiration_date']:
+    if combined['expiration_date'] and not combined['approved_date']:
         try:
             import datetime
             exp_str = combined['expiration_date']
