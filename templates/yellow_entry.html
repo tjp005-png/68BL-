@@ -118,8 +118,24 @@
                             </div>
 
                             <div class="mb-3">
-                                <label class="form-label text-dark small fw-bold mb-1">WEIGHT TICKET # <span class="text-danger">*</span></label>
-                                <input type="text" class="form-control border-secondary text-uppercase fw-bold" name="ticket_number" placeholder="e.g. 984521" required autofocus>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label text-dark small fw-bold mb-0">WEIGHT TICKET # <span class="text-danger">*</span></label>
+                                    <div class="d-flex align-items-center gap-1">
+                                        <span id="ticketPrefixBadge" class="badge bg-light text-secondary border border-secondary py-1 px-2" style="font-size: 0.72rem; cursor: pointer;" title="Active 3-digit prefix (Click to edit or change)">
+                                            🔒 Prefix: <b id="prefixDisplay">{{ default_ticket_prefix or '543' }}</b> <span class="text-primary text-decoration-underline ms-1">Edit</span>
+                                        </span>
+                                        <button type="button" id="nextTicketPill" class="btn btn-xs btn-outline-warning text-dark fw-bold py-0 px-2 d-none" style="font-size: 0.72rem;" title="Fill next sequential ticket (+1)">
+                                            ⚡ Next: <span id="nextTicketNum"></span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="input-group">
+                                    <input type="text" class="form-control border-secondary text-uppercase fw-bold font-monospace fs-5" name="ticket_number" id="ticketNumberInput" placeholder="e.g. 543521" required autofocus autocomplete="off">
+                                    <button class="btn btn-outline-secondary" type="button" id="clearTicketBtn" title="Clear ticket input" style="display: none;">✕</button>
+                                </div>
+                                <div id="ticketDuplicateWarning" class="alert alert-danger py-1 px-2 small mt-1 mb-0 fw-bold d-none shadow-sm border-2 border-danger">
+                                    ⚠️ <span id="duplicateWarningText">Ticket already entered today!</span>
+                                </div>
                             </div>
 
                             <div class="mb-3">
@@ -249,7 +265,7 @@
                                 <tbody>
                                     {% if logs %}
                                         {% for log in logs %}
-                                            <tr class="{% if log.test_status == 'VOID' %}table-secondary text-muted opacity-75{% endif %}" data-profile="{{ log.profile_number or '' }}" data-manifest="{{ log.manifest_number or '' }}" data-unit="{{ log.cell_location or '' }}" data-grid="{{ log.grid_location or '' }}">
+                                            <tr class="{% if log.test_status == 'VOID' %}table-secondary text-muted opacity-75{% endif %}" data-profile="{{ log.profile_number or '' }}" data-manifest="{{ log.manifest_number or '' }}" data-unit="{{ log.cell_location or '' }}" data-grid="{{ log.grid_location or '' }}" data-ticket="{{ log.truck_id or '' }}">
                                                 <td class="fw-bold text-dark">
                                                     {% if log.test_status == 'VOID' %}
                                                         <span class="badge bg-danger text-white me-1" style="font-size: 0.7rem;">🚫 VOID</span><s>{{ log.truck_id or 'N/A' }}</s>
@@ -374,7 +390,195 @@
             }
         }
 
+        // ==========================================
+        // WEIGHT TICKET PREFIX & MULTI-USER DUP CHECK
+        // ==========================================
+        const defaultServerPrefix = '{{ default_ticket_prefix or "543" }}';
+        let activePrefix = localStorage.getItem('yellow_ticket_prefix') || defaultServerPrefix;
+
+        function updatePrefixDisplay() {
+            const displayEl = document.getElementById('prefixDisplay');
+            if (displayEl) {
+                displayEl.textContent = activePrefix || 'None';
+            }
+        }
+
+        function initTicketNumberField() {
+            const ticketInput = document.getElementById('ticketNumberInput');
+            if (!ticketInput) return;
+
+            updatePrefixDisplay();
+
+            // Auto pre-fill active prefix if field is empty
+            if (!ticketInput.value.trim() && activePrefix) {
+                ticketInput.value = activePrefix;
+                setTimeout(() => {
+                    ticketInput.focus();
+                    if (ticketInput.setSelectionRange) {
+                        ticketInput.setSelectionRange(activePrefix.length, activePrefix.length);
+                    }
+                }, 50);
+            }
+
+            const clearBtn = document.getElementById('clearTicketBtn');
+            if (clearBtn) {
+                clearBtn.style.display = ticketInput.value ? 'block' : 'none';
+            }
+
+            updateNextTicketSuggestion();
+        }
+
+        function updateNextTicketSuggestion() {
+            const nextPill = document.getElementById('nextTicketPill');
+            const nextSpan = document.getElementById('nextTicketNum');
+            if (!nextPill || !nextSpan) return;
+
+            const tableBody = document.querySelector('#yellowLogTable tbody');
+            if (!tableBody) return;
+            const rows = Array.from(tableBody.querySelectorAll('tr'));
+            let latestNumericTicket = null;
+
+            for (const row of rows) {
+                if (row.classList.contains('table-secondary')) continue; // Skip voids
+                const tid = (row.dataset.ticket || '').trim();
+                const match = tid.match(/\d+/);
+                if (match) {
+                    latestNumericTicket = parseInt(match[0], 10);
+                    break;
+                }
+            }
+
+            if (latestNumericTicket && latestNumericTicket > 0) {
+                const nextNum = String(latestNumericTicket + 1);
+                nextSpan.textContent = nextNum;
+                nextPill.classList.remove('d-none');
+                nextPill.onclick = function() {
+                    const ticketInput = document.getElementById('ticketNumberInput');
+                    if (ticketInput) {
+                        ticketInput.value = nextNum;
+                        ticketInput.focus();
+                        validateTicketDuplicate(nextNum);
+                        const clearBtn = document.getElementById('clearTicketBtn');
+                        if (clearBtn) clearBtn.style.display = 'block';
+                    }
+                };
+            } else {
+                nextPill.classList.add('d-none');
+            }
+        }
+
+        let dupCheckTimer = null;
+        function validateTicketDuplicate(ticketVal) {
+            const warnBox = document.getElementById('ticketDuplicateWarning');
+            const warnText = document.getElementById('duplicateWarningText');
+            if (!warnBox || !warnText) return;
+
+            const trimmed = (ticketVal || '').trim().toUpperCase();
+            if (!trimmed || trimmed.length < 3) {
+                warnBox.classList.add('d-none');
+                return;
+            }
+
+            // 1. Immediate client-side check against today's table
+            let clientDupFound = false;
+            let dupManifest = '';
+            const rows = document.querySelectorAll('#yellowLogTable tbody tr');
+            for (const r of rows) {
+                if (r.classList.contains('table-secondary')) continue;
+                const rowTicket = (r.dataset.ticket || '').trim().toUpperCase();
+                if (rowTicket === trimmed) {
+                    clientDupFound = true;
+                    dupManifest = r.dataset.manifest || '';
+                    break;
+                }
+            }
+
+            if (clientDupFound) {
+                warnText.textContent = `Ticket #${trimmed} is already entered in today's log${dupManifest ? ' (Manifest ' + dupManifest + ')' : ''}!`;
+                warnBox.classList.remove('d-none');
+                return;
+            }
+
+            // 2. Server-side check for concurrent users who entered it recently
+            clearTimeout(dupCheckTimer);
+            dupCheckTimer = setTimeout(() => {
+                const selectedDate = document.querySelector('input[name="date_received"]')?.value || '{{ selected_date }}';
+                fetch(`/api/check_ticket_duplicate?ticket=${encodeURIComponent(trimmed)}&date=${encodeURIComponent(selectedDate)}`)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data && data.exists) {
+                            warnText.textContent = `Ticket #${trimmed} was already entered today by another user (Manifest: ${data.manifest_number})!`;
+                            warnBox.classList.remove('d-none');
+                        } else {
+                            warnBox.classList.add('d-none');
+                        }
+                    })
+                    .catch(() => {});
+            }, 300);
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
+            // Initialize Weight Ticket Input with prefix and duplicate validator
+            initTicketNumberField();
+
+            const ticketInput = document.getElementById('ticketNumberInput');
+            if (ticketInput) {
+                ticketInput.addEventListener('input', function() {
+                    let val = this.value;
+
+                    // Muscle-memory guard: If user types "543" when "543" is already there (e.g. "543543105"), auto-correct
+                    if (activePrefix && activePrefix.length >= 2 && val.startsWith(activePrefix + activePrefix)) {
+                        val = val.substring(activePrefix.length);
+                        this.value = val;
+                    }
+
+                    const clearBtn = document.getElementById('clearTicketBtn');
+                    if (clearBtn) clearBtn.style.display = val ? 'block' : 'none';
+
+                    validateTicketDuplicate(val);
+                });
+            }
+
+            const clearBtn = document.getElementById('clearTicketBtn');
+            if (clearBtn) {
+                clearBtn.addEventListener('click', function() {
+                    if (ticketInput) {
+                        ticketInput.value = '';
+                        ticketInput.focus();
+                        this.style.display = 'none';
+                        validateTicketDuplicate('');
+                    }
+                });
+            }
+
+            const prefixBadge = document.getElementById('ticketPrefixBadge');
+            if (prefixBadge) {
+                prefixBadge.addEventListener('click', function() {
+                    const promptVal = prompt('Set 3-digit prefix for this workstation (or leave blank to disable):', activePrefix);
+                    if (promptVal !== null) {
+                        activePrefix = promptVal.trim();
+                        localStorage.setItem('yellow_ticket_prefix', activePrefix);
+                        updatePrefixDisplay();
+                        if (activePrefix && (!ticketInput.value || ticketInput.value.length < 3)) {
+                            ticketInput.value = activePrefix;
+                            ticketInput.focus();
+                            ticketInput.setSelectionRange(activePrefix.length, activePrefix.length);
+                        }
+                    }
+                });
+            }
+
+            // Save active prefix on form submission so monthly rollover (e.g. 544001) is automatic
+            const entryForm = document.getElementById('yellowEntryForm');
+            if (entryForm) {
+                entryForm.addEventListener('submit', function() {
+                    const tVal = (ticketInput?.value || '').trim();
+                    const match = tVal.match(/^\d{3}/);
+                    if (match) {
+                        localStorage.setItem('yellow_ticket_prefix', match[0]);
+                    }
+                });
+            }
             const cellInput = document.getElementById('cell_location');
             if (cellInput) {
                 cellInput.addEventListener('input', () => toggleGridForUnit('cell_location', 'grid_location'));
@@ -523,6 +727,17 @@
                 globalTomSelect.addOption({ value: cleanProf, text: cleanProf });
                 globalTomSelect.setValue(cleanProf);
             }
+
+            const ticketInput = document.getElementById('ticketNumberInput');
+            if (ticketInput && (!ticketInput.value || ticketInput.value.trim() === '')) {
+                if (activePrefix) {
+                    ticketInput.value = activePrefix;
+                    ticketInput.focus();
+                    if (ticketInput.setSelectionRange) {
+                        ticketInput.setSelectionRange(activePrefix.length, activePrefix.length);
+                    }
+                }
+            }
         }
 
         function sortYellowTable(colIdx, isNumeric = false) {
@@ -661,6 +876,16 @@
                 const cleanProf = log.profile_number.trim().split(/\s+/)[0];
                 globalTomSelect.addOption({ value: cleanProf, text: cleanProf });
                 globalTomSelect.setValue(cleanProf);
+            }
+
+            const ticketInput = document.getElementById('ticketNumberInput');
+            if (ticketInput && (!ticketInput.value || ticketInput.value.trim() === '')) {
+                if (activePrefix) {
+                    ticketInput.value = activePrefix;
+                    if (ticketInput.setSelectionRange) {
+                        ticketInput.setSelectionRange(activePrefix.length, activePrefix.length);
+                    }
+                }
             }
             
             const formCard = document.getElementById('yellowEntryCard');

@@ -392,6 +392,20 @@ def yellow_entry():
             logs.sort(key=ticket_sort_key_desc, reverse=True)
         elif sort_mode == 'manifest':
             logs.sort(key=lambda log: str(log.get('manifest_number') or '').upper())
+
+        # Determine facility-wide active 3-digit ticket prefix from the most recent completed truck log
+        default_ticket_prefix = '543'
+        recent_truck = conn.execute('''
+            SELECT truck_id FROM truck_logs 
+            WHERE truck_id IS NOT NULL AND truck_id != ''
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+            ORDER BY id DESC LIMIT 1
+        ''').fetchone()
+        if recent_truck and recent_truck['truck_id']:
+            t_str = str(recent_truck['truck_id']).strip()
+            digits = re.findall(r'^\d{3}', t_str)
+            if digits:
+                default_ticket_prefix = digits[0]
         
     error_msg = request.args.get('error', '').strip()
     return render_template('yellow_entry.html', 
@@ -399,7 +413,34 @@ def yellow_entry():
                            selected_date=selected_date,
                            sort_mode=sort_mode,
                            error_msg=error_msg,
-                           today_str=date.today().isoformat())
+                           today_str=date.today().isoformat(),
+                           default_ticket_prefix=default_ticket_prefix)
+
+
+@chemist_bp.route('/api/check_ticket_duplicate')
+def check_ticket_duplicate():
+    ticket = request.args.get('ticket', '').strip().upper()
+    req_date = request.args.get('date', '').strip() or date.today().isoformat()
+    if not ticket:
+        return jsonify({'exists': False})
+    
+    with closing(get_db_connection()) as conn:
+        row = conn.execute('''
+            SELECT truck_id, manifest_number, test_status 
+            FROM truck_logs 
+            WHERE TRIM(UPPER(truck_id)) = ? 
+              AND date_received = ? 
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+            LIMIT 1
+        ''', (ticket, req_date)).fetchone()
+        
+        if row:
+            return jsonify({
+                'exists': True, 
+                'truck_id': row['truck_id'], 
+                'manifest_number': row['manifest_number'] or 'N/A'
+            })
+        return jsonify({'exists': False})
 
 
 @chemist_bp.route('/submit_yellow_entry', methods=['POST'])

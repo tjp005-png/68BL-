@@ -708,6 +708,49 @@ class TestPortalCoreSuite(unittest.TestCase):
 
         conn.close()
 
+    def test_18_yellow_entry_prefix_and_duplicate_check(self):
+        """Verify Yellow Entry default 3-digit prefix extraction and live duplicate ticket API endpoint"""
+        conn = original_connect(TEST_DB_PATH)
+        today_str = date.today().isoformat()
+        
+        conn.execute('''
+            INSERT INTO truck_logs (truck_id, manifest_number, gross_weight, date_received, test_status)
+            VALUES ('543501', 'MAN-TEST-543', 45000.0, ?, 'COMPLETED')
+        ''', (today_str,))
+        conn.execute('''
+            INSERT INTO truck_logs (truck_id, manifest_number, gross_weight, date_received, test_status)
+            VALUES ('543502', 'MAN-VOID-543', 40000.0, ?, 'VOID')
+        ''', (today_str,))
+        conn.commit()
+        conn.close()
+
+        # 1. Verify /yellow_entry page renders and includes default_ticket_prefix
+        res_page = self.client.get(f'/yellow_entry?date={today_str}')
+        self.assertEqual(res_page.status_code, 200)
+        self.assertIn(b'543', res_page.data)
+        self.assertIn(b'ticketPrefixBadge', res_page.data)
+        self.assertIn(b'ticketNumberInput', res_page.data)
+
+        # 2. Check duplicate for active ticket 543501 -> True
+        res_dup = self.client.get(f'/api/check_ticket_duplicate?ticket=543501&date={today_str}')
+        self.assertEqual(res_dup.status_code, 200)
+        dup_data = json.loads(res_dup.data)
+        self.assertTrue(dup_data.get('exists'))
+        self.assertEqual(dup_data.get('manifest_number'), 'MAN-TEST-543')
+
+        # 3. Check duplicate for void ticket 543502 -> False (voids are excluded)
+        res_void_dup = self.client.get(f'/api/check_ticket_duplicate?ticket=543502&date={today_str}')
+        self.assertEqual(res_void_dup.status_code, 200)
+        void_data = json.loads(res_void_dup.data)
+        self.assertFalse(void_data.get('exists'))
+
+        # 4. Check duplicate for non-existent ticket 543999 -> False
+        res_non = self.client.get(f'/api/check_ticket_duplicate?ticket=543999&date={today_str}')
+        self.assertEqual(res_non.status_code, 200)
+        non_data = json.loads(res_non.data)
+        self.assertFalse(non_data.get('exists'))
+
+
 
 if __name__ == '__main__':
     print("=" * 70)
