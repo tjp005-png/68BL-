@@ -369,6 +369,47 @@ class TestPortalCoreSuite(unittest.TestCase):
         self.assertEqual(truck['test_assigned'], 'LAS (Large Bulk)')
         conn.close()
 
+    # -------------------------------------------------------------
+    # 15. TASK 8: NUMERIC PROFILE ID REPORT TONNAGE & NORMALIZATION
+    # -------------------------------------------------------------
+    def test_15_numeric_profile_reports_and_normalization(self):
+        """Verify numeric profile IDs (e.g., 3125319) are accepted in is_valid_profile_entry and counted in /reports tonnage"""
+        from routes_reports import is_valid_profile_entry
+
+        # Test is_valid_profile_entry validation
+        self.assertTrue(is_valid_profile_entry('3125319'), "5+ digit numeric profile must be accepted")
+        self.assertTrue(is_valid_profile_entry('3125319.0'), "Numeric profile with trailing .0 must be accepted")
+        self.assertTrue(is_valid_profile_entry('CH2951500'), "Alphanumeric profile must be accepted")
+        self.assertFalse(is_valid_profile_entry('22.45'), "True decimal weights must be rejected")
+        self.assertFalse(is_valid_profile_entry('14.52'), "Decimal weights must be rejected")
+        self.assertFalse(is_valid_profile_entry('35'), "Short integerWMU/row numbers must be rejected")
+        self.assertFalse(is_valid_profile_entry('1234'), "Pure numeric < 5 digits must be rejected")
+        self.assertFalse(is_valid_profile_entry('TOTAL'), "Header strings must be rejected")
+
+        # Test database-backed /reports includes numeric profile tonnage
+        today_iso = date.today().isoformat()
+        conn = get_db_connection()
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage)
+            VALUES ('3125319', 'Numeric Gen Inc', 'ACTIVE', 'CBP', 15.0)
+        ''')
+        conn.execute('''
+            INSERT INTO truck_logs (manifest_number, load_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, date_received, test_status)
+            VALUES ('M-NUM-1', 'L-NUM-1', '3125319', 80000, 30000, 25.0, '35-7', ?, 'WEIGHED OUT')
+        ''', (today_iso,))
+        conn.execute('''
+            INSERT OR REPLACE INTO daily_schedule (schedule_date, profile_number, load_count)
+            VALUES (?, '3125319.0', 1)
+        ''', (today_iso,))
+        conn.commit()
+        conn.close()
+
+        res = self.client.get(f'/reports?date={today_iso}')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn('3125319', html, "Numeric profile 3125319 must be rendered in the daily report table")
+
+
 if __name__ == '__main__':
     print("=" * 70)
     print(" [QA-TEST] TRUCK LOG & WASTE OPERATIONS PORTAL PRE-LEAVE QA SUITE")

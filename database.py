@@ -481,6 +481,8 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
     import re
     
     clean_profile = str(profile_number).strip().upper()
+    if clean_profile.endswith('.0') and clean_profile[:-2].isdigit():
+        clean_profile = clean_profile[:-2]
     excel_path = excel_path or (shared_state.get_master_excel_path() if hasattr(shared_state, 'get_master_excel_path') else shared_state.MASTER_EXCEL_PATH)
     
     row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
@@ -513,7 +515,8 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
             enrich_profile_from_wvi(conn, clean_profile, commit=commit)
             return row
             
-        matching = df[df[prof_col].astype(str).str.strip().str.upper() == clean_profile]
+        normalized_col = df[prof_col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
+        matching = df[normalized_col == clean_profile]
         if matching.empty:
             raise ValueError(f"Profile {clean_profile} not found in Excel")
             

@@ -854,11 +854,18 @@ def is_valid_profile_entry(prof):
     import re
     if not prof: return False
     p = str(prof).strip().upper()
-    if p in ['TOTAL', 'TOTALS', 'APPROVAL #', 'APPROVAL#', 'NONE', 'N/A', '']:
+    # Strip trailing .0 from Excel float-converted numeric profile IDs
+    if p.endswith('.0') and p[:-2].isdigit():
+        p = p[:-2]
+    if p in ['TOTAL', 'TOTALS', 'APPROVAL #', 'APPROVAL#', 'NONE', 'N/A', 'NULL', 'NAN', '']:
         return False
     if any(k in p for k in ['TONNAGE', 'FOAM', 'INFO', 'REPORT', 'RECEIVED', 'PPM', 'MANIFEST', 'WEIGHT', 'POUNDS', 'TONS', 'AVERAGE']):
         return False
-    if re.match(r'^\d+(\.\d+)?$', p):
+    # Reject true decimal numbers (e.g., stray weights like "22.45" in Excel sheets)
+    if re.match(r'^\d+\.\d+$', p):
+        return False
+    # Reject short stray integers (< 5 digits) if purely numeric, but allow 5+ digit numeric profile IDs
+    if p.isdigit() and len(p) < 5:
         return False
     if len(p) < 4:
         return False
@@ -1038,6 +1045,8 @@ def reports():
         schedule_dict = {}
         for row in sched_data:
             prof_clean = str(row['profile_number'] or '').strip().upper()
+            if prof_clean.endswith('.0') and prof_clean[:-2].isdigit():
+                prof_clean = prof_clean[:-2]
             schedule_dict[prof_clean] = schedule_dict.get(prof_clean, 0) + row['sched_loads']
         total_scheduled = sum(schedule_dict.values())
         
@@ -1102,6 +1111,8 @@ def reports():
                         if header_found and approval_col_idx is not None and len(r_vals) > approval_col_idx:
                             raw_prof = r_vals[approval_col_idx]
                             prof_clean = str(raw_prof or '').strip().upper()
+                            if prof_clean.endswith('.0') and prof_clean[:-2].isdigit():
+                                prof_clean = prof_clean[:-2]
                             if is_valid_profile_entry(prof_clean):
                                 voc_actual_dict[prof_clean] = voc_actual_dict.get(prof_clean, 0) + 1
                 wb.close()
@@ -1117,7 +1128,9 @@ def reports():
     actual_profiles = set()
     for a in actual_data:
         prof = str(a['profile_number'] or '').strip().upper()
-        if not is_valid_profile_entry(prof):
+        if prof.endswith('.0') and prof[:-2].isdigit():
+            prof = prof[:-2]
+        if not prof or prof in ['NONE', 'N/A', 'VOID / NOT ISSUED', 'SYSTEM SAFEGUARD']:
             continue
 
         actual_profiles.add(prof)
