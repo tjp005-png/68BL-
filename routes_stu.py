@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, send_file, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, send_file, jsonify, session
 from datetime import date, datetime
 from contextlib import closing
 from io import BytesIO
@@ -17,6 +17,7 @@ stu_bp = Blueprint('stu_bp', __name__)
 def stu_hub():
     view = request.args.get('view', 'pipeline')  # 'pipeline' or 'inventory'
     category = request.args.get('category', 'All')
+    vpi_summary = session.pop('vpi_import_summary', None)
     
     with closing(get_db_connection()) as conn:
         # Get active pipeline loads
@@ -27,7 +28,7 @@ def stu_hub():
             UNION
             SELECT DISTINCT job_id
             FROM drum_inventory
-            WHERE process_type = 'PENDING SAMPLING' AND job_id IS NOT NULL
+            WHERE UPPER(TRIM(process_type)) = 'PENDING SAMPLING' AND job_id IS NOT NULL
         ''').fetchall()
         
         pipeline_loads = []
@@ -207,7 +208,8 @@ def stu_hub():
                            category=category, 
                            last_upload=last_upload,
                            las_trucks=las_trucks,
-                           process_types=process_types)
+                           process_types=process_types,
+                           vpi_summary=vpi_summary)
 
 @stu_bp.route('/stu/inventory')
 def stu_inventory():
@@ -321,27 +323,40 @@ def upload_vpi():
     if 'vpi_file' not in request.files: return "No file uploaded", 400
     file = request.files['vpi_file']
     if file.filename == '': return "No file selected", 400
+    
+    filename = file.filename.lower()
     try:
-        df = pd.read_csv(file)
+        if filename.endswith('.csv'):
+            try:
+                df = pd.read_csv(file, encoding='utf-8')
+            except UnicodeDecodeError:
+                file.seek(0)
+                df = pd.read_csv(file, encoding='latin1')
+        elif filename.endswith(('.xlsx', '.xls')):
+            df = pd.read_excel(file)
+        else:
+            return "Error: Unsupported file format. Please upload a .csv, .xlsx, or .xls file.", 400
+            
         df.columns = [str(c).strip() for c in df.columns]
         
         required = ['Track No', 'Process Type', 'Weight', 'pH', 'Inb Prof', 'Age', 'Type']
         if not all(col in df.columns for col in required): 
-            return "Error: Uploaded CSV is missing required columns from WIN.", 400
+            return "Error: Uploaded file is missing required columns from WIN.", 400
             
-        df['Process Type'] = df['Process Type'].astype(str).str.strip().str.lower()
-        df['Inb Prof'] = df['Inb Prof'].astype(str).str.strip().str.lower()
-        df['Type'] = df['Type'].astype(str).str.strip().str.lower() 
+        df['Process Type'] = df['Process Type'].astype(str).str.strip().str.upper()
+        df['Inb Prof'] = df['Inb Prof'].astype(str).str.strip().str.upper()
+        df['Type'] = df['Type'].astype(str).str.strip().str.upper()
+        df['Track No'] = df['Track No'].astype(str).str.strip().str.upper()
         
         with closing(get_db_connection()) as conn:
             df['Weight'] = pd.to_numeric(df['Weight'], errors='coerce').fillna(0)
             
-            # Now apply exclusions and filtering
-            df = df[~df['Process Type'].isin(['=', 'nan', ''])]
+            # Apply exclusions and filtering
+            df = df[~df['Process Type'].isin(['=', 'NAN', '', 'NONE'])]
             
             # Exclude bulk loads (weight > 5000 lbs) EXCEPT if it is a put pile
             is_heavy = df['Weight'] > 5000
-            is_put_pile = df['Process Type'].str.contains('put', na=False)
+            is_put_pile = df['Process Type'].str.contains('PUT', na=False)
             
             df = df[~(is_heavy & ~is_put_pile)]
             
@@ -354,7 +369,7 @@ def upload_vpi():
             active_jobs_rows = conn.execute('''
                 SELECT DISTINCT job_id FROM drum_lab_queue WHERE status != 'FINAL CODED' AND job_id IS NOT NULL
                 UNION
-                SELECT DISTINCT job_id FROM drum_inventory WHERE process_type = 'PENDING SAMPLING' AND job_id IS NOT NULL
+                SELECT DISTINCT job_id FROM drum_inventory WHERE UPPER(TRIM(process_type)) = 'PENDING SAMPLING' AND job_id IS NOT NULL
             ''').fetchall()
             active_job_ids = {row[0] for row in active_jobs_rows if row[0]}
 
@@ -366,51 +381,38 @@ def upload_vpi():
                 print(f"Error fetching existing drums: {ex}")
                 existing_drums = []
                 
+            existing_map = {str(d['track_no']).strip().upper(): d for d in existing_drums if d.get('track_no')}
+            existing_tracks_upper = set(existing_map.keys())
+
             conn.execute('DELETE FROM drum_inventory')
             
             # Query profiles database to map voc_percentage
-            profiles_df = pd.read_sql_query("SELECT LOWER(profile_number) as profile_number, voc_percentage FROM profiles", conn)
-            
-            # Map VOC percentage
+            profiles_df = pd.read_sql_query("SELECT UPPER(TRIM(profile_number)) as profile_number, voc_percentage FROM profiles", conn)
             voc_dict = dict(zip(profiles_df['profile_number'], profiles_df['voc_percentage']))
             df['voc_ppm'] = pd.to_numeric(df['Inb Prof'].map(voc_dict), errors='coerce').fillna(0.0)
             df['voc_weight'] = df['Weight'] * df['voc_ppm']
             
             if 'Area' in df.columns:
                 df['location'] = df['Area'].astype(str).str.strip().str.replace("'", "")
-                df['location'] = df['location'].replace({'nan': None, 'None': None, '': None})
+                df['location'] = df['location'].replace({'nan': None, 'None': None, '': None, 'NAN': None})
             else:
                 df['location'] = None
 
             if 'Last Scan Date' in df.columns:
-                df['last_scan_date'] = df['Last Scan Date'].astype(str).str.strip().str.replace("nan", "")
+                df['last_scan_date'] = df['Last Scan Date'].astype(str).str.strip().str.replace("nan", "").str.replace("NAN", "")
             else:
                 df['last_scan_date'] = None
                 
-            statuses = ['PLANT RECEIVED' if str(pt).strip().lower() == 'pending sampling' else 'FINAL CODED' for pt in df['Process Type']]
+            statuses = ['PLANT RECEIVED' if str(pt).strip().upper() == 'PENDING SAMPLING' else 'FINAL CODED' for pt in df['Process Type']]
             cleaned_data = list(zip(df['Track No'], df['Inb Prof'], df['Process Type'], df['Weight'], df['pH'], df['Age'], df['voc_ppm'], df['voc_weight'], [date.today().isoformat()]*len(df), statuses, df['location'], df['last_scan_date']))
             conn.executemany("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", cleaned_data)
             
-            # Re-apply preserved statuses and re-insert missing ones (if recent or active in pipeline)
+            # Re-apply preserved statuses and re-insert missing ones (if active in pipeline)
             imported_tracks_upper = {str(t).strip().upper() for t in df['Track No']}
-            today = date.today()
-
-            def is_recent_import(import_date_str):
-                if not import_date_str:
-                    return True
-                import_date_str = str(import_date_str).strip()
-                for fmt in ('%Y-%m-%d', '%m/%d/%Y', '%Y/%m/%d', '%m/%d/%y'):
-                    try:
-                        dt = datetime.strptime(import_date_str, fmt).date()
-                        return (today - dt).days <= 3
-                    except ValueError:
-                        continue
-                return True
             
-            for p in existing_drums:
-                track_upper = str(p['track_no']).strip().upper()
+            for track_upper, p in existing_map.items():
                 if track_upper in imported_tracks_upper:
-                    # Preserve job_id and manifest if drum is already assigned to a load
+                    # 1. Preserve job_id and manifest if drum is already assigned to a load
                     if p.get('job_id') or p.get('manifest'):
                         conn.execute("""
                             UPDATE drum_inventory 
@@ -418,31 +420,43 @@ def upload_vpi():
                             WHERE TRIM(UPPER(track_no)) = ?
                         """, (p.get('job_id'), p.get('manifest'), track_upper))
 
-                    # Update reject_notes and outgoing_manifest.
-                    if p.get('status') == 'REJECTED':
+                    # 2. Preserve operator status:
+                    prev_status = p.get('status')
+                    if prev_status == 'REJECTED':
                         conn.execute("""
                             UPDATE drum_inventory 
                             SET status = 'REJECTED', reject_notes = ?, outgoing_manifest = ? 
                             WHERE TRIM(UPPER(track_no)) = ?
                         """, (p.get('reject_notes'), p.get('outgoing_manifest'), track_upper))
-                    elif p.get('status') in ('RESAMPLE', 'MISSING'):
-                        curr_pt = conn.execute("SELECT process_type FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ?", (track_upper,)).fetchone()
-                        if curr_pt and str(curr_pt[0]).strip().lower() == 'pending sampling':
+                    elif prev_status in ('PASS', 'FAIL'):
+                        conn.execute("""
+                            UPDATE drum_inventory SET status = ? WHERE TRIM(UPPER(track_no)) = ?
+                        """, (prev_status, track_upper))
+                    elif prev_status in ('RESAMPLE', 'MISSING'):
+                        # If drum was pending sampling and has now transitioned to a coded WIN process type,
+                        # allow it to graduate to FINAL CODED; otherwise keep the RESAMPLE/MISSING flag.
+                        curr_row = conn.execute("SELECT process_type FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ?", (track_upper,)).fetchone()
+                        curr_pt = str(curr_row[0] or '').strip().upper() if curr_row else ''
+                        prev_pt = str(p.get('process_type') or '').strip().upper()
+                        if not (prev_pt == 'PENDING SAMPLING' and curr_pt != 'PENDING SAMPLING'):
                             conn.execute("""
                                 UPDATE drum_inventory SET status = ? WHERE TRIM(UPPER(track_no)) = ?
-                            """, (p['status'], track_upper))
+                            """, (prev_status, track_upper))
+                    elif prev_status == 'DELETED':
+                        conn.execute("""
+                            UPDATE drum_inventory SET status = 'DELETED' WHERE TRIM(UPPER(track_no)) = ?
+                        """, (track_upper,))
                 else:
                     # Drum was NOT in the newly uploaded VPI feed
                     job_id = p.get('job_id')
                     status_val = p.get('status')
-                    is_pending_sampling = str(p.get('process_type', '')).strip().lower() == 'pending sampling'
+                    is_pending_sampling = str(p.get('process_type', '')).strip().upper() == 'PENDING SAMPLING'
                     is_active_pipeline = bool(is_pending_sampling or (job_id and job_id in active_job_ids))
                     is_flagged_status = status_val in ('MISSING', 'RESAMPLE')
                     
                     # Only preserve drums that are:
                     # 1. Part of an active sampling pipeline load (pending lab/WIN coding)
                     # 2. Explicitly flagged as MISSING or RESAMPLE by operators
-                    # Regular inventory / FINAL CODED drums that dropped off the VPI feed are cleanly removed.
                     if is_active_pipeline or is_flagged_status:
                         loc_val = p.get('location')
                         final_status = status_val if status_val is not None else 'PLANT RECEIVED'
@@ -458,6 +472,21 @@ def upload_vpi():
                             p['import_date'], p.get('job_id'), final_status, p.get('reject_notes'), 
                             p.get('outgoing_manifest'), loc_val, p.get('last_scan_date')
                         ))
+
+            # Store import summary metrics in session for the UI banner
+            new_tracks_count = len(imported_tracks_upper - existing_tracks_upper)
+            preserved_count = len([t for t in existing_tracks_upper if t not in imported_tracks_upper and (
+                str(existing_map[t].get('process_type', '')).strip().upper() == 'PENDING SAMPLING' or
+                existing_map[t].get('status') in ('MISSING', 'RESAMPLE') or
+                (existing_map[t].get('job_id') and existing_map[t].get('job_id') in active_job_ids)
+            )])
+            total_active = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE status != 'DELETED'").fetchone()[0]
+            session['vpi_import_summary'] = {
+                'total_imported': len(df),
+                'new_drums': new_tracks_count,
+                'preserved_pipeline': preserved_count,
+                'total_active': total_active
+            }
                 
             conn.commit()
     except Exception as e: 
@@ -557,7 +586,7 @@ def drum_action():
             drum = conn.execute("SELECT status, process_type FROM drum_inventory WHERE id = ?", (drum_id,)).fetchone()
             if drum:
                 if drum['status'] == 'RESAMPLE':
-                    new_status = 'PLANT RECEIVED' if drum['process_type'] == 'PENDING SAMPLING' else 'FINAL CODED'
+                    new_status = 'PLANT RECEIVED' if str(drum['process_type']).strip().upper() == 'PENDING SAMPLING' else 'FINAL CODED'
                 else:
                     new_status = 'RESAMPLE'
                 conn.execute("UPDATE drum_inventory SET status = ? WHERE id = ?", (new_status, drum_id))
@@ -576,7 +605,14 @@ def drum_action():
         conn.commit()
         
     if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-        return jsonify({"status": "success", "drum_id": drum_id, "action": action, "new_status": new_status})
+        return jsonify({
+            "status": "success", 
+            "drum_id": drum_id, 
+            "action": action, 
+            "new_status": new_status,
+            "reject_notes": notes,
+            "outgoing_manifest": manifest
+        })
     return redirect(url_for('stu_bp.stu_hub', view='inventory'))
 
 @stu_bp.route('/stu/put_pile_action', methods=['POST'])
@@ -599,7 +635,7 @@ def put_pile_action():
         conn.commit()
         
     if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-        return jsonify({"status": "success", "drum_id": drum_id, "action": action})
+        return jsonify({"status": "success", "drum_id": drum_id, "action": action, "new_status": action})
     return redirect(url_for('stu_bp.stu_hub', view='inventory'))
 
 @stu_bp.route('/stu/bulk_resample', methods=['POST'])
@@ -624,7 +660,7 @@ def bulk_resample():
                 process_type = drum['process_type']
                 
                 if current_status == 'RESAMPLE':
-                    new_status = 'PLANT RECEIVED' if process_type == 'PENDING SAMPLING' else 'FINAL CODED'
+                    new_status = 'PLANT RECEIVED' if str(process_type).strip().upper() == 'PENDING SAMPLING' else 'FINAL CODED'
                 else:
                     new_status = 'RESAMPLE'
                     

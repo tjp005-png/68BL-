@@ -348,7 +348,7 @@ class TestSTURedesignFlow(unittest.TestCase):
         # The new drum DRUM-NEW should be in inventory with status 'FINAL CODED'
         row_new = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'DRUM-NEW'").fetchone()
         self.assertIsNotNone(row_new)
-        self.assertEqual(row_new['process_type'], 'direct land haz')
+        self.assertEqual(row_new['process_type'], 'DIRECT LAND HAZ')
         self.assertEqual(row_new['location'], 'Area-51')
         self.assertEqual(row_new['status'], 'FINAL CODED')
         self.assertEqual(row_new['last_scan_date'], scan_date_4_days_ago)
@@ -366,7 +366,7 @@ class TestSTURedesignFlow(unittest.TestCase):
         # Verify that DRUM-HEAVY-PUT was imported (since it is a put pile)
         row_heavy_put = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'DRUM-HEAVY-PUT'").fetchone()
         self.assertIsNotNone(row_heavy_put)
-        self.assertEqual(row_heavy_put['process_type'], 'put pile')
+        self.assertEqual(row_heavy_put['process_type'], 'PUT PILE')
 
         # Verify that drum-rejected-in-vpi preserved its REJECTED status and notes
         row_rejected_in = conn.execute("SELECT * FROM drum_inventory WHERE TRIM(UPPER(track_no)) = 'DRUM-REJECTED-IN-VPI'").fetchone()
@@ -674,6 +674,104 @@ class TestSTURedesignFlow(unittest.TestCase):
             'status': 'ACTIVE'
         })
         self.assertIn(res.status_code, [200, 302])
+
+    def test_vpi_enhancements_and_hub_features(self):
+        """Verify VPI Excel upload, operator status preservation (PASS, FAIL, RESAMPLE, MISSING, DELETED), KPI bar, and shared modals."""
+        import io
+        import pandas as pd
+        from datetime import date
+
+        # 1. Populate initial inventory with operator statuses
+        conn = original_connect(TEST_DB_PATH)
+        today_str = date.today().isoformat()
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, reject_notes, outgoing_manifest) VALUES ('DRUM-PASS', 'PROF-1', 'PUT PILE', 450, 7.0, 5, 10, 4500, ?, 'PASS', 'PILE-A', '2026-10-10', NULL, NULL)", (today_str,))
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, reject_notes, outgoing_manifest) VALUES ('DRUM-FAIL', 'PROF-1', 'PUT PILE', 450, 7.0, 5, 10, 4500, ?, 'FAIL', 'PILE-B', '2026-10-10', NULL, NULL)", (today_str,))
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, reject_notes, outgoing_manifest) VALUES ('DRUM-RESAMPLE', 'PROF-2', 'STABSOLIDS 1', 500, 8.5, 35, 20, 10000, ?, 'RESAMPLE', 'BAY-1', '2026-10-01', NULL, NULL)", (today_str,))
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, reject_notes, outgoing_manifest) VALUES ('DRUM-MISSING', 'PROF-2', 'STABSOLIDS 1', 500, 8.5, 12, 20, 10000, ?, 'MISSING', 'BAY-2', '2026-10-05', NULL, NULL)", (today_str,))
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, reject_notes, outgoing_manifest) VALUES ('DRUM-DELETED', 'PROF-2', 'STABSOLIDS 1', 500, 8.5, 10, 20, 10000, ?, 'DELETED', 'BAY-3', '2026-10-08', NULL, NULL)", (today_str,))
+        conn.commit()
+        conn.close()
+
+        # 2. Test uploading Excel (.xlsx) file with these tracks + a new container
+        df_excel = pd.DataFrame([
+            {'Track No': 'DRUM-PASS', 'Process Type': 'PUT PILE', 'Weight': 450, 'pH': 7.0, 'Inb Prof': 'PROF-1', 'Age': 6, 'Type': 'DM', 'Area': 'PILE-A', 'Last Scan Date': '2026-10-11'},
+            {'Track No': 'DRUM-FAIL', 'Process Type': 'PUT PILE', 'Weight': 450, 'pH': 7.0, 'Inb Prof': 'PROF-1', 'Age': 6, 'Type': 'DM', 'Area': 'PILE-B', 'Last Scan Date': '2026-10-11'},
+            {'Track No': 'DRUM-RESAMPLE', 'Process Type': 'STABSOLIDS 1', 'Weight': 500, 'pH': 8.5, 'Inb Prof': 'PROF-2', 'Age': 36, 'Type': 'DM', 'Area': 'BAY-1', 'Last Scan Date': '2026-10-02'},
+            {'Track No': 'DRUM-MISSING', 'Process Type': 'STABSOLIDS 1', 'Weight': 500, 'pH': 8.5, 'Inb Prof': 'PROF-2', 'Age': 13, 'Type': 'DM', 'Area': 'BAY-2', 'Last Scan Date': '2026-10-06'},
+            {'Track No': 'DRUM-DELETED', 'Process Type': 'STABSOLIDS 1', 'Weight': 500, 'pH': 8.5, 'Inb Prof': 'PROF-2', 'Age': 11, 'Type': 'DM', 'Area': 'BAY-3', 'Last Scan Date': '2026-10-09'},
+            {'Track No': 'DRUM-BRAND-NEW', 'Process Type': 'SOLIDIFY NORMAL', 'Weight': 400, 'pH': 6.5, 'Inb Prof': 'PROF-3', 'Age': 1, 'Type': 'DM', 'Area': 'PAD-4', 'Last Scan Date': '2026-10-16'},
+        ])
+        excel_buf = io.BytesIO()
+        df_excel.to_excel(excel_buf, index=False)
+        excel_buf.seek(0)
+
+        data = {'vpi_file': (excel_buf, 'daily_vpi.xlsx')}
+        res = self.client.post('/upload_vpi', data=data, content_type='multipart/form-data')
+        self.assertEqual(res.status_code, 302)
+
+        # 3. Verify statuses were preserved across Excel import
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        r_pass = conn.execute("SELECT status FROM drum_inventory WHERE track_no = 'DRUM-PASS'").fetchone()
+        self.assertEqual(r_pass['status'], 'PASS', "Put pile PASS status must be preserved on VPI re-import")
+
+        r_fail = conn.execute("SELECT status FROM drum_inventory WHERE track_no = 'DRUM-FAIL'").fetchone()
+        self.assertEqual(r_fail['status'], 'FAIL', "Put pile FAIL status must be preserved on VPI re-import")
+
+        r_resample = conn.execute("SELECT status FROM drum_inventory WHERE track_no = 'DRUM-RESAMPLE'").fetchone()
+        self.assertEqual(r_resample['status'], 'RESAMPLE', "RESAMPLE status must be preserved on VPI re-import")
+
+        r_missing = conn.execute("SELECT status FROM drum_inventory WHERE track_no = 'DRUM-MISSING'").fetchone()
+        self.assertEqual(r_missing['status'], 'MISSING', "MISSING status must be preserved on VPI re-import")
+
+        r_deleted = conn.execute("SELECT status FROM drum_inventory WHERE track_no = 'DRUM-DELETED'").fetchone()
+        self.assertEqual(r_deleted['status'], 'DELETED', "DELETED status must be preserved on VPI re-import")
+
+        r_new = conn.execute("SELECT status, process_type FROM drum_inventory WHERE track_no = 'DRUM-BRAND-NEW'").fetchone()
+        self.assertEqual(r_new['status'], 'FINAL CODED')
+        self.assertEqual(r_new['process_type'], 'SOLIDIFY NORMAL')
+        conn.close()
+
+        # 4. Verify STU Hub HTML renders the search bar, pills, KPI bar, and shared modals
+        hub_res = self.client.get('/stu/hub?view=inventory')
+        self.assertEqual(hub_res.status_code, 200)
+        html = hub_res.data.decode('utf-8')
+
+        self.assertIn('id="inventorySearch"', html, "Must render live search input")
+        self.assertIn('id="groupPillsContainer"', html, "Must render operational group filter pills")
+        self.assertIn('id="kpi-visible-count"', html, "Must render KPI visible count")
+        self.assertIn('id="kpi-total-lbs"', html, "Must render KPI total lbs")
+        self.assertIn('id="kpi-voc-weight"', html, "Must render KPI VOC weight")
+        self.assertIn('id="kpi-aging-30"', html, "Must render KPI aging count")
+        self.assertIn('id="sharedRejectDrumModal"', html, "Must render shared reject drum modal")
+        self.assertIn('id="sharedFailPileModal"', html, "Must render shared fail put pile modal")
+        self.assertIn('VPI Import Summary:', html, "Must render VPI summary alert banner")
+
+        # 5. Verify shared AJAX modal endpoints
+        # A) Reject Drum AJAX
+        rej_res = self.client.post('/stu/drum_action', data={
+            'drum_id': r_new['id'] if 'id' in r_new.keys() else 1,
+            'action': 'REJECT',
+            'outgoing_manifest': 'MAN-999888',
+            'reject_notes': 'High solids / damaged bung'
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(rej_res.status_code, 200)
+        rej_json = rej_res.get_json()
+        self.assertEqual(rej_json['status'], 'success')
+        self.assertEqual(rej_json['new_status'], 'REJECTED')
+        self.assertEqual(rej_json['outgoing_manifest'], 'MAN-999888')
+
+        # B) Fail Put Pile AJAX
+        fail_res = self.client.post('/stu/put_pile_action', data={
+            'drum_id': 1,
+            'action': 'FAIL',
+            'recipe': 'Add 20% cement + 5% fly ash',
+            'notes': 'Free liquids observed on perimeter'
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(fail_res.status_code, 200)
+        fail_json = fail_res.get_json()
+        self.assertEqual(fail_json['status'], 'success')
+        self.assertEqual(fail_json['action'], 'FAIL')
 
 if __name__ == '__main__':
     unittest.main()
