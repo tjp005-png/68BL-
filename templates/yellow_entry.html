@@ -649,17 +649,18 @@
                                         unitInput.value = '31';
                                     } else if (['CCS', 'CCSS'].includes(winCode) || winCode.includes('CCS')) {
                                         unitInput.value = 'STU';
-                                    } else if (['CBP', 'CNON'].includes(winCode) || winCode.startsWith('CBP') || winCode.includes('CNON')) {
+                                    } else if (['CBP', 'CNON', 'CBPR', 'CNO', 'CNIA'].includes(winCode) || winCode.startsWith('CBP') || winCode.includes('CNON') || winCode.includes('CBPR') || winCode.includes('CNO') || winCode.includes('CNIA')) {
                                         unitInput.value = '35-7';
                                     }
                                     toggleGridForUnit('cell_location', 'grid_location');
                                 }
 
+                                let masterVoc = data.voc_percentage;
+                                if (masterVoc === undefined || masterVoc === null || masterVoc === 'TBD' || masterVoc === 'None' || masterVoc === '' || masterVoc === '?') {
+                                    masterVoc = 0;
+                                }
+
                                 if (badge) {
-                                    let masterVoc = data.voc_percentage;
-                                    if (masterVoc === undefined || masterVoc === null || masterVoc === 'TBD' || masterVoc === 'None' || masterVoc === '' || masterVoc === '?') {
-                                        masterVoc = 0;
-                                    }
                                     badge.innerHTML = `<strong>Generator:</strong> ${data.generator || 'N/A'} &nbsp;|&nbsp; <strong>WIN:</strong> ${data.win_code || 'N/A'} &nbsp;|&nbsp; <strong>Master VOC:</strong> ${masterVoc} ppm${isLiquidBulk ? ' &nbsp;|&nbsp; <span class="text-danger fw-bold">⚠️ SPECIFIC GRAVITY REQUIRED</span>' : ''}`;
                                     badge.className = "alert alert-warning py-2 px-3 small mb-3 shadow-sm text-uppercase";
                                     badge.classList.remove('d-none');

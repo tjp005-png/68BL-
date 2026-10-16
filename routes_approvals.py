@@ -740,14 +740,20 @@ def api_profile_history(profile_number):
                 COALESCE(manifest_number, '---') AS manifest,
                 COALESCE(truck_id, load_number, '---') AS job_id,
                 COALESCE(date_received, time_in, '---') AS import_date,
-                COALESCE(net_weight, CASE WHEN (gross_weight > 0 AND exit_weight > 0) THEN (gross_weight - exit_weight) ELSE gross_weight END, 0) AS weight,
+                CASE
+                    WHEN net_weight IS NOT NULL AND net_weight > 0 THEN
+                        (CASE WHEN net_weight > 500 THEN net_weight ELSE net_weight * 2000.0 END)
+                    WHEN gross_weight > 0 AND exit_weight > 0 AND gross_weight > exit_weight THEN
+                        (gross_weight - exit_weight)
+                    ELSE COALESCE(gross_weight, 0)
+                END AS weight,
                 COALESCE(container_type, shipping_mode, 'Yellow Entry') AS process_type,
                 measured_ph AS ph,
                 measured_voc AS voc_ppm,
                 'Yellow / Bulk' AS load_source
             FROM truck_logs
             WHERE TRIM(UPPER(profile_number)) = ?
-              AND UPPER(COALESCE(test_status, '')) != 'VOID'
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
         ''', (clean_profile,)).fetchall()
 
         all_loads = [dict(l) for l in drum_loads] + [dict(l) for l in truck_loads]
@@ -1394,7 +1400,7 @@ def update_waste_acceptance_log():
                 conn.execute('''
                     UPDATE profiles 
                     SET expiration_date = CASE WHEN ? IS NOT NULL AND TRIM(?) != '' THEN ? ELSE expiration_date END,
-                        status = CASE WHEN ? IN ('Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE' ELSE status END,
+                        status = CASE WHEN ? IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE' ELSE status END,
                         last_synced_mtime = ?
                     WHERE TRIM(UPPER(profile_number)) = ?
                 ''', (expiration_date, expiration_date, expiration_date, status, excel_mtime, prof_key))
@@ -1986,14 +1992,20 @@ def export_profile_audit(profile_number):
                 COALESCE(manifest_number, '---') AS manifest,
                 COALESCE(truck_id, load_number, '---') AS job_id,
                 COALESCE(date_received, time_in, '---') AS import_date,
-                COALESCE(net_weight, CASE WHEN (gross_weight > 0 AND exit_weight > 0) THEN (gross_weight - exit_weight) ELSE gross_weight END, 0) AS weight,
+                CASE
+                    WHEN net_weight IS NOT NULL AND net_weight > 0 THEN
+                        (CASE WHEN net_weight > 500 THEN net_weight ELSE net_weight * 2000.0 END)
+                    WHEN gross_weight > 0 AND exit_weight > 0 AND gross_weight > exit_weight THEN
+                        (gross_weight - exit_weight)
+                    ELSE COALESCE(gross_weight, 0)
+                END AS weight,
                 COALESCE(container_type, shipping_mode, 'Yellow Entry') AS process_type,
                 cell_location,
                 grid_location,
                 'Yellow / Bulk' AS load_source
             FROM truck_logs
             WHERE TRIM(UPPER(profile_number)) = ?
-              AND UPPER(COALESCE(test_status, '')) != 'VOID'
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
         ''', (profile_clean,)).fetchall()
 
         def format_location(cell, grid):

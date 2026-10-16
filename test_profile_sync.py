@@ -14,6 +14,7 @@ os.environ['MASTERPROFILE_PATH'] = TEST_EXCEL_PATH
 import shared_state
 shared_state.DB_PATH = TEST_DB_PATH
 shared_state.MASTER_EXCEL_PATH = TEST_EXCEL_PATH
+shared_state.get_master_excel_path = lambda: TEST_EXCEL_PATH
 
 # Override database connection locally
 import database

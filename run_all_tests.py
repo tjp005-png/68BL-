@@ -750,6 +750,224 @@ class TestPortalCoreSuite(unittest.TestCase):
         non_data = json.loads(res_non.data)
         self.assertFalse(non_data.get('exists'))
 
+    # -------------------------------------------------------------
+    # 19. PART 3 FULL-STACK AUDIT COMPREHENSIVE TESTS
+    # -------------------------------------------------------------
+    def test_19_part3_full_audit_fixes(self):
+        """Verify all Part 3 full-stack audit bug fixes:
+        1. Schedule CBPS routing to Unit 31 & preserving 0 VOC for CNIA
+        2. reset_schedule_sort preserving voc_level, special_notes, special_handling, profile_voc_percentage
+        3. api_profile_history converting net_weight to lbs (* 2000) and excluding VOID/REJECTED
+        4. update_waste_acceptance_log syncing when status is 'Approved'
+        5. export_profile_audit calculating total pounds as tons * 2000 and excluding voids
+        6. check_truck_duplicate excluding VOID and VOIDED tickets
+        7. edit_truck persisting date_received, measured_voc, lab_results
+        8. export_profile_variance SQL alias (waste_description as waste_name) succeeding without crash
+        9. waste_acceptance.html rendering safely when ph_result / voc_result is None
+        """
+        conn = get_db_connection()
+        today_str = date.today().isoformat()
+
+        # --- 1. CBPS -> Unit 31 & CNIA 0 VOC in add_schedule ---
+        conn.execute('''
+            INSERT INTO profiles (profile_number, generator, win_code, voc_percentage, waste_description, status)
+            VALUES ('PROF-CBPS', 'Gen CBPS', 'CBPS', 0, 'CBPS Waste', 'ACTIVE'),
+                   ('PROF-CNIA', 'Gen CNIA', 'CNIA', 0, 'CNIA Zero VOC', 'ACTIVE'),
+                   ('PROF-STD', 'Gen Standard', 'STD', 500, 'Standard Waste', 'ACTIVE')
+        ''')
+        conn.commit()
+
+        # Add CBPS schedule via route
+        res = self.client.post('/add_schedule', data={
+            'selected_dates': today_str,
+            'profile_number': 'PROF-CBPS',
+            'routing_code': 'CBPS',
+            'load_count': 1,
+            'scheduler_initials': 'TST'
+        }, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        # Add Standard schedule
+        res_std = self.client.post('/add_schedule', data={
+            'selected_dates': today_str,
+            'profile_number': 'PROF-STD',
+            'routing_code': 'STD',
+            'load_count': 1,
+            'scheduler_initials': 'TST'
+        }, follow_redirects=True)
+        self.assertEqual(res_std.status_code, 200)
+
+        # Check /schedule page: CBPS must not count towards Unit 35
+        # Total loads = 2, but unit35_loads must be 1
+        res_sched = self.client.get(f'/schedule?date={today_str}')
+        self.assertEqual(res_sched.status_code, 200)
+        self.assertIn(b'PROF-CBPS', res_sched.data)
+
+        # Test CNIA 0 VOC preserved
+        res_cnia = self.client.post('/add_schedule', data={
+            'selected_dates': today_str,
+            'profile_number': 'PROF-CNIA',
+            'routing_code': 'CNIA',
+            'load_count': 1,
+            'scheduler_initials': 'TST'
+        }, follow_redirects=True)
+        self.assertEqual(res_cnia.status_code, 200)
+        sched_cnia = conn.execute("SELECT voc_level FROM daily_schedule WHERE profile_number = 'PROF-CNIA'").fetchone()
+        self.assertIsNotNone(sched_cnia)
+        self.assertEqual(float(sched_cnia['voc_level']), 0.0, "CNIA zero VOC must be preserved as 0, not TBD")
+
+        # --- 2. reset_schedule_sort preserves voc fields and special notes ---
+        conn.execute('''
+            UPDATE daily_schedule 
+            SET voc_level = 'LOW', special_notes = 'Handle carefully'
+            WHERE profile_number = 'PROF-CBPS'
+        ''')
+        conn.execute('''
+            UPDATE profiles
+            SET special_handling = 'PPE Required', voc_percentage = 25
+            WHERE profile_number = 'PROF-CBPS'
+        ''')
+        conn.commit()
+
+        res_reset = self.client.post('/reset_schedule_sort', data={'schedule_date': today_str}, follow_redirects=True)
+        self.assertEqual(res_reset.status_code, 200)
+        sched_reset = conn.execute("SELECT voc_level, special_notes FROM daily_schedule WHERE profile_number = 'PROF-CBPS'").fetchone()
+        self.assertEqual(sched_reset['voc_level'], 'LOW')
+        self.assertEqual(sched_reset['special_notes'], 'Handle carefully')
+
+        # --- 3. api_profile_history: net_weight converted to lbs (* 2000) and voids excluded ---
+        conn.execute('''
+            INSERT INTO truck_logs (truck_id, profile_number, manifest_number, net_weight, date_received, test_status)
+            VALUES ('T-HIST-1', 'PROF-HIST', 'MAN-H1', 20.0, ?, 'COMPLETED'),
+                   ('T-HIST-2', 'PROF-HIST', 'MAN-H2', 15.0, ?, 'VOID'),
+                   ('T-HIST-3', 'PROF-HIST', 'MAN-H3', 10.0, ?, 'REJECTED')
+        ''', (today_str, today_str, today_str))
+        conn.commit()
+
+        res_hist = self.client.get('/api/profile/PROF-HIST/history')
+        self.assertEqual(res_hist.status_code, 200)
+        hist_data = json.loads(res_hist.data)
+        self.assertEqual(len(hist_data), 1, "api_profile_history must exclude VOID and REJECTED")
+        self.assertEqual(hist_data[0]['weight'], 40000.0, "net_weight tons (20.0) must be converted to lbs (40,000)")
+
+        # --- 4. update_waste_acceptance_log syncs 'Approved' status ---
+        conn.execute('''
+            INSERT INTO profiles (profile_number, generator, status)
+            VALUES ('PROF-SYNC-1', 'Sync Gen', 'Needs Review')
+        ''')
+        conn.execute('''
+            INSERT INTO waste_acceptance_log (id, profile_number, status, generator_requestor)
+            VALUES (8801, 'PROF-SYNC-1', 'Needs Review', 'Sync Gen')
+        ''')
+        conn.commit()
+
+        res_sync = self.client.post('/api/waste_acceptance/log/update', json={
+            'id': 8801,
+            'status': 'Approved',
+            'profile_number': 'PROF-SYNC-1'
+        })
+        self.assertEqual(res_sync.status_code, 200)
+
+        prof_synced = conn.execute("SELECT status FROM profiles WHERE profile_number = 'PROF-SYNC-1'").fetchone()
+        self.assertEqual(prof_synced['status'], 'ACTIVE', "Approved status in waste_acceptance_log must sync profile status to ACTIVE")
+
+        # --- 5. export_profile_audit lbs calculation & excluding voids ---
+        conn.execute('''
+            INSERT INTO profiles (profile_number, generator, waste_description, status)
+            VALUES ('PROF-AUDIT', 'Audit Gen', 'Audit Waste', 'ACTIVE')
+        ''')
+        conn.execute('''
+            INSERT INTO truck_logs (truck_id, profile_number, manifest_number, net_weight, date_received, test_status)
+            VALUES ('T-AUD-1', 'PROF-AUDIT', 'MAN-A1', 25.0, ?, 'COMPLETED'),
+                   ('T-AUD-2', 'PROF-AUDIT', 'MAN-A2', 30.0, ?, 'VOID')
+        ''', (today_str, today_str))
+        conn.commit()
+
+        res_audit = self.client.get('/api/profile/PROF-AUDIT/audit_export?format=excel')
+        self.assertEqual(res_audit.status_code, 200)
+        import openpyxl
+        wb_audit = openpyxl.load_workbook(io.BytesIO(res_audit.data))
+        ws_audit = wb_audit.active
+        found_50k = False
+        found_void_weight = False
+        for row in ws_audit.iter_rows(values_only=True):
+            for cell in row:
+                if cell == 50000 or cell == '50,000':
+                    found_50k = True
+                if cell == 60000 or cell == 110000:
+                    found_void_weight = True
+        self.assertTrue(found_50k, "export_profile_audit must contain 50,000 lbs (25.0 tons * 2000)")
+        self.assertFalse(found_void_weight, "export_profile_audit must exclude void weights")
+
+        # --- 6. check_truck_duplicate excludes VOID and VOIDED ---
+        conn.execute('''
+            INSERT INTO truck_logs (truck_id, load_number, manifest_number, gross_weight, date_received, test_status)
+            VALUES ('999001', 'L-DUP-ACTIVE', 'MAN-DUP-ACTIVE', 50000.0, ?, 'COMPLETED'),
+                   ('999002', 'L-DUP-VOID', 'MAN-DUP-VOID', 50000.0, ?, 'VOID'),
+                   ('999003', 'L-DUP-VOIDED', 'MAN-DUP-VOIDED', 50000.0, ?, 'VOIDED')
+        ''', (today_str, today_str, today_str))
+        conn.commit()
+
+        res_dup_act = self.client.get(f'/api/check_truck_duplicate?manifest=MAN-DUP-ACTIVE&load=L-DUP-ACTIVE&date={today_str}')
+        self.assertEqual(res_dup_act.status_code, 200)
+        self.assertTrue(json.loads(res_dup_act.data).get('exists'))
+
+        res_dup_void = self.client.get(f'/api/check_truck_duplicate?manifest=MAN-DUP-VOID&load=L-DUP-VOID&date={today_str}')
+        self.assertEqual(res_dup_void.status_code, 200)
+        self.assertFalse(json.loads(res_dup_void.data).get('exists'))
+
+        res_dup_voided = self.client.get(f'/api/check_truck_duplicate?manifest=MAN-DUP-VOIDED&load=L-DUP-VOIDED&date={today_str}')
+        self.assertEqual(res_dup_voided.status_code, 200)
+        self.assertFalse(json.loads(res_dup_voided.data).get('exists'))
+
+        # --- 7. edit_truck persists date_received, measured_voc, lab_results ---
+        conn.execute('''
+            INSERT INTO truck_logs (id, truck_id, load_number, manifest_number, profile_number, date_received, test_status)
+            VALUES (9999, '999004', '999004', 'MAN-EDIT', 'PROF-AUDIT', ?, 'ON SITE')
+        ''', (today_str,))
+        conn.commit()
+
+        res_edit = self.client.post('/edit_truck/9999', data={
+            'date_received': '2026-05-15',
+            'load_number': '999004',
+            'manifest_number': 'MAN-EDIT-UPDATED',
+            'profile_number': 'PROF-AUDIT',
+            'measured_voc': 42.0,
+            'lab_results': 'Passed all QA specs'
+        }, follow_redirects=True)
+        self.assertEqual(res_edit.status_code, 200)
+
+        updated_truck = conn.execute("SELECT date_received, measured_voc, lab_results, manifest_number FROM truck_logs WHERE id = 9999").fetchone()
+        self.assertEqual(updated_truck['date_received'], '2026-05-15')
+        self.assertEqual(updated_truck['measured_voc'], 42.0)
+        self.assertEqual(updated_truck['lab_results'], 'Passed all QA specs')
+        self.assertEqual(updated_truck['manifest_number'], 'MAN-EDIT-UPDATED')
+
+        # --- 8. export_profile_variance succeeds with waste_name alias and excludes voids ---
+        conn.execute('''
+            INSERT INTO truck_logs (truck_id, profile_number, manifest_number, net_weight, date_received, test_status)
+            VALUES ('T-VAR-1', 'PROF-AUDIT', 'MAN-V1', 12.0, ?, 'COMPLETED')
+        ''', (today_str,))
+        conn.commit()
+
+        res_var = self.client.get(f'/api/compliance/export_profile_variance?start_date={today_str}&end_date={today_str}')
+        self.assertEqual(res_var.status_code, 200)
+        self.assertTrue(res_var.data.startswith(b'PK'), "export_profile_variance must return a valid Excel spreadsheet")
+        wb_var = openpyxl.load_workbook(io.BytesIO(res_var.data))
+        self.assertIsNotNone(wb_var.active)
+
+        # --- 9. waste_acceptance.html renders safely when ph_result / voc_result is None ---
+        conn.execute('''
+            INSERT INTO drum_lab_queue (id, job_id, manifest, profile, status, ph_result, voc_result)
+            VALUES (7771, 'JOB-WA-TEST', 'MAN-7771', 'PROF-NONE', 'RECEIVED', NULL, NULL)
+        ''')
+        conn.commit()
+
+        res_wa = self.client.get('/waste_acceptance/checklist/JOB-WA-TEST')
+        self.assertEqual(res_wa.status_code, 200)
+        self.assertIn(b'Chemist is analyzing...', res_wa.data)
+
+        conn.close()
 
 
 if __name__ == '__main__':

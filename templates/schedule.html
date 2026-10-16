@@ -668,7 +668,7 @@
                 let win = (row.getAttribute('data-win') || '').toUpperCase();
 
                 let isSTU = profile.includes('CCS') || win.includes('CCS') || profile.includes('DRUM') || win.includes('DRUM');
-                let isU31 = !isSTU && (profile.includes('CNOS') || win.includes('CNOS'));
+                let isU31 = !isSTU && (profile.includes('CNOS') || win.includes('CNOS') || profile.includes('CBPS') || win.includes('CBPS'));
 
                 if (isSTU) {
                     stu += count;
@@ -832,7 +832,7 @@
             let profileVal = (document.getElementById('profile_number').value || '').toUpperCase();
             let winVal = (document.getElementById('routing_code').value || '').toUpperCase();
             let isSTU = profileVal.includes('CCS') || winVal.includes('CCS') || profileVal.includes('DRUM') || winVal.includes('DRUM');
-            let isU31 = !isSTU && (profileVal.includes('CNOS') || winVal.includes('CNOS'));
+            let isU31 = !isSTU && (profileVal.includes('CNOS') || winVal.includes('CNOS') || profileVal.includes('CBPS') || winVal.includes('CBPS'));
             let isU35 = !isSTU && !isU31;
             
             if (isU35) {
@@ -901,7 +901,7 @@
         // 7. Multi-user WebSocket Sync
         const socket = io();
         socket.on('schedule_update', function(data) {
-            if (data.date === viewedDateStr) {
+            if (data.date === viewedDateStr || data.date === 'GLOBAL') {
                 if (!isDragging) {
                     window.location.reload();
                 } else {
@@ -999,7 +999,7 @@
             const difference = newLoads - oldLoads;
             
             let isSTU = profileVal.includes('CCS') || winVal.includes('CCS') || profileVal.includes('DRUM') || winVal.includes('DRUM');
-            let isU31 = !isSTU && (profileVal.includes('CNOS') || winVal.includes('CNOS'));
+            let isU31 = !isSTU && (profileVal.includes('CNOS') || winVal.includes('CNOS') || profileVal.includes('CBPS') || winVal.includes('CBPS'));
             let isU35 = !isSTU && !isU31;
             
             if (isU35 && difference > 0) {

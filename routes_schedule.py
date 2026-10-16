@@ -65,11 +65,11 @@ def schedule_portal():
             
         total_loads += count
         
-        # Calculate Unit 35 total (All except CNOS, CCS, and Drum)
+        # Calculate Unit 35 total (All except CNOS, CBPS, CCS, and Drum)
         prof_str = str(load.get('profile_number', '')).upper()
         win_str = str(load.get('routing_code', '')).upper()
         is_stu = 'CCS' in prof_str or 'CCS' in win_str or 'DRUM' in prof_str or 'DRUM' in win_str
-        is_u31 = not is_stu and ('CNOS' in prof_str or 'CNOS' in win_str)
+        is_u31 = not is_stu and any(c in prof_str or c in win_str for c in ('CNOS', 'CBPS'))
         if not is_stu and not is_u31:
             unit35_loads += count
         
@@ -77,15 +77,16 @@ def schedule_portal():
         voc_val = str(load.get('voc_level', '')).strip().upper()
         p_voc = load.get('profile_voc_percentage')
         p_voc_str = str(p_voc).strip().upper() if p_voc is not None else ''
+        is_cnia = ('CNIA' in win_str) or ('CNIA' in prof_str)
 
         if voc_val in ['NONE', '', '?', 'TBD', 'NULL']:
             if p_voc_str not in ['', 'NONE', 'NAN', 'NULL', 'TBD', '?']:
                 try:
                     load['voc_level'] = str(int(round(float(p_voc))))
                 except (ValueError, TypeError):
-                    load['voc_level'] = 'TBD'
+                    load['voc_level'] = '0' if is_cnia else 'TBD'
             else:
-                load['voc_level'] = 'TBD'
+                load['voc_level'] = '0' if is_cnia else 'TBD'
         else:
             load['voc_level'] = voc_val
 
@@ -217,16 +218,17 @@ def add_schedule():
         if not profile or profile['status'] == 'NOT FOUND':
             return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400
 
+        is_cnia = ('CNIA' in routing_code) or ('CNIA' in profile_number)
         submitted_voc = str(request.form.get('voc_level', '')).strip().upper()
         if submitted_voc in ['', 'TBD', 'NONE', '?']:
-            p_voc = profile.get('voc_percentage') if profile else None
-            if p_voc is not None and str(p_voc).strip().upper() not in ['', 'NONE', 'NAN', 'NULL']:
+            p_voc = profile['voc_percentage'] if (profile and 'voc_percentage' in profile.keys()) else None
+            if p_voc is not None and str(p_voc).strip().upper() not in ['', 'NONE', 'NAN', 'NULL', 'TBD', '?']:
                 try:
                     calc_voc = str(int(round(float(p_voc))))
                 except (ValueError, TypeError):
-                    calc_voc = 'TBD'
+                    calc_voc = '0' if is_cnia else 'TBD'
             else:
-                calc_voc = 'TBD'
+                calc_voc = '0' if is_cnia else 'TBD'
         else:
             calc_voc = submitted_voc
 
@@ -353,13 +355,16 @@ def reset_schedule_sort():
         with closing(get_db_connection()) as conn:
             daily_loads_raw = conn.execute('''
                 SELECT ds.id, ds.load_count, ds.profile_number, ds.routing_code, ds.order_index, ds.is_pinned, 
+                       ds.voc_level, ds.special_notes,
                        COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date, 
                        CASE 
                            WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
                            WHEN UPPER(TRIM(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
                            WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
                            ELSE p.status 
-                       END AS profile_status 
+                       END AS profile_status,
+                       p.special_handling,
+                       p.voc_percentage AS profile_voc_percentage
                 FROM daily_schedule ds
                 LEFT JOIN profiles p ON TRIM(UPPER(ds.profile_number)) = TRIM(UPPER(p.profile_number))
                 LEFT JOIN waste_acceptance_log w ON TRIM(UPPER(ds.profile_number)) = TRIM(UPPER(w.profile_number)) AND COALESCE(w.is_archived, 0) = 0

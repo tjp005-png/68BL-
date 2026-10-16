@@ -140,7 +140,7 @@ def check_truck_duplicate():
         existing = conn.execute('''
             SELECT load_number, manifest_number 
             FROM truck_logs 
-            WHERE date_received = ? AND test_status != 'REJECTED' 
+            WHERE date_received = ? AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
               AND TRIM(UPPER(manifest_number)) = TRIM(UPPER(?)) 
               AND TRIM(UPPER(load_number)) = TRIM(UPPER(?))
         ''', (check_date, manifest, load)).fetchone()
@@ -687,10 +687,12 @@ def edit_truck(log_id):
             # Extract lab values
             specific_gravity = request.form.get('specific_gravity')
             measured_ph = request.form.get('measured_ph')
+            measured_voc = request.form.get('measured_voc')
             measured_flashpoint = request.form.get('measured_flashpoint', '')
             measured_sulfides = request.form.get('measured_sulfides', '')
             measured_cyanide = request.form.get('measured_cyanide', '')
             measured_free_liquids = request.form.get('measured_free_liquids', '')
+            lab_results = request.form.get('lab_results')
             
             try:
                 specific_gravity = float(specific_gravity) if specific_gravity else None
@@ -701,20 +703,28 @@ def edit_truck(log_id):
                 measured_ph = float(measured_ph) if measured_ph else None
             except ValueError:
                 measured_ph = None
+
+            try:
+                measured_voc = float(measured_voc) if (measured_voc is not None and str(measured_voc).strip() != '') else None
+            except ValueError:
+                measured_voc = None
                 
             conn.execute('''
                 UPDATE truck_logs 
-                SET manifest_number = ?, load_number = ?, profile_number = ?, 
+                SET manifest_number = ?, load_number = ?, profile_number = ?, date_received = ?,
                     gross_weight = ?, exit_weight = ?, net_weight = ?, cell_location = ?, grid_location = ?,
                     time_in = ?, time_out = ?,
-                    specific_gravity = ?, measured_ph = ?, measured_flashpoint = ?,
-                    measured_sulfides = ?, measured_cyanide = ?, measured_free_liquids = ?,
+                    specific_gravity = ?, measured_ph = ?, measured_voc = COALESCE(?, measured_voc),
+                    measured_flashpoint = ?, measured_sulfides = ?, measured_cyanide = ?, measured_free_liquids = ?,
+                    lab_results = COALESCE(?, lab_results),
                     shipping_mode = ?, job_type = ?, container_type = ?
                 WHERE id = ?
-            ''', (manifest_number, load_number, profile_number, gross_weight, exit_weight, net_weight_tons, 
+            ''', (manifest_number, load_number, profile_number, date_received,
+                  gross_weight, exit_weight, net_weight_tons, 
                   cell_location, grid_location, time_in, time_out, 
-                  specific_gravity, measured_ph, measured_flashpoint, 
-                  measured_sulfides, measured_cyanide, measured_free_liquids, 
+                  specific_gravity, measured_ph, measured_voc,
+                  measured_flashpoint, measured_sulfides, measured_cyanide, measured_free_liquids,
+                  lab_results,
                   shipping_mode, job_type, container_type, log_id))
             conn.commit()
             socketio.emit('truck_update', {'date': date_received})

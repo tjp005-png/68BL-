@@ -288,12 +288,12 @@ def export_daily_styled_excel():
     selected_date = request.args.get('date', date.today().isoformat()).strip()
 
     with closing(get_db_connection()) as conn:
-        # Inbound truck logs for selected date
+        # Inbound truck logs for selected date (excluding rejected and voided tickets)
         trucks_raw = conn.execute('''
             SELECT t.*, p.generator, p.win_code, p.waste_description, p.shipping_container_type
             FROM truck_logs t
             LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
-            WHERE t.date_received = ? AND (t.test_status IS NULL OR t.test_status != 'REJECTED')
+            WHERE t.date_received = ? AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
             ORDER BY t.id DESC
         ''', (selected_date,)).fetchall()
         
@@ -1701,9 +1701,10 @@ def compliance_data():
                 SELECT t.id, t.date_received, t.profile_number, t.load_number, t.manifest_number, 
                        t.net_weight, t.cell_location, p.generator
                 FROM truck_logs t
-                INNER JOIN profiles p ON t.profile_number = p.profile_number
+                INNER JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
                 WHERE p.win_code = 'CNON'
                   AND t.date_received BETWEEN ? AND ?
+                  AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                 ORDER BY t.date_received ASC, CAST(t.load_number AS INTEGER) ASC
             ''', (start_str, end_str)).fetchall()
 
@@ -1782,6 +1783,7 @@ def export_profile_variance_excel():
             SELECT UPPER(TRIM(profile_number)) as profile_number, COUNT(*) as received_tl_count
             FROM truck_logs
             WHERE profile_number IS NOT NULL AND TRIM(profile_number) != ''
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
             GROUP BY UPPER(TRIM(profile_number))
         """).fetchall()
 
@@ -2475,7 +2477,7 @@ def export_profile_variance():
                 COUNT(*) as db_received
             FROM truck_logs t
             WHERE t.profile_number IS NOT NULL AND TRIM(t.profile_number) != ''
-              AND (t.test_status IS NULL OR t.test_status != 'REJECTED')
+              AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
               AND TRIM(UPPER(t.profile_number)) NOT LIKE '%DRUM%'
               AND t.date_received >= ? AND t.date_received <= ?
             GROUP BY TRIM(UPPER(t.profile_number))
@@ -2492,7 +2494,7 @@ def export_profile_variance():
         df['missed_loads'] = df['scheduled_loads'] - df['received_loads']
         df['show_up_rate'] = (df['received_loads'] / df['scheduled_loads'] * 100).round(1)
 
-        prof_sql = "SELECT TRIM(UPPER(profile_number)) as profile, generator as p_generator, waste_name, win_code as p_win FROM profiles"
+        prof_sql = "SELECT TRIM(UPPER(profile_number)) as profile, generator as p_generator, waste_description as waste_name, win_code as p_win FROM profiles"
         prof_df = pd.read_sql(prof_sql, conn)
         df = pd.merge(df, prof_df, on='profile', how='left')
 

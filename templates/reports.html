@@ -289,6 +289,9 @@
                                                 data-profile="{{ truck.profile_number }}"
                                                 data-manifest="{{ truck.manifest_number }}"
                                                 data-load="{{ truck.load_number }}"
+                                                data-generator="{{ truck.generator | upper if truck.generator else '' }}"
+                                                data-status="{{ truck.test_status or '' }}"
+                                                data-voc="{{ truck.measured_voc or truck.voc_percentage or '' }}"
                                                 data-gross="{{ truck.gross_weight }}"
                                                 data-tare="{{ truck.exit_weight }}"
                                                 data-wmu="{{ truck.cell_location }}"
@@ -402,8 +405,9 @@
                                     data-profile="{{ truck.profile_number }}"
                                     data-manifest="{{ truck.manifest_number }}"
                                     data-load="{{ truck.load_number }}"
-                                    data-generator="{{ truck.generator | upper }}"
+                                    data-generator="{{ truck.generator | upper if truck.generator else '' }}"
                                     data-status="{{ status }}"
+                                    data-voc="{{ truck.measured_voc or truck.voc_percentage or '' }}"
                                     data-wmu="{{ wmu }}"
                                     data-id="{{ truck.id }}"
                                     data-date="{{ selected_date }}"
@@ -412,6 +416,13 @@
                                     data-grid="{{ truck.grid_location }}"
                                     data-timein="{{ truck.time_in }}"
                                     data-timeout="{{ truck.time_out }}"
+                                    data-sg="{{ truck.specific_gravity or '' }}"
+                                    data-ph="{{ truck.measured_ph or '' }}"
+                                    data-fp="{{ truck.measured_flashpoint or '' }}"
+                                    data-sulfides="{{ truck.measured_sulfides or '' }}"
+                                    data-cyanide="{{ truck.measured_cyanide or '' }}"
+                                    data-free-liquids="{{ truck.measured_free_liquids or '' }}"
+                                    data-labresults="{{ truck.lab_results or '' }}"
                                     data-shippingmode="{{ truck.shipping_mode or 'Solid' }}"
                                     data-jobtype="{{ truck.job_type or 'Standard' }}"
                                     data-containertype="{{ truck.container_type or 'End Dump' }}"
@@ -560,6 +571,8 @@
                         <td class="text-center fw-bold">
                             {% if truck.gross_weight and truck.exit_weight %}
                                 {{ "{:,.0f}".format(truck.gross_weight - truck.exit_weight) }}
+                            {% elif truck.net_weight %}
+                                {{ "{:,.0f}".format(truck.net_weight * 2000) }}
                             {% else %}
                                 -
                             {% endif %}
@@ -678,13 +691,17 @@
                             <h6 class="fw-bold text-dark mb-3">🧪 Lab Results</h6>
                             
                             <div class="row mb-3">
-                                <div class="col-6">
+                                <div class="col-4">
                                     <label class="form-label text-muted small fw-bold mb-0">Specific Gravity</label>
                                     <input type="number" step="0.001" min="0.001" max="5.0" class="form-control border-secondary" id="edit_truck_sg" name="specific_gravity">
                                 </div>
-                                <div class="col-6">
+                                <div class="col-4">
                                     <label class="form-label text-muted small fw-bold mb-0">Measured pH</label>
                                     <input type="number" step="0.1" min="0" max="14" class="form-control border-secondary" id="edit_truck_ph" name="measured_ph">
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label text-muted small fw-bold mb-0">Measured VOC (ppm)</label>
+                                    <input type="number" step="1" min="0" class="form-control border-secondary" id="edit_truck_voc" name="measured_voc">
                                 </div>
                             </div>
 
@@ -805,6 +822,12 @@
 
             let ph = row.getAttribute('data-ph');
             document.getElementById('edit_truck_ph').value = (ph && ph !== 'None') ? parseFloat(ph) : '';
+
+            let voc = row.getAttribute('data-voc');
+            const editVocInput = document.getElementById('edit_truck_voc');
+            if (editVocInput) {
+                editVocInput.value = (voc && voc !== 'None') ? voc : '';
+            }
 
             let fp = row.getAttribute('data-fp');
             document.getElementById('edit_truck_fp').value = (fp && fp !== 'None') ? fp : '';
