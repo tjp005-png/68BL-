@@ -6,19 +6,50 @@ echo ======================================================================
 echo   TRUCK LOG OPERATIONS APP - ISOLATED TEST SERVER
 echo ======================================================================
 
-:: 1. Initialize isolated sandbox test database if it does not already exist
+:: 1. Initialize or refresh isolated sandbox test database
+set "LIVE_DB="
+if exist "C:\Users\Public\Truck_Log_App\database.db" (
+    set "LIVE_DB=C:\Users\Public\Truck_Log_App\database.db"
+) else if exist "I:\Buttonwillow\LAB\Operations App\database.db" (
+    set "LIVE_DB=I:\Buttonwillow\LAB\Operations App\database.db"
+) else if exist "%LOCALAPPDATA%\Truck_Log_App\database.db" (
+    set "LIVE_DB=%LOCALAPPDATA%\Truck_Log_App\database.db"
+)
+
 if not exist "test_database.db" (
-    if exist "C:\Users\Public\Truck_Log_App\database.db" (
-        echo [1/3] Creating test database from live Public database snapshot...
-        copy /y "C:\Users\Public\Truck_Log_App\database.db" "test_database.db" >nul
-    ) else if exist "%LOCALAPPDATA%\Truck_Log_App\database.db" (
-        echo [1/3] Creating test database from AppData database snapshot...
-        copy /y "%LOCALAPPDATA%\Truck_Log_App\database.db" "test_database.db" >nul
+    if defined LIVE_DB (
+        echo [1/3] Pulling fresh sandbox database from live snapshot:
+        echo       %LIVE_DB% ...
+        copy /y "%LIVE_DB%" "test_database.db" >nul
+        echo       Live snapshot pull complete.
     ) else (
-        echo [1/3] Initializing new blank test database...
+        echo [1/3] No live database found. Initializing blank test database...
     )
 ) else (
-    echo [1/3] Using existing test database: test_database.db
+    if "%~1"=="--pull" (
+        if defined LIVE_DB (
+            echo [1/3] Refreshing sandbox database from live snapshot (--pull flag)...
+            copy /y "%LIVE_DB%" "test_database.db" >nul
+            echo       Live snapshot pull complete.
+        )
+    ) else if "%~1"=="--keep" (
+        echo [1/3] Keeping existing sandbox database (--keep flag).
+    ) else (
+        if defined LIVE_DB (
+            echo [1/3] Live production database detected:
+            echo       %LIVE_DB%
+            choice /C YN /T 5 /D Y /M "      Pull latest live DB snapshot into test_database.db? [Default: Y in 5s]"
+            if errorlevel 2 (
+                echo       Keeping existing test_database.db.
+            ) else (
+                echo       Pulling fresh live database snapshot...
+                copy /y "%LIVE_DB%" "test_database.db" >nul
+                echo       Live snapshot pull complete.
+            )
+        ) else (
+            echo [1/3] Using existing test database: test_database.db
+        )
+    )
 )
 
 :: 2. Configure isolation environment variables

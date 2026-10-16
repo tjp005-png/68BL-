@@ -69,10 +69,34 @@ def add_header(response):
                     '<div class="d-print-none" style="background: repeating-linear-gradient(45deg, #b45309, #b45309 12px, #92400e 12px, #92400e 24px); '
                     'color: #ffffff; text-align: center; font-weight: 700; font-size: 13px; padding: 7px 16px; '
                     'position: sticky; top: 0; z-index: 999999; box-shadow: 0 3px 10px rgba(0,0,0,0.35); '
-                    'display: flex; align-items: center; justify-content: center; gap: 10px; border-bottom: 2px solid #78350f;">'
+                    'display: flex; align-items: center; justify-content: center; gap: 10px; border-bottom: 2px solid #78350f; flex-wrap: wrap;">'
                     '<span style="background: #fef3c7; color: #92400e; font-weight: 900; font-size: 11px; padding: 2px 10px; border-radius: 4px; letter-spacing: 1px;">TEST SERVER</span>'
                     '<span>⚠️ Running on <b>Port 5002</b> &bull; Sandbox Database: <code>test_database.db</code> &bull; Changes will <b>NOT</b> affect Production</span>'
+                    '<button type="button" id="btnPullLiveDb" onclick="pullLiveTestDb()" style="background: #fef3c7; color: #78350f; border: 1px solid #d97706; font-size: 11px; font-weight: 800; border-radius: 4px; padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: all 0.2s;" onmouseover="this.style.background=\'#fde68a\'" onmouseout="this.style.background=\'#fef3c7\'">'
+                    '🔄 Pull Live DB Data</button>'
                     '</div>'
+                    '<script>'
+                    'function pullLiveTestDb() {'
+                    '  if (!confirm("Pull a fresh snapshot of the live production database into test_database.db?\\n\\nThis will refresh test_database.db with current live profiles, schedules, truck logs, and drums. Production data remains completely untouched.")) return;'
+                    '  var btn = document.getElementById("btnPullLiveDb");'
+                    '  if (btn) { btn.innerText = "⏳ Pulling..."; btn.disabled = true; }'
+                    '  fetch("/api/test/pull_live_db", { method: "POST", headers: { "Content-Type": "application/json" } })'
+                    '    .then(function(r) { return r.json(); })'
+                    '    .then(function(data) {'
+                    '      if (data.status === "success") {'
+                    '        alert("✅ " + data.message);'
+                    '        window.location.reload();'
+                    '      } else {'
+                    '        alert("❌ Error: " + data.message);'
+                    '        if (btn) { btn.innerText = "🔄 Pull Live DB Data"; btn.disabled = false; }'
+                    '      }'
+                    '    })'
+                    '    .catch(function(err) {'
+                    '      alert("❌ Request failed: " + err);'
+                    '      if (btn) { btn.innerText = "🔄 Pull Live DB Data"; btn.disabled = false; }'
+                    '    });'
+                    '}'
+                    '</script>'
                 )
                 content = re.sub(r'(<body[^>]*>)', r'\1' + banner_html, content, count=1, flags=re.IGNORECASE)
                 content = re.sub(r'<title>', '<title>[TEST SERVER] ', content, count=1, flags=re.IGNORECASE)
@@ -81,6 +105,22 @@ def add_header(response):
             pass
 
     return response
+
+@app.route('/api/test/pull_live_db', methods=['POST'])
+def api_pull_live_db():
+    if not is_running_test_server():
+        return jsonify({'status': 'error', 'message': 'Operation forbidden: Endpoint restricted to test server instances.'}), 403
+    try:
+        from database import pull_live_database_snapshot
+        import shared_state
+        success, message = pull_live_database_snapshot(shared_state.DB_PATH, force=True)
+        if success:
+            return jsonify({'status': 'success', 'message': message})
+        else:
+            return jsonify({'status': 'error', 'message': message}), 400
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
 
 
 # Register Blueprints
@@ -603,7 +643,41 @@ if __name__ == '__main__':
         i_db_path = os.path.join(i_drive_dir, "database.db")
         drive_letter = os.path.splitdrive(i_drive_dir)[0] + "\\"
         
-        if os.path.exists(drive_letter) and os.path.exists(i_db_path):
+        if is_running_test_server():
+            print("\n" + "="*70)
+            print("  [TEST SERVER] Checking sandbox test database status...")
+            from database import pull_live_database_snapshot, get_live_database_path
+            pull_env = os.environ.get('PULL_LIVE_DB', '').strip().lower() in ['1', 'true', 'yes']
+            
+            needs_pull = False
+            if pull_env:
+                needs_pull = True
+            elif not os.path.exists(DB_PATH) or os.path.getsize(DB_PATH) < 500000:
+                needs_pull = True
+            else:
+                try:
+                    conn = sqlite3.connect(DB_PATH)
+                    p_cnt = conn.execute("SELECT count(*) FROM profiles").fetchone()[0]
+                    t_cnt = conn.execute("SELECT count(*) FROM truck_logs").fetchone()[0]
+                    conn.close()
+                    if p_cnt == 0 and t_cnt == 0:
+                        needs_pull = True
+                except Exception:
+                    needs_pull = True
+                    
+            if needs_pull:
+                print("  [TEST SERVER] Sandbox database is empty or refresh requested.")
+                print("  [TEST SERVER] Pulling fresh snapshot from live production database...")
+                ok, msg = pull_live_database_snapshot(DB_PATH, force=True)
+                if ok:
+                    print(f"  [TEST SERVER] {msg}")
+                else:
+                    print(f"  [TEST SERVER] Warning: {msg}")
+            else:
+                print(f"  [TEST SERVER] Sandbox database verified with existing data: {DB_PATH}")
+                print("  [TEST SERVER] Tip: Click '[Refresh] Pull Live DB Data' on the top banner or set PULL_LIVE_DB=1 to refresh.")
+            print("="*70 + "\n")
+        elif os.path.exists(drive_letter) and os.path.exists(i_db_path):
             if os.path.abspath(DB_PATH) != os.path.abspath(i_db_path):
                 network_mtime = os.path.getmtime(i_db_path)
                 local_exists = os.path.exists(DB_PATH)

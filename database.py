@@ -760,3 +760,83 @@ def auto_sanitize_expired_profiles(conn=None):
     finally:
         if close_at_end:
             conn.close()
+
+def get_live_database_path():
+    r"""
+    Resolves the active live production database path across known environments.
+    Checks:
+    1. C:\Users\Public\Truck_Log_App\database.db (primary multi-user workstation path)
+    2. I:\Buttonwillow\LAB\Operations App\database.db (hot network backup path)
+    3. %LOCALAPPDATA%\Truck_Log_App\database.db (legacy local installation path)
+    4. Local APP_DIR\database.db (if it has substantive data > 500KB)
+    """
+    candidates = [
+        r"C:\Users\Public\Truck_Log_App\database.db",
+        r"I:\Buttonwillow\LAB\Operations App\database.db",
+        os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Truck_Log_App', 'database.db'),
+    ]
+    app_db = os.path.join(shared_state.APP_DIR, 'database.db')
+    if app_db not in candidates:
+        candidates.append(app_db)
+
+    for p in candidates:
+        if p and os.path.exists(p):
+            try:
+                if os.path.getsize(p) > 500000:
+                    return os.path.abspath(p)
+            except Exception:
+                pass
+    return None
+
+def pull_live_database_snapshot(target_db_path=None, force=False):
+    """
+    Safely copies a fresh snapshot of the live production database to a test database target.
+    Guarantees production safety:
+    - Never overwrites the live production database with itself.
+    - Runs upgrade_db() on the target database after copy.
+    - Verifies record counts in target database.
+    """
+    import shutil
+    
+    target = os.path.abspath(target_db_path or shared_state.DB_PATH)
+    live_path = get_live_database_path()
+    
+    if not live_path:
+        return False, "No live production database source could be found."
+        
+    if os.path.abspath(live_path) == target:
+        return False, f"Target database is identical to the live production database ({live_path}). Aborting for safety."
+        
+    # Check if target already has data and force is False
+    if not force and os.path.exists(target):
+        try:
+            conn = sqlite3.connect(target)
+            p_cnt = conn.execute("SELECT count(*) FROM profiles").fetchone()[0]
+            t_cnt = conn.execute("SELECT count(*) FROM truck_logs").fetchone()[0]
+            conn.close()
+            if p_cnt > 0 or t_cnt > 0:
+                return False, f"Target database already contains {p_cnt:,} profiles and {t_cnt:,} truck logs. Pass force=True to refresh."
+        except Exception:
+            pass
+
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy2(live_path, target)
+        
+        try:
+            from app import upgrade_db
+            upgrade_db()
+        except Exception as up_err:
+            print(f"[TEST DB PULL] Warning during upgrade_db: {up_err}")
+            
+        conn = sqlite3.connect(target)
+        c = conn.cursor()
+        p_cnt = c.execute("SELECT count(*) FROM profiles").fetchone()[0]
+        t_cnt = c.execute("SELECT count(*) FROM truck_logs").fetchone()[0]
+        d_cnt = c.execute("SELECT count(*) FROM drum_inventory").fetchone()[0]
+        s_cnt = c.execute("SELECT count(*) FROM daily_schedule").fetchone()[0]
+        conn.close()
+        
+        return True, f"Successfully pulled live database snapshot ({p_cnt:,} profiles, {t_cnt:,} trucks, {s_cnt:,} schedules, {d_cnt:,} drums) from {live_path} into {os.path.basename(target)}."
+    except Exception as e:
+        return False, f"Failed to pull live database snapshot: {e}"

@@ -5,7 +5,7 @@ import sqlite3
 from datetime import date, timedelta
 
 # Override the database connection globally at sqlite3 level
-TEST_DB_PATH = 'test_database.db'
+TEST_DB_PATH = 'unit_test.db'
 
 import shared_state
 shared_state.DB_PATH = TEST_DB_PATH

@@ -5,7 +5,7 @@ import sqlite3
 import json
 
 # Setup mock database path
-TEST_DB_PATH = os.path.abspath('test_database.db')
+TEST_DB_PATH = os.path.abspath('unit_test.db')
 os.environ['DB_PATH'] = TEST_DB_PATH
 
 import shared_state

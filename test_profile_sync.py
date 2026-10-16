@@ -7,7 +7,7 @@ import time
 from datetime import date
 
 # Set testing environment variables before importing app modules
-TEST_DB_PATH = 'test_database.db'
+TEST_DB_PATH = 'unit_test.db'
 TEST_EXCEL_PATH = 'test_masterprofile.xlsx'
 os.environ['MASTERPROFILE_PATH'] = TEST_EXCEL_PATH
 
