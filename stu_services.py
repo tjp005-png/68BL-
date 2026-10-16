@@ -465,33 +465,48 @@ def create_annotated_pdf(original_pdf_stream, output_buffer, picklist_data):
             page_words = []
             if pdf_plumber_doc and page_num < len(pdf_plumber_doc.pages):
                 try:
-                    page_words = pdf_plumber_doc.pages[page_num].extract_words(x_tolerance=1, y_tolerance=3, keep_blank_chars=True)
+                    page_words = pdf_plumber_doc.pages[page_num].extract_words(x_tolerance=1, y_tolerance=3, keep_blank_chars=False)
                 except Exception:
                     page_words = []
 
             for item in drums_by_page[page_num]:
-                acc_date = item.get('accumulation_date', '')
-                was_blank = item.get('was_date_blank', False)
-                
-                # ONLY print the date onto the label PDF if it was blank on the original label
-                if acc_date and was_blank:
+                acc_date = item.get('accumulation_date', '') or datetime.now().strftime("%m/%d/%Y")
+
+                # Print the accumulation date onto all labels (both sampled and non-sampled)
+                if acc_date:
                     date_x, date_y = None, None
+                    whiteout_rect = None
                     for w_obj in page_words:
                         w_text = w_obj['text'].upper()
-                        if 'ACCUMULATION' in w_text or 'ACCUM' in w_text:
-                            date_x = w_obj['x1'] + 4
-                            date_y = h - w_obj['bottom'] + 1
-                            break
-                        elif 'START' in w_text and 'DATE' in w_text:
-                            date_x = w_obj['x1'] + 4
-                            date_y = h - w_obj['bottom'] + 1
+                        if 'ACCUMULATION' in w_text or 'ACCUM' in w_text or ('START' in w_text and 'DATE' in w_text):
+                            line_words = [w2 for w2 in page_words if abs(w2['top'] - w_obj['top']) < 4]
+                            date_label_word = None
+                            for lw in line_words:
+                                if 'DATE' in lw['text'].upper():
+                                    date_label_word = lw
+                                    break
+                            ref_word = date_label_word if date_label_word else w_obj
+                            date_x = ref_word['x1'] + 2.0
+                            date_y = h - ref_word['bottom'] + 1.0
+                            if w > h:
+                                whiteout_rect = (ref_word['x1'] + 0.5, h - ref_word['bottom'] - 2.0, 140.0, (ref_word['bottom'] - ref_word['top']) + 4.0)
+                            else:
+                                whiteout_rect = (ref_word['x1'] + 0.5, h - ref_word['bottom'] - 2.0, 80.0, (ref_word['bottom'] - ref_word['top']) + 4.0)
                             break
 
                     if date_x is None or date_y is None:
                         if w > h:
-                            date_x, date_y = 195, h - 74
+                            date_x, date_y = 149.0, h - 80.0
+                            whiteout_rect = (147.0, h - 82.0, 140.0, 11.0)
                         else:
-                            date_x, date_y = 140, h - 90
+                            date_x, date_y = 140.0, h - 90.0
+                            whiteout_rect = None
+
+                    if whiteout_rect:
+                        can.setFillColor(colors.white)
+                        can.setStrokeColor(colors.white)
+                        rx, ry, rw, rh = whiteout_rect
+                        can.rect(rx, ry, rw, rh, fill=1, stroke=0)
 
                     can.setFillColor(colors.black)
                     can.setFont("Helvetica-Bold", 9)

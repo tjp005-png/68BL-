@@ -13,6 +13,7 @@ import json
 import io
 import shutil
 from datetime import datetime, date
+import pdfplumber
 
 # Point tests to isolated test database
 TEST_DB_PATH = 'unit_test.db'
@@ -1019,11 +1020,20 @@ class TestPortalCoreSuite(unittest.TestCase):
                 audit_entry = conn.execute("SELECT * FROM audit_log WHERE drum_id = 'A00X9XL2'").fetchone()
                 self.assertIsNone(audit_entry, "Asbestos drum must never be logged in audit_log as requiring VOC test")
 
-                # Test create_annotated_pdf does not crash and produces output
+                # Test create_annotated_pdf stamps accumulation date on all labels (both sampled and non-sampled)
                 with open(pdf_path, 'rb') as f:
                     ann_buf = io.BytesIO()
                     stu_services.create_annotated_pdf(f, ann_buf, picklist)
                     self.assertGreater(len(ann_buf.getvalue()), 1000)
+
+                    ann_buf.seek(0)
+                    with pdfplumber.open(ann_buf) as pdf:
+                        # Page 1 is NOT sampled (was blank): must have accumulation date stamped
+                        page1_text = pdf.pages[1].extract_text()
+                        self.assertIn("10/16/2026", page1_text, "Page 1 non-sampled label must have accumulation date stamped")
+                        # Page 28 is NOT sampled (had existing date 10/07/2026): must have accumulation date stamped
+                        page28_text = pdf.pages[28].extract_text()
+                        self.assertIn("10/07/2026", page28_text, "Page 28 non-sampled label must have accumulation date stamped")
 
             finally:
                 conn.close()
