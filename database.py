@@ -494,7 +494,14 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
     except:
         pass
         
-    if not force_refresh and row and row['last_synced_mtime'] and excel_mtime and row['last_synced_mtime'] == excel_mtime:
+    last_mtime = None
+    if row:
+        try:
+            last_mtime = row['last_synced_mtime']
+        except (TypeError, IndexError, KeyError):
+            pass
+
+    if not force_refresh and row and last_mtime and excel_mtime and last_mtime == excel_mtime:
         enrich_profile_from_wvi(conn, clean_profile, commit=commit)
         return conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
 

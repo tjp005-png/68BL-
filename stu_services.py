@@ -27,7 +27,7 @@ def evaluate_and_update_voc_requirement(conn, profile, drum_id, manifest, status
     trigger_alert = ""
     
     from database import ensure_profile_exists
-    ensure_profile_exists(conn, profile)
+    ensure_profile_exists(conn, profile, commit=False)
     
     master_row = conn.execute("SELECT voc_percentage FROM profiles WHERE profile_number = ?", (profile,)).fetchone()
     try:
@@ -57,7 +57,8 @@ def evaluate_and_update_voc_requirement(conn, profile, drum_id, manifest, status
         drums_count = 1
         conn.execute("UPDATE compliance_tracker SET last_voc_test_date = ? WHERE profile = ?", (today_str, profile))
         
-    elif baseline_voc >= 50.0 and drums_count >= 10:
+    elif baseline_voc > 50.0:
+        # Container Loads (VOC > 50 ppmw): FP/VOC at strict ceil(N/10)
         trigger_alert = "Fingerprint / VOC Test"
         drums_count = 1
         conn.execute("UPDATE compliance_tracker SET last_voc_test_date = ? WHERE profile = ?", (today_str, profile))
@@ -86,45 +87,64 @@ def process_drums(conn, drums):
     total_samples = 0
     sample_counter = 1 
     session_tested_profiles = set()
+    today = datetime.now().date()
+    import pandas as pd
     
     processed_drums = []
     for d in drums:
         if d.get('is_asbestos'):
             processed_drums.append({
-                **d, "voc_testing_trigger": "ASBESTOS - DO NOT SAMPLE", "coding_notes": "Asbestos - Do Not Open/Sample", "is_magnet": False
+                **d, "voc_testing_trigger": "ASBESTOS - DO NOT SAMPLE", "coding_notes": "Asbestos - Do Not Open/Sample", "is_magnet": False,
+                "prof_status": "VALID", "baseline_voc": 0.0
             })
             continue
 
         status = "VALID"
         profile_num = d.get('profile','')
         from database import ensure_profile_exists
-        ensure_profile_exists(conn, profile_num)
-        prof_row = conn.execute("SELECT expiration_date, special_handling FROM profiles WHERE profile_number = ?", (profile_num,)).fetchone()
+        ensure_profile_exists(conn, profile_num, commit=False)
+        prof_row = conn.execute("SELECT status, expiration_date, special_handling, voc_percentage FROM profiles WHERE profile_number = ?", (profile_num,)).fetchone()
         
+        baseline_voc = -1.0
+        coding_notes = ""
         if not prof_row: 
             status = "NOT FOUND"
-        elif prof_row['expiration_date']:
-            exp_str = str(prof_row['expiration_date']).strip().lower()
-            if exp_str != "no date":
+        else:
+            coding_notes = prof_row['special_handling'] if prof_row['special_handling'] else ""
+            try:
+                baseline_voc = float(prof_row['voc_percentage']) if prof_row['voc_percentage'] is not None else -1.0
+            except:
+                baseline_voc = -1.0
+
+            raw_status = str(prof_row['status'] or '').strip().upper()
+            if raw_status in ['EXPIRED', 'EXP', 'INACTIVE', 'RECERTIFICATION']:
+                status = "EXPIRED"
+            elif prof_row['expiration_date']:
+                exp_str = str(prof_row['expiration_date']).strip().lower()
+                if exp_str != "no date":
+                    try:
+                        exp_dt = pd.to_datetime(exp_str, errors='coerce')
+                        if pd.notna(exp_dt) and exp_dt.date() < today:
+                            status = "EXPIRED"
+                    except: pass
+
+            # Verify that annual VOC analytical re-certification date is within active 365-day window
+            tracker = conn.execute("SELECT last_voc_test_date FROM compliance_tracker WHERE profile = ?", (profile_num,)).fetchone()
+            if tracker and tracker[0]:
                 try:
-                    exp_date = datetime.strptime(exp_str, "%Y-%m-%d")
-                    if exp_date < datetime.now(): status = "EXPIRED"
+                    last_voc_dt = pd.to_datetime(tracker[0], errors='coerce')
+                    if pd.notna(last_voc_dt) and (today - last_voc_dt.date()).days > 365:
+                        status = "EXPIRED"
                 except: pass
-                
+
         if d.get('profile', '') in session_tested_profiles:
             status = "VALID"
-            
-        voc_req = evaluate_and_update_voc_requirement(conn, d['profile'], d['drum_id'], d['manifest'], status)
-        
-        if "VOC" in voc_req or "RECERT" in voc_req or "NEW" in voc_req:
-            session_tested_profiles.add(d.get('profile', ''))
-            is_magnet = True
-        else:
-            is_magnet = False
-            
-        coding_notes = prof_row['special_handling'] if prof_row and prof_row['special_handling'] else ""
+
+        # Prioritize magnets: NEW PROFILE, EXPIRED/RECERT, or VOC > 50 ppmw
+        is_magnet = (status in ['NOT FOUND', 'EXPIRED']) or (baseline_voc > 50.0)
         processed_drums.append({
-            **d, "voc_testing_trigger": voc_req, "coding_notes": coding_notes, "is_magnet": is_magnet
+            **d, "prof_status": status, "baseline_voc": baseline_voc,
+            "coding_notes": coding_notes, "is_magnet": is_magnet
         })
 
     asbestos_drums = [d for d in processed_drums if d.get('is_asbestos')]
@@ -132,7 +152,7 @@ def process_drums(conn, drums):
 
     for d in asbestos_drums:
         # Asbestos drums are surfaced at the top of the picklist and excluded from sampling.
-        picklist.append({**d, "reason_not_sampled": "Asbestos - DO NOT SAMPLE", "is_sampled": "No", "sample_num": "ASBESTOS"})
+        picklist.append({**d, "reason_not_sampled": "Asbestos - DO NOT SAMPLE", "is_sampled": "No", "sample_num": "ASBESTOS", "voc_testing_trigger": "ASBESTOS - DO NOT SAMPLE"})
 
     groups = defaultdict(list)
     for d in other_drums:
@@ -140,21 +160,33 @@ def process_drums(conn, drums):
 
     for _, drum_list in groups.items():
         count = len(drum_list)
+        # Strict ceil(N / 10) count per manifest line item
         base_required = math.ceil(count / 10.0) 
         
         drum_list.sort(key=lambda x: not x['is_magnet'])
         
         for i, d in enumerate(drum_list):
-            is_target = (i < base_required) or d['is_magnet']
+            is_target = (i < base_required)
             s_num = ""
+            trig = "FingerPrint"
             if is_target:
                 s_num = f"#{sample_counter}"
                 sample_counter += 1
                 total_samples += 1
+                
+                curr_status = d.get('prof_status', 'VALID')
+                if d.get('profile', '') in session_tested_profiles:
+                    curr_status = "VALID"
+
+                voc_req = evaluate_and_update_voc_requirement(conn, d['profile'], d['drum_id'], d['manifest'], curr_status)
+                trig = voc_req
+                if "VOC" in voc_req or "RECERT" in voc_req or "NEW" in voc_req:
+                    session_tested_profiles.add(d.get('profile', ''))
             
             picklist.append({
                 **d, "reason_not_sampled": "" if is_target else "Not Selected",
-                "is_sampled": "Yes" if is_target else "No", "sample_num": s_num
+                "is_sampled": "Yes" if is_target else "No", "sample_num": s_num,
+                "voc_testing_trigger": trig
             })
 
     return picklist, total_samples
@@ -264,6 +296,7 @@ def parse_drum_labels_from_pdf(file_stream):
                                 line_num_match = re.search(r'^\s*(?:Line#?[:\s]*)?([0-9]+[A-Z]?)', rest_of_line, re.IGNORECASE)
                                 if line_num_match: 
                                     manifest_line_num = line_num_match.group(1)
+                                    rest_of_line = rest_of_line[line_num_match.end():]
                                     
                                 # Search manifest line for container size
                                 size_match = re.search(r'\b(?:(\d{1,4}\s?(?:DM|DF|DP|CF|TP|GAL|G|TT|FBIN|BIN|BA))|((?:PAL|BAG|BA|CTN|BOX|CY|YARD|YD|FBIN|BIN|TOTE)))\b', rest_of_line, re.IGNORECASE)
@@ -539,7 +572,7 @@ def create_annotated_pdf(original_pdf_stream, output_buffer, picklist_data):
                 if len(ann_reader.pages) > 0:
                     page.merge_page(ann_reader.pages[0])
 
-        writer.add_page(page)
+            writer.add_page(page)
 
     if pdf_plumber_doc:
         try: pdf_plumber_doc.close()

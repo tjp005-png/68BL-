@@ -1028,12 +1028,14 @@ class TestPortalCoreSuite(unittest.TestCase):
 
                     ann_buf.seek(0)
                     with pdfplumber.open(ann_buf) as pdf:
+                        # Exactly 72 BL drum labels in marked PDF (SJ labels omitted)
+                        self.assertEqual(len(pdf.pages), 72)
                         # Page 1 is NOT sampled (was blank): must have accumulation date stamped
                         page1_text = pdf.pages[1].extract_text()
                         self.assertIn("10/16/2026", page1_text, "Page 1 non-sampled label must have accumulation date stamped")
-                        # Page 28 is NOT sampled (had existing date 10/07/2026): must have accumulation date stamped
-                        page28_text = pdf.pages[28].extract_text()
-                        self.assertIn("10/07/2026", page28_text, "Page 28 non-sampled label must have accumulation date stamped")
+                        # Page 16 (drum A00X9XL2, was page 28 in 96p input) had existing date 10/07/2026: must have accumulation date stamped
+                        page16_text = pdf.pages[16].extract_text()
+                        self.assertIn("10/07/2026", page16_text, "Page 16 non-sampled label must have accumulation date stamped")
 
             finally:
                 conn.close()

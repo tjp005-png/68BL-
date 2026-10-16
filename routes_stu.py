@@ -410,6 +410,14 @@ def upload_vpi():
             for p in existing_drums:
                 track_upper = str(p['track_no']).strip().upper()
                 if track_upper in imported_tracks_upper:
+                    # Preserve job_id and manifest if drum is already assigned to a load
+                    if p.get('job_id') or p.get('manifest'):
+                        conn.execute("""
+                            UPDATE drum_inventory 
+                            SET job_id = COALESCE(?, job_id), manifest = COALESCE(?, manifest) 
+                            WHERE TRIM(UPPER(track_no)) = ?
+                        """, (p.get('job_id'), p.get('manifest'), track_upper))
+
                     # Update reject_notes and outgoing_manifest.
                     if p.get('status') == 'REJECTED':
                         conn.execute("""
