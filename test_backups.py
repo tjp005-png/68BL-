@@ -6,12 +6,13 @@ from datetime import date
 from flask import session
 
 # Patch sqlite3 connect globally for test database isolation
-TEST_DB_PATH = 'test_database.db'
+TEST_DB_PATH = 'test_backup_runner.db'
 TEST_BACKUP_DIR = 'test_backups_dir'
 TEST_I_DRIVE_DIR = 'test_i_drive_dir'
 
 import shared_state
 shared_state.DB_PATH = TEST_DB_PATH
+shared_state.UPLOADS_DIR = os.path.join(TEST_BACKUP_DIR, 'local_uploads')
 
 original_connect = sqlite3.connect
 
@@ -38,6 +39,16 @@ import routes_backups
 routes_backups.DB_PATH = TEST_DB_PATH
 routes_backups.BACKUP_DIR = TEST_BACKUP_DIR
 routes_backups.I_DRIVE_DIR = TEST_I_DRIVE_DIR
+routes_backups.I_DRIVE_UPLOADS_DIR = os.path.join(TEST_I_DRIVE_DIR, 'uploads_backup')
+routes_backups.SECONDARY_BACKUP_DIR = os.path.join(TEST_BACKUP_DIR, 'secondary')
+
+# Prevent testing against physical F: thumbdrive or real network drive during automated unit tests
+original_path_exists = os.path.exists
+def mock_path_exists(path):
+    if str(path).startswith("F:\\") or str(path).startswith("F:/"):
+        return False
+    return original_path_exists(path)
+os.path.exists = mock_path_exists
 
 class TestDatabaseBackups(unittest.TestCase):
     @classmethod
@@ -47,6 +58,12 @@ class TestDatabaseBackups(unittest.TestCase):
         cls.client = app.test_client()
 
     def setUp(self):
+        shared_state.DB_PATH = TEST_DB_PATH
+        routes_backups.DB_PATH = TEST_DB_PATH
+        routes_backups.BACKUP_DIR = TEST_BACKUP_DIR
+        routes_backups.I_DRIVE_DIR = TEST_I_DRIVE_DIR
+        routes_backups.I_DRIVE_UPLOADS_DIR = os.path.join(TEST_I_DRIVE_DIR, 'uploads_backup')
+        routes_backups.SECONDARY_BACKUP_DIR = os.path.join(TEST_BACKUP_DIR, 'secondary')
         self.cleanup_files()
         upgrade_db()
 

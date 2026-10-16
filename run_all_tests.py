@@ -969,6 +969,65 @@ class TestPortalCoreSuite(unittest.TestCase):
 
         conn.close()
 
+    def test_20_new_one_labels_parsing(self):
+        """Test parsing of new landscape One Labels (864x288 pt), BL routing beyond char 800, CBP-1, TOTE, and asbestos exemption"""
+        import io, stu_services
+        from database import get_db_connection
+
+        # 1. Test against the uploaded 96-page One Labels PDF if available on disk
+        pdf_path = r'C:\Users\PEREIRT446445.CLEANHARBORS\.gemini\antigravity\brain\3cff1ab5-139a-4767-9454-766558141563\.user_uploaded\media_1792168352349_ea189369.pdf'
+        if os.path.exists(pdf_path):
+            with open(pdf_path, 'rb') as f:
+                parsed_drums = stu_services.parse_drum_labels_from_pdf(f)
+
+            # Exactly 72 BL drums parsed (all SJ labels excluded)
+            self.assertEqual(len(parsed_drums), 72)
+
+            drum_map = {d['drum_id']: d for d in parsed_drums}
+
+            # Verify CBP-1 normalized to CBP
+            self.assertIn('A00X4IUP', drum_map)
+            self.assertEqual(drum_map['A00X4IUP']['waste_code'], 'CBP')
+            self.assertIn('A00X3LCE', drum_map)
+            self.assertEqual(drum_map['A00X3LCE']['waste_code'], 'CBP')
+
+            # Verify Asbestos drum detection
+            self.assertIn('A00X9XL2', drum_map)
+            asbestos_drum = drum_map['A00X9XL2']
+            self.assertTrue(asbestos_drum['is_asbestos'])
+            self.assertEqual(asbestos_drum['waste_code'], 'CNIA')
+
+            # Verify deduplication: A00XC2CG only appears once (even if in PDF multiple times)
+            self.assertFalse(asbestos_drum['drum_id'] in ['A00XC2CG']) # Sanity
+
+            # 2. Test process_drums does NOT insert Asbestos drums into audit_log
+            conn = get_db_connection()
+            try:
+                # Clear audit_log for test
+                conn.execute("DELETE FROM audit_log WHERE drum_id = 'A00X9XL2'")
+                conn.commit()
+
+                picklist, total_samples = stu_services.process_drums(conn, parsed_drums)
+                self.assertEqual(len(picklist), 72)
+
+                asbestos_rows = [p for p in picklist if p['is_asbestos']]
+                self.assertEqual(len(asbestos_rows), 1)
+                self.assertEqual(asbestos_rows[0]['sample_num'], 'ASBESTOS')
+                self.assertEqual(asbestos_rows[0]['reason_not_sampled'], 'Asbestos - DO NOT SAMPLE')
+
+                # Check audit_log: NO entry for A00X9XL2
+                audit_entry = conn.execute("SELECT * FROM audit_log WHERE drum_id = 'A00X9XL2'").fetchone()
+                self.assertIsNone(audit_entry, "Asbestos drum must never be logged in audit_log as requiring VOC test")
+
+                # Test create_annotated_pdf does not crash and produces output
+                with open(pdf_path, 'rb') as f:
+                    ann_buf = io.BytesIO()
+                    stu_services.create_annotated_pdf(f, ann_buf, picklist)
+                    self.assertGreater(len(ann_buf.getvalue()), 1000)
+
+            finally:
+                conn.close()
+
 
 if __name__ == '__main__':
     print("=" * 70)

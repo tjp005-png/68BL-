@@ -89,6 +89,12 @@ def process_drums(conn, drums):
     
     processed_drums = []
     for d in drums:
+        if d.get('is_asbestos'):
+            processed_drums.append({
+                **d, "voc_testing_trigger": "ASBESTOS - DO NOT SAMPLE", "coding_notes": "Asbestos - Do Not Open/Sample", "is_magnet": False
+            })
+            continue
+
         status = "VALID"
         profile_num = d.get('profile','')
         from database import ensure_profile_exists
@@ -155,6 +161,8 @@ def process_drums(conn, drums):
 
 def parse_drum_labels_from_pdf(file_stream):
     all_drums = []
+    seen_drum_ids = set()
+    ordered_permitted_codes = sorted(PERMITTED_CODES, key=len, reverse=True)
     try:
         with pdfplumber.open(file_stream) as pdf:
             for page_num, page in enumerate(pdf.pages):
@@ -162,11 +170,25 @@ def parse_drum_labels_from_pdf(file_stream):
                 words = page.extract_words(x_tolerance=1, y_tolerance=3, keep_blank_chars=True)
                 if not text: continue
                 
-                header_text = text[:800].upper()
-                
-                # Accept pages with the facility routing code OR CNIA designation (supports routing codes like 68BL).
-                has_bl = re.search(rf'\b\d*{TARGET_ROUTING_CODE}\b', header_text)
-                has_cnia = 'CNIA' in header_text
+                full_text_upper = text.upper()
+
+                # On landscape One Labels (width > height), the facility routing code (e.g. BL or SJ)
+                # is printed in the bottom-right quadrant (x0 > 550, top > 160), which falls past
+                # character 800 in full-page text extraction. Check the routing zone words first
+                # on landscape labels so an SJ label with "BL" in an address is never misclassified.
+                if page.width > page.height and words:
+                    routing_zone_text = " ".join(
+                        w['text'].upper() for w in words
+                        if w['x0'] > 550 and 160 <= w['top'] <= 245
+                    )
+                    has_bl = bool(re.search(rf'\b\d*{TARGET_ROUTING_CODE}\b', routing_zone_text))
+                    has_other_facility = bool(re.search(r'\b\d*SJ\b', routing_zone_text))
+                    if not has_bl and not has_other_facility:
+                        has_bl = bool(re.search(rf'\b\d*{TARGET_ROUTING_CODE}\b', full_text_upper))
+                else:
+                    has_bl = bool(re.search(rf'\b\d*{TARGET_ROUTING_CODE}\b', full_text_upper))
+
+                has_cnia = bool(re.search(r'\bCNIA\b', full_text_upper))
                 if not has_bl and not has_cnia: 
                     continue
 
@@ -197,7 +219,7 @@ def parse_drum_labels_from_pdf(file_stream):
                         profile_val = orig_profile 
 
                 manifest_str, min_x0 = "N/A", page.width 
-                IGNORE_LIST = ['WEIGHT', 'PROFILE', 'FACILITY', 'GENERATOR', 'WASTE', 'UN/NA', 'INVENTORY', 'CUSTOMER', 'DRUM', 'MGT', 'NUMBER', 'SHIPPER', 'DATE', 'TRACKING', 'ADDRESS', 'TELEPHONE', 'ZIP', 'CAR', 'EPA', 'CLASS', 'HAZARD', 'ACCUMULATION', 'CONTROL', 'CUST']
+                IGNORE_LIST = ['WEIGHT', 'PROFILE', 'FACILITY', 'GENERATOR', 'WASTE', 'UN/NA', 'INVENTORY', 'CUSTOMER', 'DRUM', 'MGT', 'NUMBER', 'SHIPPER', 'DATE', 'TRACKING', 'ADDRESS', 'TELEPHONE', 'ZIP', 'CAR', 'EPA', 'CLASS', 'HAZARD', 'ACCUMULATION', 'CONTROL', 'CUST', 'NTROL']
 
                 # Explicit regex check for Manifest Tracking / Shipping Document #
                 manifest_explicit = re.search(r'(?:MANIFEST\s*(?:TRACKING)?\s*(?:/\s*SHIPPING\s*DOCUMENT)?\s*#?\s*:?\s*)([A-Z0-9-]+)', text, re.IGNORECASE)
@@ -211,6 +233,7 @@ def parse_drum_labels_from_pdf(file_stream):
                             clean_part = re.sub(r'[^\w\-]', '', part).upper()
                             if (len(clean_part) >= 5 and any(c.isdigit() for c in clean_part) and 
                                 re.match(r'^[A-Z0-9-]+$', clean_part) and clean_part not in excluded_values and 
+                                not re.match(r'^C000\d+$', clean_part) and
                                 not any(x in clean_part for x in IGNORE_LIST)):
                                 if word['x0'] < min_x0:
                                     min_x0 = word['x0']
@@ -218,8 +241,8 @@ def parse_drum_labels_from_pdf(file_stream):
 
                 is_asbestos, manifest_line_num, container_size, waste_code = False, "N/A", "N/A", "N/A"
                 
-                # UPGRADED: Immediately catch CNIA from the profile
-                if profile_val and 'CNIA' in profile_val.upper():
+                # Immediately catch CNIA from the profile or page-level CNIA marker
+                if (profile_val and 'CNIA' in profile_val.upper()) or has_cnia:
                     is_asbestos = True
                     
                 search_anchor = manifest_str if manifest_str != "N/A" else profile_val
@@ -243,7 +266,7 @@ def parse_drum_labels_from_pdf(file_stream):
                                     manifest_line_num = line_num_match.group(1)
                                     
                                 # Search manifest line for container size
-                                size_match = re.search(r'\b(?:(\d{1,4}\s?(?:DM|DF|DP|CF|TP|GAL|G|TT|FBIN|BIN|BA))|((?:PAL|BAG|BA|CTN|BOX|CY|YARD|YD|FBIN|BIN)))\b', rest_of_line, re.IGNORECASE)
+                                size_match = re.search(r'\b(?:(\d{1,4}\s?(?:DM|DF|DP|CF|TP|GAL|G|TT|FBIN|BIN|BA))|((?:PAL|BAG|BA|CTN|BOX|CY|YARD|YD|FBIN|BIN|TOTE)))\b', rest_of_line, re.IGNORECASE)
                                 if size_match: 
                                     container_size = (size_match.group(1) if size_match.group(1) else size_match.group(2)).upper()
                                     wc_match = re.search(r'\b([A-Z0-9]{3,4})\b', rest_of_line[size_match.end():].strip())
@@ -260,19 +283,37 @@ def parse_drum_labels_from_pdf(file_stream):
                 
                 # Fallback searches if container size or waste code are not found on the manifest line
                 if container_size == "N/A":
-                    size_match = re.search(r'\b(?:(\d{1,4}\s?(?:DM|DF|DP|CF|TP|GAL|G|TT|FBIN|BIN|BA))|((?:PAL|BAG|BA|CTN|BOX|CY|YARD|YD|FBIN|BIN)))\b', text, re.IGNORECASE)
+                    size_match = re.search(r'\b(?:(\d{1,4}\s?(?:DM|DF|DP|CF|TP|GAL|G|TT|FBIN|BIN|BA))|((?:PAL|BAG|BA|CTN|BOX|CY|YARD|YD|FBIN|BIN|TOTE)))\b', text, re.IGNORECASE)
                     if size_match: 
                         container_size = (size_match.group(1) if size_match.group(1) else size_match.group(2)).upper()
-                        
+
+                # Explicit One-Label header process code extraction: "PROFILE#: <prof> <CODE>"
                 if waste_code not in PERMITTED_CODES:
-                    for code in PERMITTED_CODES:
-                        if re.search(rf'\b{code}\b', text.upper()):
+                    header_wc_matches = re.findall(r'(?:PROFILE|PROF)\s*#?\s*:\s*[A-Z0-9-]+\s+([A-Z0-9-]+)', full_text_upper)
+                    for raw_wc in header_wc_matches:
+                        norm_wc = raw_wc.split('-')[0] if raw_wc.startswith('CBP-') else raw_wc
+                        if norm_wc in PERMITTED_CODES:
+                            waste_code = norm_wc
+                            break
+
+                # Longest-first deterministic fallback scan across full page text
+                if waste_code not in PERMITTED_CODES:
+                    for code in ordered_permitted_codes:
+                        if re.search(rf'\b{code}\b', full_text_upper):
                             waste_code = code
                             break
+
+                if waste_code == 'CNIA':
+                    is_asbestos = True
                             
                 # UPGRADED: Never delete asbestos drums just because they lack a waste code
                 if waste_code not in PERMITTED_CODES and not is_asbestos: 
                     continue
+
+                if drum_id_val and drum_id_val in seen_drum_ids:
+                    continue
+                if drum_id_val:
+                    seen_drum_ids.add(drum_id_val)
 
                 accumulation_match = re.search(r'(?:ACCUMULATION\s*(?:START)?\s*DATE|ACCUM\s*DATE)\s*:?\s*(\d{1,2}/\d{1,2}/\d{2,4})', text, re.IGNORECASE)
                 if accumulation_match and accumulation_match.group(1):
@@ -460,7 +501,7 @@ def create_annotated_pdf(original_pdf_stream, output_buffer, picklist_data):
                 if item.get('is_sampled') == "Yes":
                     x, y, text = item.get('coord_x', 100), item.get('coord_y', 700), item.get('sample_num', '')
                     if w > h:
-                        cx, cy = w - 75, 45
+                        cx, cy = w - 45, 50
                     else:
                         # Position circle stamp safely above the drum ID text
                         cx, cy = x - 15, y + 38
