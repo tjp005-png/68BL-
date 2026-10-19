@@ -732,7 +732,7 @@ def auto_sanitize_expired_profiles(conn=None):
     try:
         conn.row_factory = sqlite3.Row
         today_date = datetime.now().date()
-        rows = conn.execute("SELECT profile_number, status, expiration_date FROM profiles WHERE expiration_date IS NOT NULL AND expiration_date != ''").fetchall()
+        rows = conn.execute("SELECT profile_number, status, expiration_date FROM profiles WHERE expiration_date IS NOT NULL AND expiration_date != '' AND UPPER(TRIM(status)) NOT IN ('EXPIRED', 'EXPIRED (AUTO)')").fetchall()
         
         expired_profiles = []
         for r in rows:
@@ -821,7 +821,22 @@ def pull_live_database_snapshot(target_db_path=None, force=False):
 
     try:
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copy2(live_path, target)
+        
+        # Clean up any detached target WAL/SHM files
+        for ext in ['-wal', '-shm']:
+            wal_file = target + ext
+            if os.path.exists(wal_file):
+                try:
+                    os.remove(wal_file)
+                except Exception:
+                    pass
+        
+        # Use native SQLite online backup: thread-safe, WAL-aware, read-only on production
+        src_conn = sqlite3.connect(f"file:{live_path}?mode=ro", uri=True)
+        dst_conn = sqlite3.connect(target)
+        src_conn.backup(dst_conn)
+        dst_conn.close()
+        src_conn.close()
         
         try:
             from app import upgrade_db
