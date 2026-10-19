@@ -1001,9 +1001,10 @@ class TestPortalCoreSuite(unittest.TestCase):
             # Verify deduplication: A00XC2CG only appears once (even if in PDF multiple times)
             self.assertFalse(asbestos_drum['drum_id'] in ['A00XC2CG']) # Sanity
 
-            # Verify unified latest accumulation date (10/08/2026) across all drums in the load
-            self.assertTrue(all(d['accumulation_date'] == "10/08/2026" for d in parsed_drums),
-                            "All drums in the load must share the latest accumulation date (10/08/2026)")
+            # Verify unified generation accumulation date (today's date) across all drums in the load
+            today_date_str = datetime.now().strftime("%m/%d/%Y")
+            self.assertTrue(all(d['accumulation_date'] == today_date_str for d in parsed_drums),
+                            f"All drums in the load must share the generation accumulation date ({today_date_str})")
 
             # 2. Test process_drums does NOT insert Asbestos drums into audit_log
             conn = get_db_connection()
@@ -1024,7 +1025,7 @@ class TestPortalCoreSuite(unittest.TestCase):
                 audit_entry = conn.execute("SELECT * FROM audit_log WHERE drum_id = 'A00X9XL2'").fetchone()
                 self.assertIsNone(audit_entry, "Asbestos drum must never be logged in audit_log as requiring VOC test")
 
-                # Test create_annotated_pdf stamps unified latest accumulation date on all labels (both sampled and non-sampled)
+                # Test create_annotated_pdf stamps generation accumulation date on all labels (both sampled and non-sampled)
                 with open(pdf_path, 'rb') as f:
                     ann_buf = io.BytesIO()
                     stu_services.create_annotated_pdf(f, ann_buf, picklist)
@@ -1034,13 +1035,13 @@ class TestPortalCoreSuite(unittest.TestCase):
                     with pdfplumber.open(ann_buf) as pdf:
                         # Exactly 72 BL drum labels in marked PDF (SJ labels omitted)
                         self.assertEqual(len(pdf.pages), 72)
-                        # Page 1 is NOT sampled (was blank): must have latest accumulation date stamped (10/08/2026)
+                        # Page 1 is NOT sampled (was blank): must have generation accumulation date stamped
                         page1_text = pdf.pages[1].extract_text()
-                        self.assertIn("10/08/2026", page1_text, "Page 1 non-sampled label must have latest accumulation date stamped")
+                        self.assertIn(today_date_str, page1_text, "Page 1 non-sampled label must have generation accumulation date stamped")
                         # Page 16 (drum A00X9XL2, was page 28 in 96p input) had existing date 10/07/2026:
-                        # Verify the new 10/08/2026 date is stamped over the whiteout layer on Page 16
+                        # Verify the generation date is stamped over the whiteout layer on Page 16
                         p16_chars = "".join(c['text'] for c in pdf.pages[16].chars)
-                        self.assertIn("10/08/2026", p16_chars, "Page 16 must have latest accumulation date stamped in overlay layer")
+                        self.assertIn(today_date_str, p16_chars, "Page 16 must have generation accumulation date stamped in overlay layer")
 
             finally:
                 conn.close()

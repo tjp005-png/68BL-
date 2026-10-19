@@ -380,22 +380,11 @@ def parse_drum_labels_from_pdf(file_stream):
                 })
 
             # Unify accumulation date across all drums in the load:
-            # If one or more drums have a detected accumulation date, use the latest (maximum) date.
-            # If no drums have an accumulation date, fall back to today's date.
-            detected_dates = []
+            # Overwrite with the latest date being the date the picklist / parsing is generated (today's date).
+            # This ensures all drums from the load share the exact same generation accumulation date.
+            generation_date = datetime.now().strftime("%m/%d/%Y")
             for d in all_drums:
-                if not d.get("was_date_blank") and d.get("accumulation_date"):
-                    dt = _parse_date_safe(d["accumulation_date"])
-                    if dt:
-                        detected_dates.append(dt)
-
-            if detected_dates:
-                unified_date = max(detected_dates).strftime("%m/%d/%Y")
-            else:
-                unified_date = datetime.now().strftime("%m/%d/%Y")
-
-            for d in all_drums:
-                d["accumulation_date"] = unified_date
+                d["accumulation_date"] = generation_date
 
         return all_drums
     except Exception as e:
@@ -497,18 +486,13 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
 def create_annotated_pdf(original_pdf_stream, output_buffer, picklist_data):
     if not picklist_data: return
 
-    # Ensure all drums in the load share the latest accumulation date
-    detected_dates = []
+    # Ensure all drums in the load share the generation accumulation date (the date picklist/packet is generated)
+    unified_acc_date = None
     for item in picklist_data:
-        acc = item.get('accumulation_date')
-        if acc:
-            dt = _parse_date_safe(acc)
-            if dt:
-                detected_dates.append(dt)
-    
-    if detected_dates:
-        unified_acc_date = max(detected_dates).strftime("%m/%d/%Y")
-    else:
+        if item.get('accumulation_date'):
+            unified_acc_date = item['accumulation_date']
+            break
+    if not unified_acc_date:
         unified_acc_date = datetime.now().strftime("%m/%d/%Y")
 
     if hasattr(original_pdf_stream, 'seek'):
