@@ -20,6 +20,17 @@ PERMITTED_CODES = {'CBP', 'CNO', 'CBPS', 'CNOS', 'CNIA', 'CCS', 'CCSS', 'D23', '
 def safe_xml(text):
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
+def _parse_date_safe(date_str):
+    if not date_str:
+        return None
+    cleaned = str(date_str).strip()
+    for fmt in ("%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d", "%m-%d-%Y", "%m-%d-%y"):
+        try:
+            return datetime.strptime(cleaned, fmt)
+        except ValueError:
+            pass
+    return None
+
 def evaluate_and_update_voc_requirement(conn, profile, drum_id, manifest, status):
     if not profile or profile == "N/A": return "UNKNOWN PROFILE"
 
@@ -350,23 +361,42 @@ def parse_drum_labels_from_pdf(file_stream):
 
                 accumulation_match = re.search(r'(?:ACCUMULATION\s*(?:START)?\s*DATE|ACCUM\s*DATE)\s*:?\s*(\d{1,2}/\d{1,2}/\d{2,4})', text, re.IGNORECASE)
                 if accumulation_match and accumulation_match.group(1):
-                    accumulation_date = accumulation_match.group(1)
+                    raw_date = accumulation_match.group(1).strip()
                     was_date_blank = False
                 else:
-                    accumulation_date = datetime.now().strftime("%m/%d/%Y")
+                    raw_date = None
                     was_date_blank = True
                 
                 all_drums.append({
                     "drum_id": drum_id_val if drum_id_val else "UNKNOWN",
                     "profile": profile_val if profile_val else "N/A", "display_profile": display_profile,
                     "manifest": manifest_str, "manifest_line": manifest_line_num,
-                    "accumulation_date": accumulation_date,
+                    "accumulation_date": raw_date,
                     "was_date_blank": was_date_blank,
                     "is_asbestos": is_asbestos, "container_size": container_size,
                     "waste_code": waste_code, "page_index": page_num, 
                     "coord_x": drum_x, "coord_y": drum_y,
                     "page_width": float(page.width), "page_height": float(page.height)
                 })
+
+            # Unify accumulation date across all drums in the load:
+            # If one or more drums have a detected accumulation date, use the latest (maximum) date.
+            # If no drums have an accumulation date, fall back to today's date.
+            detected_dates = []
+            for d in all_drums:
+                if not d.get("was_date_blank") and d.get("accumulation_date"):
+                    dt = _parse_date_safe(d["accumulation_date"])
+                    if dt:
+                        detected_dates.append(dt)
+
+            if detected_dates:
+                unified_date = max(detected_dates).strftime("%m/%d/%Y")
+            else:
+                unified_date = datetime.now().strftime("%m/%d/%Y")
+
+            for d in all_drums:
+                d["accumulation_date"] = unified_date
+
         return all_drums
     except Exception as e:
         print(f"Error parsing PDF: {e}")
@@ -467,6 +497,20 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
 def create_annotated_pdf(original_pdf_stream, output_buffer, picklist_data):
     if not picklist_data: return
 
+    # Ensure all drums in the load share the latest accumulation date
+    detected_dates = []
+    for item in picklist_data:
+        acc = item.get('accumulation_date')
+        if acc:
+            dt = _parse_date_safe(acc)
+            if dt:
+                detected_dates.append(dt)
+    
+    if detected_dates:
+        unified_acc_date = max(detected_dates).strftime("%m/%d/%Y")
+    else:
+        unified_acc_date = datetime.now().strftime("%m/%d/%Y")
+
     if hasattr(original_pdf_stream, 'seek'):
         original_pdf_stream.seek(0)
     
@@ -503,7 +547,8 @@ def create_annotated_pdf(original_pdf_stream, output_buffer, picklist_data):
                     page_words = []
 
             for item in drums_by_page[page_num]:
-                acc_date = item.get('accumulation_date', '') or datetime.now().strftime("%m/%d/%Y")
+                item['accumulation_date'] = unified_acc_date
+                acc_date = unified_acc_date
 
                 # Print the accumulation date onto all labels (both sampled and non-sampled)
                 if acc_date:
@@ -533,7 +578,7 @@ def create_annotated_pdf(original_pdf_stream, output_buffer, picklist_data):
                             whiteout_rect = (147.0, h - 82.0, 140.0, 11.0)
                         else:
                             date_x, date_y = 140.0, h - 90.0
-                            whiteout_rect = None
+                            whiteout_rect = (138.0, h - 92.0, 80.0, 11.0)
 
                     if whiteout_rect:
                         can.setFillColor(colors.white)
