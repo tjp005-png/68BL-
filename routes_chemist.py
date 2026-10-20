@@ -455,6 +455,26 @@ def yellow_entry():
             digits = re.findall(r'^\d{3}', t_str)
             if digits:
                 default_ticket_prefix = digits[0]
+
+        # Determine last used grid location to pre-populate entry form
+        default_grid = ''
+        for log in logs:
+            g = str(log.get('grid_location') or '').strip()
+            status = str(log.get('test_status') or '').strip().upper()
+            if g and g not in ('-', 'NONE', 'N/A') and status not in ('VOID', 'VOIDED', 'REJECTED'):
+                default_grid = g
+                break
+
+        if not default_grid:
+            recent_grid = conn.execute('''
+                SELECT grid_location FROM truck_logs
+                WHERE grid_location IS NOT NULL AND TRIM(grid_location) != ''
+                  AND UPPER(TRIM(grid_location)) NOT IN ('-', 'NONE', 'N/A')
+                  AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+                ORDER BY id DESC LIMIT 1
+            ''').fetchone()
+            if recent_grid and recent_grid['grid_location']:
+                default_grid = str(recent_grid['grid_location']).strip()
         
     error_msg = request.args.get('error', '').strip()
     return render_template('yellow_entry.html', 
@@ -463,7 +483,8 @@ def yellow_entry():
                            sort_mode=sort_mode,
                            error_msg=error_msg,
                            today_str=date.today().isoformat(),
-                           default_ticket_prefix=default_ticket_prefix)
+                           default_ticket_prefix=default_ticket_prefix,
+                           default_grid=default_grid)
 
 
 @chemist_bp.route('/api/check_ticket_duplicate')

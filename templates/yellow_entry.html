@@ -179,7 +179,7 @@
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label text-dark small fw-bold mb-1">GRID / BAY</label>
-                                    <input type="text" class="form-control border-secondary text-uppercase fw-bold" name="grid_location" id="grid_location" placeholder="e.g. A-4 or Bay 1">
+                                    <input type="text" class="form-control border-secondary text-uppercase fw-bold" name="grid_location" id="grid_location" value="{{ default_grid or '' }}" placeholder="e.g. A-4 or Bay 1">
                                 </div>
                             </div>
 
@@ -247,11 +247,11 @@
                                             Profile # <span class="sort-icon small text-warning me-1">↕</span>
                                         </th>
                                         <th>Generator</th>
-                                        <th class="text-end sortable" onclick="sortYellowTable(4, true)" title="Click to sort by Net Weight">
-                                            Net Weight <span class="sort-icon small text-warning me-1">↕</span>
+                                        <th class="text-end text-nowrap sortable" style="min-width: 125px;" onclick="sortYellowTable(4, true)" title="Click to sort by Net Weight">
+                                            Net Weight (lbs) <span class="sort-icon small text-warning me-1">↕</span>
                                         </th>
-                                        <th class="text-end sortable" onclick="sortYellowTable(5, true)" title="Click to sort by Tons">
-                                            Tons <span class="sort-icon small text-warning me-1">↕</span>
+                                        <th class="text-end text-nowrap sortable" style="min-width: 95px;" onclick="sortYellowTable(5, true)" title="Click to sort by Tons">
+                                            Tons (T) <span class="sort-icon small text-warning me-1">↕</span>
                                         </th>
                                         <th class="text-center sortable" onclick="sortYellowTable(6, true)" title="Click to sort by VOC PPM">
                                             VOC PPM <span class="sort-icon small text-warning me-1">↕</span>
@@ -285,18 +285,18 @@
                                                     {% endif %}
                                                 </td>
                                                 <td class="small text-truncate" style="max-width: 180px;" title="{{ log.generator or '' }}">{{ log.generator or '---' }}</td>
-                                                <td class="text-end fw-bold">
+                                                <td class="text-end fw-bold text-nowrap">
                                                     {% if log.test_status == 'VOID' %}
-                                                        <span class="text-muted text-decoration-line-through">{{ "{:,.0f}".format(log.gross_weight or 0) }} lbs</span>
+                                                        <span class="text-muted text-decoration-line-through">{{ "{:,.0f}".format(log.gross_weight or 0) }}</span>
                                                     {% else %}
-                                                        {{ "{:,.0f}".format(log.gross_weight or 0) }} lbs
+                                                        {{ "{:,.0f}".format(log.gross_weight or 0) }}
                                                     {% endif %}
                                                 </td>
-                                                <td class="text-end fw-bold text-success">
+                                                <td class="text-end fw-bold text-success text-nowrap">
                                                     {% if log.test_status == 'VOID' %}
-                                                        <span class="text-muted text-decoration-line-through">{{ "{:,.2f}".format((log.gross_weight or 0) / 2000.0) }} T</span>
+                                                        <span class="text-muted text-decoration-line-through">{{ "{:,.2f}".format((log.gross_weight or 0) / 2000.0) }}</span>
                                                     {% else %}
-                                                        {{ "{:,.2f}".format((log.gross_weight or 0) / 2000.0) }} T
+                                                        {{ "{:,.2f}".format((log.gross_weight or 0) / 2000.0) }}
                                                     {% endif %}
                                                 </td>
                                                 <td class="text-center">
@@ -379,6 +379,9 @@
 
             const unitVal = (unitEl.value || '').toString().trim().toUpperCase();
             if (unitVal === '31' || unitVal === 'U31') {
+                if (gridEl.value) {
+                    gridEl.dataset.prevVal = gridEl.value;
+                }
                 gridEl.value = '';
                 gridEl.disabled = true;
                 gridEl.placeholder = 'N/A (Unit 31 - No Grid)';
@@ -387,6 +390,9 @@
                 gridEl.disabled = false;
                 gridEl.placeholder = 'e.g. A-4 or Bay 1';
                 gridEl.classList.remove('bg-light', 'text-muted');
+                if (!gridEl.value && gridEl.dataset.prevVal) {
+                    gridEl.value = gridEl.dataset.prevVal;
+                }
             }
         }
 
@@ -568,7 +574,7 @@
                 });
             }
 
-            // Save active prefix on form submission so monthly rollover (e.g. 544001) is automatic
+            // Save active prefix and last grid on form submission
             const entryForm = document.getElementById('yellowEntryForm');
             if (entryForm) {
                 entryForm.addEventListener('submit', function() {
@@ -577,8 +583,31 @@
                     if (match) {
                         localStorage.setItem('yellow_ticket_prefix', match[0]);
                     }
+                    const gVal = (document.getElementById('grid_location')?.value || '').trim();
+                    if (gVal) {
+                        localStorage.setItem('yellow_last_grid', gVal);
+                    }
                 });
             }
+
+            const gridInput = document.getElementById('grid_location');
+            if (gridInput) {
+                if (gridInput.value) {
+                    gridInput.dataset.prevVal = gridInput.value;
+                } else {
+                    const storedGrid = localStorage.getItem('yellow_last_grid') || '{{ default_grid or "" }}';
+                    if (storedGrid) {
+                        gridInput.value = storedGrid;
+                        gridInput.dataset.prevVal = storedGrid;
+                    }
+                }
+                gridInput.addEventListener('input', function() {
+                    if (this.value) {
+                        this.dataset.prevVal = this.value;
+                    }
+                });
+            }
+
             const cellInput = document.getElementById('cell_location');
             if (cellInput) {
                 cellInput.addEventListener('input', () => toggleGridForUnit('cell_location', 'grid_location'));
@@ -719,7 +748,10 @@
             }
             if (prevGrid && prevGrid !== '-' && prevGrid !== 'None') {
                 const gridInput = document.querySelector('input[name="grid_location"]');
-                if (gridInput) gridInput.value = prevGrid;
+                if (gridInput) {
+                    gridInput.value = prevGrid;
+                    gridInput.dataset.prevVal = prevGrid;
+                }
             }
             toggleGridForUnit('cell_location', 'grid_location');
             
@@ -865,7 +897,10 @@
             }
             if (log.grid_location) {
                 const gridInput = document.querySelector('input[name="grid_location"]');
-                if (gridInput) gridInput.value = log.grid_location;
+                if (gridInput) {
+                    gridInput.value = log.grid_location;
+                    gridInput.dataset.prevVal = log.grid_location;
+                }
             }
             if (log.specific_gravity) {
                 const sgInput = document.querySelector('input[name="specific_gravity"]');
