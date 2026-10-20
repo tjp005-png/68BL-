@@ -34,6 +34,20 @@
             top: 0;
             z-index: 10;
             box-shadow: inset 0 -2px 0 #ffc107;
+            white-space: nowrap !important;
+            vertical-align: middle;
+            font-size: 0.8rem;
+            letter-spacing: 0.5px;
+            padding: 8px 10px;
+        }
+        .table-yellow th.sortable {
+            cursor: pointer;
+            user-select: none;
+            white-space: nowrap !important;
+        }
+        .table-yellow th .sort-icon {
+            display: inline-block;
+            white-space: nowrap;
         }
         .table-yellow td {
             text-transform: uppercase;
@@ -237,46 +251,46 @@
                             <table class="table table-hover align-middle table-yellow text-uppercase mb-0" id="yellowLogTable">
                                 <thead>
                                     <tr>
-                                        <th class="sortable" onclick="sortYellowTable(0, true)" title="Click to sort by Ticket #">
-                                            Ticket # <span class="sort-icon small text-warning me-1">↕</span>
+                                        <th class="text-nowrap sortable" onclick="sortYellowTable(0, true)" title="Click to sort by Ticket #">
+                                            Ticket # <span class="sort-icon small text-warning ms-1">↕</span>
                                         </th>
-                                        <th class="sortable" onclick="sortYellowTable(1, false)" title="Click to sort by Manifest #">
-                                            Manifest # <span class="sort-icon small text-warning me-1">↕</span>
+                                        <th class="text-nowrap sortable" onclick="sortYellowTable(1, false)" title="Click to sort by Manifest #">
+                                            Manifest # <span class="sort-icon small text-warning ms-1">↕</span>
                                         </th>
-                                        <th class="sortable" onclick="sortYellowTable(2, false)" title="Click to sort by Profile #">
-                                            Profile # <span class="sort-icon small text-warning me-1">↕</span>
+                                        <th class="text-nowrap sortable" onclick="sortYellowTable(2, false)" title="Click to sort by Profile #">
+                                            Profile # <span class="sort-icon small text-warning ms-1">↕</span>
                                         </th>
-                                        <th>Generator</th>
+                                        <th class="text-nowrap">Generator</th>
                                         <th class="text-end text-nowrap sortable" style="min-width: 125px;" onclick="sortYellowTable(4, true)" title="Click to sort by Net Weight">
-                                            Net Weight (lbs) <span class="sort-icon small text-warning me-1">↕</span>
+                                            Net Weight (lbs) <span class="sort-icon small text-warning ms-1">↕</span>
                                         </th>
                                         <th class="text-end text-nowrap sortable" style="min-width: 95px;" onclick="sortYellowTable(5, true)" title="Click to sort by Tons">
-                                            Tons (T) <span class="sort-icon small text-warning me-1">↕</span>
+                                            Tons (T) <span class="sort-icon small text-warning ms-1">↕</span>
                                         </th>
-                                        <th class="text-center sortable" onclick="sortYellowTable(6, true)" title="Click to sort by VOC PPM">
-                                            VOC PPM <span class="sort-icon small text-warning me-1">↕</span>
+                                        <th class="text-center text-nowrap sortable" onclick="sortYellowTable(6, true)" title="Click to sort by VOC PPM">
+                                            VOC PPM <span class="sort-icon small text-warning ms-1">↕</span>
                                         </th>
-                                        <th class="text-center">SG</th>
-                                        <th class="text-center">Unit</th>
-                                        <th class="text-center">Grid / Bay</th>
-                                        <th class="text-center">Actions</th>
+                                        <th class="text-center text-nowrap">SG</th>
+                                        <th class="text-center text-nowrap">Unit</th>
+                                        <th class="text-center text-nowrap">Grid / Bay</th>
+                                        <th class="text-center text-nowrap">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% if logs %}
                                         {% for log in logs %}
                                             <tr class="{% if log.test_status == 'VOID' %}table-secondary text-muted opacity-75{% endif %}" data-profile="{{ log.profile_number or '' }}" data-manifest="{{ log.manifest_number or '' }}" data-unit="{{ log.cell_location or '' }}" data-grid="{{ log.grid_location or '' }}" data-ticket="{{ log.truck_id or '' }}">
-                                                <td class="fw-bold text-dark">
+                                                <td class="fw-bold text-dark text-nowrap">
                                                     {% if log.test_status == 'VOID' %}
                                                         <span class="badge bg-danger text-white me-1" style="font-size: 0.7rem;">🚫 VOID</span><s>{{ log.truck_id or 'N/A' }}</s>
                                                     {% else %}
                                                         {{ log.truck_id or 'N/A' }}
                                                     {% endif %}
                                                 </td>
-                                                <td class="fw-bold text-primary">
+                                                <td class="fw-bold text-primary text-nowrap">
                                                     {% if log.test_status == 'VOID' %}<s>{{ log.manifest_number }}</s>{% else %}{{ log.manifest_number }}{% endif %}
                                                 </td>
-                                                <td class="fw-bold font-monospace">
+                                                <td class="fw-bold font-monospace text-nowrap">
                                                     {% if log.test_status == 'VOID' %}<s>{{ log.profile_number }}</s>{% else %}{{ log.profile_number }}{% endif %}
                                                     {% if log.is_untested_las %}
                                                         <span class="badge bg-warning text-dark border border-dark shadow-sm ms-1" style="font-size: 0.75rem;" title="Received at scale, but profile testing or Waste Acceptance approval update is pending!">
