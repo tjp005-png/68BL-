@@ -1,12 +1,32 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
 
+datas_list = [
+    ('templates', 'templates'),
+    ('static', 'static'),
+    ('ldr_options.json', '.'),
+    ('voc_cache.json', '.'),
+]
+if os.path.exists('voc_profile_cache.json'):
+    datas_list.append(('voc_profile_cache.json', '.'))
 
 a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
-    datas=[('templates', 'templates'), ('static', 'static'), ('ldr_options.json', '.'), ('voc_cache.json', '.'), ('voc_profile_cache.json', '.')],
-    hiddenimports=['openpyxl', 'pandas', 'engineio.async_drivers.threading'],
+    datas=datas_list,
+    hiddenimports=[
+        'openpyxl',
+        'pandas',
+        'fitz',
+        'PIL',
+        'profile_services',
+        'excel_exports',
+        'stu_services',
+        'schedule_utils',
+        'email_utils',
+        'engineio.async_drivers.threading',
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
