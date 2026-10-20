@@ -1424,34 +1424,62 @@
             }
         }
 
-        function loadMasterRegistry(force = false) {
-            if (!force && window.masterRegistryProfiles && window.masterRegistryProfiles.length > 0) {
-                applyRegistryFilters();
-                return;
-            }
+        let registryDebounceTimer = null;
+        let registryTotalMatches = 0;
+        let registryTotalPages = 1;
+
+        function loadMasterRegistry(resetPage = false) {
+            if (resetPage) registryCurrentPage = 1;
             const tbody = document.getElementById('masterRegistryTableBody');
             if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">⏳ Loading Master Profile Registry...</td></tr>';
 
-            fetch(`/api/master_profile/registry?_t=${Date.now()}`)
+            const searchText = (document.getElementById('registryFilterSearch')?.value || '').trim();
+            const statusFilter = document.getElementById('registryFilterStatus')?.value || 'ALL';
+            const winFilter = (document.getElementById('registryFilterWin')?.value || 'ALL').toUpperCase();
+            const containerFilter = document.getElementById('registryFilterContainer')?.value || 'ALL';
+            const sourceFilter = document.getElementById('registryFilterSource')?.value || 'ALL';
+
+            const params = new URLSearchParams({
+                q: searchText,
+                status: statusFilter,
+                win_code: winFilter,
+                container_type: containerFilter,
+                source: sourceFilter,
+                page: registryCurrentPage,
+                page_size: registryPageSize,
+                sort: registrySortKey,
+                dir: registrySortDir,
+                _t: Date.now()
+            });
+
+            fetch(`/api/master_profile/registry?${params.toString()}`)
                 .then(r => r.json())
                 .then(data => {
                     window.masterRegistryProfiles = data.profiles || [];
                     window.masterRegistryKpis = data.kpis || {};
-                    
-                    const kpiTotal = document.getElementById('kpiTotalProfiles');
-                    if (kpiTotal) kpiTotal.innerText = `Total: ${data.kpis.total || window.masterRegistryProfiles.length}`;
-                    const kpiActive = document.getElementById('kpiActiveProfiles');
-                    if (kpiActive) kpiActive.innerText = `Active: ${data.kpis.active || 0}`;
-                    const kpiPending = document.getElementById('kpiPendingProfiles');
-                    if (kpiPending) kpiPending.innerText = `Pending LAS: ${data.kpis.pending_las || 0}`;
-                    const kpiExp = document.getElementById('kpiExpiredProfiles');
-                    if (kpiExp) kpiExp.innerText = `Expired: ${data.kpis.expired || 0}`;
-                    const kpiHub = document.getElementById('kpiHubManagedProfiles');
-                    if (kpiHub) kpiHub.innerText = `✨ Hub Managed: ${data.kpis.hub_managed || 0}`;
-                    const badgeCount = document.getElementById('masterRegistryBadgeCount');
-                    if (badgeCount) badgeCount.innerText = (data.kpis.total || window.masterRegistryProfiles.length);
+                    registryTotalMatches = data.total_matches || 0;
+                    registryTotalPages = data.total_pages || 1;
+                    registryCurrentPage = data.page || 1;
 
-                    applyRegistryFilters();
+                    const kpiTotal = document.getElementById('kpiTotalProfiles');
+                    if (kpiTotal) kpiTotal.innerText = `Total: ${(data.kpis.total || 0).toLocaleString()}`;
+                    const kpiActive = document.getElementById('kpiActiveProfiles');
+                    if (kpiActive) kpiActive.innerText = `Active: ${(data.kpis.active || 0).toLocaleString()}`;
+                    const kpiPending = document.getElementById('kpiPendingProfiles');
+                    if (kpiPending) kpiPending.innerText = `Pending LAS: ${(data.kpis.pending_las || 0).toLocaleString()}`;
+                    const kpiExp = document.getElementById('kpiExpiredProfiles');
+                    if (kpiExp) kpiExp.innerText = `Expired: ${(data.kpis.expired || 0).toLocaleString()}`;
+                    const kpiHub = document.getElementById('kpiHubManagedProfiles');
+                    if (kpiHub) kpiHub.innerText = `✨ Hub Managed: ${(data.kpis.hub_managed || 0).toLocaleString()}`;
+                    const badgeCount = document.getElementById('masterRegistryBadgeCount');
+                    if (badgeCount) badgeCount.innerText = (data.kpis.total || 0).toLocaleString();
+
+                    const matchText = document.getElementById('registryMatchCountText');
+                    if (matchText) {
+                        matchText.innerText = `${registryTotalMatches.toLocaleString()} matching profiles`;
+                    }
+
+                    renderMasterRegistryTable();
                 })
                 .catch(err => {
                     console.error("Error loading master registry:", err);
@@ -1460,80 +1488,17 @@
         }
 
         function applyRegistryFilters() {
-            const searchText = (document.getElementById('registryFilterSearch')?.value || '').toLowerCase().trim();
-            const statusFilter = document.getElementById('registryFilterStatus')?.value || 'ALL';
-            const winFilter = (document.getElementById('registryFilterWin')?.value || 'ALL').toUpperCase();
-            const containerFilter = document.getElementById('registryFilterContainer')?.value || 'ALL';
-            const sourceFilter = document.getElementById('registryFilterSource')?.value || 'ALL';
-
-            window.filteredRegistryProfiles = (window.masterRegistryProfiles || []).filter(p => {
-                if (!p) return false;
-
-                if (statusFilter !== 'ALL') {
-                    const pStat = (p.status || '').toUpperCase();
-                    if (statusFilter === 'ACTIVE' && pStat !== 'ACTIVE' && pStat !== 'A' && pStat !== 'ACT') return false;
-                    if (statusFilter === 'S' && pStat !== 'S' && pStat !== 'PENDING' && !pStat.includes('PENDING')) return false;
-                    if (statusFilter === 'EXPIRED' && pStat !== 'EXPIRED' && pStat !== 'EXP') return false;
-                    if (statusFilter === 'NOT APPROVED' && pStat !== 'NOT APPROVED' && pStat !== 'REJECTED' && pStat !== 'INACTIVE') return false;
-                }
-
-                if (winFilter !== 'ALL') {
-                    const pWin = (p.win_code || '').toUpperCase();
-                    if (pWin !== winFilter && !pWin.startsWith(winFilter)) return false;
-                }
-
-                if (containerFilter !== 'ALL') {
-                    const cType = getProfileContainerType(p);
-                    if (containerFilter === 'Containerized' && cType !== 'Containerized') return false;
-                    if (containerFilter === 'Bulk Solid' && cType !== 'Bulk Solid') return false;
-                    if (containerFilter === 'Bulk Liquid' && cType !== 'Bulk Liquid') return false;
-                }
-
-                if (sourceFilter !== 'ALL') {
-                    const isHub = (p.is_user_modified == 1 || p.is_user_modified === true);
-                    if (sourceFilter === 'HUB' && !isHub) return false;
-                    if (sourceFilter === 'EXCEL' && isHub) return false;
-                }
-
-                if (searchText !== '') {
-                    const prof = (p.profile_number || '').toLowerCase();
-                    const gen = (p.generator || '').toLowerCase();
-                    const desc = (p.waste_description || '').toLowerCase();
-                    const epa = (p.epa_id || '').toLowerCase();
-                    const win = (p.win_code || '').toLowerCase();
-                    const lab = (p.lab_number || '').toLowerCase();
-                    if (!prof.includes(searchText) && !gen.includes(searchText) && !desc.includes(searchText) && !epa.includes(searchText) && !win.includes(searchText) && !lab.includes(searchText)) {
-                        return false;
-                    }
-                }
-
-                return true;
-            });
-
-            const matchText = document.getElementById('registryMatchCountText');
-            if (matchText) {
-                matchText.innerText = `${window.filteredRegistryProfiles.length.toLocaleString()} matching profiles`;
-            }
-
-            registryCurrentPage = 1;
-            renderMasterRegistryTable();
+            clearTimeout(registryDebounceTimer);
+            registryDebounceTimer = setTimeout(() => {
+                loadMasterRegistry(true);
+            }, 250);
         }
 
         function renderMasterRegistryTable() {
             const tbody = document.getElementById('masterRegistryTableBody');
             if (!tbody) return;
 
-            let list = [...(window.filteredRegistryProfiles || [])];
-
-            if (registrySortKey) {
-                list.sort((a, b) => {
-                    let valA = (a[registrySortKey] || '').toString().toLowerCase().trim();
-                    let valB = (b[registrySortKey] || '').toString().toLowerCase().trim();
-                    if (valA < valB) return registrySortDir === 'asc' ? -1 : 1;
-                    if (valA > valB) return registrySortDir === 'asc' ? 1 : -1;
-                    return 0;
-                });
-            }
+            let list = window.masterRegistryProfiles || [];
 
             ['profile_number', 'generator', 'win_code', 'status', 'expiration_date'].forEach(k => {
                 const el = document.getElementById(`regSortIndicator-${k}`);
@@ -1542,24 +1507,18 @@
                 }
             });
 
-            const totalCount = list.length;
-            if (totalCount === 0) {
+            if (list.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No matching profiles found in master registry.</td></tr>';
                 updateRegistryPagination(0, 0, 0);
                 return;
             }
 
-            let pSize = registryPageSize === 'ALL' ? totalCount : parseInt(registryPageSize);
-            const totalPages = Math.max(1, Math.ceil(totalCount / pSize));
-            if (registryCurrentPage > totalPages) registryCurrentPage = totalPages;
-            if (registryCurrentPage < 1) registryCurrentPage = 1;
-
+            let pSize = registryPageSize === 'ALL' ? registryTotalMatches : parseInt(registryPageSize);
             const startIdx = (registryCurrentPage - 1) * pSize;
-            const endIdx = Math.min(startIdx + pSize, totalCount);
-            const pageRows = list.slice(startIdx, endIdx);
+            const endIdx = Math.min(startIdx + list.length, registryTotalMatches);
 
             tbody.innerHTML = '';
-            pageRows.forEach(p => {
+            list.forEach(p => {
                 const cType = getProfileContainerType(p);
                 const isDrum = cType === 'Containerized';
                 const containerBadge = isDrum
@@ -1590,6 +1549,7 @@
                 const vocDisplay = (p.voc_percentage !== null && p.voc_percentage !== undefined && String(p.voc_percentage).trim() !== '') ? p.voc_percentage : 'TBD';
                 const specsDisplay = `${p.physical_appearance || '---'} | pH: ${p.ph_range || '---'} | VOC: ${vocDisplay}`;
 
+                const safeProf = (p.profile_number || '').replace(/'/g, "\\'");
                 const tr = document.createElement('tr');
                 tr.style.cursor = 'pointer';
                 tr.onclick = (e) => {
@@ -1617,7 +1577,7 @@
                     <td>${provBadge}</td>
                     <td class="text-center" onclick="event.stopPropagation()">
                         <div class="btn-group btn-group-sm">
-                            <button class="btn btn-outline-primary btn-xs fw-bold px-2" title="Open Profile" onclick="searchAndSelect('${p.profile_number.replace(/'/g, "\'")}')">📑 Open</button>
+                            <button class="btn btn-outline-primary btn-xs fw-bold px-2" title="Open Profile" onclick="searchAndSelect('${safeProf}')">📑 Open</button>
                             <a href="/api/profile/${encodeURIComponent(p.profile_number)}/wvi" class="btn btn-outline-secondary btn-xs fw-bold px-2" title="Export WVI Excel">📥 WVI</a>
                         </div>
                     </td>
@@ -1625,7 +1585,7 @@
                 tbody.appendChild(tr);
             });
 
-            updateRegistryPagination(startIdx + 1, endIdx, totalCount);
+            updateRegistryPagination(startIdx + 1, endIdx, registryTotalMatches);
         }
 
         function updateRegistryPagination(start, end, total) {
@@ -1634,17 +1594,15 @@
                 info.innerText = total > 0 ? `Showing ${start} - ${end} of ${total.toLocaleString()} profiles` : 'Showing 0 profiles';
             }
 
-            let pSize = registryPageSize === 'ALL' ? total : parseInt(registryPageSize);
-            const totalPages = Math.max(1, Math.ceil(total / (pSize || 1)));
             const pageText = document.getElementById('registryPageNumberText');
             if (pageText) {
-                pageText.innerText = `Page ${registryCurrentPage} of ${totalPages}`;
+                pageText.innerText = `Page ${registryCurrentPage} of ${registryTotalPages}`;
             }
 
             const prevBtn = document.getElementById('registryPrevBtn');
             const nextBtn = document.getElementById('registryNextBtn');
             if (prevBtn) prevBtn.disabled = (registryCurrentPage <= 1);
-            if (nextBtn) nextBtn.disabled = (registryCurrentPage >= totalPages || total === 0);
+            if (nextBtn) nextBtn.disabled = (registryCurrentPage >= registryTotalPages || total === 0);
         }
 
         function toggleRegistrySort(key) {
@@ -1654,34 +1612,33 @@
                 registrySortKey = key;
                 registrySortDir = 'asc';
             }
-            renderMasterRegistryTable();
+            loadMasterRegistry(false);
         }
 
         function prevRegistryPage() {
             if (registryCurrentPage > 1) {
                 registryCurrentPage--;
-                renderMasterRegistryTable();
+                loadMasterRegistry(false);
             }
         }
 
         function nextRegistryPage() {
-            let pSize = registryPageSize === 'ALL' ? window.filteredRegistryProfiles.length : parseInt(registryPageSize);
-            const totalPages = Math.ceil(window.filteredRegistryProfiles.length / (pSize || 1));
-            if (registryCurrentPage < totalPages) {
+            if (registryCurrentPage < registryTotalPages) {
                 registryCurrentPage++;
-                renderMasterRegistryTable();
+                loadMasterRegistry(false);
             }
         }
 
         function changeRegistryPageSize(newSize) {
             registryPageSize = newSize;
             registryCurrentPage = 1;
-            renderMasterRegistryTable();
+            loadMasterRegistry(false);
         }
 
         function exportMasterProfileExcel() {
             window.location.href = '/api/master_profile/export_excel';
         }
+
 
         function showApprovalsHome(skipPushState = false) {
             document.getElementById('approvalsHome').classList.remove('d-none');

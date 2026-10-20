@@ -835,8 +835,91 @@ def api_seed_missing_profiles():
 
 @approvals_bp.route('/api/master_profile/registry')
 def api_master_profile_registry():
+    q = request.args.get('q', '').strip()
+    status_filter = request.args.get('status', 'ALL').strip().upper()
+    win_filter = request.args.get('win_code', 'ALL').strip().upper()
+    container_filter = request.args.get('container_type', 'ALL').strip()
+    source_filter = request.args.get('source', 'ALL').strip().upper()
+    page = max(1, request.args.get('page', 1, type=int))
+    page_size_arg = request.args.get('page_size', '100').strip().upper()
+    page_size = 100 if page_size_arg not in ['50', '100', '250', 'ALL'] else (100000 if page_size_arg == 'ALL' else int(page_size_arg))
+    sort_key = request.args.get('sort', 'profile_number').strip().lower()
+    sort_dir = request.args.get('dir', 'asc').strip().lower()
+
+    valid_sorts = {
+        'profile_number': 'p.profile_number',
+        'generator': 'p.generator',
+        'win_code': 'p.win_code',
+        'status': 'p.status',
+        'expiration_date': 'p.expiration_date',
+        'last_modified_date': 'p.last_modified_date'
+    }
+    order_col = valid_sorts.get(sort_key, 'p.profile_number')
+    order_direction = 'DESC' if sort_dir == 'desc' else 'ASC'
+
+    where_clauses = ["p.status != 'NOT FOUND'"]
+    params = []
+
+    if q:
+        like_q = f"%{q}%"
+        where_clauses.append("(p.profile_number LIKE ? OR p.generator LIKE ? OR p.waste_description LIKE ? OR p.epa_id LIKE ? OR p.win_code LIKE ? OR p.lab_number LIKE ?)")
+        params.extend([like_q, like_q, like_q, like_q, like_q, like_q])
+
+    if status_filter != 'ALL':
+        if status_filter == 'ACTIVE':
+            where_clauses.append("UPPER(TRIM(p.status)) IN ('ACTIVE', 'A', 'ACT')")
+        elif status_filter == 'S':
+            where_clauses.append("(UPPER(TRIM(p.status)) IN ('S', 'PENDING') OR UPPER(p.status) LIKE '%PENDING%')")
+        elif status_filter == 'EXPIRED':
+            where_clauses.append("UPPER(TRIM(p.status)) IN ('EXPIRED', 'EXP')")
+        elif status_filter == 'NOT APPROVED':
+            where_clauses.append("UPPER(TRIM(p.status)) IN ('NOT APPROVED', 'REJECTED', 'INACTIVE')")
+
+    if win_filter != 'ALL':
+        where_clauses.append("(UPPER(TRIM(p.win_code)) = ? OR UPPER(TRIM(p.win_code)) LIKE ?)")
+        params.extend([win_filter, f"{win_filter}%"])
+
+    if container_filter != 'ALL':
+        if container_filter == 'Containerized':
+            where_clauses.append("(p.shipping_container_type = 'Containerized' OR (p.shipping_container_type IS NULL AND (UPPER(COALESCE(p.comments, '')) LIKE '%SIP%' OR UPPER(COALESCE(p.comments, '')) LIKE '%TREA%')))")
+        elif container_filter == 'Bulk Liquid':
+            where_clauses.append("(p.shipping_container_type = 'Bulk Liquid' OR (p.shipping_container_type IS NULL AND UPPER(p.win_code) IN ('CNOS', 'CBPS')))")
+        elif container_filter == 'Bulk Solid':
+            where_clauses.append("(p.shipping_container_type = 'Bulk Solid' OR (p.shipping_container_type IS NULL AND UPPER(COALESCE(p.win_code, '')) NOT IN ('CNOS', 'CBPS') AND UPPER(COALESCE(p.comments,'')) NOT LIKE '%SIP%' AND UPPER(COALESCE(p.comments,'')) NOT LIKE '%TREA%'))")
+
+    if source_filter != 'ALL':
+        if source_filter == 'HUB':
+            where_clauses.append("COALESCE(p.is_user_modified, 0) = 1")
+        elif source_filter == 'EXCEL':
+            where_clauses.append("COALESCE(p.is_user_modified, 0) = 0")
+
+    where_sql = " AND ".join(where_clauses)
+
     with closing(get_db_connection()) as conn:
-        rows = conn.execute('''
+        kpi_row = conn.execute('''
+            SELECT 
+                COUNT(*) AS total,
+                SUM(CASE WHEN UPPER(TRIM(status)) IN ('ACTIVE', 'A', 'ACT') THEN 1 ELSE 0 END) AS active,
+                SUM(CASE WHEN UPPER(TRIM(status)) IN ('S', 'PENDING') OR UPPER(status) LIKE '%PENDING%' THEN 1 ELSE 0 END) AS pending_las,
+                SUM(CASE WHEN UPPER(TRIM(status)) IN ('EXPIRED', 'EXP') THEN 1 ELSE 0 END) AS expired,
+                SUM(CASE WHEN COALESCE(is_user_modified, 0) = 1 THEN 1 ELSE 0 END) AS hub_managed
+            FROM profiles
+            WHERE status != 'NOT FOUND'
+        ''').fetchone()
+
+        kpis = {
+            'total': kpi_row['total'] if kpi_row else 0,
+            'active': kpi_row['active'] if kpi_row else 0,
+            'pending_las': kpi_row['pending_las'] if kpi_row else 0,
+            'expired': kpi_row['expired'] if kpi_row else 0,
+            'hub_managed': kpi_row['hub_managed'] if kpi_row else 0
+        }
+
+        count_sql = f"SELECT COUNT(*) FROM profiles p WHERE {where_sql}"
+        total_matches = conn.execute(count_sql, params).fetchone()[0]
+
+        offset = (page - 1) * page_size
+        query_sql = f'''
             SELECT p.*, 
                    w.verification_procedures AS wvi_verification_procedures, 
                    w.sample_procedures AS wvi_sample_procedures, 
@@ -845,31 +928,15 @@ def api_master_profile_registry():
                    w.treatment_information
             FROM profiles p
             LEFT JOIN profile_wvi w ON TRIM(UPPER(p.profile_number)) = TRIM(UPPER(w.profile))
-            WHERE p.status != 'NOT FOUND'
-            ORDER BY p.profile_number ASC
-        ''').fetchall()
-        
+            WHERE {where_sql}
+            ORDER BY {order_col} {order_direction}
+            LIMIT ? OFFSET ?
+        '''
+        rows = conn.execute(query_sql, params + [page_size, offset]).fetchall()
+
         profiles_list = []
-        kpis = {
-            'total': len(rows),
-            'active': 0,
-            'pending_las': 0,
-            'expired': 0,
-            'hub_managed': 0
-        }
         for r in rows:
             p_dict = dict(r)
-            status_up = str(p_dict.get('status') or '').strip().upper()
-            if status_up in ['ACTIVE', 'A', 'ACT']:
-                kpis['active'] += 1
-            elif status_up in ['S', 'PENDING', 'PENDING LAS (S)']:
-                kpis['pending_las'] += 1
-            elif status_up in ['EXPIRED', 'EXP']:
-                kpis['expired'] += 1
-                
-            if p_dict.get('is_user_modified') == 1 or p_dict.get('is_user_modified') is True:
-                kpis['hub_managed'] += 1
-
             if not p_dict.get('shipping_container_type'):
                 comments = str(p_dict.get('comments') or '').upper()
                 win = str(p_dict.get('win_code') or '').upper()
@@ -879,12 +946,15 @@ def api_master_profile_registry():
                     p_dict['shipping_container_type'] = 'Bulk Liquid'
                 else:
                     p_dict['shipping_container_type'] = 'Bulk Solid'
-                
             profiles_list.append(p_dict)
-            
+
     return jsonify({
         'profiles': profiles_list,
-        'kpis': kpis
+        'kpis': kpis,
+        'total_matches': total_matches,
+        'page': page,
+        'page_size': page_size if page_size_arg != 'ALL' else 'ALL',
+        'total_pages': max(1, (total_matches + page_size - 1) // page_size) if page_size_arg != 'ALL' else 1
     })
 
 @approvals_bp.route('/api/master_profile/export_excel')
