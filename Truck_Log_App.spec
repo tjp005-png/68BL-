@@ -18,7 +18,9 @@ a = Analysis(
     hiddenimports=[
         'openpyxl',
         'pandas',
-        'fitz',
+        'xlrd',
+        'pypdf',
+        'reportlab',
         'PIL',
         'profile_services',
         'excel_exports',

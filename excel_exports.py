@@ -12,7 +12,32 @@ Contains all openpyxl styling, layouts, and data exports for:
 import os
 import io
 import re
+import json
 import difflib
+from flask import jsonify
+
+LDR_OPTIONS_MAP = {
+    1: 'This is not subject to LDR. Everything is below the RTS/UTS.',
+    2: 'This is subject to LDR.',
+    3: 'Alternate Debris Standard',
+    4: 'Meets LDR Standards',
+    5: 'Alternate Soil Std-meets std. (with listed and characteristic hazardous waste)',
+    6: 'Alternate Soil Std-meets std. (with characteristic hazardous waste only)',
+    7: 'Alternate Soil Std-meets std. (with listed hazardous waste only)',
+    8: 'Alternate Soil Std-does not meet std. (with listed and characteristic hazardous waste)',
+    9: 'Alternate Soil Std-does not meet std. (with listed hazardous waste only)',
+    10: 'Alternate Soil Std-does not meet std. (with characteristic hazardous waste only)',
+    11: 'Labpack Alternate Standard',
+    12: 'Subject to a variance or exemption',
+    13: 'Partially meets LDR standards',
+    14: 'Treatment Technology & Process certification',
+    15: 'Contaminated Soil Treatment Tech. And Process Cert.',
+    16: 'Concentration-based Certification for combustion residues',
+    17: 'Waste treated to remove characteristic, but not UHCs',
+    18: 'Waste treated to remove characteristic and UHCs',
+    19: 'Treated Debris under 268.45',
+    20: 'Generator chooses not to make the determination of whether the waste must be treated.'
+}
 from datetime import datetime, date, timedelta
 from io import BytesIO
 from contextlib import closing
@@ -26,17 +51,25 @@ from profile_services import get_merged_profile_data, parse_ph_range, get_voc_pp
 
 
 def generate_wvi_excel(profile_number):
-    import xlrd
-    
     profile_clean = str(profile_number).strip().upper()
     
-    # 1. Fetch data from profiles and profile_wvi tables
+    # 1. Fetch data from profiles and profile_wvi tables (with on-demand sync if missing)
     with closing(get_db_connection()) as conn:
         p_row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_clean,)).fetchone()
         w_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (profile_clean,)).fetchone()
+        if not p_row or not w_row:
+            try:
+                from database import ensure_profile_exists, sync_profile_wvi_on_demand
+                if not p_row:
+                    p_row = ensure_profile_exists(conn, profile_clean)
+                if not w_row:
+                    sync_profile_wvi_on_demand(conn, profile_clean)
+                    w_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (profile_clean,)).fetchone()
+            except Exception:
+                pass
         
     if not p_row and not w_row:
-        return "Profile not found in database", 404
+        return None, None
         
     win_code = str(p_row['win_code'] if (p_row and p_row['win_code']) else '').strip().upper()
     lab_num_clean = str(w_row['lab_num'] if (w_row and w_row['lab_num']) else (p_row['lab_number'] if (p_row and p_row['lab_number']) else '')).strip().upper()
