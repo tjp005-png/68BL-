@@ -50,6 +50,30 @@ from profile_services import get_merged_profile_data, parse_ph_range, get_voc_pp
 
 
 
+def format_wvi_notes(text):
+    """Clean and format semicolon-delimited WVI notes with clean line breaks and bullet spacing."""
+    if not text:
+        return ''
+    t = str(text).replace('\ufffd', '').strip()
+    t = re.sub(r':\s*;\s*', ':\n- ', t)
+    raw_parts = [p.strip() for p in t.split(';') if p.strip()]
+    if len(raw_parts) <= 1 and '\n' not in t:
+        return t
+    
+    formatted_lines = []
+    for part in raw_parts:
+        for sub in part.split('\n'):
+            sub = sub.strip()
+            if not sub:
+                continue
+            if sub.endswith(':'):
+                formatted_lines.append(sub)
+            elif sub.startswith('- ') or sub.startswith('• '):
+                formatted_lines.append(sub)
+            else:
+                formatted_lines.append(f"- {sub}")
+    return '\n'.join(formatted_lines)
+
 def generate_wvi_excel(profile_number):
     profile_clean = str(profile_number).strip().upper()
     
@@ -424,12 +448,17 @@ def generate_wvi_excel(profile_number):
         
         if reg[0] in ["DOT Description:", "LDR Required:"]:
             ws.merge_cells(f'B{row}:D{row}')
-            ws[f'B{row}'].alignment = Alignment(wrap_text=True, vertical='center')
-            ws.row_dimensions[row].height = 20
+            ws[f'A{row}'].alignment = Alignment(vertical='top')
+            ws[f'B{row}'].alignment = Alignment(wrap_text=True, vertical='top')
+            val_str = str(reg[1] or '').strip()
+            lines = val_str.split('\n')
+            total_lines = sum(max(1, (len(l) + 84) // 85) for l in lines)
+            ws.row_dimensions[row].height = max(22, total_lines * 17 + 8)
         else:
             ws[f'C{row}'].value = reg[2]
             ws[f'D{row}'].value = reg[3]
             ws[f'C{row}'].font = label_font
+            ws.row_dimensions[row].height = 22
             
         ws[f'A{row}'].font = label_font
         
@@ -493,7 +522,7 @@ def generate_wvi_excel(profile_number):
         ("Special Instructions:", combined.get('special_instructions') or 'NONE'),
         ("Treatment Information:", treatment_info),
         ("Verification Procedures:", combined['verification_procedures']),
-        ("Notes / Revisions:", combined['notes_revisions'])
+        ("Notes / Revisions:", format_wvi_notes(combined['notes_revisions']))
     ]
     
     row += 1
@@ -503,8 +532,14 @@ def generate_wvi_excel(profile_number):
         ws.merge_cells(f'B{row}:D{row}')
         
         ws[f'A{row}'].font = label_font
-        ws[f'B{row}'].alignment = Alignment(wrap_text=True)
-        ws.row_dimensions[row].height = 20
+        ws[f'A{row}'].alignment = Alignment(vertical='top')
+        ws[f'B{row}'].font = data_font
+        ws[f'B{row}'].alignment = Alignment(wrap_text=True, vertical='top')
+        
+        val_str = str(proc[1] or '').strip()
+        lines = val_str.split('\n')
+        total_lines = sum(max(1, (len(l) + 84) // 85) for l in lines)
+        ws.row_dimensions[row].height = max(24, total_lines * 17 + 8)
         
         if i % 2 == 0:
             for col in ['A', 'B', 'C', 'D']:
