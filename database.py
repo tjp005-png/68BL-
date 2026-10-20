@@ -472,7 +472,7 @@ def _load_excel_dataframe(excel_path):
                 return _excel_cache
             raise e
 
-def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=False, commit=True):
+def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=False, commit=True, force_overwrite_user=False):
     if not profile_number or not str(profile_number).strip():
         return None
         
@@ -486,6 +486,7 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
     excel_path = excel_path or (shared_state.get_master_excel_path() if hasattr(shared_state, 'get_master_excel_path') else shared_state.MASTER_EXCEL_PATH)
     
     row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
+    is_user_modified = bool(row['is_user_modified']) if (row and 'is_user_modified' in row.keys() and row['is_user_modified']) else False
     
     excel_mtime = None
     try:
@@ -636,25 +637,34 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
         else:
             container_type = 'Bulk Solid'
 
-        # Waste Acceptance Log override check
+        # Waste Acceptance Log override check (WA Log always takes precedence over Excel)
         wa_override = conn.execute('''
             SELECT id, expiration_date, status FROM waste_acceptance_log 
             WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0
         ''', (clean_profile,)).fetchone()
         if wa_override:
-            if wa_override['expiration_date'] and str(wa_override['expiration_date']).strip():
+            if wa_override['expiration_date'] and str(wa_override['expiration_date']).strip() and str(wa_override['expiration_date']).strip() != 'No Date':
                 exp_date = str(wa_override['expiration_date']).strip()
             if wa_override['status'] in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
                 status_val = 'ACTIVE'
-            elif status_val == 'ACTIVE' and wa_override['status'] in ['Needs Review', 'Expired', 'INACTIVE']:
-                # Profile was approved in Master Profile Excel; update stale WA log status so schedule clears LAS
-                conn.execute('''
-                    UPDATE waste_acceptance_log
-                    SET status = 'Approved',
-                        expiration_date = CASE WHEN ? != 'No Date' THEN ? ELSE expiration_date END,
-                        last_updated = CURRENT_TIMESTAMP
-                    WHERE id = ?
-                ''', (exp_date, exp_date, wa_override['id']))
+            elif wa_override['status'] in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
+                status_val = 'EXPIRED' if wa_override['status'] == 'Expired' else 'INACTIVE'
+
+        # If profile was user-modified in the Hub, protect user edits from being overwritten by Excel
+        if row and is_user_modified and not force_overwrite_user:
+            generator = row['generator'] if (row['generator'] and str(row['generator']).strip() and str(row['generator']).strip().lower() != 'none') else generator
+            if not wa_override:
+                status_val = row['status'] if (row['status'] and str(row['status']).strip()) else status_val
+                exp_date = row['expiration_date'] if (row['expiration_date'] and str(row['expiration_date']).strip() and str(row['expiration_date']).strip() != 'No Date') else exp_date
+            waste_name = row['waste_description'] if (row['waste_description'] and str(row['waste_description']).strip()) else waste_name
+            win_code = row['win_code'] if (row['win_code'] and str(row['win_code']).strip()) else win_code
+            voc_percentage = row['voc_percentage'] if (row['voc_percentage'] is not None and str(row['voc_percentage']).strip() != '') else voc_percentage
+            epa_id = row['epa_id'] if (row['epa_id'] and str(row['epa_id']).strip()) else epa_id
+            lab_number = row['lab_number'] if (row['lab_number'] and str(row['lab_number']).strip()) else lab_number
+            haz = row['haz'] if (row['haz'] and str(row['haz']).strip()) else haz
+            rcra = row['rcra'] if (row['rcra'] and str(row['rcra']).strip()) else rcra
+            comments = row['comments'] if (row['comments'] and str(row['comments']).strip()) else comments
+            container_type = row['shipping_container_type'] if (row['shipping_container_type'] and str(row['shipping_container_type']).strip()) else container_type
 
         if row:
             conn.execute('''
@@ -662,17 +672,17 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                 SET generator = ?, status = ?, expiration_date = ?, 
                     waste_description = ?, voc_percentage = ?, win_code = ?,
                     last_synced_mtime = ?, epa_id = ?, lab_number = ?, haz = ?, rcra = ?, comments = ?,
-                    shipping_container_type = ?
+                    shipping_container_type = ?, is_user_modified = ?
                 WHERE TRIM(UPPER(profile_number)) = ?
-            ''', (generator, status_val, exp_date, waste_name, voc_percentage, win_code, excel_mtime, epa_id, lab_number, haz, rcra, comments, container_type, clean_profile))
+            ''', (generator, status_val, exp_date, waste_name, voc_percentage, win_code, excel_mtime, epa_id, lab_number, haz, rcra, comments, container_type, 1 if (is_user_modified and not force_overwrite_user) else 0, clean_profile))
         else:
             conn.execute('''
                 INSERT INTO profiles (
                     profile_number, generator, status, expiration_date, 
                     waste_description, voc_percentage, win_code, last_synced_mtime, epa_id,
-                    lab_number, haz, rcra, comments, shipping_container_type
+                    lab_number, haz, rcra, comments, shipping_container_type, is_user_modified
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             ''', (clean_profile, generator, status_val, exp_date, waste_name, voc_percentage, win_code, excel_mtime, epa_id, lab_number, haz, rcra, comments, container_type))
             
         if commit:
@@ -683,9 +693,11 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
 
     except Exception as e:
         print(f"Profile {clean_profile} not found in master Excel or error occurred: {e}")
+        if row and is_user_modified:
+            return row
         try:
             wvi = conn.execute("SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?", (clean_profile,)).fetchone()
-            if wvi:
+            if wvi and wvi['filename'] and not (row and is_user_modified):
                 ph_str = f"{wvi['ph_min']} - {wvi['ph_max']}".strip(" -") if (wvi['ph_min'] is not None or wvi['ph_max'] is not None) else None
                 if not ph_str:
                     ph_str = parse_ph_from_any_text(

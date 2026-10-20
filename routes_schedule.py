@@ -37,8 +37,8 @@ def schedule_portal():
                    COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date, 
                    CASE 
                        WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
-                       WHEN UPPER(TRIM(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
                        WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
+                       WHEN UPPER(TRIM(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
                        ELSE p.status 
                    END AS profile_status, 
                    p.special_handling,
@@ -359,8 +359,8 @@ def reset_schedule_sort():
                        COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date, 
                        CASE 
                            WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
-                           WHEN UPPER(TRIM(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
                            WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
+                           WHEN UPPER(TRIM(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
                            ELSE p.status 
                        END AS profile_status,
                        p.special_handling,

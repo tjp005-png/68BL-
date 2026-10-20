@@ -134,8 +134,10 @@ def evaluate_untested_las(las_tags, p_info, wa_info, measured_voc=None):
 
     # 3. Standard LAS (Pending status, special handling, CNIA)
     if 'LAS' in las_tags:
+        if wa_status in ['Needs Review', 'Expired', 'Rejected', 'INACTIVE']:
+            return True
         p_status = str(p_info.get('status') if isinstance(p_info, dict) else '').strip().upper()
-        if p_status == 'ACTIVE' or wa_status in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
+        if wa_status in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE'] or p_status == 'ACTIVE':
             return False
         return True
 

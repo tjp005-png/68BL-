@@ -520,7 +520,8 @@ def add_master_profile():
                     federal_waste_code = ?, dot_description = ?, cyanide = ?, sulfide = ?, 
                     free_liquids = ?, status = ?, lab_number = ?, color = ?, treatment_recipe = ?,
                     shipping_container_type = ?, sample_procedures = ?, verification_procedures = ?,
-                    unloading_instructions = ?, last_synced_mtime = ?
+                    unloading_instructions = ?, last_synced_mtime = ?,
+                    is_user_modified = 1, last_modified_date = CURRENT_TIMESTAMP
                 WHERE TRIM(UPPER(profile_number)) = ?
             ''', (generator, waste_description, win_code, voc_pct, 
                   special_handling, ph_range, physical_appearance, flash_point, 
@@ -536,8 +537,9 @@ def add_master_profile():
                                       epa_id, status, ldr_required, ldr_option, state_waste_code, federal_waste_code, 
                                       dot_description, cyanide, sulfide, free_liquids, lab_number, color, treatment_recipe,
                                       shipping_container_type, sample_procedures, verification_procedures,
-                                      unloading_instructions, last_synced_mtime)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                      unloading_instructions, last_synced_mtime,
+                                      is_user_modified, last_modified_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
             ''', (profile_number, generator, waste_description, win_code, voc_pct, 
                   special_handling, ph_range, physical_appearance, flash_point, expiration_date, 
                   epa_id, status, ldr_required, ldr_option, state_waste_code, federal_waste_code, 
@@ -784,7 +786,7 @@ def api_profile_sync(profile_number):
         
         # Trigger ensure_profile_exists
         from database import ensure_profile_exists
-        row = ensure_profile_exists(conn, profile_clean)
+        row = ensure_profile_exists(conn, profile_clean, force_refresh=True, force_overwrite_user=True)
         if not row:
             return jsonify({'error': 'Profile not found in Excel.'}), 404
             
@@ -1400,10 +1402,17 @@ def update_waste_acceptance_log():
                 conn.execute('''
                     UPDATE profiles 
                     SET expiration_date = CASE WHEN ? IS NOT NULL AND TRIM(?) != '' THEN ? ELSE expiration_date END,
-                        status = CASE WHEN ? IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE' ELSE status END,
-                        last_synced_mtime = ?
+                        status = CASE 
+                            WHEN ? IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE' 
+                            WHEN ? = 'Expired' THEN 'EXPIRED'
+                            WHEN ? IN ('Needs Review', 'INACTIVE', 'Rejected') THEN 'INACTIVE'
+                            ELSE status 
+                        END,
+                        last_synced_mtime = ?,
+                        is_user_modified = 1,
+                        last_modified_date = CURRENT_TIMESTAMP
                     WHERE TRIM(UPPER(profile_number)) = ?
-                ''', (expiration_date, expiration_date, expiration_date, status, excel_mtime, prof_key))
+                ''', (expiration_date, expiration_date, expiration_date, status, status, status, excel_mtime, prof_key))
             
             conn.commit()
             
@@ -1526,16 +1535,19 @@ def export_wvi_excel(profile_number):
         except:
             return None
 
-    # Combine data from tables
+    # Check if user modified in Hub
+    is_user_mod = bool(p_row and ('is_user_modified' in p_row.keys()) and p_row['is_user_modified'])
+
+    # Combine data from tables (Prioritize p_row when profile was user-modified in Hub)
     combined = {
         'profile': profile_clean,
-        'generator_name': w_row['generator_name'] if (w_row and w_row['generator_name']) else (p_row['generator'] if p_row else ''),
-        'waste_name': w_row['waste_name'] if (w_row and w_row['waste_name']) else (p_row['waste_description'] if p_row else ''),
-        'physical_description': w_row['physical_description'] if (w_row and w_row['physical_description']) else (p_row['physical_appearance'] if p_row else ''),
-        'ldr': w_row['ldr'] if (w_row and w_row['ldr']) else (p_row['ldr_required'] if p_row else ''),
-        'state_waste_codes': w_row['state_waste_codes'] if (w_row and w_row['state_waste_codes']) else (p_row['state_waste_code'] if p_row else ''),
-        'federal_waste_codes': w_row['federal_waste_codes'] if (w_row and w_row['federal_waste_codes']) else (p_row['federal_waste_code'] if p_row else ''),
-        'dot_description': w_row['dot_description'] if (w_row and w_row['dot_description']) else (p_row['dot_description'] if p_row else ''),
+        'generator_name': (p_row['generator'] if (p_row and p_row['generator']) else (w_row['generator_name'] if w_row else '')) if is_user_mod else (w_row['generator_name'] if (w_row and w_row['generator_name']) else (p_row['generator'] if p_row else '')),
+        'waste_name': (p_row['waste_description'] if (p_row and p_row['waste_description']) else (w_row['waste_name'] if w_row else '')) if is_user_mod else (w_row['waste_name'] if (w_row and w_row['waste_name']) else (p_row['waste_description'] if p_row else '')),
+        'physical_description': (p_row['physical_appearance'] if (p_row and p_row['physical_appearance']) else (w_row['physical_description'] if w_row else '')) if is_user_mod else (w_row['physical_description'] if (w_row and w_row['physical_description']) else (p_row['physical_appearance'] if p_row else '')),
+        'ldr': (p_row['ldr_required'] if (p_row and p_row['ldr_required']) else (w_row['ldr'] if w_row else '')) if is_user_mod else (w_row['ldr'] if (w_row and w_row['ldr']) else (p_row['ldr_required'] if p_row else '')),
+        'state_waste_codes': (p_row['state_waste_code'] if (p_row and p_row['state_waste_code']) else (w_row['state_waste_codes'] if w_row else '')) if is_user_mod else (w_row['state_waste_codes'] if (w_row and w_row['state_waste_codes']) else (p_row['state_waste_code'] if p_row else '')),
+        'federal_waste_codes': (p_row['federal_waste_code'] if (p_row and p_row['federal_waste_code']) else (w_row['federal_waste_codes'] if w_row else '')) if is_user_mod else (w_row['federal_waste_codes'] if (w_row and w_row['federal_waste_codes']) else (p_row['federal_waste_code'] if p_row else '')),
+        'dot_description': (p_row['dot_description'] if (p_row and p_row['dot_description']) else (w_row['dot_description'] if w_row else '')) if is_user_mod else (w_row['dot_description'] if (w_row and w_row['dot_description']) else (p_row['dot_description'] if p_row else '')),
         'handling_instruction': (
             str(p_row['special_handling']).strip() if (p_row and 'special_handling' in p_row.keys() and p_row['special_handling'] and str(p_row['special_handling']).strip() != '')
             else (w_row['handling_instruction'] if (w_row and w_row['handling_instruction']) else '')
@@ -1549,12 +1561,12 @@ def export_wvi_excel(profile_number):
             else (w_row['verification_procedures'] if (w_row and w_row['verification_procedures'] and "FINGER" not in str(w_row['verification_procedures']).upper())
             else ("Visual" if (win_code == 'CNIA' or is_monolith) else "VERIFY FINGERPRINT RESULTS AND PHYSICAL DESCRIPTION WITH PROFILE"))
         ),
-        'ph_min': w_row['ph_min'] if (w_row and w_row['ph_min'] is not None) else None,
-        'ph_max': w_row['ph_max'] if (w_row and w_row['ph_max'] is not None) else None,
+        'ph_min': (parse_ph_range(p_row['ph_range'])[0] if (p_row and p_row['ph_range']) else (w_row['ph_min'] if w_row else None)) if is_user_mod else (w_row['ph_min'] if (w_row and w_row['ph_min'] is not None) else None),
+        'ph_max': (parse_ph_range(p_row['ph_range'])[1] if (p_row and p_row['ph_range']) else (w_row['ph_max'] if w_row else None)) if is_user_mod else (w_row['ph_max'] if (w_row and w_row['ph_max'] is not None) else None),
         'sulfides': p_row['sulfide'] if (p_row and p_row['sulfide'] and str(p_row['sulfide']).strip() != '') else (w_row['sulfides'] if (w_row and w_row['sulfides']) else ''),
-        'cyanide': w_row['cyanide'] if (w_row and w_row['cyanide']) else (p_row['cyanide'] if p_row else ''),
-        'free_liquids': w_row['free_liquids'] if (w_row and w_row['free_liquids']) else (p_row['free_liquids'] if p_row else ''),
-        'flashpoint': w_row['flashpoint'] if (w_row and w_row['flashpoint']) else (p_row['flash_point'] if p_row else ''),
+        'cyanide': (p_row['cyanide'] if (p_row and p_row['cyanide']) else (w_row['cyanide'] if w_row else '')) if is_user_mod else (w_row['cyanide'] if (w_row and w_row['cyanide']) else (p_row['cyanide'] if p_row else '')),
+        'free_liquids': (p_row['free_liquids'] if (p_row and p_row['free_liquids']) else (w_row['free_liquids'] if w_row else '')) if is_user_mod else (w_row['free_liquids'] if (w_row and w_row['free_liquids']) else (p_row['free_liquids'] if p_row else '')),
+        'flashpoint': (p_row['flash_point'] if (p_row and p_row['flash_point']) else (w_row['flashpoint'] if w_row else '')) if is_user_mod else (w_row['flashpoint'] if (w_row and w_row['flashpoint']) else (p_row['flash_point'] if p_row else '')),
         'unloading_instructions': (
             str(p_row['unloading_instructions']).strip() if (p_row and 'unloading_instructions' in p_row.keys() and p_row['unloading_instructions'] and str(p_row['unloading_instructions']).strip() != '')
             else (str(w_row['unloading_instructions']).strip() if (w_row and w_row['unloading_instructions'] is not None and str(w_row['unloading_instructions']).strip() != "")
@@ -1569,10 +1581,10 @@ def export_wvi_excel(profile_number):
         ),
         'reactivity_codes': w_row['reactivity_codes'] if (w_row and w_row['reactivity_codes']) else 'NONE',
         'approved_date': w_row['approved_date'] if (w_row and w_row['approved_date']) else '',
-        'expiration_date': w_row['expiration_date'] if (w_row and w_row['expiration_date']) else (p_row['expiration_date'] if p_row else ''),
-        'lab_num': w_row['lab_num'] if (w_row and w_row['lab_num']) else (p_row['lab_number'] if p_row else ''),
-        'voc_ppm': w_row['voc_ppm'] if (w_row and w_row['voc_ppm'] is not None) else None,
-        'treatment_information': w_row['treatment_information'] if (w_row and w_row['treatment_information']) else 'Not applicable',
+        'expiration_date': (p_row['expiration_date'] if (p_row and p_row['expiration_date']) else (w_row['expiration_date'] if w_row else '')) if is_user_mod else (w_row['expiration_date'] if (w_row and w_row['expiration_date']) else (p_row['expiration_date'] if p_row else '')),
+        'lab_num': (p_row['lab_number'] if (p_row and p_row['lab_number']) else (w_row['lab_num'] if w_row else '')) if is_user_mod else (w_row['lab_num'] if (w_row and w_row['lab_num']) else (p_row['lab_number'] if p_row else '')),
+        'voc_ppm': (get_voc_ppm(p_row['voc_percentage']) if (p_row and p_row['voc_percentage'] is not None) else (w_row['voc_ppm'] if w_row else None)) if is_user_mod else (w_row['voc_ppm'] if (w_row and w_row['voc_ppm'] is not None) else None),
+        'treatment_information': (p_row['treatment_recipe'] if (p_row and 'treatment_recipe' in p_row.keys() and p_row['treatment_recipe']) else (w_row['treatment_information'] if w_row else 'Not applicable')) if is_user_mod else (w_row['treatment_information'] if (w_row and w_row['treatment_information']) else 'Not applicable'),
         'notes_revisions': w_row['notes_revisions'] if (w_row and w_row['notes_revisions']) else '',
         'ldr_option': int(p_row['ldr_option']) if (p_row and 'ldr_option' in p_row.keys() and p_row['ldr_option'] is not None and str(p_row['ldr_option']).isdigit()) else None
     }

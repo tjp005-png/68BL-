@@ -249,6 +249,10 @@ def upgrade_db():
             cursor.execute('ALTER TABLE profiles ADD COLUMN color TEXT')
         if not column_exists(cursor, 'profiles', 'treatment_recipe'):
             cursor.execute('ALTER TABLE profiles ADD COLUMN treatment_recipe TEXT')
+        if not column_exists(cursor, 'profiles', 'is_user_modified'):
+            cursor.execute('ALTER TABLE profiles ADD COLUMN is_user_modified INTEGER DEFAULT 0')
+        if not column_exists(cursor, 'profiles', 'last_modified_date'):
+            cursor.execute('ALTER TABLE profiles ADD COLUMN last_modified_date DATETIME')
 
         # 3. DAILY SCHEDULE 
         cursor.execute('''

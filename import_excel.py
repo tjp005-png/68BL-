@@ -94,8 +94,22 @@ cleaned_data = list(zip(
 
 print(f"Importing {len(cleaned_data)} profiles to database...")
 
-# 9. Insert the entire spreadsheet in a single fraction-of-a-second transaction
+# 9. Protect user-modified profiles and respect waste_acceptance_log
 try:
+    # Fetch user-modified profiles
+    user_modified_profs = set()
+    try:
+        user_rows = cursor.execute("SELECT profile_number FROM profiles WHERE COALESCE(is_user_modified, 0) = 1").fetchall()
+        user_modified_profs = {str(r[0]).strip().upper() for r in user_rows if r[0]}
+    except Exception:
+        pass
+
+    # Filter out user-modified profiles from bulk overwrite
+    data_to_insert = [row for row in cleaned_data if str(row[0]).strip().upper() not in user_modified_profs]
+    skipped_count = len(cleaned_data) - len(data_to_insert)
+    if skipped_count > 0:
+        print(f"Skipping {skipped_count} user-modified profiles from being overwritten by Excel import.")
+
     cursor.executemany('''
         INSERT OR REPLACE INTO profiles (
             profile_number, generator, status, expiration_date, 
@@ -103,7 +117,7 @@ try:
             lab_number, comments
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ''', cleaned_data)
+    ''', data_to_insert)
     
     conn.commit()
     print("\n--- IMPORT COMPLETE ---")

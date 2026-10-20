@@ -224,5 +224,152 @@ class TestProfileSync(unittest.TestCase):
 
         conn.close()
 
+
+    def test_user_modified_profile_protected_from_excel_sync(self):
+        """Verify that profiles edited in Hub (is_user_modified=1) are protected from Excel auto-overwrite"""
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+
+        conn.execute('''
+            INSERT INTO profiles (
+                profile_number, generator, waste_description, voc_percentage, 
+                win_code, comments, status, is_user_modified
+            ) VALUES (
+                'P-USER-1', 'Hub Custom Generator', 'Custom Hub Waste', 42.0, 
+                'CBPR', 'Hub Note', 'ACTIVE', 1
+            )
+        ''')
+        conn.commit()
+
+        mock_data = {
+            'Profile #': ['P-USER-1'],
+            'GENERATOR': ['Excel Overwrite Generator'],
+            'STATUS': ['ACTIVE'],
+            'EXP DATE': ['2030-01-01'],
+            'WASTE NAME': ['Excel Overwrite Waste'],
+            'VOC #': ['0.0'],
+            'WIN CODE': ['EXCEL-WIN']
+        }
+        self.create_mock_excel(mock_data)
+
+        # Background or auto-sync (force_overwrite_user=False)
+        row = ensure_profile_exists(conn, 'P-USER-1', force_refresh=True, force_overwrite_user=False)
+        self.assertIsNotNone(row)
+        self.assertEqual(row['generator'], 'Hub Custom Generator')
+        self.assertEqual(row['waste_description'], 'Custom Hub Waste')
+        self.assertEqual(row['voc_percentage'], 42.0)
+        self.assertEqual(row['comments'], 'Hub Note')
+        self.assertEqual(row['is_user_modified'], 1)
+
+        # Explicit manual sync (force_overwrite_user=True)
+        row_forced = ensure_profile_exists(conn, 'P-USER-1', force_refresh=True, force_overwrite_user=True)
+        self.assertEqual(row_forced['generator'], 'Excel Overwrite Generator')
+        self.assertEqual(row_forced['waste_description'], 'Excel Overwrite Waste')
+        self.assertEqual(row_forced['is_user_modified'], 0)
+
+        conn.close()
+
+    def test_waste_acceptance_log_override_and_not_clobbered(self):
+        """Verify active WA log 'Needs Review' status is never clobbered to 'Approved' by Excel sync"""
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+
+        conn.execute('''
+            INSERT INTO profiles (profile_number, generator, status, expiration_date)
+            VALUES ('P-WA-1', 'Test Gen', 'ACTIVE', '2030-01-01')
+        ''')
+        conn.execute('''
+            INSERT INTO waste_acceptance_log (profile_number, status, expiration_date, is_archived)
+            VALUES ('P-WA-1', 'Needs Review', '2030-01-01', 0)
+        ''')
+        conn.commit()
+
+        mock_data = {
+            'Profile #': ['P-WA-1'],
+            'GENERATOR': ['Test Gen Excel'],
+            'STATUS': ['ACTIVE'],
+            'EXP DATE': ['2030-01-01'],
+            'WASTE NAME': ['Test Waste'],
+            'VOC #': ['0.0'],
+            'WIN CODE': ['CBPR']
+        }
+        self.create_mock_excel(mock_data)
+
+        # Trigger sync from Excel
+        row = ensure_profile_exists(conn, 'P-WA-1', force_refresh=True)
+
+        # WA log must remain 'Needs Review' (NOT updated to 'Approved')
+        wa_row = conn.execute("SELECT status FROM waste_acceptance_log WHERE profile_number = 'P-WA-1'").fetchone()
+        self.assertEqual(wa_row['status'], 'Needs Review', "Excel sync must never overwrite WA log to Approved")
+
+        # Profiles status must reflect WA hold ('INACTIVE')
+        db_prof = conn.execute("SELECT status FROM profiles WHERE profile_number = 'P-WA-1'").fetchone()
+        self.assertEqual(db_prof['status'], 'INACTIVE')
+
+        # Test schedule query prioritizes WA log status
+        today_iso = date.today().isoformat()
+        conn.execute('''
+            INSERT INTO daily_schedule (schedule_date, profile_number, routing_code, generator, voc_level, load_count)
+            VALUES (?, 'P-WA-1', 'CBPR', 'Test Gen', '0', 1)
+        ''', (today_iso,))
+        conn.commit()
+
+        # Query schedule portal CASE logic
+        sched_row = conn.execute('''
+            SELECT ds.*, 
+                   CASE 
+                       WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
+                       WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
+                       WHEN UPPER(TRIM(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
+                       ELSE p.status 
+                   END AS profile_status
+            FROM daily_schedule ds
+            LEFT JOIN profiles p ON TRIM(UPPER(ds.profile_number)) = TRIM(UPPER(p.profile_number))
+            LEFT JOIN waste_acceptance_log w ON TRIM(UPPER(ds.profile_number)) = TRIM(UPPER(w.profile_number)) AND COALESCE(w.is_archived, 0) = 0
+            WHERE ds.profile_number = 'P-WA-1'
+        ''').fetchone()
+        self.assertEqual(sched_row['profile_status'], 'INACTIVE', "Schedule query must evaluate WA log Needs Review as INACTIVE")
+
+        conn.close()
+
+    def test_add_master_profile_and_wa_update_set_user_modified(self):
+        """Verify adding/updating profiles from Waste Acceptance Hub sets is_user_modified = 1"""
+        res = self.client.post('/add_master_profile', data={
+            'profile_number': 'P-HUB-TEST',
+            'generator': 'Hub Created Gen',
+            'waste_description': 'Hub Waste Description',
+            'win_code': 'CBPR',
+            'voc_percentage': '5.0',
+            'status': 'ACTIVE',
+            'ldr_required': 'Yes',
+            'ldr_option': '1'
+        })
+        self.assertIn(res.status_code, [200, 302])
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        p = conn.execute("SELECT * FROM profiles WHERE profile_number = 'P-HUB-TEST'").fetchone()
+        self.assertIsNotNone(p)
+        self.assertEqual(p['is_user_modified'], 1)
+        self.assertEqual(p['generator'], 'HUB CREATED GEN')
+
+        # Test updating via WA log sets is_user_modified = 1 and status to INACTIVE for Needs Review
+        conn.execute("INSERT INTO waste_acceptance_log (profile_number, status) VALUES ('P-HUB-TEST', 'Approved')")
+        conn.commit()
+        log_id = conn.execute("SELECT id FROM waste_acceptance_log WHERE profile_number = 'P-HUB-TEST'").fetchone()['id']
+
+        res2 = self.client.post('/api/waste_acceptance/log/update', json={
+            'id': log_id,
+            'status': 'Needs Review',
+            'profile_number': 'P-HUB-TEST'
+        })
+        self.assertEqual(res2.status_code, 200)
+
+        p2 = conn.execute("SELECT * FROM profiles WHERE profile_number = 'P-HUB-TEST'").fetchone()
+        self.assertEqual(p2['is_user_modified'], 1)
+        self.assertEqual(p2['status'], 'INACTIVE')
+
+        conn.close()
+
 if __name__ == '__main__':
     unittest.main()
