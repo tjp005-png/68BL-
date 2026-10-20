@@ -28,7 +28,7 @@ def stu_hub():
             UNION
             SELECT DISTINCT job_id
             FROM drum_inventory
-            WHERE UPPER(TRIM(process_type)) = 'PENDING SAMPLING' AND job_id IS NOT NULL
+            WHERE TRIM(UPPER(process_type)) = 'PENDING SAMPLING' AND job_id IS NOT NULL
         ''').fetchall()
         
         pipeline_loads = []
@@ -369,7 +369,7 @@ def upload_vpi():
             active_jobs_rows = conn.execute('''
                 SELECT DISTINCT job_id FROM drum_lab_queue WHERE status != 'FINAL CODED' AND job_id IS NOT NULL
                 UNION
-                SELECT DISTINCT job_id FROM drum_inventory WHERE UPPER(TRIM(process_type)) = 'PENDING SAMPLING' AND job_id IS NOT NULL
+                SELECT DISTINCT job_id FROM drum_inventory WHERE TRIM(UPPER(process_type)) = 'PENDING SAMPLING' AND job_id IS NOT NULL
             ''').fetchall()
             active_job_ids = {row[0] for row in active_jobs_rows if row[0]}
 
@@ -387,7 +387,7 @@ def upload_vpi():
             conn.execute('DELETE FROM drum_inventory')
             
             # Query profiles database to map voc_percentage
-            profiles_df = pd.read_sql_query("SELECT UPPER(TRIM(profile_number)) as profile_number, voc_percentage FROM profiles", conn)
+            profiles_df = pd.read_sql_query("SELECT TRIM(UPPER(profile_number)) as profile_number, voc_percentage FROM profiles", conn)
             voc_dict = dict(zip(profiles_df['profile_number'], profiles_df['voc_percentage']))
             df['voc_ppm'] = pd.to_numeric(df['Inb Prof'].map(voc_dict), errors='coerce').fillna(0.0)
             df['voc_weight'] = df['Weight'] * df['voc_ppm']

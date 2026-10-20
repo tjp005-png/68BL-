@@ -18,7 +18,7 @@ from datetime import datetime, date
 EFFECTIVE_PROFILE_STATUS_SQL = """CASE 
     WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
     WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
-    WHEN UPPER(TRIM(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
+    WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
     ELSE p.status 
 END"""
 

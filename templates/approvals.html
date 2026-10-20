@@ -311,6 +311,7 @@
                                 <option value="60000">Refresh: 1m</option>
                             </select>
                             <div id="addLogControls" class="d-flex gap-2 align-items-center">
+                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="seedMissingProfilesFromExcel()" title="Safely seed all missing profiles from MASTERPROFILE.xlsx into the Hub database without overwriting Hub changes">🌱 Seed Missing from Excel</button>
                                 <input type="text" id="addLogInput" class="form-control form-control-sm border-0 fw-bold text-uppercase" placeholder="Profile Number..." style="width: 250px;">
                                 <button class="btn btn-sm btn-crimson fw-bold text-nowrap" onclick="addReviewLog()">➕ Add to Log</button>
                             </div>
@@ -664,6 +665,7 @@
                                 <h3 class="fw-bold text-primary mb-1 d-flex align-items-center flex-wrap gap-2">
                                     <span id="dashProfileNum">---</span> 
                                     <span id="dashContainerTypeBadge" class="badge bg-primary text-white fs-6 align-middle">🛢️ Drum Profile</span>
+                                    <span id="dashProvenanceBadge" class="badge bg-success-subtle text-success border border-success-subtle fs-6 align-middle d-none">✨ Hub Managed</span>
                                 </h3>
                                 <h6 class="text-muted fw-bold mb-0 d-flex align-items-center flex-wrap gap-2">
                                     <span id="dashGenerator" class="text-truncate" style="max-width: 480px; display: inline-block; vertical-align: bottom;" title="">---</span> 
@@ -1390,6 +1392,22 @@
                 document.getElementById('form-shipping-container').value = cType;
             }
 
+            // Update Provenance Badge
+            const provBadge = document.getElementById('dashProvenanceBadge');
+            if (provBadge) {
+                if (p.is_user_modified == 1 || p.is_user_modified === true) {
+                    provBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fs-6 align-middle';
+                    provBadge.innerText = '✨ Hub Managed';
+                    provBadge.title = p.last_modified_date ? `Last modified in Hub: ${p.last_modified_date}` : 'Managed directly in Hub';
+                    provBadge.classList.remove('d-none');
+                } else {
+                    provBadge.className = 'badge bg-light text-muted border fs-6 align-middle';
+                    provBadge.innerText = '📄 Legacy Excel';
+                    provBadge.title = 'Mirrored from MASTERPROFILE.xlsx';
+                    provBadge.classList.remove('d-none');
+                }
+            }
+
             // Update Container Type Badge & Drum Audit Trail visibility
             const typeBadge = document.getElementById('dashContainerTypeBadge');
             if (typeBadge) {
@@ -1595,6 +1613,40 @@
                         </tr>`;
                         tbody.innerHTML += row;
                     });
+                });
+        }
+
+        function seedMissingProfilesFromExcel() {
+            if (!confirm("This will safely scan MASTERPROFILE.xlsx and import any profiles that do not yet exist in the Hub database.\n\nAll existing profiles and Hub modifications are completely preserved.\n\nProceed?")) {
+                return;
+            }
+            const btn = event ? (event.target.closest('button') || event.target) : null;
+            const origText = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '⏳ Seeding...';
+            }
+
+            fetch('/api/master_profile/seed_missing', { method: 'POST' })
+                .then(r => r.json())
+                .then(res => {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origText;
+                    }
+                    if (res.success) {
+                        alert(`Seed complete!\n• Added missing: ${res.seeded_count}\n• Updated unmodified: ${res.updated_unmodified_count}\n• Hub-modified preserved: ${res.skipped_user_modified}\n• Total scanned from Excel: ${res.total_excel_profiles}`);
+                        loadReviewLog(true);
+                    } else {
+                        alert(`Seed failed: ${res.error || 'Unknown error'}`);
+                    }
+                })
+                .catch(err => {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origText;
+                    }
+                    alert(`Network error during seed: ${err.message}`);
                 });
         }
 

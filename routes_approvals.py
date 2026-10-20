@@ -809,6 +809,16 @@ def api_master_profile_status():
         'last_modified': mtime_str
     })
 
+@approvals_bp.route('/api/master_profile/seed_missing', methods=['POST'])
+def api_seed_missing_profiles():
+    try:
+        from profile_services import seed_missing_profiles_from_excel
+        with closing(get_db_connection()) as conn:
+            result = seed_missing_profiles_from_excel(conn)
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
 @approvals_bp.route('/api/profile/<path:profile_number>/upload', methods=['POST'])
 def api_profile_upload(profile_number):
     if 'file' not in request.files:

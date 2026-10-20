@@ -147,7 +147,7 @@ def generate_and_send_las_digest(target_date=None, recipient=None):
                    CASE 
                        WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
                        WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
-                       WHEN UPPER(TRIM(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
+                       WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
                        ELSE p.status 
                    END AS profile_status, 
                    p.special_handling,

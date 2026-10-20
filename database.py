@@ -744,7 +744,7 @@ def auto_sanitize_expired_profiles(conn=None):
     try:
         conn.row_factory = sqlite3.Row
         today_date = datetime.now().date()
-        rows = conn.execute("SELECT profile_number, status, expiration_date FROM profiles WHERE expiration_date IS NOT NULL AND expiration_date != '' AND UPPER(TRIM(status)) NOT IN ('EXPIRED', 'EXPIRED (AUTO)')").fetchall()
+        rows = conn.execute("SELECT profile_number, status, expiration_date FROM profiles WHERE expiration_date IS NOT NULL AND expiration_date != '' AND TRIM(UPPER(status)) NOT IN ('EXPIRED', 'EXPIRED (AUTO)')").fetchall()
         
         expired_profiles = []
         for r in rows:
