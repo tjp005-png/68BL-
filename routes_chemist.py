@@ -1,3 +1,4 @@
+from profile_services import parse_ph_range, get_voc_ppm
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify
 from datetime import date
 from contextlib import closing

@@ -301,90 +301,12 @@ def submit_truck():
         ''', (profile_number, received_date)).fetchone()
         sales_order = schedule_entry['sales_order'] if schedule_entry else 'UNSCHEDULED'
         
-        try: voc_percentage = float(profile['voc_percentage']) if profile and profile['voc_percentage'] is not None else 0.0
-        except: voc_percentage = 0.0
-
-        # Custom VOC override from form submission if provided (e.g. Yellow Entry)
         custom_voc = request.form.get('voc_percentage', '').strip()
-        if custom_voc != '':
-            try:
-                voc_percentage = float(custom_voc)
-            except (ValueError, TypeError):
-                pass
+        from profile_services import assign_wap_sample_type
+        test_assigned, is_las_profile, voc_percentage = assign_wap_sample_type(
+            conn, profile_number, received_date, shipping_mode, job_type, container_type, custom_voc=custom_voc
+        )
 
-        is_las_profile = False
-        is_asbestos = False
-        
-        if profile:
-            p_dict = dict(profile)
-            win_code = str(p_dict.get('win_code', '')).strip().upper()
-            
-            if 'CNIA' in win_code or 'CNIA' in profile_number:
-                is_asbestos = True
-                
-            # Evaluate expiration date and status to determine LAS requirement.
-            raw_exp = str(p_dict.get('expiration_date') or '').strip().lower()
-            clean_exp = re.sub(r'[^a-z0-9]', '', raw_exp)
-            prof_status = str(p_dict.get('status') or '').strip().upper()
-            
-            is_las_profile = False
-            
-            # No expiration date present: LAS required unless profile is explicitly ACTIVE.
-            if clean_exp in ['nodate', '', 'blank']:
-                if prof_status.startswith('A') or 'HISTORICAL' in prof_status or prof_status == 'ACTIVE':
-                    is_las_profile = False  # Active + No Date = Safe
-                else:
-                    is_las_profile = True   # Not Active + No Date = LAS
-                    
-            # Sentinel values ('None', 'TBD', etc.) indicate no expiration: treat as safe.
-            elif clean_exp in ['none', 'nan', 'nat', 'null', 'na', 'tbd', '0', 'false']:
-                is_las_profile = False
-                
-            # A numeric date is present: flag LAS if the date has passed.
-            else:
-                if any(char.isdigit() for char in raw_exp):
-                    try:
-                        import pandas as pd
-                        exp_date = pd.to_datetime(raw_exp, errors='coerce')
-                        if pd.notna(exp_date) and exp_date.date() < datetime.now().date():
-                            is_las_profile = True
-                    except: 
-                        pass
-
-        if is_asbestos or profile_number == 'BLCBPNONEB':
-            is_las_profile = False
-
-        # Determine the base sample type (LAS or FINGERPRINT)
-        base_sample_type = 'FINGERPRINT'
-        if is_las_profile and overall_count == 0:
-            base_sample_type = 'LAS'
-
-        # Apply WAP Rules
-        if shipping_mode in ['Liquid', 'Pneumatic']:
-            test_assigned = base_sample_type
-        elif container_type == 'Bin':
-            test_assigned = f"{base_sample_type} (Bin)"
-        elif job_type == 'Standard':
-            if overall_count < 10:
-                test_assigned = f"{base_sample_type} (First 10)"
-            else:
-                test_assigned = f"{base_sample_type} (Daily < 10)"
-        else: # Large Bulk
-            if base_sample_type == 'LAS':
-                test_assigned = 'LAS (Large Bulk)'
-            else:
-                if random.random() < 0.20:
-                    test_assigned = f"{base_sample_type} (Random 20%)"
-                else:
-                    test_assigned = 'VISUAL'
-
-        # High VOC Override Rule
-        if voc_percentage >= 50:
-            if (overall_count + 1) % 10 == 0:
-                if not test_assigned.startswith(base_sample_type):
-                    test_assigned = f"{base_sample_type} (VOC Force)"
-                test_assigned += " + VOC TEST"
-            
         if is_retroactive:
             exit_weight_raw = request.form.get('exit_weight', '0').replace(',', '')
             try: exit_weight = float(exit_weight_raw) if exit_weight_raw.strip() != '' else 0.0
@@ -565,71 +487,10 @@ def edit_truck(log_id):
                   AND id != ?
             ''', (profile_number, received_date, log_id)).fetchone()[0]
             
-            try: voc_percentage = float(profile['voc_percentage']) if profile and profile['voc_percentage'] is not None else 0.0
-            except: voc_percentage = 0.0
-
-            is_las_profile = False
-            is_asbestos = False
-            
-            if profile:
-                p_dict = dict(profile)
-                win_code = str(p_dict.get('win_code', '')).strip().upper()
-                if 'CNIA' in win_code or 'CNIA' in profile_number:
-                    is_asbestos = True
-                
-                raw_exp = str(p_dict.get('expiration_date') or '').strip().lower()
-                clean_exp = re.sub(r'[^a-z0-9]', '', raw_exp)
-                prof_status = str(p_dict.get('status') or '').strip().upper()
-                
-                if clean_exp in ['nodate', '', 'blank']:
-                    if prof_status.startswith('A'):
-                        is_las_profile = False
-                    else:
-                        is_las_profile = True
-                elif clean_exp in ['none', 'nan', 'nat', 'null', 'na', 'tbd', '0', 'false']:
-                    is_las_profile = False
-                else:
-                    if any(char.isdigit() for char in raw_exp):
-                        try:
-                            import pandas as pd
-                            exp_date = pd.to_datetime(raw_exp, errors='coerce')
-                            if pd.notna(exp_date) and exp_date.date() < datetime.now().date():
-                                is_las_profile = True
-                        except: 
-                            pass
-
-            if is_asbestos or profile_number == 'BLCBPNONEB':
-                is_las_profile = False
-
-            base_sample_type = 'FINGERPRINT'
-            if is_las_profile and overall_count == 0:
-                base_sample_type = 'LAS'
-
-            # Apply WAP rules
-            if shipping_mode in ['Liquid', 'Pneumatic']:
-                test_assigned = base_sample_type
-            elif container_type == 'Bin':
-                test_assigned = f"{base_sample_type} (Bin)"
-            elif job_type == 'Standard':
-                if overall_count < 10:
-                    test_assigned = f"{base_sample_type} (First 10)"
-                else:
-                    test_assigned = f"{base_sample_type} (Daily < 10)"
-            else: # Large Bulk
-                if base_sample_type == 'LAS':
-                    test_assigned = 'LAS (Large Bulk)'
-                else:
-                    if random.random() < 0.20:
-                        test_assigned = f"{base_sample_type} (Random 20%)"
-                    else:
-                        test_assigned = 'VISUAL'
-
-            # High VOC override rule
-            if voc_percentage >= 50:
-                if (overall_count + 1) % 10 == 0:
-                    if not test_assigned.startswith(base_sample_type):
-                        test_assigned = f"{base_sample_type} (VOC Force)"
-                    test_assigned += " + VOC TEST"
+            from profile_services import assign_wap_sample_type
+            test_assigned, is_las_profile, voc_percentage = assign_wap_sample_type(
+                conn, profile_number, received_date, shipping_mode, job_type, container_type, custom_voc='', exclude_log_id=log_id
+            )
 
             conn.execute('''
                 UPDATE truck_logs 
