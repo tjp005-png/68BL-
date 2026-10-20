@@ -62,19 +62,32 @@
             position: sticky;
             top: 1rem;
         }
-        /* Custom scrollbar */
+        /* Synchronized Top & Bottom Scrollbars */
+        .top-scrollbar-wrapper {
+            overflow-x: auto;
+            overflow-y: hidden;
+            height: 14px;
+            background: #1a1d20;
+            border-bottom: 2px solid #ffc107;
+            display: none;
+            cursor: pointer;
+        }
+        .top-scrollbar-wrapper::-webkit-scrollbar,
         .yellow-log-scroll-container::-webkit-scrollbar {
             width: 8px;
-            height: 8px;
+            height: 10px;
         }
+        .top-scrollbar-wrapper::-webkit-scrollbar-track,
         .yellow-log-scroll-container::-webkit-scrollbar-track {
-            background: #e9ecef;
+            background: #212529;
             border-radius: 4px;
         }
+        .top-scrollbar-wrapper::-webkit-scrollbar-thumb,
         .yellow-log-scroll-container::-webkit-scrollbar-thumb {
             background: #ffc107;
             border-radius: 4px;
         }
+        .top-scrollbar-wrapper::-webkit-scrollbar-thumb:hover,
         .yellow-log-scroll-container::-webkit-scrollbar-thumb:hover {
             background: #e0a800;
         }
@@ -234,6 +247,9 @@
                             <span class="badge bg-warning text-dark ms-2 fs-6">{{ logs|length }} Tickets</span>
                         </div>
                         <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-warning text-warning fw-bold py-1 px-2" id="scrollToggleBtn" onclick="toggleTableScroll()" title="Quick jump between Ticket info and Actions">
+                                Actions ➡️
+                            </button>
                             <a href="/export?date={{ selected_date }}" class="btn btn-sm btn-outline-warning text-warning fw-bold me-1" title="Excel file outputs in sorted Ticket # order">📥 Export VOC Excel</a>
                             <label class="text-light small fw-bold mb-0">Date:</label>
                             <input type="date" class="form-control form-control-sm border-warning text-dark fw-bold" value="{{ selected_date }}" onchange="location.href='/yellow_entry?date=' + this.value" style="width: 135px;">
@@ -247,7 +263,11 @@
                                 <a href="/api/send_las_digest?date={{ selected_date }}" class="btn btn-sm btn-outline-dark fw-bold ms-2" title="Send LAS loads summary notification email to Lab Management">📧 Notify LAB Management</a>
                             </div>
                         {% endif %}
-                        <div class="table-responsive yellow-log-scroll-container">
+                        <!-- Synchronized Top Horizontal Scrollbar -->
+                        <div class="top-scrollbar-wrapper" id="topScrollWrapper" title="Scroll table horizontally (or hover and scroll mouse wheel)">
+                            <div id="topScrollContent" style="height: 1px;"></div>
+                        </div>
+                        <div class="table-responsive yellow-log-scroll-container" id="yellowLogContainer">
                             <table class="table table-hover align-middle table-yellow text-uppercase mb-0" id="yellowLogTable">
                                 <thead>
                                     <tr>
@@ -537,7 +557,96 @@
             }, 300);
         }
 
+        // ==========================================
+        // SYNCHRONIZED TOP & BOTTOM HORIZONTAL SCROLL
+        // ==========================================
+        function initHorizontalScrollSync() {
+            const topWrapper = document.getElementById('topScrollWrapper');
+            const topContent = document.getElementById('topScrollContent');
+            const logContainer = document.getElementById('yellowLogContainer');
+            const logTable = document.getElementById('yellowLogTable');
+            const toggleBtn = document.getElementById('scrollToggleBtn');
+
+            if (!topWrapper || !topContent || !logContainer || !logTable) return;
+
+            function syncWidth() {
+                const scrollW = logTable.scrollWidth;
+                const clientW = logContainer.clientWidth;
+                topContent.style.width = scrollW + 'px';
+                if (scrollW > clientW + 5) {
+                    topWrapper.style.display = 'block';
+                    if (toggleBtn) toggleBtn.classList.remove('d-none');
+                } else {
+                    topWrapper.style.display = 'none';
+                    if (toggleBtn) toggleBtn.classList.add('d-none');
+                }
+            }
+
+            syncWidth();
+
+            if (window.ResizeObserver) {
+                const ro = new ResizeObserver(() => syncWidth());
+                ro.observe(logTable);
+                ro.observe(logContainer);
+            }
+            window.addEventListener('resize', syncWidth);
+
+            let isSyncingTop = false;
+            let isSyncingBottom = false;
+
+            topWrapper.addEventListener('scroll', function() {
+                if (!isSyncingTop) {
+                    isSyncingBottom = true;
+                    logContainer.scrollLeft = this.scrollLeft;
+                }
+                isSyncingTop = false;
+                updateScrollToggleBtn();
+            });
+
+            logContainer.addEventListener('scroll', function() {
+                if (!isSyncingBottom) {
+                    isSyncingTop = true;
+                    topWrapper.scrollLeft = this.scrollLeft;
+                }
+                isSyncingBottom = false;
+                updateScrollToggleBtn();
+            });
+
+            // Allow mouse wheel over top scrollbar to scroll horizontally
+            topWrapper.addEventListener('wheel', function(e) {
+                if (e.deltaY !== 0) {
+                    e.preventDefault();
+                    this.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
+
+            function updateScrollToggleBtn() {
+                if (!toggleBtn) return;
+                const maxScroll = logContainer.scrollWidth - logContainer.clientWidth;
+                if (maxScroll <= 10) return;
+                if (logContainer.scrollLeft >= maxScroll - 30) {
+                    toggleBtn.innerHTML = '⬅️ Start';
+                    toggleBtn.title = 'Scroll back to Ticket #';
+                } else {
+                    toggleBtn.innerHTML = 'Actions ➡️';
+                    toggleBtn.title = 'Scroll to Actions column';
+                }
+            }
+        }
+
+        function toggleTableScroll() {
+            const container = document.getElementById('yellowLogContainer');
+            if (!container) return;
+            const maxScroll = container.scrollWidth - container.clientWidth;
+            if (container.scrollLeft >= maxScroll - 30) {
+                container.scrollTo({ left: 0, behavior: 'smooth' });
+            } else {
+                container.scrollTo({ left: maxScroll, behavior: 'smooth' });
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
+            initHorizontalScrollSync();
             // Initialize Weight Ticket Input with prefix and duplicate validator
             initTicketNumberField();
 
