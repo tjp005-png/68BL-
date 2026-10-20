@@ -453,5 +453,87 @@ class TestProfileSync(unittest.TestCase):
         self.assertEqual(match2['treatment_recipe'], 'STANDARD STAB: 390 LKD (STORAGE)')
         self.assertEqual(match2['sample_procedures'], '')
 
+    def test_master_profile_registry_api_and_excel_export(self):
+        """Verify /api/master_profile/registry and /api/master_profile/export_excel work end-to-end"""
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute('''
+            INSERT INTO profiles (
+                profile_number, generator, waste_description, win_code, status,
+                voc_percentage, expiration_date, epa_id, is_user_modified, shipping_container_type
+            ) VALUES (
+                'P-REG-1', 'Registry Test Gen', 'Registry Waste', 'CNON', 'ACTIVE',
+                2.5, '2028-06-30', 'EPA123', 1, 'Bulk Solid'
+            )
+        ''')
+        conn.execute('''
+            INSERT INTO profiles (
+                profile_number, generator, waste_description, win_code, status,
+                voc_percentage, expiration_date, epa_id, is_user_modified, shipping_container_type
+            ) VALUES (
+                'P-REG-2', 'Registry Test Gen 2', 'Registry Drum Waste', 'CBP', 'S',
+                0.0, '2027-12-31', 'EPA456', 0, 'Containerized'
+            )
+        ''')
+        conn.commit()
+        conn.close()
+
+        # 1. Test Registry API
+        res = self.client.get('/api/master_profile/registry')
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertIn('profiles', data)
+        self.assertIn('kpis', data)
+        self.assertTrue(len(data['profiles']) >= 2)
+        self.assertTrue(data['kpis']['total'] >= 2)
+        self.assertTrue(data['kpis']['active'] >= 1)
+        self.assertTrue(data['kpis']['pending_las'] >= 1)
+        self.assertTrue(data['kpis']['hub_managed'] >= 1)
+
+        p1 = next((p for p in data['profiles'] if p['profile_number'] == 'P-REG-1'), None)
+        self.assertIsNotNone(p1)
+        self.assertEqual(p1['shipping_container_type'], 'Bulk Solid')
+        self.assertEqual(p1['is_user_modified'], 1)
+
+        # 2. Test Excel Export
+        exp_res = self.client.get('/api/master_profile/export_excel')
+        self.assertEqual(exp_res.status_code, 200)
+        self.assertEqual(exp_res.mimetype, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+        import io
+        import openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(exp_res.data))
+        self.assertIn('Data', wb.sheetnames)
+        ws = wb['Data']
+
+        # Check headers
+        headers = [ws.cell(row=1, column=c).value for c in range(1, 34)]
+        self.assertEqual(headers[0], 'Profile #')
+        self.assertEqual(headers[1], 'GENERATOR')
+        self.assertEqual(headers[2], 'STATUS')
+        self.assertEqual(headers[3], 'EXP DATE')
+        self.assertEqual(headers[4], 'WASTE NAME')
+        self.assertEqual(headers[5], 'VOC #')
+        self.assertEqual(headers[6], 'WIN CODE')
+        self.assertEqual(headers[7], 'EPA ID')
+        self.assertEqual(headers[8], 'LAB #')
+        self.assertEqual(headers[9], 'HAZ')
+        self.assertEqual(headers[10], 'RCRA')
+        self.assertEqual(headers[11], 'COMMENTS')
+        self.assertEqual(headers[12], 'CONTAINER TYPE')
+        self.assertEqual(headers[31], 'HUB MANAGED')
+
+        # Check data row contains P-REG-1
+        found_p1 = False
+        for r in range(2, ws.max_row + 1):
+            if ws.cell(row=r, column=1).value == 'P-REG-1':
+                found_p1 = True
+                self.assertEqual(ws.cell(row=r, column=2).value, 'Registry Test Gen')
+                self.assertEqual(ws.cell(row=r, column=3).value, 'ACTIVE')
+                self.assertEqual(ws.cell(row=r, column=7).value, 'CNON')
+                self.assertEqual(ws.cell(row=r, column=32).value, 'Yes')  # HUB MANAGED
+                break
+        self.assertTrue(found_p1, 'P-REG-1 was not found in exported Excel Data sheet')
+
 if __name__ == '__main__':
     unittest.main()

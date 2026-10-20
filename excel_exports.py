@@ -2523,3 +2523,180 @@ def generate_profile_audit_response(profile_number, export_format='html'):
     return Response(rendered_html, mimetype='text/html')
 
 
+
+
+
+def generate_master_profile_excel(conn):
+    """
+    Exports the entire master profile registry from SQLite into an Excel workbook (.xlsx).
+    Uses the sheet name 'Data' and places all 12 legacy MASTERPROFILE.xlsx columns first:
+      Profile #, GENERATOR, STATUS, EXP DATE, WASTE NAME, VOC #, WIN CODE, EPA ID, LAB #, HAZ, RCRA, COMMENTS
+    Followed by the extended Hub regulatory, specifications, and qualitative procedure columns:
+      CONTAINER TYPE, PHYSICAL STATE, PH RANGE, FLASH POINT, COLOR, CYANIDE, SULFIDE, FREE LIQUIDS,
+      LDR REQUIRED, LDR OPTION, STATE WASTE CODE, FEDERAL WASTE CODE, DOT DESCRIPTION,
+      TREATMENT RECIPE, FACILITY HANDLING NOTES, SPECIAL INSTRUCTIONS, SAMPLING PROCEDURES,
+      VERIFICATION PROCEDURES, UNLOADING INSTRUCTIONS, HUB MANAGED, LAST MODIFIED
+    Returns: BytesIO buffer
+    """
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Data'
+    ws.views.sheetView[0].showGridLines = True
+
+    headers = [
+        # Legacy MASTERPROFILE.xlsx Columns (1-12)
+        'Profile #', 'GENERATOR', 'STATUS', 'EXP DATE', 'WASTE NAME', 'VOC #',
+        'WIN CODE', 'EPA ID', 'LAB #', 'HAZ', 'RCRA', 'COMMENTS',
+        # Extended Hub Regulatory & Specification Columns (13-33)
+        'CONTAINER TYPE', 'PHYSICAL STATE', 'PH RANGE', 'FLASH POINT', 'COLOR',
+        'CYANIDE', 'SULFIDE', 'FREE LIQUIDS', 'LDR REQUIRED', 'LDR OPTION',
+        'STATE WASTE CODE', 'FEDERAL WASTE CODE', 'DOT DESCRIPTION',
+        'TREATMENT RECIPE', 'FACILITY HANDLING NOTES', 'SPECIAL INSTRUCTIONS',
+        'SAMPLING PROCEDURES', 'VERIFICATION PROCEDURES', 'UNLOADING INSTRUCTIONS',
+        'HUB MANAGED', 'LAST MODIFIED'
+    ]
+
+    header_fill = PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid')
+    hub_header_fill = PatternFill(start_color='1E3A8A', end_color='1E3A8A', fill_type='solid')
+    header_font = Font(name='Segoe UI', size=10, bold=True, color='FFFFFF')
+    thin_border_side = Side(border_style='thin', color='CBD5E1')
+    data_border = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
+    header_border = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=Side(border_style='medium', color='0284C7'))
+
+    data_font = Font(name='Segoe UI', size=9)
+    bold_data_font = Font(name='Segoe UI', size=9, bold=True)
+    align_left = Alignment(horizontal='left', vertical='center')
+    align_center = Alignment(horizontal='center', vertical='center')
+    align_right = Alignment(horizontal='right', vertical='center')
+
+    ws.append(headers)
+    ws.row_dimensions[1].height = 26
+
+    for col_idx, col_name in enumerate(headers, start=1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.font = header_font
+        cell.fill = hub_header_fill if col_idx > 12 else header_fill
+        cell.alignment = align_center
+        cell.border = header_border
+
+    rows = conn.execute('''
+        SELECT p.*, 
+               w.verification_procedures AS wvi_verification_procedures, 
+               w.sample_procedures AS wvi_sample_procedures, 
+               w.unloading_instructions AS wvi_unloading_instructions, 
+               w.notes_revisions, 
+               w.treatment_information
+        FROM profiles p
+        LEFT JOIN profile_wvi w ON TRIM(UPPER(p.profile_number)) = TRIM(UPPER(w.profile))
+        WHERE p.status != 'NOT FOUND'
+        ORDER BY p.profile_number ASC
+    ''').fetchall()
+
+    alt_fill = PatternFill(start_color='F8FAFC', end_color='F8FAFC', fill_type='solid')
+
+    for row_idx, r in enumerate(rows, start=2):
+        p = dict(r)
+        
+        prof_num = str(p.get('profile_number') or '').strip().upper()
+        gen = str(p.get('generator') or '').strip()
+        status_val = str(p.get('status') or 'ACTIVE').strip()
+        exp_date = str(p.get('expiration_date') or 'No Date').strip()
+        waste_name = str(p.get('waste_description') or '').strip()
+        
+        voc_val = p.get('voc_percentage')
+        if voc_val is not None and str(voc_val).strip() != '':
+            try:
+                voc_str = f"{float(voc_val):g}"
+            except Exception:
+                voc_str = str(voc_val).strip()
+        else:
+            voc_str = 'TBD'
+            
+        win_code = str(p.get('win_code') or '').strip().upper()
+        epa_id = str(p.get('epa_id') or '').strip().upper()
+        lab_num = str(p.get('lab_number') or '').strip().upper()
+        haz = str(p.get('haz') or ('Y' if p.get('federal_waste_code') else 'N')).strip().upper()
+        rcra = str(p.get('rcra') or '').strip().upper()
+        if not rcra:
+            fed_codes = str(p.get('federal_waste_code') or '').upper()
+            rcra = 'Y' if any(c.strip().startswith(('D', 'F', 'K', 'P', 'U')) for c in fed_codes.split(',') if c.strip()) else 'N'
+        comments = str(p.get('comments') or '').strip()
+
+        # Extended Hub fields
+        c_type = str(p.get('shipping_container_type') or '').strip()
+        if not c_type:
+            c_comm = comments.upper()
+            if 'SIP' in c_comm or 'TREA' in c_comm:
+                c_type = 'Containerized'
+            elif win_code in ['CNOS', 'CBPS']:
+                c_type = 'Bulk Liquid'
+            else:
+                c_type = 'Bulk Solid'
+
+        phys_state = str(p.get('physical_appearance') or '').strip()
+        ph_range = str(p.get('ph_range') or '').strip()
+        fp = str(p.get('flash_point') or '').strip()
+        color = str(p.get('color') or '').strip()
+        cyanide = str(p.get('cyanide') or 'No').strip()
+        sulfide = str(p.get('sulfide') or 'No').strip()
+        free_liq = str(p.get('free_liquids') or 'No').strip()
+        ldr_req = str(p.get('ldr_required') or 'No').strip()
+        ldr_opt = p.get('ldr_option')
+        ldr_opt_str = str(ldr_opt) if (ldr_opt is not None and str(ldr_opt).strip()) else ''
+        state_code = str(p.get('state_waste_code') or '').strip()
+        fed_code = str(p.get('federal_waste_code') or '').strip()
+        dot = str(p.get('dot_description') or '').strip()
+        recipe = str(p.get('treatment_recipe') or p.get('treatment_information') or '').strip()
+        handling = str(p.get('special_handling') or '').strip()
+        special_inst = str(p.get('special_instructions') or '').strip()
+        sample_proc = str(p.get('sample_procedures') or p.get('wvi_sample_procedures') or '').strip()
+        verif_proc = str(p.get('verification_procedures') or p.get('wvi_verification_procedures') or '').strip()
+        unload_proc = str(p.get('unloading_instructions') or p.get('wvi_unloading_instructions') or '').strip()
+        hub_managed = 'Yes' if (p.get('is_user_modified') == 1 or p.get('is_user_modified') is True) else 'No'
+        last_mod = str(p.get('last_modified_date') or '').strip()
+
+        row_data = [
+            prof_num, gen, status_val, exp_date, waste_name, voc_str,
+            win_code, epa_id, lab_num, haz, rcra, comments,
+            c_type, phys_state, ph_range, fp, color,
+            cyanide, sulfide, free_liq, ldr_req, ldr_opt_str,
+            state_code, fed_code, dot,
+            recipe, handling, special_inst,
+            sample_proc, verif_proc, unload_proc,
+            hub_managed, last_mod
+        ]
+
+        ws.append(row_data)
+        ws.row_dimensions[row_idx].height = 20
+
+        is_even = (row_idx % 2 == 0)
+        for col_idx in range(1, len(headers) + 1):
+            c = ws.cell(row=row_idx, column=col_idx)
+            c.font = bold_data_font if col_idx in [1, 3, 7] else data_font
+            c.border = data_border
+            if is_even:
+                c.fill = alt_fill
+
+            if col_idx in [1, 3, 4, 6, 7, 8, 9, 10, 11, 13, 14, 18, 19, 20, 21, 22, 32]:
+                c.alignment = align_center
+            else:
+                c.alignment = align_left
+
+    # Auto-adjust column widths
+    for col in ws.columns:
+        col_letter = get_column_letter(col[0].column)
+        max_len = 0
+        for cell in col[:200]:  # sample top 200 rows for fast width calculation
+            val_str = str(cell.value or '')
+            if len(val_str) > max_len:
+                max_len = len(val_str)
+        ws.column_dimensions[col_letter].width = max(max_len + 3, 12)
+
+    # Freeze header row
+    ws.freeze_panes = 'A2'
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
+
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+    return output

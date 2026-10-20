@@ -833,6 +833,74 @@ def api_seed_missing_profiles():
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
+@approvals_bp.route('/api/master_profile/registry')
+def api_master_profile_registry():
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute('''
+            SELECT p.*, 
+                   w.verification_procedures AS wvi_verification_procedures, 
+                   w.sample_procedures AS wvi_sample_procedures, 
+                   w.unloading_instructions AS wvi_unloading_instructions, 
+                   w.notes_revisions, 
+                   w.treatment_information
+            FROM profiles p
+            LEFT JOIN profile_wvi w ON TRIM(UPPER(p.profile_number)) = TRIM(UPPER(w.profile))
+            WHERE p.status != 'NOT FOUND'
+            ORDER BY p.profile_number ASC
+        ''').fetchall()
+        
+        profiles_list = []
+        kpis = {
+            'total': len(rows),
+            'active': 0,
+            'pending_las': 0,
+            'expired': 0,
+            'hub_managed': 0
+        }
+        for r in rows:
+            p_dict = dict(r)
+            status_up = str(p_dict.get('status') or '').strip().upper()
+            if status_up in ['ACTIVE', 'A', 'ACT']:
+                kpis['active'] += 1
+            elif status_up in ['S', 'PENDING', 'PENDING LAS (S)']:
+                kpis['pending_las'] += 1
+            elif status_up in ['EXPIRED', 'EXP']:
+                kpis['expired'] += 1
+                
+            if p_dict.get('is_user_modified') == 1 or p_dict.get('is_user_modified') is True:
+                kpis['hub_managed'] += 1
+
+            if not p_dict.get('shipping_container_type'):
+                comments = str(p_dict.get('comments') or '').upper()
+                win = str(p_dict.get('win_code') or '').upper()
+                if 'SIP' in comments or 'TREA' in comments:
+                    p_dict['shipping_container_type'] = 'Containerized'
+                elif win in ['CNOS', 'CBPS']:
+                    p_dict['shipping_container_type'] = 'Bulk Liquid'
+                else:
+                    p_dict['shipping_container_type'] = 'Bulk Solid'
+                
+            profiles_list.append(p_dict)
+            
+    return jsonify({
+        'profiles': profiles_list,
+        'kpis': kpis
+    })
+
+@approvals_bp.route('/api/master_profile/export_excel')
+def api_master_profile_export_excel():
+    from excel_exports import generate_master_profile_excel
+    with closing(get_db_connection()) as conn:
+        buf = generate_master_profile_excel(conn)
+    
+    filename = f"MASTERPROFILE_HUB_EXPORT_{date.today().isoformat()}.xlsx"
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=filename,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+
 @approvals_bp.route('/api/profile/<path:profile_number>/upload', methods=['POST'])
 def api_profile_upload(profile_number):
     if 'file' not in request.files:

@@ -262,7 +262,7 @@
                     </div>
                 </div>
                 <div class="d-flex gap-2">
-                    <button id="btnBackLog" class="btn btn-light fw-bold shadow-sm text-dark px-3 py-2 d-none" onclick="showApprovalsHome()">⬅️ Active Log</button>
+                    <button id="btnBackLog" class="btn btn-light fw-bold shadow-sm text-dark px-3 py-2 d-none" onclick="showApprovalsHome()">⬅️ Back to Registry / Log</button>
                     <a href="/" class="btn btn-light fw-bold shadow-sm text-dark px-3 py-2">🏠 Hub</a>
                 </div>
             </div>
@@ -284,74 +284,213 @@
             </div>
         </div>
 
-        <!-- Active Reviews Panel -->
-        <div class="row mb-4">
-            <div class="col-12">
-                <div class="card premium-card border-secondary shadow-sm">
-                    <div class="card-header card-header-dark py-2 d-flex justify-content-between align-items-center">
-                        <span class="fw-bold d-flex align-items-center">
-                            <span class="me-2 fs-5">📋</span> Reviews Log
-                            <small id="logLastUpdated" class="text-white-50 ms-3 fw-normal" style="font-size: 0.75rem;"></small>
-                        </span>
-                        <div class="d-flex gap-2 align-items-center">
-                            <!-- Active/Archived toggle -->
-                            <div class="btn-group btn-group-sm me-2" role="group">
-                                <input type="radio" class="btn-check" name="logViewMode" id="logModeActive" autocomplete="off" checked onclick="setLogArchivedMode(0)">
-                                <label class="btn btn-outline-light fw-bold px-3 mb-0" for="logModeActive">Active</label>
+        <!-- View Switcher (Reviews Log vs Master Profile Registry) -->
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div class="btn-group shadow-sm" role="group">
+                <button type="button" id="tabBtnReviewsLog" class="btn btn-crimson fw-bold px-4 py-2" onclick="setApprovalsHomeView('log')">
+                    📋 Reviews Log
+                </button>
+                <button type="button" id="tabBtnMasterRegistry" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setApprovalsHomeView('registry')">
+                    🗂️ Master Profile Registry (<span id="masterRegistryBadgeCount">...</span>)
+                </button>
+            </div>
+            <div class="d-flex gap-2 align-items-center">
+                <button class="btn btn-sm btn-outline-dark fw-bold px-3 py-2 shadow-sm bg-white" onclick="showNewProfileWorkspace()">
+                    ➕ New Profile
+                </button>
+            </div>
+        </div>
 
-                                <input type="radio" class="btn-check" name="logViewMode" id="logModeArchived" autocomplete="off" onclick="setLogArchivedMode(1)">
-                                <label class="btn btn-outline-light fw-bold px-3 mb-0" for="logModeArchived">Archived</label>
+        <!-- Panel 1: Reviews Log -->
+        <div id="reviewsLogPanel">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card premium-card border-secondary shadow-sm">
+                        <div class="card-header card-header-dark py-2 d-flex justify-content-between align-items-center">
+                            <span class="fw-bold d-flex align-items-center">
+                                <span class="me-2 fs-5">📋</span> Reviews Log
+                                <small id="logLastUpdated" class="text-white-50 ms-3 fw-normal" style="font-size: 0.75rem;"></small>
+                            </span>
+                            <div class="d-flex gap-2 align-items-center">
+                                <!-- Active/Archived toggle -->
+                                <div class="btn-group btn-group-sm me-2" role="group">
+                                    <input type="radio" class="btn-check" name="logViewMode" id="logModeActive" autocomplete="off" checked onclick="setLogArchivedMode(0)">
+                                    <label class="btn btn-outline-light fw-bold px-3 mb-0" for="logModeActive">Active</label>
+
+                                    <input type="radio" class="btn-check" name="logViewMode" id="logModeArchived" autocomplete="off" onclick="setLogArchivedMode(1)">
+                                    <label class="btn btn-outline-light fw-bold px-3 mb-0" for="logModeArchived">Archived</label>
+                                </div>
+
+                                <select id="logRefreshSelect" class="form-select form-select-sm border-0 fw-bold px-2" style="width: 140px; font-size: 0.85rem; background-color: #1e293b; color: #ffffff; border: 1px solid rgba(255,255,255,0.15);" onchange="setupLogRefresh()">
+                                    <option value="0">Refresh: Off</option>
+                                    <option value="5000">Refresh: 5s</option>
+                                    <option value="15000">Refresh: 15s</option>
+                                    <option value="30000" selected>Refresh: 30s</option>
+                                    <option value="60000">Refresh: 1m</option>
+                                </select>
+                                <div id="addLogControls" class="d-flex gap-2 align-items-center">
+                                    <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="seedMissingProfilesFromExcel()" title="Safely seed all missing profiles from MASTERPROFILE.xlsx into the Hub database without overwriting Hub changes">🌱 Seed Missing from Excel</button>
+                                    <input type="text" id="addLogInput" class="form-control form-control-sm border-0 fw-bold text-uppercase" placeholder="Profile Number..." style="width: 250px;">
+                                    <button class="btn btn-sm btn-crimson fw-bold text-nowrap" onclick="addReviewLog()">➕ Add to Log</button>
+                                </div>
                             </div>
-
-                            <select id="logRefreshSelect" class="form-select form-select-sm border-0 fw-bold px-2" style="width: 140px; font-size: 0.85rem; background-color: #1e293b; color: #ffffff; border: 1px solid rgba(255,255,255,0.15);" onchange="setupLogRefresh()">
-                                <option value="0">Refresh: Off</option>
-                                <option value="5000">Refresh: 5s</option>
-                                <option value="15000">Refresh: 15s</option>
-                                <option value="30000" selected>Refresh: 30s</option>
-                                <option value="60000">Refresh: 1m</option>
-                            </select>
-                            <div id="addLogControls" class="d-flex gap-2 align-items-center">
-                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="seedMissingProfilesFromExcel()" title="Safely seed all missing profiles from MASTERPROFILE.xlsx into the Hub database without overwriting Hub changes">🌱 Seed Missing from Excel</button>
-                                <input type="text" id="addLogInput" class="form-control form-control-sm border-0 fw-bold text-uppercase" placeholder="Profile Number..." style="width: 250px;">
-                                <button class="btn btn-sm btn-crimson fw-bold text-nowrap" onclick="addReviewLog()">➕ Add to Log</button>
+                        </div>
+                        <div class="card-body p-0">
+                            <!-- Filters Panel -->
+                            <div class="d-flex align-items-center justify-content-between p-2 border-bottom bg-light">
+                                <div class="d-flex gap-2 align-items-center w-100">
+                                    <span class="text-muted small fw-bold text-nowrap"><span class="me-1">🔍</span>Filter:</span>
+                                    <input type="text" id="logFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, reviewer..." style="max-width: 250px;" oninput="applyLogFilters()">
+                                    
+                                    <select id="logFilterStatus" class="form-select form-select-sm fw-bold border" style="max-width: 150px;" onchange="applyLogFilters()">
+                                        <option value="ALL">All Statuses</option>
+                                        <option value="Needs Review">Needs Review</option>
+                                        <option value="Under Review">Under Review</option>
+                                        <option value="Pending Lab">Pending Lab</option>
+                                        <option value="Need Info">Need Info</option>
+                                        <option value="Approved">Approved</option>
+                                        <option value="Rejected">Rejected</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-hover table-striped align-middle mb-0 text-nowrap">
+                                    <thead class="small bg-dark text-white user-select-none">
+                                        <tr>
+                                            <th onclick="toggleLogSort('date_added')" style="cursor: pointer;">Date Added <span id="sortIndicator-date_added" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th onclick="toggleLogSort('profile_number')" style="cursor: pointer;">Profile <span id="sortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th onclick="toggleLogSort('generator')" style="cursor: pointer;">Generator / Requestor <span id="sortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th onclick="toggleLogSort('status')" style="cursor: pointer;">Status <span id="sortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th onclick="toggleLogSort('assigned_to')" style="cursor: pointer;">Reviewer <span id="sortIndicator-assigned_to" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th onclick="toggleLogSort('last_updated')" style="cursor: pointer;">Last Accessed <span id="sortIndicator-last_updated" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="reviewLogBody" class="small fw-semibold">
+                                        <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
-                    <div class="card-body p-0">
-                        <!-- Filters Panel -->
-                        <div class="d-flex align-items-center justify-content-between p-2 border-bottom bg-light">
-                            <div class="d-flex gap-2 align-items-center w-100">
-                                <span class="text-muted small fw-bold text-nowrap"><span class="me-1">🔍</span>Filter:</span>
-                                <input type="text" id="logFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, reviewer..." style="max-width: 250px;" oninput="applyLogFilters()">
-                                
-                                <select id="logFilterStatus" class="form-select form-select-sm fw-bold border" style="max-width: 150px;" onchange="applyLogFilters()">
-                                    <option value="ALL">All Statuses</option>
-                                    <option value="Needs Review">Needs Review</option>
-                                    <option value="Under Review">Under Review</option>
-                                    <option value="Pending Lab">Pending Lab</option>
-                                    <option value="Need Info">Need Info</option>
-                                    <option value="Approved">Approved</option>
-                                    <option value="Rejected">Rejected</option>
-                                </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel 2: Master Profile Registry Database -->
+        <div id="masterRegistryPanel" class="d-none">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card premium-card border-secondary shadow-sm">
+                        <div class="card-header card-header-dark py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="fw-bold d-flex align-items-center flex-wrap gap-2">
+                                <span class="fs-5">🗂️</span> Master Profile Registry Database
+                                <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: ...</span>
+                                <span class="badge bg-success" id="kpiActiveProfiles">Active: ...</span>
+                                <span class="badge bg-warning text-dark" id="kpiPendingProfiles">Pending LAS: ...</span>
+                                <span class="badge bg-danger" id="kpiExpiredProfiles">Expired: ...</span>
+                                <span class="badge bg-info text-dark" id="kpiHubManagedProfiles">✨ Hub Managed: ...</span>
+                            </span>
+                            <div class="d-flex gap-2 align-items-center flex-wrap">
+                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub">
+                                    🌱 Seed Missing from Excel
+                                </button>
+                                <button class="btn btn-sm btn-success fw-bold text-nowrap shadow-sm" onclick="exportMasterProfileExcel()" title="Download full registry in MASTERPROFILE.xlsx format">
+                                    📥 Export MASTERPROFILE.xlsx
+                                </button>
+                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload registry">
+                                    🔄 Refresh
+                                </button>
                             </div>
                         </div>
-                        <div class="table-responsive">
-                            <table class="table table-hover table-striped align-middle mb-0 text-nowrap">
-                                <thead class="small bg-dark text-white user-select-none">
-                                    <tr>
-                                        <th onclick="toggleLogSort('date_added')" style="cursor: pointer;">Date Added <span id="sortIndicator-date_added" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                        <th onclick="toggleLogSort('profile_number')" style="cursor: pointer;">Profile <span id="sortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                        <th onclick="toggleLogSort('generator')" style="cursor: pointer;">Generator / Requestor <span id="sortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                        <th onclick="toggleLogSort('status')" style="cursor: pointer;">Status <span id="sortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                        <th onclick="toggleLogSort('assigned_to')" style="cursor: pointer;">Reviewer <span id="sortIndicator-assigned_to" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                        <th onclick="toggleLogSort('last_updated')" style="cursor: pointer;">Last Accessed <span id="sortIndicator-last_updated" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                        <th>Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="reviewLogBody" class="small fw-semibold">
-                                    <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
-                                </tbody>
-                            </table>
+                        <div class="card-body p-0">
+                            <!-- Filters Bar -->
+                            <div class="p-2 border-bottom bg-light d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <span class="text-muted small fw-bold text-nowrap">🔍 Filter:</span>
+                                    <input type="text" id="registryFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, EPA, WIN, lab..." style="min-width: 240px;" oninput="applyRegistryFilters()">
+                                    
+                                    <select id="registryFilterStatus" class="form-select form-select-sm fw-bold border" style="width: 150px;" onchange="applyRegistryFilters()">
+                                        <option value="ALL">All Statuses</option>
+                                        <option value="ACTIVE">ACTIVE</option>
+                                        <option value="S">PENDING LAS (S)</option>
+                                        <option value="EXPIRED">EXPIRED</option>
+                                        <option value="NOT APPROVED">NOT APPROVED</option>
+                                    </select>
+
+                                    <select id="registryFilterWin" class="form-select form-select-sm fw-bold border" style="width: 140px;" onchange="applyRegistryFilters()">
+                                        <option value="ALL">All WIN Codes</option>
+                                        <option value="CBP">CBP</option>
+                                        <option value="CNON">CNON</option>
+                                        <option value="CBPS">CBPS</option>
+                                        <option value="CNO">CNO</option>
+                                        <option value="CNOS">CNOS</option>
+                                        <option value="CCS">CCS</option>
+                                        <option value="CCSM">CCSM</option>
+                                        <option value="CBPR">CBPR</option>
+                                        <option value="CNIA">CNIA</option>
+                                    </select>
+
+                                    <select id="registryFilterContainer" class="form-select form-select-sm fw-bold border" style="width: 155px;" onchange="applyRegistryFilters()">
+                                        <option value="ALL">All Containers</option>
+                                        <option value="Containerized">🛢️ Drum Profile</option>
+                                        <option value="Bulk Solid">📦 Bulk Solid</option>
+                                        <option value="Bulk Liquid">📦 Bulk Liquid</option>
+                                    </select>
+
+                                    <select id="registryFilterSource" class="form-select form-select-sm fw-bold border" style="width: 145px;" onchange="applyRegistryFilters()">
+                                        <option value="ALL">All Sources</option>
+                                        <option value="HUB">✨ Hub Managed</option>
+                                        <option value="EXCEL">📄 Legacy Excel</option>
+                                    </select>
+                                </div>
+                                <div class="d-flex align-items-center gap-2 text-muted small fw-bold">
+                                    <span id="registryMatchCountText">0 profiles</span>
+                                </div>
+                            </div>
+
+                            <!-- Table -->
+                            <div class="table-responsive">
+                                <table class="table table-hover table-striped align-middle mb-0 text-nowrap">
+                                    <thead class="small bg-dark text-white user-select-none">
+                                        <tr>
+                                            <th onclick="toggleRegistrySort('profile_number')" style="cursor: pointer;">Profile # <span id="regSortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th onclick="toggleRegistrySort('generator')" style="cursor: pointer;">Generator & EPA ID <span id="regSortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th style="min-width: 220px;">Waste Description</th>
+                                            <th onclick="toggleRegistrySort('win_code')" style="cursor: pointer;">WIN <span id="regSortIndicator-win_code" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th>Container</th>
+                                            <th>Physical / Specs</th>
+                                            <th onclick="toggleRegistrySort('status')" style="cursor: pointer;">Status <span id="regSortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th onclick="toggleRegistrySort('expiration_date')" style="cursor: pointer;">Exp. Date <span id="regSortIndicator-expiration_date" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th>Source</th>
+                                            <th class="text-center">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="masterRegistryTableBody" class="small fw-semibold">
+                                        <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile Registry" to load profiles...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Pagination Footer -->
+                            <div class="p-2 border-top bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="text-muted small" id="registryPaginationInfo">
+                                    Showing 0 - 0 of 0
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <label class="small text-muted mb-0">Rows:</label>
+                                    <select id="registryPageSizeSelect" class="form-select form-select-sm border" style="width: 80px;" onchange="changeRegistryPageSize(this.value)">
+                                        <option value="50">50</option>
+                                        <option value="100" selected>100</option>
+                                        <option value="250">250</option>
+                                        <option value="ALL">All</option>
+                                    </select>
+                                    <button class="btn btn-sm btn-outline-secondary px-3" id="registryPrevBtn" onclick="prevRegistryPage()" disabled>◀ Prev</button>
+                                    <span class="small fw-bold px-2" id="registryPageNumberText">Page 1 of 1</span>
+                                    <button class="btn btn-sm btn-outline-secondary px-3" id="registryNextBtn" onclick="nextRegistryPage()" disabled>Next ▶</button>
+                                </div>
+                            </div>
+
                         </div>
                     </div>
                 </div>
@@ -1249,13 +1388,310 @@
             }
         });
 
+        let currentApprovalsHomeView = 'log'; // 'log' or 'registry'
+        window.masterRegistryProfiles = [];
+        window.masterRegistryKpis = {};
+        window.filteredRegistryProfiles = [];
+        let registryCurrentPage = 1;
+        let registryPageSize = 100;
+        let registrySortKey = 'profile_number';
+        let registrySortDir = 'asc';
+
+        function setApprovalsHomeView(viewName, skipPushState = false) {
+            currentApprovalsHomeView = viewName;
+            const logTab = document.getElementById('tabBtnReviewsLog');
+            const regTab = document.getElementById('tabBtnMasterRegistry');
+            const logPanel = document.getElementById('reviewsLogPanel');
+            const regPanel = document.getElementById('masterRegistryPanel');
+
+            if (viewName === 'registry') {
+                if (logTab) { logTab.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2'; }
+                if (regTab) { regTab.className = 'btn btn-crimson fw-bold px-4 py-2'; }
+                if (logPanel) logPanel.classList.add('d-none');
+                if (regPanel) regPanel.classList.remove('d-none');
+                loadMasterRegistry();
+                if (!skipPushState && window.location.pathname !== '/approvals/profiles') {
+                    history.pushState(null, '', '/approvals?view=registry');
+                }
+            } else {
+                if (logTab) { logTab.className = 'btn btn-crimson fw-bold px-4 py-2'; }
+                if (regTab) { regTab.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2'; }
+                if (logPanel) logPanel.classList.remove('d-none');
+                if (regPanel) regPanel.classList.add('d-none');
+                if (!skipPushState && window.location.pathname !== '/approvals/profiles') {
+                    history.pushState(null, '', '/approvals');
+                }
+            }
+        }
+
+        function loadMasterRegistry(force = false) {
+            if (!force && window.masterRegistryProfiles && window.masterRegistryProfiles.length > 0) {
+                applyRegistryFilters();
+                return;
+            }
+            const tbody = document.getElementById('masterRegistryTableBody');
+            if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">⏳ Loading Master Profile Registry...</td></tr>';
+
+            fetch(`/api/master_profile/registry?_t=${Date.now()}`)
+                .then(r => r.json())
+                .then(data => {
+                    window.masterRegistryProfiles = data.profiles || [];
+                    window.masterRegistryKpis = data.kpis || {};
+                    
+                    const kpiTotal = document.getElementById('kpiTotalProfiles');
+                    if (kpiTotal) kpiTotal.innerText = `Total: ${data.kpis.total || window.masterRegistryProfiles.length}`;
+                    const kpiActive = document.getElementById('kpiActiveProfiles');
+                    if (kpiActive) kpiActive.innerText = `Active: ${data.kpis.active || 0}`;
+                    const kpiPending = document.getElementById('kpiPendingProfiles');
+                    if (kpiPending) kpiPending.innerText = `Pending LAS: ${data.kpis.pending_las || 0}`;
+                    const kpiExp = document.getElementById('kpiExpiredProfiles');
+                    if (kpiExp) kpiExp.innerText = `Expired: ${data.kpis.expired || 0}`;
+                    const kpiHub = document.getElementById('kpiHubManagedProfiles');
+                    if (kpiHub) kpiHub.innerText = `✨ Hub Managed: ${data.kpis.hub_managed || 0}`;
+                    const badgeCount = document.getElementById('masterRegistryBadgeCount');
+                    if (badgeCount) badgeCount.innerText = (data.kpis.total || window.masterRegistryProfiles.length);
+
+                    applyRegistryFilters();
+                })
+                .catch(err => {
+                    console.error("Error loading master registry:", err);
+                    if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">⚠️ Error loading registry: ${err.message}. <button class="btn btn-xs btn-outline-danger ms-2" onclick="loadMasterRegistry(true)">Retry</button></td></tr>`;
+                });
+        }
+
+        function applyRegistryFilters() {
+            const searchText = (document.getElementById('registryFilterSearch')?.value || '').toLowerCase().trim();
+            const statusFilter = document.getElementById('registryFilterStatus')?.value || 'ALL';
+            const winFilter = (document.getElementById('registryFilterWin')?.value || 'ALL').toUpperCase();
+            const containerFilter = document.getElementById('registryFilterContainer')?.value || 'ALL';
+            const sourceFilter = document.getElementById('registryFilterSource')?.value || 'ALL';
+
+            window.filteredRegistryProfiles = (window.masterRegistryProfiles || []).filter(p => {
+                if (!p) return false;
+
+                if (statusFilter !== 'ALL') {
+                    const pStat = (p.status || '').toUpperCase();
+                    if (statusFilter === 'ACTIVE' && pStat !== 'ACTIVE' && pStat !== 'A' && pStat !== 'ACT') return false;
+                    if (statusFilter === 'S' && pStat !== 'S' && pStat !== 'PENDING' && !pStat.includes('PENDING')) return false;
+                    if (statusFilter === 'EXPIRED' && pStat !== 'EXPIRED' && pStat !== 'EXP') return false;
+                    if (statusFilter === 'NOT APPROVED' && pStat !== 'NOT APPROVED' && pStat !== 'REJECTED' && pStat !== 'INACTIVE') return false;
+                }
+
+                if (winFilter !== 'ALL') {
+                    const pWin = (p.win_code || '').toUpperCase();
+                    if (pWin !== winFilter && !pWin.startsWith(winFilter)) return false;
+                }
+
+                if (containerFilter !== 'ALL') {
+                    const cType = getProfileContainerType(p);
+                    if (containerFilter === 'Containerized' && cType !== 'Containerized') return false;
+                    if (containerFilter === 'Bulk Solid' && cType !== 'Bulk Solid') return false;
+                    if (containerFilter === 'Bulk Liquid' && cType !== 'Bulk Liquid') return false;
+                }
+
+                if (sourceFilter !== 'ALL') {
+                    const isHub = (p.is_user_modified == 1 || p.is_user_modified === true);
+                    if (sourceFilter === 'HUB' && !isHub) return false;
+                    if (sourceFilter === 'EXCEL' && isHub) return false;
+                }
+
+                if (searchText !== '') {
+                    const prof = (p.profile_number || '').toLowerCase();
+                    const gen = (p.generator || '').toLowerCase();
+                    const desc = (p.waste_description || '').toLowerCase();
+                    const epa = (p.epa_id || '').toLowerCase();
+                    const win = (p.win_code || '').toLowerCase();
+                    const lab = (p.lab_number || '').toLowerCase();
+                    if (!prof.includes(searchText) && !gen.includes(searchText) && !desc.includes(searchText) && !epa.includes(searchText) && !win.includes(searchText) && !lab.includes(searchText)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            });
+
+            const matchText = document.getElementById('registryMatchCountText');
+            if (matchText) {
+                matchText.innerText = `${window.filteredRegistryProfiles.length.toLocaleString()} matching profiles`;
+            }
+
+            registryCurrentPage = 1;
+            renderMasterRegistryTable();
+        }
+
+        function renderMasterRegistryTable() {
+            const tbody = document.getElementById('masterRegistryTableBody');
+            if (!tbody) return;
+
+            let list = [...(window.filteredRegistryProfiles || [])];
+
+            if (registrySortKey) {
+                list.sort((a, b) => {
+                    let valA = (a[registrySortKey] || '').toString().toLowerCase().trim();
+                    let valB = (b[registrySortKey] || '').toString().toLowerCase().trim();
+                    if (valA < valB) return registrySortDir === 'asc' ? -1 : 1;
+                    if (valA > valB) return registrySortDir === 'asc' ? 1 : -1;
+                    return 0;
+                });
+            }
+
+            ['profile_number', 'generator', 'win_code', 'status', 'expiration_date'].forEach(k => {
+                const el = document.getElementById(`regSortIndicator-${k}`);
+                if (el) {
+                    el.innerText = registrySortKey === k ? (registrySortDir === 'asc' ? '▲' : '▼') : '';
+                }
+            });
+
+            const totalCount = list.length;
+            if (totalCount === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No matching profiles found in master registry.</td></tr>';
+                updateRegistryPagination(0, 0, 0);
+                return;
+            }
+
+            let pSize = registryPageSize === 'ALL' ? totalCount : parseInt(registryPageSize);
+            const totalPages = Math.max(1, Math.ceil(totalCount / pSize));
+            if (registryCurrentPage > totalPages) registryCurrentPage = totalPages;
+            if (registryCurrentPage < 1) registryCurrentPage = 1;
+
+            const startIdx = (registryCurrentPage - 1) * pSize;
+            const endIdx = Math.min(startIdx + pSize, totalCount);
+            const pageRows = list.slice(startIdx, endIdx);
+
+            tbody.innerHTML = '';
+            pageRows.forEach(p => {
+                const cType = getProfileContainerType(p);
+                const isDrum = cType === 'Containerized';
+                const containerBadge = isDrum
+                    ? `<span class="badge bg-primary text-white" style="font-size: 0.75rem;">🛢️ Drum</span>`
+                    : `<span class="badge bg-secondary text-white" style="font-size: 0.75rem;">📦 ${cType}</span>`;
+
+                let statusBadge = 'bg-secondary';
+                let statusText = p.status || 'ACTIVE';
+                if (p.status === 'ACTIVE' || p.status === 'A' || p.status === 'ACT') {
+                    statusBadge = 'bg-success';
+                    statusText = 'ACTIVE';
+                } else if (p.status === 'S' || (p.status || '').includes('PENDING')) {
+                    statusBadge = 'bg-warning text-dark';
+                    statusText = 'PENDING LAS';
+                } else if (p.status === 'EXPIRED') {
+                    statusBadge = 'bg-danger';
+                    statusText = 'EXPIRED';
+                } else if (p.status === 'NOT APPROVED' || p.status === 'REJECTED') {
+                    statusBadge = 'bg-dark';
+                    statusText = 'NOT APPROVED';
+                }
+
+                const isHub = (p.is_user_modified == 1 || p.is_user_modified === true);
+                const provBadge = isHub
+                    ? `<span class="badge bg-success-subtle text-success border border-success-subtle" title="Managed directly in Hub">✨ Hub</span>`
+                    : `<span class="badge bg-light text-muted border" title="Mirrored from MASTERPROFILE.xlsx">📄 Excel</span>`;
+
+                const vocDisplay = (p.voc_percentage !== null && p.voc_percentage !== undefined && String(p.voc_percentage).trim() !== '') ? p.voc_percentage : 'TBD';
+                const specsDisplay = `${p.physical_appearance || '---'} | pH: ${p.ph_range || '---'} | VOC: ${vocDisplay}`;
+
+                const tr = document.createElement('tr');
+                tr.style.cursor = 'pointer';
+                tr.onclick = (e) => {
+                    if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') {
+                        selectProfile(p);
+                    }
+                };
+
+                tr.innerHTML = `
+                    <td>
+                        <span class="fw-bold text-primary">${p.profile_number}</span>
+                    </td>
+                    <td>
+                        <div class="fw-bold text-dark text-truncate" style="max-width: 240px;" title="${p.generator || ''}">${p.generator || '---'}</div>
+                        <small class="text-muted">${p.epa_id ? 'EPA: ' + p.epa_id : ''}</small>
+                    </td>
+                    <td>
+                        <div class="text-truncate text-muted" style="max-width: 260px;" title="${p.waste_description || ''}">${p.waste_description || '---'}</div>
+                    </td>
+                    <td><span class="badge bg-light text-dark border fw-bold font-heading">${p.win_code || '---'}</span></td>
+                    <td>${containerBadge}</td>
+                    <td class="small text-muted font-heading">${specsDisplay}</td>
+                    <td><span class="badge ${statusBadge}">${statusText}</span></td>
+                    <td class="small text-muted">${p.expiration_date || 'No Date'}</td>
+                    <td>${provBadge}</td>
+                    <td class="text-center" onclick="event.stopPropagation()">
+                        <div class="btn-group btn-group-sm">
+                            <button class="btn btn-outline-primary btn-xs fw-bold px-2" title="Open Profile" onclick="searchAndSelect('${p.profile_number.replace(/'/g, "\'")}')">📑 Open</button>
+                            <a href="/api/profile/${encodeURIComponent(p.profile_number)}/wvi" class="btn btn-outline-secondary btn-xs fw-bold px-2" title="Export WVI Excel">📥 WVI</a>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            updateRegistryPagination(startIdx + 1, endIdx, totalCount);
+        }
+
+        function updateRegistryPagination(start, end, total) {
+            const info = document.getElementById('registryPaginationInfo');
+            if (info) {
+                info.innerText = total > 0 ? `Showing ${start} - ${end} of ${total.toLocaleString()} profiles` : 'Showing 0 profiles';
+            }
+
+            let pSize = registryPageSize === 'ALL' ? total : parseInt(registryPageSize);
+            const totalPages = Math.max(1, Math.ceil(total / (pSize || 1)));
+            const pageText = document.getElementById('registryPageNumberText');
+            if (pageText) {
+                pageText.innerText = `Page ${registryCurrentPage} of ${totalPages}`;
+            }
+
+            const prevBtn = document.getElementById('registryPrevBtn');
+            const nextBtn = document.getElementById('registryNextBtn');
+            if (prevBtn) prevBtn.disabled = (registryCurrentPage <= 1);
+            if (nextBtn) nextBtn.disabled = (registryCurrentPage >= totalPages || total === 0);
+        }
+
+        function toggleRegistrySort(key) {
+            if (registrySortKey === key) {
+                registrySortDir = (registrySortDir === 'asc' ? 'desc' : 'asc');
+            } else {
+                registrySortKey = key;
+                registrySortDir = 'asc';
+            }
+            renderMasterRegistryTable();
+        }
+
+        function prevRegistryPage() {
+            if (registryCurrentPage > 1) {
+                registryCurrentPage--;
+                renderMasterRegistryTable();
+            }
+        }
+
+        function nextRegistryPage() {
+            let pSize = registryPageSize === 'ALL' ? window.filteredRegistryProfiles.length : parseInt(registryPageSize);
+            const totalPages = Math.ceil(window.filteredRegistryProfiles.length / (pSize || 1));
+            if (registryCurrentPage < totalPages) {
+                registryCurrentPage++;
+                renderMasterRegistryTable();
+            }
+        }
+
+        function changeRegistryPageSize(newSize) {
+            registryPageSize = newSize;
+            registryCurrentPage = 1;
+            renderMasterRegistryTable();
+        }
+
+        function exportMasterProfileExcel() {
+            window.location.href = '/api/master_profile/export_excel';
+        }
+
         function showApprovalsHome(skipPushState = false) {
             document.getElementById('approvalsHome').classList.remove('d-none');
             document.getElementById('mainWorkspace').classList.add('d-none');
             document.getElementById('btnBackLog').classList.add('d-none');
-            loadReviewLog();
-            if (!skipPushState && window.location.pathname !== '/approvals') {
-                history.pushState(null, '', '/approvals');
+            if (currentApprovalsHomeView === 'registry') {
+                setApprovalsHomeView('registry', skipPushState);
+            } else {
+                setApprovalsHomeView('log', skipPushState);
+                loadReviewLog();
             }
         }
 
@@ -2193,13 +2629,29 @@
 
         // Initialize log on page load
         document.addEventListener('DOMContentLoaded', () => {
+            const urlParamsInit = new URLSearchParams(window.location.search);
+            const viewParam = urlParamsInit.get('view');
+
             if (initialView === 'profiles') {
                 showWorkspace(true);
             } else {
-                showApprovalsHome(true);
+                if (viewParam === 'registry') {
+                    showApprovalsHome(true);
+                    setApprovalsHomeView('registry', true);
+                } else {
+                    showApprovalsHome(true);
+                    setApprovalsHomeView('log', true);
+                }
             }
             loadReviewLog(true);
             setupLogRefresh();
+            // Fetch registry count in background so the badge displays right away
+            fetch('/api/master_profile/registry?_t=' + Date.now())
+                .then(r => r.json())
+                .then(data => {
+                    const badgeCount = document.getElementById('masterRegistryBadgeCount');
+                    if (badgeCount && data.kpis) badgeCount.innerText = (data.kpis.total || (data.profiles || []).length);
+                }).catch(() => {});
         });
 
         // Handle dynamic tooltip updates on manual text editing
