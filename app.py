@@ -1,3 +1,5 @@
+import warnings
+warnings.filterwarnings('ignore', category=UserWarning, module='openpyxl')
 print("[DEBUG] 1. Importing python modules...")
 import sys
 import sqlite3

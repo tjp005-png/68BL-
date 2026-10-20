@@ -1,4 +1,6 @@
 # shared_state.py
+import warnings
+warnings.filterwarnings('ignore', category=UserWarning, module='openpyxl')
 import time
 import os
 import sys
