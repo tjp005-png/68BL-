@@ -497,6 +497,7 @@ def add_master_profile():
     sample_procedures = request.form.get('sample_procedures', '').strip()
     verification_procedures = request.form.get('verification_procedures', '').strip()
     unloading_instructions = request.form.get('unloading_instructions', '').strip()
+    special_instructions = request.form.get('special_instructions', '').strip()
 
     import time
     import shared_state
@@ -521,7 +522,7 @@ def add_master_profile():
                     federal_waste_code = ?, dot_description = ?, cyanide = ?, sulfide = ?, 
                     free_liquids = ?, status = ?, lab_number = ?, color = ?, treatment_recipe = ?,
                     shipping_container_type = ?, sample_procedures = ?, verification_procedures = ?,
-                    unloading_instructions = ?, last_synced_mtime = ?,
+                    unloading_instructions = ?, special_instructions = ?, last_synced_mtime = ?,
                     is_user_modified = 1, last_modified_date = CURRENT_TIMESTAMP
                 WHERE TRIM(UPPER(profile_number)) = ?
             ''', (generator, waste_description, win_code, voc_pct, 
@@ -530,7 +531,7 @@ def add_master_profile():
                   federal_waste_code, dot_description, cyanide, sulfide, 
                   free_liquids, status, lab_number, color, treatment_recipe,
                   shipping_container_type, sample_procedures, verification_procedures,
-                  unloading_instructions, excel_mtime, profile_number))
+                  unloading_instructions, special_instructions, excel_mtime, profile_number))
         else:
             conn.execute('''
                 INSERT INTO profiles (profile_number, generator, waste_description, win_code, voc_percentage, 
@@ -538,15 +539,15 @@ def add_master_profile():
                                       epa_id, status, ldr_required, ldr_option, state_waste_code, federal_waste_code, 
                                       dot_description, cyanide, sulfide, free_liquids, lab_number, color, treatment_recipe,
                                       shipping_container_type, sample_procedures, verification_procedures,
-                                      unloading_instructions, last_synced_mtime,
+                                      unloading_instructions, special_instructions, last_synced_mtime,
                                       is_user_modified, last_modified_date)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
             ''', (profile_number, generator, waste_description, win_code, voc_pct, 
                   special_handling, ph_range, physical_appearance, flash_point, expiration_date, 
                   epa_id, status, ldr_required, ldr_option, state_waste_code, federal_waste_code, 
                   dot_description, cyanide, sulfide, free_liquids, lab_number, color, treatment_recipe,
                   shipping_container_type, sample_procedures, verification_procedures,
-                  unloading_instructions, excel_mtime))
+                  unloading_instructions, special_instructions, excel_mtime))
         # If profile is saved as ACTIVE, sync any open Waste Acceptance Log entry and active schedule rows
         if status == 'ACTIVE':
             conn.execute('''
@@ -670,19 +671,20 @@ def api_profile_search():
         
     with closing(get_db_connection()) as conn:
         like_query = f"%{query}%"
+        exact_query = query.upper()
         rows = conn.execute('''
             SELECT p.*, 
-                   w.verification_procedures, 
-                   w.sample_procedures, 
-                   w.unloading_instructions, 
+                   w.verification_procedures AS wvi_verification_procedures, 
+                   w.sample_procedures AS wvi_sample_procedures, 
+                   w.unloading_instructions AS wvi_unloading_instructions, 
                    w.notes_revisions, 
                    w.treatment_information
             FROM profiles p
             LEFT JOIN profile_wvi w ON TRIM(UPPER(p.profile_number)) = TRIM(UPPER(w.profile))
             WHERE (p.profile_number LIKE ? OR p.generator LIKE ? OR p.lab_number LIKE ? OR p.win_code LIKE ? OR p.epa_id LIKE ?) AND p.status != 'NOT FOUND'
-            ORDER BY p.profile_number ASC
+            ORDER BY CASE WHEN TRIM(UPPER(p.profile_number)) = ? THEN 0 ELSE 1 END, p.profile_number ASC
             LIMIT 50
-        ''', (like_query, like_query, like_query, like_query, like_query)).fetchall()
+        ''', (like_query, like_query, like_query, like_query, like_query, exact_query)).fetchall()
         
         # If no direct match in SQLite and query looks like a profile number, attempt lazy-load from Master Excel
         if not rows and len(query) >= 3:
@@ -692,15 +694,15 @@ def api_profile_search():
                 if lazy_row:
                     rows = conn.execute('''
                         SELECT p.*, 
-                               w.verification_procedures, 
-                               w.sample_procedures, 
-                               w.unloading_instructions, 
+                               w.verification_procedures AS wvi_verification_procedures, 
+                               w.sample_procedures AS wvi_sample_procedures, 
+                               w.unloading_instructions AS wvi_unloading_instructions, 
                                w.notes_revisions, 
                                w.treatment_information
                         FROM profiles p
                         LEFT JOIN profile_wvi w ON TRIM(UPPER(p.profile_number)) = TRIM(UPPER(w.profile))
                         WHERE TRIM(UPPER(p.profile_number)) = ?
-                    ''', (query.strip().upper(),)).fetchall()
+                    ''', (exact_query,)).fetchall()
             except Exception:
                 pass
         
@@ -791,7 +793,19 @@ def api_profile_sync(profile_number):
         if not row:
             return jsonify({'error': 'Profile not found in Excel.'}), 404
             
-    return jsonify(dict(row))
+        joined = conn.execute('''
+            SELECT p.*, 
+                   w.verification_procedures AS wvi_verification_procedures, 
+                   w.sample_procedures AS wvi_sample_procedures, 
+                   w.unloading_instructions AS wvi_unloading_instructions, 
+                   w.notes_revisions, 
+                   w.treatment_information
+            FROM profiles p
+            LEFT JOIN profile_wvi w ON TRIM(UPPER(p.profile_number)) = TRIM(UPPER(w.profile))
+            WHERE TRIM(UPPER(p.profile_number)) = ?
+        ''', (profile_clean,)).fetchone()
+            
+    return jsonify(dict(joined or row))
 
 @approvals_bp.route('/api/master_profile/status')
 def api_master_profile_status():

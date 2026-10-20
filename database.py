@@ -330,7 +330,8 @@ def enrich_profile_from_wvi(conn, clean_profile, commit=True):
         p_row = conn.execute("SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?", (clean_profile,)).fetchone()
         w_row = conn.execute("SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?", (clean_profile,)).fetchone()
         
-        if p_row and w_row:
+        is_user_mod = bool(p_row['is_user_modified']) if (p_row and 'is_user_modified' in p_row.keys() and p_row['is_user_modified']) else False
+        if p_row and w_row and not is_user_mod:
             updates = []
             params = []
             

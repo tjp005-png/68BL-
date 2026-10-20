@@ -768,6 +768,10 @@
                                     <div class="small text-muted fw-bold text-primary">⚠️ SPECIAL INSTRUCTIONS</div>
                                     <div id="dashSpecialInstructions" class="fw-semibold text-dark small text-uppercase">---</div>
                                 </div>
+                                <div class="col-12 d-none" id="dashTreatmentContainer">
+                                    <div class="small text-muted fw-bold text-primary">⚡ TREATMENT RECIPE</div>
+                                    <div id="dashTreatmentRecipe" class="fw-semibold text-dark small text-uppercase">---</div>
+                                </div>
                                 <div class="col-12 d-none" id="dashNotesContainer">
                                     <div class="small text-muted fw-bold text-secondary">📝 WVI REVISIONS & LAB NOTES</div>
                                     <div id="dashWviNotes" class="fw-semibold text-dark small fst-italic">---</div>
@@ -1270,6 +1274,7 @@
         // Select Profile and load dashboard + populate form for editing
         function selectProfile(p) {
             currentProfile = p.profile_number;
+            window.currentSelectedProfileObj = p;
             
             // Hide dropdown and clear search bar to show the selected profile
             searchResults.classList.add('d-none');
@@ -1317,7 +1322,8 @@
             document.getElementById('dashCyanide').innerText = p.cyanide || '---';
             document.getElementById('dashSulfide').innerText = p.sulfide || '---';
             document.getElementById('dashFreeLiquids').innerText = p.free_liquids || '---';
-            document.getElementById('dashLdr').innerText = p.ldr_required || '---';
+            const ldrBase = p.ldr_required || (p.ldr_option ? 'Yes' : '---');
+            document.getElementById('dashLdr').innerText = (ldrBase.toString().toUpperCase() === 'YES' && p.ldr_option) ? `Yes (Option ${p.ldr_option})` : ldrBase;
             document.getElementById('dashStateCode').innerText = p.state_waste_code || '---';
             document.getElementById('dashFederalCode').innerText = p.federal_waste_code || '---';
             document.getElementById('dashDot').innerText = p.dot_description || '---';
@@ -1352,19 +1358,42 @@
             document.getElementById('form-epa-id').value = p.epa_id || '';
             document.getElementById('form-description').value = p.waste_description || '';
             document.getElementById('form-win').value = p.win_code || '';
-            document.getElementById('form-state').value = p.physical_appearance || '';
+            const rawState = (p.physical_appearance || '').toString().trim();
+            if (rawState.toUpperCase().includes('LIQUID')) {
+                document.getElementById('form-state').value = 'Liquid';
+            } else if (rawState) {
+                document.getElementById('form-state').value = 'Solid';
+            } else {
+                document.getElementById('form-state').value = '';
+            }
             document.getElementById('form-ph').value = p.ph_range || '';
             document.getElementById('form-fp').value = p.flash_point || '';
             document.getElementById('form-voc').value = (p.voc_percentage !== null && p.voc_percentage !== undefined && String(p.voc_percentage).trim() !== '') ? p.voc_percentage : 'TBD';
             document.getElementById('form-handling').value = p.special_handling || '';
             if (document.getElementById('form-color')) { document.getElementById('form-color').value = p.color || ''; }
-            if (document.getElementById('form-expiration')) { document.getElementById('form-expiration').value = p.expiration_date || ''; }
+            if (document.getElementById('form-expiration')) {
+                let expVal = (p.expiration_date || '').toString().trim();
+                if (expVal && expVal.toUpperCase() !== 'NO DATE' && expVal.toUpperCase() !== 'NONE') {
+                    if (/^\d{4}-\d{2}-\d{2}/.test(expVal)) {
+                        expVal = expVal.substring(0, 10);
+                    } else {
+                        const parsedD = new Date(expVal);
+                        expVal = !isNaN(parsedD.getTime()) ? parsedD.toISOString().split('T')[0] : '';
+                    }
+                } else {
+                    expVal = '';
+                }
+                document.getElementById('form-expiration').value = expVal;
+            }
             if (document.getElementById('form-lab')) { document.getElementById('form-lab').value = p.lab_number || ''; }
             
-            document.getElementById('form-cyanide').value = p.cyanide || 'No';
-            document.getElementById('form-sulfide').value = p.sulfide || 'No';
-            document.getElementById('form-free-liquids').value = p.free_liquids || 'No';
-            document.getElementById('form-ldr').value = p.ldr_required || 'No';
+            document.getElementById('form-cyanide').value = (p.cyanide && p.cyanide.toString().trim().toUpperCase() === 'YES') ? 'Yes' : 'No';
+            const rawSulfide = (p.sulfide || 'No').toString().trim();
+            const sulfideMatch = ['No', 'Yes', 'Quant Required', 'No Quant Required'].find(opt => opt.toUpperCase() === rawSulfide.toUpperCase());
+            document.getElementById('form-sulfide').value = sulfideMatch || 'No';
+            document.getElementById('form-free-liquids').value = (p.free_liquids && p.free_liquids.toString().trim().toUpperCase() === 'YES') ? 'Yes' : 'No';
+            const isLdrYes = (p.ldr_required && p.ldr_required.toString().trim().toUpperCase() === 'YES') || !!p.ldr_option;
+            document.getElementById('form-ldr').value = isLdrYes ? 'Yes' : 'No';
             document.getElementById('form-ldr-option').value = p.ldr_option || '';
             document.getElementById('form-state-code').value = p.state_waste_code || '';
             document.getElementById('form-federal-code').value = p.federal_waste_code || '';
@@ -1479,7 +1508,14 @@
             if (document.getElementById('form-treatment-recipe')) {
                 document.getElementById('form-treatment-recipe').value = '';
             }
+            if (document.getElementById('form-ldr-option')) {
+                document.getElementById('form-ldr-option').value = '';
+            }
+            const procElem = document.getElementById('customProceduresCollapse');
+            if (procElem) procElem.classList.remove('show');
+            window.currentSelectedProfileObj = null;
             toggleTreatmentRecipe();
+            toggleLdrOption();
             
             document.getElementById('form-profile').readOnly = false;
             document.getElementById('clearFormBtn').classList.add('d-none');
@@ -2255,6 +2291,9 @@
 
         // Dynamically update WVI Qualitative Procedures on dashboard
         function updateWviDashboardProcedures(winCodeOverride, labNumOverride, pDataOverride) {
+            if (winCodeOverride && typeof winCodeOverride === 'object') {
+                winCodeOverride = undefined;
+            }
             const winInp = document.getElementById('form-win');
             const labInp = document.getElementById('form-lab');
             
@@ -2262,11 +2301,22 @@
             const labNum = (labNumOverride !== undefined ? labNumOverride : (labInp ? labInp.value : '')).toString().trim().toUpperCase();
             const isMonolith = labNum.includes('MONOLITH') || labNum.includes('MONO');
             
-            const p = pDataOverride || {};
+            const p = pDataOverride || window.currentSelectedProfileObj || {};
+            const useLiveForm = (pDataOverride === undefined);
 
-            // 1. Verification Procedures
-            let verProc = p.verification_procedures;
-            if (!verProc || verProc.toUpperCase().includes('FINGER')) {
+            const customVer = ((useLiveForm ? document.getElementById('form-verification-procedures')?.value : p.verification_procedures) || '').toString().trim();
+            const customSample = ((useLiveForm ? document.getElementById('form-sample-procedures')?.value : p.sample_procedures) || '').toString().trim();
+            const customUnload = ((useLiveForm ? document.getElementById('form-unloading-instructions')?.value : p.unloading_instructions) || '').toString().trim();
+            const customHandling = ((useLiveForm ? document.getElementById('form-handling')?.value : p.special_handling) || '').toString().trim();
+            const customSpecInst = ((useLiveForm ? document.getElementById('form-special-instructions')?.value : p.special_instructions) || '').toString().trim();
+            const customRecipe = ((useLiveForm ? document.getElementById('form-treatment-recipe')?.value : (p.treatment_recipe || p.treatment_information)) || '').toString().trim();
+
+            // 1. Verification Procedures (Custom Override -> WVI Non-Default -> Automatic Default)
+            let verProc = customVer;
+            if (!verProc && p.wvi_verification_procedures && !p.wvi_verification_procedures.toString().toUpperCase().includes('FINGER')) {
+                verProc = p.wvi_verification_procedures.toString().trim();
+            }
+            if (!verProc) {
                 if (winCode === 'CNIA' || isMonolith) {
                     verProc = 'VISUAL';
                 } else {
@@ -2277,8 +2327,8 @@
                 document.getElementById('dashVerProc').innerText = verProc;
             }
 
-            // 2. Sampling Procedures
-            let sampleProc = p.sample_procedures;
+            // 2. Sampling Procedures (Custom Override -> WVI -> Automatic Default)
+            let sampleProc = customSample || (p.wvi_sample_procedures ? p.wvi_sample_procedures.toString().trim() : '');
             if (!sampleProc) {
                 if (winCode === 'CNIA') {
                     sampleProc = 'NO SAMPLE REQUIRED';
@@ -2292,8 +2342,8 @@
                 document.getElementById('dashSampleProc').innerText = sampleProc;
             }
 
-            // 3. Unloading & Handling Instructions
-            let unloadingInst = p.unloading_instructions || p.special_handling;
+            // 3. Unloading & Handling Instructions (Custom Override -> WVI -> Handling Notes -> Automatic Default)
+            let unloadingInst = customUnload || (p.wvi_unloading_instructions ? p.wvi_unloading_instructions.toString().trim() : '') || customHandling;
             if (!unloadingInst) {
                 if (winCode === 'CNIA') {
                     unloadingInst = 'CONTAINS ASBESTOS DO NOT SAMPLE';
@@ -2304,6 +2354,8 @@
                 } else {
                     unloadingInst = 'DIRECT WASTE TO LANDFILL';
                 }
+            } else if (customUnload && customHandling && customUnload.toUpperCase() !== customHandling.toUpperCase()) {
+                unloadingInst = `${customUnload} (${customHandling})`;
             }
             if (document.getElementById('dashUnloading')) {
                 document.getElementById('dashUnloading').innerText = unloadingInst;
@@ -2311,11 +2363,50 @@
 
             // 4. Special Instructions
             const dashSpecInst = document.getElementById('dashSpecialInstructions');
-            let specText = p.special_instructions;
+            let specText = customSpecInst;
             if (!specText && winCode === 'CNON') {
                 specText = 'FOLLOW NORM PROTOCOL - TR TO ATTACH RAD READING TO WEIGHT TICKET';
             }
             if (dashSpecInst) dashSpecInst.innerText = specText || 'NONE';
+
+            // 5. Treatment Recipe
+            const dashTreatContainer = document.getElementById('dashTreatmentContainer');
+            const dashTreatRecipe = document.getElementById('dashTreatmentRecipe');
+            if (dashTreatContainer && dashTreatRecipe) {
+                if (customRecipe && customRecipe.toUpperCase() !== 'NOT APPLICABLE') {
+                    dashTreatRecipe.innerText = customRecipe;
+                    dashTreatContainer.classList.remove('d-none');
+                } else {
+                    dashTreatContainer.classList.add('d-none');
+                }
+            }
+        }
+
+        function syncSpecsDashboardFromForm() {
+            if (!currentProfile) return;
+            const setDash = (id, val, fallback = '---') => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = (val !== undefined && val !== null && String(val).trim() !== '') ? String(val).trim() : fallback;
+            };
+            setDash('dashState', document.getElementById('form-state')?.value);
+            setDash('dashPh', document.getElementById('form-ph')?.value);
+            setDash('dashColor', document.getElementById('form-color')?.value);
+            setDash('dashFp', document.getElementById('form-fp')?.value);
+            setDash('dashVoc', document.getElementById('form-voc')?.value, 'TBD');
+            setDash('dashCyanide', document.getElementById('form-cyanide')?.value);
+            setDash('dashSulfide', document.getElementById('form-sulfide')?.value);
+            setDash('dashFreeLiquids', document.getElementById('form-free-liquids')?.value);
+            const ldrReq = document.getElementById('form-ldr')?.value || 'No';
+            const ldrOpt = document.getElementById('form-ldr-option')?.value || '';
+            setDash('dashLdr', (ldrReq === 'Yes' && ldrOpt) ? `Yes (Option ${ldrOpt})` : ldrReq);
+            setDash('dashStateCode', document.getElementById('form-state-code')?.value);
+            setDash('dashFederalCode', document.getElementById('form-federal-code')?.value);
+            const dotVal = document.getElementById('form-dot')?.value || '';
+            setDash('dashDot', dotVal);
+            if (document.getElementById('dashDot')) document.getElementById('dashDot').title = dotVal;
+            setDash('dashWin', document.getElementById('form-win')?.value);
+            setDash('dashLab', document.getElementById('form-lab')?.value);
+            updateWviDashboardProcedures();
         }
 
         document.getElementById('form-win').addEventListener('input', () => {
@@ -2328,14 +2419,37 @@
             }
             toggleLdrOption();
             toggleTreatmentRecipe();
-            updateWviDashboardProcedures();
+            syncSpecsDashboardFromForm();
         });
         if (document.getElementById('form-lab')) {
-            document.getElementById('form-lab').addEventListener('input', updateWviDashboardProcedures);
+            document.getElementById('form-lab').addEventListener('input', () => syncSpecsDashboardFromForm());
         }
-        document.getElementById('form-ldr').addEventListener('change', toggleLdrOption);
-        if (document.getElementById('form-voc')) document.getElementById('form-voc').addEventListener('input', toggleConditionalLogCards);
-        if (document.getElementById('form-sulfide')) document.getElementById('form-sulfide').addEventListener('change', toggleConditionalLogCards);
+        document.getElementById('form-ldr').addEventListener('change', () => {
+            toggleLdrOption();
+            syncSpecsDashboardFromForm();
+        });
+        if (document.getElementById('form-ldr-option')) {
+            document.getElementById('form-ldr-option').addEventListener('change', () => syncSpecsDashboardFromForm());
+        }
+        if (document.getElementById('form-voc')) {
+            document.getElementById('form-voc').addEventListener('input', () => {
+                toggleConditionalLogCards();
+                syncSpecsDashboardFromForm();
+            });
+        }
+        if (document.getElementById('form-sulfide')) {
+            document.getElementById('form-sulfide').addEventListener('change', () => {
+                toggleConditionalLogCards();
+                syncSpecsDashboardFromForm();
+            });
+        }
+        ['form-state', 'form-ph', 'form-color', 'form-fp', 'form-cyanide', 'form-free-liquids', 'form-state-code', 'form-federal-code', 'form-dot', 'form-handling', 'form-special-instructions', 'form-treatment-recipe', 'form-sample-procedures', 'form-verification-procedures', 'form-unloading-instructions'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('input', () => syncSpecsDashboardFromForm());
+                el.addEventListener('change', () => syncSpecsDashboardFromForm());
+            }
+        });
 
         // Handle browser back/forward buttons
         window.addEventListener('popstate', () => {

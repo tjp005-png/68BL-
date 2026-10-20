@@ -371,5 +371,87 @@ class TestProfileSync(unittest.TestCase):
 
         conn.close()
 
+    def test_master_profile_form_procedures_and_special_instructions_persist_and_search(self):
+        """Verify special_instructions, custom procedures, treatment_recipe, and ldr_option persist on insert/update and are returned intact by /api/profile/search"""
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        # Insert a legacy WVI row to ensure LEFT JOIN profile_wvi does not clobber custom overrides
+        conn.execute('''
+            INSERT INTO profile_wvi (profile, verification_procedures, sample_procedures, unloading_instructions, notes_revisions)
+            VALUES ('P-SPEC-1', 'LEGACY WVI VERIF', 'LEGACY WVI SAMPLE', 'LEGACY WVI UNLOAD', 'WVI Note 1')
+        ''')
+        conn.commit()
+        conn.close()
+
+        # 1. Insert new profile via /add_master_profile
+        res = self.client.post('/add_master_profile', data={
+            'profile_number': 'P-SPEC-1',
+            'generator_name': 'Spec Test Generator',
+            'waste_description': 'Contaminated Soil',
+            'win_code': 'CCS',
+            'physical_appearance': 'Solid',
+            'ph_range': '4.0-10.0',
+            'flash_point': 'Not Required',
+            'color': 'Brown',
+            'voc_percentage': '12.0',
+            'status': 'ACTIVE',
+            'ldr_required': 'Yes',
+            'ldr_option': '4',
+            'treatment_recipe': 'SOIL: 225 LKD (STORAGE)',
+            'special_handling': 'DUST CONTROL REQUIRED',
+            'special_instructions': 'CALL SUPERVISOR PRIOR TO OFFLOAD',
+            'sample_procedures': 'COLLECT COMPOSITE SAMPLE FROM 3 LOCATIONS',
+            'verification_procedures': 'FULL LAB FINGERPRINT + PH CHECK',
+            'unloading_instructions': 'UNLOAD AT STAB BAY 2'
+        })
+        self.assertIn(res.status_code, [200, 302])
+
+        # Verify via /api/profile/search (which selectProfile uses on page reload)
+        search_res = self.client.get('/api/profile/search?q=P-SPEC-1')
+        self.assertEqual(search_res.status_code, 200)
+        results = search_res.get_json()
+        self.assertTrue(len(results) >= 1)
+        match = next((r for r in results if r['profile_number'] == 'P-SPEC-1'), None)
+        self.assertIsNotNone(match)
+        self.assertEqual(match['special_instructions'], 'CALL SUPERVISOR PRIOR TO OFFLOAD')
+        self.assertEqual(match['sample_procedures'], 'COLLECT COMPOSITE SAMPLE FROM 3 LOCATIONS')
+        self.assertEqual(match['verification_procedures'], 'FULL LAB FINGERPRINT + PH CHECK')
+        self.assertEqual(match['unloading_instructions'], 'UNLOAD AT STAB BAY 2')
+        self.assertEqual(match['treatment_recipe'], 'SOIL: 225 LKD (STORAGE)')
+        self.assertEqual(match['ldr_option'], 4)
+        self.assertEqual(match['wvi_verification_procedures'], 'LEGACY WVI VERIF')
+        self.assertEqual(match['notes_revisions'], 'WVI Note 1')
+
+        # 2. Update existing profile's special_instructions via /add_master_profile
+        res_upd = self.client.post('/add_master_profile', data={
+            'profile_number': 'P-SPEC-1',
+            'generator_name': 'Spec Test Generator',
+            'waste_description': 'Contaminated Soil',
+            'win_code': 'CCS',
+            'physical_appearance': 'Solid',
+            'ph_range': '4.0-10.0',
+            'flash_point': 'Not Required',
+            'color': 'Brown',
+            'voc_percentage': '12.0',
+            'status': 'ACTIVE',
+            'ldr_required': 'Yes',
+            'ldr_option': '7',
+            'treatment_recipe': 'STANDARD STAB: 390 LKD (STORAGE)',
+            'special_handling': 'DUST CONTROL REQUIRED',
+            'special_instructions': 'UPDATED INSTRUCTION - ATTACH RAD TICKET',
+            'sample_procedures': '',
+            'verification_procedures': '',
+            'unloading_instructions': ''
+        })
+        self.assertIn(res_upd.status_code, [200, 302])
+
+        search_res2 = self.client.get('/api/profile/search?q=P-SPEC-1')
+        match2 = next((r for r in search_res2.get_json() if r['profile_number'] == 'P-SPEC-1'), None)
+        self.assertIsNotNone(match2)
+        self.assertEqual(match2['special_instructions'], 'UPDATED INSTRUCTION - ATTACH RAD TICKET')
+        self.assertEqual(match2['ldr_option'], 7)
+        self.assertEqual(match2['treatment_recipe'], 'STANDARD STAB: 390 LKD (STORAGE)')
+        self.assertEqual(match2['sample_procedures'], '')
+
 if __name__ == '__main__':
     unittest.main()
