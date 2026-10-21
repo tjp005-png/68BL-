@@ -89,13 +89,41 @@
         /* Screen defaults for print elements */
         .print-nested-requestor { display: none; }
         .print-badge { display: none; }
+
+        /* Master Profile Registry Styles */
+        .btn-crimson {
+            background-color: #970000 !important;
+            color: #ffffff !important;
+            border-color: #7a0000 !important;
+        }
+        .btn-crimson:hover {
+            background-color: #7a0000 !important;
+            color: #ffffff !important;
+        }
+        .btn-xs {
+            padding: 0.2rem 0.45rem;
+            font-size: 0.75rem;
+            line-height: 1.2;
+            border-radius: 0.2rem;
+        }
+        .font-heading {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        #masterProfileRegistryTable th {
+            white-space: nowrap !important;
+            vertical-align: middle;
+        }
+        #masterProfileRegistryTable td {
+            white-space: nowrap !important;
+            vertical-align: middle;
+        }
     </style>
 </head>
 <body class="bg-light">
 
     <div class="container-fluid mt-4 px-5">
         
-        <div class="card shadow mb-4 d-print-none">
+        <div class="card shadow mb-3 d-print-none">
             <div class="card-header text-white d-flex justify-content-between align-items-center" style="background-color: #970000; border-bottom: 4px solid #5a0000;">
                 <div class="d-flex align-items-center">
                     <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
@@ -114,7 +142,21 @@
             </div>
         </div>
 
-        <div class="row">
+        <!-- View Switcher (Daily Schedule vs Master Profile Registry) -->
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 d-print-none">
+            <div class="btn-group shadow-sm" role="group">
+                <button type="button" id="tabBtnSchedule" class="btn btn-crimson fw-bold px-4 py-2" onclick="setSchedulePortalView('schedule')">
+                    🗓️ Daily Schedule
+                </button>
+                <button type="button" id="tabBtnMasterRegistry" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setSchedulePortalView('registry')">
+                    🗂️ Master Profile Registry (<span id="masterRegistryBadgeCount">...</span>)
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel 1: Daily Schedule -->
+        <div id="dailySchedulePanel">
+            <div class="row">
             <div class="col-md-3 border-end pe-4 d-print-none">
                 <div class="card shadow-sm border-0 mb-4 bg-white">
                     <div class="card-body p-3">
@@ -449,6 +491,151 @@
 
             </div>
         </div>
+        </div> <!-- End #dailySchedulePanel -->
+
+        <!-- Panel 2: Master Profile Registry Database -->
+        <div id="masterRegistryPanel" class="d-none d-print-none">
+            <div class="card shadow-sm border-0 mb-4 bg-white">
+                <div class="card-header text-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" style="background-color: #00126b; border-bottom: 3px solid #ffc107;">
+                    <div class="fw-bold d-flex align-items-center flex-wrap gap-2">
+                        <span class="fs-5">🗂️</span> Master Profile Registry Database
+                        <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: ...</span>
+                        <span class="badge bg-success" id="kpiActiveProfiles">Active: ...</span>
+                        <span class="badge bg-warning text-dark" id="kpiPendingProfiles">Pending LAS: ...</span>
+                        <span class="badge bg-danger" id="kpiExpiredProfiles">Expired: ...</span>
+                        <span class="badge bg-info text-dark" id="kpiHubManagedProfiles">✨ Hub Managed: ...</span>
+                    </div>
+                    <div class="d-flex gap-2 align-items-center flex-wrap">
+                        <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload registry">
+                            🔄 Refresh
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <!-- Filters Bar -->
+                    <div class="p-3 border-bottom bg-light d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <span class="text-muted small fw-bold text-nowrap">🔍 Filter:</span>
+                            <input type="text" id="registryFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, EPA, WIN, lab..." style="min-width: 250px;" oninput="applyRegistryFilters()">
+                            
+                            <select id="registryFilterStatus" class="form-select form-select-sm fw-bold border" style="width: 150px;" onchange="applyRegistryFilters()">
+                                <option value="ALL">All Statuses</option>
+                                <option value="ACTIVE">ACTIVE</option>
+                                <option value="S">PENDING LAS (S)</option>
+                                <option value="EXPIRED">EXPIRED</option>
+                                <option value="NOT APPROVED">NOT APPROVED</option>
+                            </select>
+
+                            <select id="registryFilterWin" class="form-select form-select-sm fw-bold border" style="width: 140px;" onchange="applyRegistryFilters()">
+                                <option value="ALL">All WIN Codes</option>
+                                <option value="CBP">CBP</option>
+                                <option value="CNON">CNON</option>
+                                <option value="CBPS">CBPS</option>
+                                <option value="CNO">CNO</option>
+                                <option value="CNOS">CNOS</option>
+                                <option value="CCS">CCS</option>
+                                <option value="CCSM">CCSM</option>
+                                <option value="CBPR">CBPR</option>
+                                <option value="CNIA">CNIA</option>
+                            </select>
+
+                            <select id="registryFilterContainer" class="form-select form-select-sm fw-bold border" style="width: 155px;" onchange="applyRegistryFilters()">
+                                <option value="ALL">All Containers</option>
+                                <option value="Containerized">🛢️ Drum Profile</option>
+                                <option value="Bulk Solid">📦 Bulk Solid</option>
+                                <option value="Bulk Liquid">📦 Bulk Liquid</option>
+                            </select>
+
+                            <select id="registryFilterSource" class="form-select form-select-sm fw-bold border" style="width: 145px;" onchange="applyRegistryFilters()">
+                                <option value="ALL">All Sources</option>
+                                <option value="HUB">✨ Hub Managed</option>
+                                <option value="EXCEL">📄 Legacy Excel</option>
+                            </select>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 text-muted small fw-bold">
+                            <span id="registryMatchCountText">0 profiles</span>
+                        </div>
+                    </div>
+
+                    <!-- Registry Table -->
+                    <div class="table-responsive" style="max-height: 650px; overflow-y: auto;">
+                        <table class="table table-hover table-striped align-middle mb-0 text-nowrap" id="masterProfileRegistryTable">
+                            <thead class="small text-white sticky-top user-select-none" style="background-color: #212529; z-index: 5;">
+                                <tr>
+                                    <th onclick="toggleRegistrySort('profile_number')" style="cursor: pointer; padding: 10px;">Profile # <span id="regSortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                    <th onclick="toggleRegistrySort('generator')" style="cursor: pointer; padding: 10px;">Generator & EPA ID <span id="regSortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                    <th style="min-width: 220px; padding: 10px;">Waste Description</th>
+                                    <th onclick="toggleRegistrySort('win_code')" style="cursor: pointer; padding: 10px;">WIN <span id="regSortIndicator-win_code" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                    <th style="padding: 10px;">Container</th>
+                                    <th style="padding: 10px;">Physical / Specs</th>
+                                    <th onclick="toggleRegistrySort('status')" style="cursor: pointer; padding: 10px;">Status <span id="regSortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                    <th onclick="toggleRegistrySort('expiration_date')" style="cursor: pointer; padding: 10px;">Exp. Date <span id="regSortIndicator-expiration_date" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                    <th style="padding: 10px;">Source</th>
+                                    <th class="text-center" style="padding: 10px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="masterRegistryTableBody" class="small fw-semibold bg-white">
+                                <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile Registry" to load profiles...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Pagination Footer -->
+                    <div class="p-2 border-top bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="text-muted small" id="registryPaginationInfo">
+                            Showing 0 - 0 of 0
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="small text-muted mb-0">Rows:</label>
+                            <select id="registryPageSizeSelect" class="form-select form-select-sm border" style="width: 80px;" onchange="changeRegistryPageSize(this.value)">
+                                <option value="50">50</option>
+                                <option value="100" selected>100</option>
+                                <option value="250">250</option>
+                                <option value="ALL">All</option>
+                            </select>
+                            <button class="btn btn-sm btn-outline-secondary px-3" id="registryPrevBtn" onclick="prevRegistryPage()" disabled>◀ Prev</button>
+                            <span class="small fw-bold px-2" id="registryPageNumberText">Page 1 of 1</span>
+                            <button class="btn btn-sm btn-outline-secondary px-3" id="registryNextBtn" onclick="nextRegistryPage()" disabled>Next ▶</button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div> <!-- End #masterRegistryPanel -->
+    </div>
+
+    <!-- Master Profile Details Modal -->
+    <div class="modal fade d-print-none" id="masterProfileDetailsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header text-white" style="background-color: #00126b;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fs-4">📑</span>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" id="mpmProfileNumber">Profile Details</h5>
+                            <small class="text-white-50" id="mpmGeneratorSubtitle">Generator Name</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4" id="mpmModalBody">
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="text-muted mt-2">Loading profile details...</p>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light d-flex justify-content-between">
+                    <div>
+                        <a id="mpmApprovalsLink" href="#" target="_blank" class="btn btn-sm btn-outline-dark fw-bold me-1">🔗 Open in Approvals Hub</a>
+                        <a id="mpmWviBtn" href="#" class="btn btn-sm btn-outline-secondary fw-bold">📥 Download WVI</a>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-sm btn-secondary fw-bold me-1" data-bs-dismiss="modal">Close</button>
+                        <button type="button" id="mpmScheduleBtn" class="btn btn-sm btn-primary fw-bold">➕ Add to Schedule</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="modal fade d-print-none" id="editModal" tabindex="-1">
@@ -707,7 +894,7 @@
         });
 
         // 2. Initialize TomSelect (Profile Dropdown)
-        new TomSelect("#profile_number", {
+        window.scheduleTomSelect = new TomSelect("#profile_number", {
             valueField: 'value', labelField: 'text', searchField: 'text', 
             create: function(input, callback) {
                 const clean = input.trim().toUpperCase();
@@ -1072,6 +1259,439 @@
                 btn.innerHTML = origHtml;
                 alert('Error syncing Master Profiles: ' + err.message);
             });
+        }
+
+        // ==========================================
+        // MASTER PROFILE REGISTRY LOGIC FOR SCHEDULE PORTAL
+        // ==========================================
+        let currentSchedulePortalView = 'schedule';
+        let registryCurrentPage = 1;
+        let registryPageSize = 100;
+        let registrySortKey = 'profile_number';
+        let registrySortDir = 'asc';
+        let registryDebounceTimer = null;
+        let registryTotalMatches = 0;
+        let registryTotalPages = 1;
+
+        function setSchedulePortalView(view, skipPushState = false) {
+            currentSchedulePortalView = view;
+            const schedulePanel = document.getElementById('dailySchedulePanel');
+            const regPanel = document.getElementById('masterRegistryPanel');
+            const tabBtnSchedule = document.getElementById('tabBtnSchedule');
+            const tabBtnReg = document.getElementById('tabBtnMasterRegistry');
+
+            if (view === 'registry') {
+                if (schedulePanel) schedulePanel.classList.add('d-none');
+                if (regPanel) regPanel.classList.remove('d-none');
+                if (tabBtnSchedule) {
+                    tabBtnSchedule.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2';
+                }
+                if (tabBtnReg) {
+                    tabBtnReg.className = 'btn btn-crimson fw-bold px-4 py-2';
+                }
+                loadMasterRegistry();
+                if (!skipPushState) {
+                    const u = new URL(window.location.href);
+                    u.searchParams.set('tab', 'registry');
+                    history.pushState(null, '', u.toString());
+                }
+            } else {
+                if (schedulePanel) schedulePanel.classList.remove('d-none');
+                if (regPanel) regPanel.classList.add('d-none');
+                if (tabBtnSchedule) {
+                    tabBtnSchedule.className = 'btn btn-crimson fw-bold px-4 py-2';
+                }
+                if (tabBtnReg) {
+                    tabBtnReg.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2';
+                }
+                if (!skipPushState) {
+                    const u = new URL(window.location.href);
+                    u.searchParams.delete('tab');
+                    history.pushState(null, '', u.toString());
+                }
+            }
+        }
+
+        function loadMasterRegistry(resetPage = false) {
+            if (resetPage) registryCurrentPage = 1;
+            const tbody = document.getElementById('masterRegistryTableBody');
+            if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">⏳ Loading Master Profile Registry...</td></tr>';
+
+            const searchText = (document.getElementById('registryFilterSearch')?.value || '').trim();
+            const statusFilter = document.getElementById('registryFilterStatus')?.value || 'ALL';
+            const winFilter = (document.getElementById('registryFilterWin')?.value || 'ALL').toUpperCase();
+            const containerFilter = document.getElementById('registryFilterContainer')?.value || 'ALL';
+            const sourceFilter = document.getElementById('registryFilterSource')?.value || 'ALL';
+
+            const params = new URLSearchParams({
+                q: searchText,
+                status: statusFilter,
+                win_code: winFilter,
+                container_type: containerFilter,
+                source: sourceFilter,
+                page: registryCurrentPage,
+                page_size: registryPageSize,
+                sort: registrySortKey,
+                dir: registrySortDir,
+                _t: Date.now()
+            });
+
+            fetch(`/api/master_profile/registry?${params.toString()}`)
+                .then(r => r.json())
+                .then(data => {
+                    window.masterRegistryProfiles = data.profiles || [];
+                    window.masterRegistryKpis = data.kpis || {};
+                    registryTotalMatches = data.total_matches || 0;
+                    registryTotalPages = data.total_pages || 1;
+                    registryCurrentPage = data.page || 1;
+
+                    const kpiTotal = document.getElementById('kpiTotalProfiles');
+                    if (kpiTotal) kpiTotal.innerText = `Total: ${(data.kpis.total || 0).toLocaleString()}`;
+                    const kpiActive = document.getElementById('kpiActiveProfiles');
+                    if (kpiActive) kpiActive.innerText = `Active: ${(data.kpis.active || 0).toLocaleString()}`;
+                    const kpiPending = document.getElementById('kpiPendingProfiles');
+                    if (kpiPending) kpiPending.innerText = `Pending LAS: ${(data.kpis.pending_las || 0).toLocaleString()}`;
+                    const kpiExp = document.getElementById('kpiExpiredProfiles');
+                    if (kpiExp) kpiExp.innerText = `Expired: ${(data.kpis.expired || 0).toLocaleString()}`;
+                    const kpiHub = document.getElementById('kpiHubManagedProfiles');
+                    if (kpiHub) kpiHub.innerText = `✨ Hub Managed: ${(data.kpis.hub_managed || 0).toLocaleString()}`;
+                    const badgeCount = document.getElementById('masterRegistryBadgeCount');
+                    if (badgeCount) badgeCount.innerText = (data.kpis.total || 0).toLocaleString();
+
+                    const matchText = document.getElementById('registryMatchCountText');
+                    if (matchText) {
+                        matchText.innerText = `${registryTotalMatches.toLocaleString()} matching profiles`;
+                    }
+
+                    renderMasterRegistryTable();
+                })
+                .catch(err => {
+                    console.error("Error loading master registry:", err);
+                    if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">⚠️ Error loading registry: ${err.message}. <button class="btn btn-xs btn-outline-danger ms-2" onclick="loadMasterRegistry(true)">Retry</button></td></tr>`;
+                });
+        }
+
+        function applyRegistryFilters() {
+            clearTimeout(registryDebounceTimer);
+            registryDebounceTimer = setTimeout(() => {
+                loadMasterRegistry(true);
+            }, 250);
+        }
+
+        function getProfileContainerType(p) {
+            if (p && p.shipping_container_type && p.shipping_container_type.trim() !== '') {
+                return p.shipping_container_type;
+            }
+            const c = (p && p.comments ? p.comments : '').toString().toUpperCase();
+            const w = (p && p.win_code ? p.win_code : '').toString().trim().toUpperCase();
+            const s = (p && p.physical_appearance ? p.physical_appearance : '').toString().trim().toUpperCase();
+            
+            if (c.includes('SIP') || c.includes('TREA')) {
+                return 'Containerized';
+            } else if (['CNOS', 'CBPS'].includes(w) || s === 'LIQUID') {
+                return 'Bulk Liquid';
+            }
+            return 'Bulk Solid';
+        }
+
+        function renderMasterRegistryTable() {
+            const tbody = document.getElementById('masterRegistryTableBody');
+            if (!tbody) return;
+
+            let list = window.masterRegistryProfiles || [];
+
+            ['profile_number', 'generator', 'win_code', 'status', 'expiration_date'].forEach(k => {
+                const el = document.getElementById(`regSortIndicator-${k}`);
+                if (el) {
+                    el.innerText = registrySortKey === k ? (registrySortDir === 'asc' ? '▲' : '▼') : '';
+                }
+            });
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No matching profiles found in master registry.</td></tr>';
+                updateRegistryPagination(0, 0, 0);
+                return;
+            }
+
+            let pSize = registryPageSize === 'ALL' ? registryTotalMatches : parseInt(registryPageSize);
+            const startIdx = (registryCurrentPage - 1) * pSize;
+            const endIdx = Math.min(startIdx + list.length, registryTotalMatches);
+
+            tbody.innerHTML = '';
+            list.forEach(p => {
+                const cType = getProfileContainerType(p);
+                const isDrum = cType === 'Containerized';
+                const containerBadge = isDrum
+                    ? `<span class="badge bg-primary text-white" style="font-size: 0.75rem;">🛢️ Drum</span>`
+                    : `<span class="badge bg-secondary text-white" style="font-size: 0.75rem;">📦 ${cType}</span>`;
+
+                let statusBadge = 'bg-secondary';
+                let statusText = p.status || 'ACTIVE';
+                if (p.status === 'ACTIVE' || p.status === 'A' || p.status === 'ACT') {
+                    statusBadge = 'bg-success';
+                    statusText = 'ACTIVE';
+                } else if (p.status === 'S' || (p.status || '').includes('PENDING')) {
+                    statusBadge = 'bg-warning text-dark';
+                    statusText = 'PENDING LAS';
+                } else if (p.status === 'EXPIRED') {
+                    statusBadge = 'bg-danger';
+                    statusText = 'EXPIRED';
+                } else if (p.status === 'NOT APPROVED' || p.status === 'REJECTED') {
+                    statusBadge = 'bg-dark';
+                    statusText = 'NOT APPROVED';
+                }
+
+                const isHub = (p.is_user_modified == 1 || p.is_user_modified === true);
+                const provBadge = isHub
+                    ? `<span class="badge bg-success-subtle text-success border border-success-subtle" title="Managed directly in Hub">✨ Hub</span>`
+                    : `<span class="badge bg-light text-muted border" title="Mirrored from MASTERPROFILE.xlsx">📄 Excel</span>`;
+
+                const vocDisplay = (p.voc_percentage !== null && p.voc_percentage !== undefined && String(p.voc_percentage).trim() !== '') ? p.voc_percentage : 'TBD';
+                const specsDisplay = `${p.physical_appearance || '---'} | pH: ${p.ph_range || '---'} | VOC: ${vocDisplay}`;
+
+                const safeProf = (p.profile_number || '').replace(/'/g, "\'");
+                const tr = document.createElement('tr');
+                tr.style.cursor = 'pointer';
+                tr.onclick = (e) => {
+                    if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') {
+                        openProfileDetailsModal(p.profile_number);
+                    }
+                };
+
+                tr.innerHTML = `
+                    <td>
+                        <span class="fw-bold text-primary font-monospace">${p.profile_number}</span>
+                    </td>
+                    <td>
+                        <div class="fw-bold text-dark text-truncate" style="max-width: 240px;" title="${p.generator || ''}">${p.generator || '---'}</div>
+                        <small class="text-muted">${p.epa_id ? 'EPA: ' + p.epa_id : ''}</small>
+                    </td>
+                    <td>
+                        <div class="text-truncate text-muted" style="max-width: 260px;" title="${p.waste_description || ''}">${p.waste_description || '---'}</div>
+                    </td>
+                    <td><span class="badge bg-light text-dark border fw-bold font-heading">${p.win_code || '---'}</span></td>
+                    <td>${containerBadge}</td>
+                    <td class="small text-muted font-heading">${specsDisplay}</td>
+                    <td><span class="badge ${statusBadge}">${statusText}</span></td>
+                    <td class="small text-muted">${p.expiration_date || 'No Date'}</td>
+                    <td>${provBadge}</td>
+                    <td class="text-center" onclick="event.stopPropagation()">
+                        <div class="btn-group btn-group-sm">
+                            <button class="btn btn-primary btn-xs fw-bold px-2" title="Add this profile directly to the schedule" onclick="scheduleProfileFromRegistry('${safeProf}')">➕ Schedule</button>
+                            <button class="btn btn-outline-secondary btn-xs fw-bold px-2" title="Inspect full profile specifications" onclick="openProfileDetailsModal('${safeProf}')">📑 Details</button>
+                            <a href="/api/profile/${encodeURIComponent(p.profile_number)}/wvi" class="btn btn-outline-secondary btn-xs fw-bold px-2" title="Export WVI Excel">📥 WVI</a>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            updateRegistryPagination(startIdx + 1, endIdx, registryTotalMatches);
+        }
+
+        function updateRegistryPagination(start, end, total) {
+            const info = document.getElementById('registryPaginationInfo');
+            if (info) {
+                info.innerText = total > 0 ? `Showing ${start} - ${end} of ${total.toLocaleString()} profiles` : 'Showing 0 profiles';
+            }
+
+            const pageText = document.getElementById('registryPageNumberText');
+            if (pageText) {
+                pageText.innerText = `Page ${registryCurrentPage} of ${registryTotalPages}`;
+            }
+
+            const prevBtn = document.getElementById('registryPrevBtn');
+            if (prevBtn) prevBtn.disabled = (registryCurrentPage <= 1);
+
+            const nextBtn = document.getElementById('registryNextBtn');
+            if (nextBtn) nextBtn.disabled = (registryCurrentPage >= registryTotalPages);
+        }
+
+        function toggleRegistrySort(key) {
+            if (registrySortKey === key) {
+                registrySortDir = registrySortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                registrySortKey = key;
+                registrySortDir = 'asc';
+            }
+            loadMasterRegistry(false);
+        }
+
+        function changeRegistryPageSize(val) {
+            registryPageSize = val;
+            loadMasterRegistry(true);
+        }
+
+        function prevRegistryPage() {
+            if (registryCurrentPage > 1) {
+                registryCurrentPage--;
+                loadMasterRegistry(false);
+            }
+        }
+
+        function nextRegistryPage() {
+            if (registryCurrentPage < registryTotalPages) {
+                registryCurrentPage++;
+                loadMasterRegistry(false);
+            }
+        }
+
+
+
+        function scheduleProfileFromRegistry(profileNumber) {
+            setSchedulePortalView('schedule');
+            
+            // Set TomSelect profile dropdown
+            if (window.scheduleTomSelect) {
+                window.scheduleTomSelect.addOption({ value: profileNumber, text: profileNumber });
+                window.scheduleTomSelect.setValue(profileNumber);
+            } else {
+                const sel = document.getElementById('profile_number');
+                if (sel) {
+                    sel.value = profileNumber;
+                }
+            }
+            
+            // Fetch and populate details into form
+            fetch(`/api/get_profile_details/${encodeURIComponent(profileNumber)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data && !data.error) {
+                        const genEl = document.getElementById('generator');
+                        const winEl = document.getElementById('routing_code');
+                        const vocEl = document.getElementById('voc_level');
+                        if (genEl) genEl.value = data.generator || '';
+                        if (winEl) winEl.value = data.win_code || '';
+                        if (vocEl) vocEl.value = data.voc_percentage || '0';
+                    }
+                }).catch(() => {});
+
+            // Smoothly scroll to Add to Schedule form & highlight it
+            const formCard = document.getElementById('addScheduleForm');
+            if (formCard) {
+                formCard.scrollIntoView({ behavior: 'smooth' });
+                formCard.classList.add('border-primary', 'shadow');
+                setTimeout(() => formCard.classList.remove('border-primary', 'shadow'), 1500);
+            }
+            
+            // Focus date selector
+            setTimeout(() => {
+                const dateInput = document.getElementById('multiDateSelector');
+                if (dateInput) dateInput.focus();
+            }, 300);
+        }
+
+        function openProfileDetailsModal(profileNumber) {
+            const modalEl = document.getElementById('masterProfileDetailsModal');
+            if (!modalEl) return;
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            
+            document.getElementById('mpmProfileNumber').innerText = `Profile ${profileNumber}`;
+            document.getElementById('mpmGeneratorSubtitle').innerText = 'Loading specifications...';
+            document.getElementById('mpmModalBody').innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary" role="status"></div><p class="text-muted mt-2">Loading profile details...</p></div>';
+            
+            const schedBtn = document.getElementById('mpmScheduleBtn');
+            if (schedBtn) {
+                schedBtn.onclick = () => {
+                    modal.hide();
+                    scheduleProfileFromRegistry(profileNumber);
+                };
+            }
+            const appLink = document.getElementById('mpmApprovalsLink');
+            if (appLink) {
+                appLink.href = `/approvals?profile=${encodeURIComponent(profileNumber)}`;
+            }
+            const wviBtn = document.getElementById('mpmWviBtn');
+            if (wviBtn) {
+                wviBtn.href = `/api/profile/${encodeURIComponent(profileNumber)}/wvi`;
+            }
+
+            modal.show();
+
+            fetch(`/api/get_profile_details/${encodeURIComponent(profileNumber)}`)
+                .then(r => r.json())
+                .then(p => {
+                    if (p.error) {
+                        document.getElementById('mpmModalBody').innerHTML = `<div class="alert alert-danger py-2 px-3 fw-bold">⚠️ ${p.error}</div>`;
+                        return;
+                    }
+                    document.getElementById('mpmProfileNumber').innerText = `Profile ${p.profile_number}`;
+                    document.getElementById('mpmGeneratorSubtitle').innerText = p.generator || 'N/A';
+
+                    let statusBadge = 'bg-secondary';
+                    if (p.status === 'ACTIVE' || p.status === 'A') statusBadge = 'bg-success';
+                    else if (p.status === 'EXPIRED') statusBadge = 'bg-danger';
+                    else if ((p.status || '').includes('PENDING') || p.status === 'S') statusBadge = 'bg-warning text-dark';
+
+                    const vocDisplay = (p.voc_percentage !== null && p.voc_percentage !== undefined && String(p.voc_percentage).trim() !== '') ? `${p.voc_percentage} ppm` : 'TBD';
+
+                    document.getElementById('mpmModalBody').innerHTML = `
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="p-3 bg-light rounded border h-100">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="small fw-bold text-muted text-uppercase">Status & Expiration</span>
+                                        <span class="badge ${statusBadge} fs-6">${p.status || 'ACTIVE'}</span>
+                                    </div>
+                                    <div class="mb-2"><strong>Expiration Date:</strong> <span class="text-danger fw-bold">${p.expiration_date || 'None'}</span></div>
+                                    <div class="mb-2"><strong>WIN Routing Code:</strong> <span class="badge bg-dark fs-6">${p.win_code || '---'}</span></div>
+                                    <div class="mb-2"><strong>Container Type:</strong> ${p.shipping_container_type || 'Bulk Solid'}</div>
+                                    <div class="mb-0"><strong>Master VOC:</strong> <span class="badge bg-secondary">${vocDisplay}</span></div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 bg-light rounded border h-100">
+                                    <span class="small fw-bold text-muted text-uppercase d-block mb-2">Generator Details</span>
+                                    <div class="mb-1"><strong>Generator:</strong> ${p.generator || 'N/A'}</div>
+                                    <div class="mb-2"><strong>EPA ID:</strong> ${p.epa_id || 'N/A'}</div>
+                                    <div class="mb-0"><strong>Waste Description:</strong><br><span class="text-muted small">${p.waste_description || '---'}</span></div>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="p-3 bg-light rounded border">
+                                    <span class="small fw-bold text-muted text-uppercase d-block mb-2">Physical State & Laboratory Specs</span>
+                                    <div class="row g-2 small">
+                                        <div class="col-sm-4"><strong>Appearance:</strong> ${p.physical_appearance || '---'}</div>
+                                        <div class="col-sm-4"><strong>pH Range:</strong> ${p.ph_range || '---'}</div>
+                                        <div class="col-sm-4"><strong>Flash Point:</strong> ${p.flash_point || '---'}</div>
+                                        <div class="col-sm-4"><strong>Cyanide:</strong> ${p.cyanide || 'No'}</div>
+                                        <div class="col-sm-4"><strong>Sulfide:</strong> ${p.sulfide || 'No'}</div>
+                                        <div class="col-sm-4"><strong>Free Liquids:</strong> ${p.free_liquids || 'No'}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            ${p.special_handling || p.special_instructions ? `
+                            <div class="col-12">
+                                <div class="p-3 bg-warning-subtle rounded border border-warning">
+                                    <span class="small fw-bold text-dark text-uppercase d-block mb-1">⚠️ Special Handling / Instructions</span>
+                                    <div class="small fw-semibold text-dark">${p.special_handling || ''} ${p.special_instructions || ''}</div>
+                                </div>
+                            </div>
+                            ` : ''}
+                        </div>
+                    `;
+                })
+                .catch(err => {
+                    document.getElementById('mpmModalBody').innerHTML = `<div class="alert alert-danger py-2 px-3 fw-bold">⚠️ Error loading profile details: ${err.message}</div>`;
+                });
+        }
+
+        // Initialize view from URL if requested or pre-fetch total count
+        document.addEventListener('DOMContentLoaded', function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('tab') === 'registry') {
+                setSchedulePortalView('registry', true);
+            } else {
+                fetch('/api/master_profile/registry?page=1&page_size=1')
+                    .then(r => r.json())
+                    .then(d => {
+                        const countEl = document.getElementById('masterRegistryBadgeCount');
+                        if (countEl && d.kpis && d.kpis.total) {
+                            countEl.innerText = Number(d.kpis.total).toLocaleString();
+                        }
+                    }).catch(() => {});
+            }
+        });
         }
     </script>
 </body>
