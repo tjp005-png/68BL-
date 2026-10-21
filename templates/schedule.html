@@ -90,6 +90,36 @@
         .print-nested-requestor { display: none; }
         .print-badge { display: none; }
 
+        /* Tonnage Matrix Styles */
+        .cell-purple {
+            background-color: #F26DEE !important;
+            color: #000000 !important;
+            font-weight: 700 !important;
+        }
+        .cell-purple:hover {
+            filter: brightness(0.95);
+        }
+        .cell-override {
+            position: relative;
+        }
+        .cell-override::after {
+            content: "•";
+            position: absolute;
+            top: -2px;
+            right: 2px;
+            color: #d97706;
+            font-size: 1.2rem;
+            line-height: 1;
+        }
+        .sticky-col-1 { position: sticky; left: 0; z-index: 4; background-color: inherit; }
+        .sticky-col-2 { position: sticky; left: 220px; z-index: 4; background-color: inherit; }
+        .sticky-col-3 { position: sticky; left: 340px; z-index: 4; background-color: inherit; }
+        .sticky-col-4 { position: sticky; left: 420px; z-index: 4; background-color: inherit; }
+        .sticky-col-5 { position: sticky; left: 490px; z-index: 4; background-color: inherit; }
+        .sticky-col-6 { position: sticky; left: 630px; z-index: 4; background-color: inherit; }
+        .sticky-col-7 { position: sticky; left: 710px; z-index: 4; background-color: inherit; }
+        .sticky-col-8 { position: sticky; left: 790px; z-index: 4; background-color: inherit; }
+
         /* Master Profile Styles */
         .btn-crimson {
             background-color: #970000 !important;
@@ -151,6 +181,9 @@
                 <button type="button" id="tabBtnMasterRegistry" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setSchedulePortalView('registry')">
                     🗂️ Master Profile (<span id="masterRegistryBadgeCount">...</span>)
                 </button>
+                <button type="button" id="tabBtnTonnageBudget" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setSchedulePortalView('tonnage')">
+                    📊 Unit 35 Tonnage & Budgets (<span id="tonnageCapBadge">53k Cap</span>)
+                </button>
             </div>
         </div>
 
@@ -208,6 +241,8 @@
                                 <label class="form-label text-muted small fw-bold mb-1">Special Notes / Flags</label>
                                 <textarea class="form-control border-secondary" id="special_notes" name="special_notes" rows="2"></textarea>
                             </div>
+                            <!-- Live Budget Warning Alert Banner -->
+                            <div id="addScheduleBudgetAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
                             <button type="submit" class="btn text-white w-100 fw-bold shadow-sm py-2" style="background-color: #3860b2;">Add to Schedule</button>
                         </form>
                     </div>
@@ -612,6 +647,207 @@
                 </div>
             </div>
         </div> <!-- End #masterRegistryPanel -->
+
+        <!-- Panel 3: Unit 35 Tonnage Budget & Cap Space Portal -->
+        <div id="tonnageBudgetPanel" class="d-none d-print-none">
+            <!-- Top Q4 Executive Ribbon -->
+            <div class="row g-3 mb-4">
+                <div class="col-xl-3 col-md-6">
+                    <div class="card shadow-sm border-0 bg-white p-3 h-100 border-start border-4 border-primary">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small fw-bold text-muted text-uppercase">Unit 35 Annual Permit Cap</span>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Permit Limit</span>
+                        </div>
+                        <div class="fs-4 fw-bold text-dark mt-2">352,100 <span class="fs-6 fw-normal text-muted">Tons</span></div>
+                        <div class="small text-muted mt-1">Q1–Q3 Processed: <span class="fw-semibold text-dark">298,962.68 t</span></div>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-md-6">
+                    <div class="card shadow-sm border-0 bg-white p-3 h-100 border-start border-4 border-success">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small fw-bold text-muted text-uppercase">Q4 Cap Space Remaining</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">Q4 Runway</span>
+                        </div>
+                        <div class="fs-4 fw-bold text-success mt-2"><span id="tbKpiCapRemaining">...</span> <span class="fs-6 fw-normal text-muted">/ 53,137 t</span></div>
+                        <div class="small text-muted mt-1">Month Tonnage Total: <span id="tbKpiMonthTotal" class="fw-bold text-dark">...</span> t</div>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-md-6">
+                    <div class="card shadow-sm border-0 bg-white p-3 h-100 border-start border-4 border-info">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small fw-bold text-muted text-uppercase">Monthly Base Pools Remaining</span>
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Monthly</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-2 small">
+                            <span class="text-muted fw-semibold">Customer Base Pool:</span> <span id="tbKpiBaseRem" class="fw-bold text-dark">...</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-1 small">
+                            <span class="text-muted fw-semibold">Luis E&P Pool (3,000t):</span> <span id="tbKpiLuisRem" class="fw-bold text-dark">...</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-1 small">
+                            <span class="text-muted fw-semibold">FS / SK Pool (800t):</span> <span id="tbKpiFsRem" class="fw-bold text-dark">...</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-xl-3 col-md-6">
+                    <div class="card shadow-sm border-0 bg-white p-3 h-100 border-start border-4 border-warning">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small fw-bold text-muted text-uppercase">Quarterly Projects Remaining</span>
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Q4 Projects</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-2 small">
+                            <span class="text-muted fw-semibold">Major Events (Q4):</span> <span id="tbKpiEventRem" class="fw-bold text-dark">...</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-1 small">
+                            <span class="text-muted fw-semibold">Buffer Pool (1,885t):</span> <span id="tbKpiBufferRem" class="fw-bold text-dark">...</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-1 small">
+                            <span class="text-muted fw-semibold">Unassigned Profiles:</span> <span id="tbKpiUnassigned" class="badge bg-secondary">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controls Toolbar -->
+            <div class="card shadow-sm border-0 mb-3 bg-white">
+                <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <!-- Month Tabs -->
+                        <div class="btn-group shadow-sm" role="group">
+                            <button type="button" class="btn btn-crimson fw-bold px-3 py-2" id="tbBtnMonthOct" onclick="setTonnageMonth('2026-10')">October 2026</button>
+                            <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-bold px-3 py-2" id="tbBtnMonthNov" onclick="setTonnageMonth('2026-11')">November 2026</button>
+                            <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-bold px-3 py-2" id="tbBtnMonthDec" onclick="setTonnageMonth('2026-12')">December 2026</button>
+                        </div>
+
+                        <!-- Prior Month Carryover Toggle -->
+                        <div class="form-check form-switch ms-3 mb-0 d-flex align-items-center gap-2 bg-light px-3 py-2 rounded border shadow-sm">
+                            <input class="form-check-input ms-0 mt-0" type="checkbox" id="tbCarryoverSwitch" checked onchange="loadTonnageMatrix()">
+                            <label class="form-check-label small fw-bold text-dark cursor-pointer mb-0" for="tbCarryoverSwitch" title="Adds October's remaining balance to November's monthly budget">
+                                🔄 Prior Month Carryover
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 justify-content-end">
+                        <!-- Search Input -->
+                        <div class="input-group" style="max-width: 280px;">
+                            <span class="input-group-text bg-white border">🔍</span>
+                            <input type="text" id="tbSearchInput" class="form-control form-control-sm border" placeholder="Search customer, profile, WIN..." oninput="debounceTonnageFilter()">
+                        </div>
+
+                        <!-- Category Filter -->
+                        <select id="tbBucketSelect" class="form-select form-select-sm border fw-bold" style="width: 170px;" onchange="loadTonnageMatrix()">
+                            <option value="ALL">All Buckets</option>
+                            <option value="BASE">Base Customers</option>
+                            <option value="LUIS">Luis's E&P Pool</option>
+                            <option value="FS">FS / SK / Hepaco</option>
+                            <option value="EVENT">Major Events (Q4)</option>
+                            <option value="BUFFER">Buffer & Ad-hoc</option>
+                            <option value="MISC">MISC / Unassigned</option>
+                        </select>
+
+                        <!-- Action Buttons -->
+                        <button type="button" class="btn btn-sm btn-success fw-bold shadow-sm" onclick="exportTonnageExcel()" title="Download multi-tab formatted Excel sheet matching Unit 35 workbook">
+                            📥 Export Excel (.xlsx)
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary bg-white fw-bold shadow-sm" onclick="loadTonnageMatrix(true)" title="Reload matrix">
+                            🔄 Refresh
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Top Horizontal Scroll Bar (Synced with Table) -->
+            <div id="tbTopScrollContainer" style="overflow-x: auto; overflow-y: hidden; height: 16px; margin-bottom: 2px;" class="shadow-sm bg-light border rounded-top">
+                <div id="tbTopScrollContent" style="height: 16px;"></div>
+            </div>
+
+            <!-- Sticky Matrix Table Container -->
+            <div class="card shadow-sm border-0 mb-4 bg-white" style="overflow: hidden;">
+                <div id="tbMainTableContainer" style="overflow-x: auto; max-height: 75vh;" class="p-0">
+                    <table class="table table-bordered table-sm table-hover align-middle mb-0" id="tonnageMatrixTable" style="font-size: 0.85rem; border-collapse: separate; border-spacing: 0;">
+                        <thead id="tonnageMatrixHead" class="table-light sticky-top" style="z-index: 10;">
+                            <!-- Dynamically generated headers -->
+                        </thead>
+                        <tbody id="tonnageMatrixBody">
+                            <tr><td colspan="15" class="text-center py-5 text-muted">⏳ Loading Unit 35 Tonnage & Budgets Matrix...</td></tr>
+                        </tbody>
+                        <tfoot id="tonnageMatrixFoot" class="sticky-bottom bg-light" style="z-index: 9;">
+                            <!-- Summary rows -->
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div> <!-- End #tonnageBudgetPanel -->
+
+        <!-- Assign / Edit Profile Bucket Modal -->
+        <div class="modal fade" id="assignBucketModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content shadow border-0">
+                    <div class="modal-header text-white" style="background-color: #00126b;">
+                        <h5 class="modal-title fw-bold">🏷️ Configure Profile Tonnage & Bucket</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Profile Number</label>
+                            <input type="text" id="assignModalProfile" class="form-control fw-bold bg-light" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Customer / Generator Label</label>
+                            <input type="text" id="assignModalCustomer" class="form-control">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Target Budget Group / Pool</label>
+                            <select id="assignModalGroup" class="form-select fw-semibold">
+                                <!-- Populated dynamically -->
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Est. Tons per Scheduled Load</label>
+                            <div class="input-group">
+                                <input type="number" step="0.5" id="assignModalEstTons" class="form-control fw-bold" value="20.0">
+                                <span class="input-group-text">Tons / Load</span>
+                            </div>
+                            <small class="text-muted">Used to estimate future daily tonnage: (Scheduled Loads × Est Tons).</small>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary fw-bold px-4" onclick="saveProfileBucketAssignment()">Save Changes</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Manual Cell Override Modal -->
+        <div class="modal fade" id="cellOverrideModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-sm">
+                <div class="modal-content shadow border-0">
+                    <div class="modal-header bg-dark text-white py-2">
+                        <h6 class="modal-title fw-bold mb-0">✏️ Set Manual Cell Override</h6>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body p-3">
+                        <div class="small fw-bold text-muted mb-1" id="overrideModalProfDate"></div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Override Tonnage</label>
+                            <input type="number" step="0.01" id="overrideModalValue" class="form-control form-control-sm fw-bold">
+                            <small class="text-muted">Leave empty to revert to auto-calculated.</small>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold text-muted">Notes / Reason</label>
+                            <input type="text" id="overrideModalNotes" class="form-control form-control-sm" placeholder="e.g. Adjusted scale ticket">
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light py-2">
+                        <button type="button" class="btn btn-xs btn-outline-danger me-auto" onclick="clearCurrentCellOverride()">Revert Auto</button>
+                        <button type="button" class="btn btn-sm btn-primary fw-bold px-3" onclick="saveCurrentCellOverride()">Save</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
 
     <!-- Master Profile Details Modal -->
@@ -1070,6 +1306,7 @@
             onChange: function(val) {
                 if(!val) {
                     checkLastWorkDayWarning();
+                    if (typeof checkProfileBudgetOnFormChange === 'function') checkProfileBudgetOnFormChange();
                     return;
                 }
                 fetch(`/api/get_profile_details/${encodeURIComponent(val.trim())}`)
@@ -1079,6 +1316,7 @@
                             document.getElementById('routing_code').value = data.win_code || '';
                             document.getElementById('voc_level').value = data.voc_percentage || '0';
                             checkLastWorkDayWarning();
+                            if (typeof checkProfileBudgetOnFormChange === 'function') checkProfileBudgetOnFormChange();
                         }
                     });
             }
@@ -1187,6 +1425,11 @@
                 }
                 if (data.duplicate) {
                     if (!confirm(`⚠️ DUPLICATE DETECTED!\n\nProfile ${payload.profile_number} is already on the schedule for ${data.date}.\n\n(Tip: You might just want to increase the Load Count instead).\n\nDo you want to add this as a separate row anyway?`)) {
+                        return;
+                    }
+                }
+                if (data.budget_status && data.budget_status.is_over_budget && data.budget_status.warning_message) {
+                    if (!confirm(`${data.budget_status.warning_message}\n\nDo you want to proceed with scheduling anyway?`)) {
                         return;
                     }
                 }
@@ -1425,33 +1668,44 @@
             currentSchedulePortalView = view;
             const schedulePanel = document.getElementById('dailySchedulePanel');
             const regPanel = document.getElementById('masterRegistryPanel');
+            const tonnagePanel = document.getElementById('tonnageBudgetPanel');
             const tabBtnSchedule = document.getElementById('tabBtnSchedule');
             const tabBtnReg = document.getElementById('tabBtnMasterRegistry');
+            const tabBtnTonnage = document.getElementById('tabBtnTonnageBudget');
+
+            // Reset all panels
+            if (schedulePanel) schedulePanel.classList.add('d-none');
+            if (regPanel) regPanel.classList.add('d-none');
+            if (tonnagePanel) tonnagePanel.classList.add('d-none');
+
+            // Reset tab buttons
+            const defaultBtnClass = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2';
+            const activeBtnClass = 'btn btn-crimson fw-bold px-4 py-2';
+            if (tabBtnSchedule) tabBtnSchedule.className = defaultBtnClass;
+            if (tabBtnReg) tabBtnReg.className = defaultBtnClass;
+            if (tabBtnTonnage) tabBtnTonnage.className = defaultBtnClass;
 
             if (view === 'registry') {
-                if (schedulePanel) schedulePanel.classList.add('d-none');
                 if (regPanel) regPanel.classList.remove('d-none');
-                if (tabBtnSchedule) {
-                    tabBtnSchedule.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2';
-                }
-                if (tabBtnReg) {
-                    tabBtnReg.className = 'btn btn-crimson fw-bold px-4 py-2';
-                }
+                if (tabBtnReg) tabBtnReg.className = activeBtnClass;
                 loadMasterRegistry();
                 if (!skipPushState) {
                     const u = new URL(window.location.href);
                     u.searchParams.set('tab', 'registry');
                     history.pushState(null, '', u.toString());
                 }
+            } else if (view === 'tonnage') {
+                if (tonnagePanel) tonnagePanel.classList.remove('d-none');
+                if (tabBtnTonnage) tabBtnTonnage.className = activeBtnClass;
+                loadTonnageMatrix();
+                if (!skipPushState) {
+                    const u = new URL(window.location.href);
+                    u.searchParams.set('tab', 'tonnage');
+                    history.pushState(null, '', u.toString());
+                }
             } else {
                 if (schedulePanel) schedulePanel.classList.remove('d-none');
-                if (regPanel) regPanel.classList.add('d-none');
-                if (tabBtnSchedule) {
-                    tabBtnSchedule.className = 'btn btn-crimson fw-bold px-4 py-2';
-                }
-                if (tabBtnReg) {
-                    tabBtnReg.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2';
-                }
+                if (tabBtnSchedule) tabBtnSchedule.className = activeBtnClass;
                 if (!skipPushState) {
                     const u = new URL(window.location.href);
                     u.searchParams.delete('tab');
@@ -1829,7 +2083,18 @@
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.get('tab') === 'registry') {
                 setSchedulePortalView('registry', true);
+            } else if (urlParams.get('tab') === 'tonnage') {
+                setSchedulePortalView('tonnage', true);
             } else {
+                // Pre-fetch tonnage cap badge in background
+                fetch('/api/tonnage_budget/matrix?month=2026-10&page_size=1')
+                    .then(r => r.json())
+                    .then(d => {
+                        const capB = document.getElementById('tonnageCapBadge');
+                        if (capB && d.kpis && d.kpis.q4_cap_space_remaining !== undefined) {
+                            capB.innerText = `${Math.round(d.kpis.q4_cap_space_remaining / 1000)}k Cap`;
+                        }
+                    }).catch(() => {});
                 fetch('/api/master_profile/registry?page=1&page_size=1')
                     .then(r => r.json())
                     .then(d => {
@@ -2099,6 +2364,466 @@
             updateDayOfWeekBadge();
             initStickyInitials();
         });
+
+
+        // =========================================================================
+        // UNIT 35 TONNAGE BUDGET & CAP SPACE MATRIX ENGINE
+        // =========================================================================
+        let currentTonnageMonth = '2026-10';
+        let currentTonnageData = null;
+        let tonnageDebounceTimer = null;
+        let activeOverrideTarget = { profile: '', date: '' };
+        let allTonnageGroups = [];
+
+        function setTonnageMonth(ym) {
+            currentTonnageMonth = ym;
+            ['Oct', 'Nov', 'Dec'].forEach(m => {
+                const btn = document.getElementById(`tbBtnMonth${m}`);
+                if (!btn) return;
+                const mYm = m === 'Oct' ? '2026-10' : (m === 'Nov' ? '2026-11' : '2026-12');
+                if (mYm === ym) {
+                    btn.className = 'btn btn-crimson fw-bold px-3 py-2';
+                } else {
+                    btn.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-3 py-2';
+                }
+            });
+            loadTonnageMatrix();
+        }
+
+        function debounceTonnageFilter() {
+            clearTimeout(tonnageDebounceTimer);
+            tonnageDebounceTimer = setTimeout(() => {
+                loadTonnageMatrix();
+            }, 300);
+        }
+
+        function loadTonnageMatrix(force = false) {
+            const tbody = document.getElementById('tonnageMatrixBody');
+            if (!tbody) return;
+            if (force) tbody.innerHTML = '<tr><td colspan="15" class="text-center py-5 text-muted">⏳ Loading Unit 35 Tonnage & Budgets Matrix...</td></tr>';
+
+            const carryover = document.getElementById('tbCarryoverSwitch')?.checked ? 'true' : 'false';
+            const search = (document.getElementById('tbSearchInput')?.value || '').trim();
+            const bucket = document.getElementById('tbBucketSelect')?.value || 'ALL';
+
+            const params = new URLSearchParams({
+                month: currentTonnageMonth,
+                carryover: carryover,
+                search: search,
+                bucket: bucket,
+                _t: Date.now()
+            });
+
+            fetch(`/api/tonnage_budget/matrix?${params.toString()}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.success) {
+                        tbody.innerHTML = `<tr><td colspan="15" class="text-center text-danger py-4">❌ Error loading matrix: ${data.error || 'Server error'}</td></tr>`;
+                        return;
+                    }
+                    currentTonnageData = data;
+                    renderTonnageMatrix(data);
+                })
+                .catch(err => {
+                    console.error("Tonnage Matrix Error:", err);
+                    tbody.innerHTML = `<tr><td colspan="15" class="text-center text-danger py-4">❌ Network error loading matrix: ${err.message}</td></tr>`;
+                });
+        }
+
+        function renderTonnageMatrix(data) {
+            // 1. Update Executive KPIs
+            const k = data.kpis || {};
+            const capBadge = document.getElementById('tonnageCapBadge');
+            if (capBadge) capBadge.innerText = `${Math.round((k.q4_cap_space_remaining || 0) / 1000)}k Cap`;
+
+            const elCap = document.getElementById('tbKpiCapRemaining');
+            if (elCap) elCap.innerText = (k.q4_cap_space_remaining || 0).toLocaleString();
+
+            const elMonthTot = document.getElementById('tbKpiMonthTotal');
+            if (elMonthTot) elMonthTot.innerText = (k.month_grand_total || 0).toLocaleString();
+
+            const elBase = document.getElementById('tbKpiBaseRem');
+            if (elBase) {
+                const bVal = k.base_pool_remaining || 0;
+                elBase.innerHTML = `<span class="${bVal < 0 ? 'text-danger' : 'text-success'}">${bVal.toLocaleString()} t</span>`;
+            }
+
+            const elLuis = document.getElementById('tbKpiLuisRem');
+            if (elLuis) {
+                const lVal = k.luis_pool_remaining || 0;
+                elLuis.innerHTML = `<span class="${lVal < 0 ? 'text-danger' : 'text-success'}">${lVal.toLocaleString()} t</span>`;
+            }
+
+            const elFs = document.getElementById('tbKpiFsRem');
+            if (elFs) {
+                const fVal = k.fs_pool_remaining || 0;
+                elFs.innerHTML = `<span class="${fVal < 0 ? 'text-danger' : 'text-success'}">${fVal.toLocaleString()} t</span>`;
+            }
+
+            const elEvt = document.getElementById('tbKpiEventRem');
+            if (elEvt) {
+                const eVal = k.event_pool_remaining || 0;
+                elEvt.innerHTML = `<span class="${eVal < 0 ? 'text-danger' : 'text-success'}">${eVal.toLocaleString()} t</span>`;
+            }
+
+            const elBuf = document.getElementById('tbKpiBufferRem');
+            if (elBuf) {
+                const buVal = k.buffer_pool_remaining || 0;
+                elBuf.innerHTML = `<span class="${buVal < 0 ? 'text-danger' : 'text-success'}">${buVal.toLocaleString()} t</span>`;
+            }
+
+            const elUn = document.getElementById('tbKpiUnassigned');
+            if (elUn) {
+                elUn.innerText = k.unassigned_count || 0;
+                elUn.className = (k.unassigned_count || 0) > 0 ? 'badge bg-danger' : 'badge bg-secondary';
+            }
+
+            // Save groups for modal dropdown
+            allTonnageGroups = (data.groups || []).map(g => ({ code: g.group_code, name: g.group_name, category: g.bucket_category }));
+
+            const dates = data.dates || [];
+            const thead = document.getElementById('tonnageMatrixHead');
+            const tbody = document.getElementById('tonnageMatrixBody');
+            const tfoot = document.getElementById('tonnageMatrixFoot');
+
+            // 2. Render Header Row
+            let headHtml = '<tr>';
+            headHtml += '<th class="sticky-col-1 bg-light text-nowrap" style="min-width: 220px; z-index: 15;">Group / Customer</th>';
+            headHtml += '<th class="sticky-col-2 bg-light text-nowrap" style="min-width: 120px; z-index: 15;">Profile #</th>';
+            headHtml += '<th class="sticky-col-3 bg-light text-nowrap" style="min-width: 80px; z-index: 15;">WIN</th>';
+            headHtml += '<th class="sticky-col-4 bg-light text-nowrap" style="min-width: 70px; z-index: 15;">Bucket</th>';
+            headHtml += '<th class="sticky-col-5 bg-light text-nowrap text-center" style="min-width: 140px; z-index: 15;" title="Est. tons per load (compared with scale house actual average)">Est t/Ld (Avg)</th>';
+            headHtml += '<th class="sticky-col-6 bg-light text-nowrap text-end" style="min-width: 80px; z-index: 15;">Total</th>';
+            headHtml += '<th class="sticky-col-7 bg-light text-nowrap text-end" style="min-width: 80px; z-index: 15;">Budget</th>';
+            headHtml += '<th class="sticky-col-8 bg-light text-nowrap text-end" style="min-width: 90px; z-index: 15;">Remaining</th>';
+
+            const dTotals = data.summary?.daily_totals || {};
+            dates.forEach(d => {
+                const dayParts = d.split('-');
+                const dtObj = new Date(d + 'T00:00:00');
+                const dayName = dtObj.toLocaleDateString('en-US', { weekday: 'short' });
+                const isPast = d < data.today_str;
+                const dTot = dTotals[d] || 0;
+                headHtml += `<th class="text-center text-nowrap px-2 ${isPast ? 'bg-light' : 'bg-white'}" style="min-width: 76px;">
+                    <div class="fw-bold">${dayParts[1]}/${dayParts[2]}</div>
+                    <div class="text-muted small" style="font-size: 0.72rem;">${dayName}</div>
+                    <span class="badge ${isPast ? 'bg-secondary' : 'bg-primary'} mt-1" style="font-size: 0.68rem;">${dTot > 0 ? dTot.toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}) : '0'}t</span>
+                </th>`;
+            });
+            headHtml += '</tr>';
+            thead.innerHTML = headHtml;
+
+            // 3. Render Body Rows
+            let bodyHtml = '';
+            if (!data.groups || data.groups.length === 0) {
+                bodyHtml = `<tr><td colspan="${8 + dates.length}" class="text-center py-5 text-muted">No matching groups or profiles found.</td></tr>`;
+            } else {
+                data.groups.forEach(g => {
+                    const profs = g.profiles || [];
+                    const isOver = g.is_over_budget;
+                    const remBadgeClass = isOver ? 'bg-danger text-white' : 'bg-success-subtle text-success border border-success-subtle';
+
+                    // Group Header Row
+                    bodyHtml += `<tr class="table-secondary fw-bold" style="border-top: 2px solid #adb5bd;">
+                        <td class="sticky-col-1 bg-secondary-subtle">
+                            <span class="me-1">📁</span> ${g.group_name}
+                            <span class="badge bg-secondary ms-1 fw-normal">${profs.length}</span>
+                        </td>
+                        <td class="sticky-col-2 bg-secondary-subtle font-monospace small">${g.group_code}</td>
+                        <td class="sticky-col-3 bg-secondary-subtle">---</td>
+                        <td class="sticky-col-4 bg-secondary-subtle"><span class="badge bg-dark">${g.bucket_category}</span></td>
+                        <td class="sticky-col-5 bg-secondary-subtle text-center text-muted small">---</td>
+                        <td class="sticky-col-6 bg-secondary-subtle text-end fw-bold">${g.month_total_tons.toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1})}</td>
+                        <td class="sticky-col-7 bg-secondary-subtle text-end">${g.effective_budget.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</td>
+                        <td class="sticky-col-8 bg-secondary-subtle text-end">
+                            <span class="badge ${remBadgeClass} px-2 py-1">${g.budget_remaining.toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1})}</span>
+                        </td>`;
+                    dates.forEach(d => {
+                        bodyHtml += `<td class="bg-secondary-subtle"></td>`;
+                    });
+                    bodyHtml += '</tr>';
+
+                    // Profile Rows under Group
+                    profs.forEach(p => {
+                        const isDivergent = p.is_divergent;
+                        const avgDisplay = p.hist_avg !== null && p.hist_avg !== undefined ? `${p.hist_avg}t` : '---';
+                        const safeCust = (p.customer_label || '').replace(/'/g, "\'");
+                        const safeProf = (p.profile_number || '').replace(/'/g, "\'");
+
+                        bodyHtml += `<tr>
+                            <td class="sticky-col-1 bg-white small text-truncate" style="max-width: 220px;" title="${p.customer_label}">
+                                ${p.customer_label || '---'}
+                            </td>
+                            <td class="sticky-col-2 bg-white fw-bold">
+                                <a href="javascript:void(0)" class="text-decoration-none text-primary" onclick="lookupMasterProfileDetails('${safeProf}')">${p.profile_number}</a>
+                                ${p.is_unmapped ? `<button class="btn btn-xs btn-outline-danger ms-1 py-0 px-1" onclick="openAssignBucketModal('${safeProf}', '${safeCust}', '${g.group_code}', ${p.est_tons_per_load})" title="Assign Bucket">🏷️ Assign</button>` : ''}
+                            </td>
+                            <td class="sticky-col-3 bg-white small">${p.win_code_override || 'CBP'}</td>
+                            <td class="sticky-col-4 bg-white"><span class="badge bg-light text-dark border" style="font-size: 0.7rem;">${g.bucket_category}</span></td>
+                            <td class="sticky-col-5 bg-white text-center py-1">
+                                <div class="d-flex align-items-center justify-content-center gap-1">
+                                    <span class="badge bg-light text-dark border cursor-pointer px-1 py-1" onclick="openAssignBucketModal('${safeProf}', '${safeCust}', '${g.group_code}', ${p.est_tons_per_load})" title="Click to edit est. tons/load multiplier">
+                                        ✏️ ${p.est_tons_per_load}t
+                                    </span>
+                                    <span class="badge ${isDivergent ? 'bg-warning-subtle text-warning-emphasis border border-warning' : 'bg-light text-muted border'}" style="font-size: 0.7rem;" title="Historical scale house average net weight: ${avgDisplay}">
+                                        Avg: ${avgDisplay}
+                                    </span>
+                                    ${isDivergent && p.hist_avg ? `<button class="btn btn-xs btn-outline-warning p-0 px-1 fw-bold" onclick="syncEstToHistAvg('${safeProf}', ${p.hist_avg})" title="Sync estimated multiplier to actual average (${p.hist_avg}t)">⚡</button>` : ''}
+                                </div>
+                            </td>
+                            <td class="sticky-col-6 bg-white text-end fw-bold">${p.month_total > 0 ? p.month_total.toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}) : ''}</td>
+                            <td class="sticky-col-7 bg-white text-end text-muted small">---</td>
+                            <td class="sticky-col-8 bg-white text-end text-muted small">---</td>`;
+
+                        // Dates cells
+                        const pCells = p.cells || {};
+                        dates.forEach(d => {
+                            const c = pCells[d] || {};
+                            const val = c.tons || 0;
+                            const isPurple = c.is_purple && val > 0;
+                            const isOverride = c.is_override;
+                            const safeNotes = ((c.tooltip || '')).replace(/'/g, "\'");
+
+                            let cellClass = 'text-center text-nowrap px-1 ';
+                            if (isPurple) cellClass += 'cell-purple ';
+                            if (isOverride) cellClass += 'cell-override ';
+                            if (!isPurple && val > 0) cellClass += 'bg-white fw-semibold ';
+
+                            const dispVal = val > 0 ? val.toLocaleString(undefined, {minimumFractionDigits: (val % 1 !== 0 ? 2 : 0), maximumFractionDigits: 2}) : '';
+
+                            bodyHtml += `<td class="${cellClass}" title="${c.tooltip || 'Double-click to set override'}" ondblclick="openCellOverrideModal('${safeProf}', '${d}', '${val || ''}', '${safeNotes}')" style="cursor: pointer;">
+                                ${dispVal}
+                            </td>`;
+                        });
+                        bodyHtml += '</tr>';
+                    });
+                });
+            }
+            tbody.innerHTML = bodyHtml;
+
+            // 4. Render Footer Summary Rows
+            const sm = data.summary || {};
+            const summaryConfigs = [
+                { label: 'Actual Daily Tonnage', map: sm.daily_totals, isBold: true, bg: 'bg-warning-subtle' },
+                { label: 'Cumulative Base Tonnage', map: sm.cumulative_base, isBold: false, bg: 'bg-light' },
+                { label: 'Cumulative FS Budget Tonnage', map: sm.cumulative_fs, isBold: false, bg: 'bg-light' },
+                { label: 'Cumulative Event Tonnage', map: sm.cumulative_event, isBold: false, bg: 'bg-light' },
+                { label: 'Cumulative Buffer Tonnage', map: sm.cumulative_buffer, isBold: false, bg: 'bg-light' },
+                { label: 'Cumulative Misc Tonnage', map: sm.cumulative_misc, isBold: false, bg: 'bg-light' },
+                { label: 'Cumulative Total Tonnage', map: sm.cumulative_total, isBold: true, bg: 'bg-primary-subtle text-primary' },
+                { label: 'Balance Check (True)', map: sm.balance_checks, isCheck: true, bg: 'bg-light' }
+            ];
+
+            let footHtml = '';
+            summaryConfigs.forEach(sc => {
+                footHtml += `<tr class="${sc.bg}">
+                    <td class="sticky-col-1 ${sc.bg} fw-bold small text-nowrap">${sc.label}</td>
+                    <td class="sticky-col-2 ${sc.bg}"></td>
+                    <td class="sticky-col-3 ${sc.bg}"></td>
+                    <td class="sticky-col-4 ${sc.bg}"></td>
+                    <td class="sticky-col-5 ${sc.bg}"></td>
+                    <td class="sticky-col-6 ${sc.bg}"></td>
+                    <td class="sticky-col-7 ${sc.bg}"></td>
+                    <td class="sticky-col-8 ${sc.bg}"></td>`;
+                dates.forEach(d => {
+                    const v = sc.map ? sc.map[d] : null;
+                    if (sc.isCheck) {
+                        footHtml += `<td class="text-center ${sc.bg}">
+                            <span class="badge ${v ? 'bg-success' : 'bg-danger'}" style="font-size: 0.7rem;">${v ? '✔️ True' : '❌ False'}</span>
+                        </td>`;
+                    } else {
+                        const numVal = (v !== null && v !== undefined && v > 0) ? Number(v).toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}) : '0';
+                        footHtml += `<td class="text-center ${sc.bg} ${sc.isBold ? 'fw-bold' : 'small'}">${numVal}</td>`;
+                    }
+                });
+                footHtml += '</tr>';
+            });
+            tfoot.innerHTML = footHtml;
+
+            // 5. Synchronize Dual Horizontal Scrollbars
+            syncHorizontalScrollbars();
+        }
+
+        function syncHorizontalScrollbars() {
+            const table = document.getElementById('tonnageMatrixTable');
+            const mainContainer = document.getElementById('tbMainTableContainer');
+            const topContainer = document.getElementById('tbTopScrollContainer');
+            const topContent = document.getElementById('tbTopScrollContent');
+            if (!table || !mainContainer || !topContainer || !topContent) return;
+
+            topContent.style.width = table.scrollWidth + 'px';
+
+            topContainer.onscroll = function() {
+                mainContainer.scrollLeft = topContainer.scrollLeft;
+            };
+            mainContainer.onscroll = function() {
+                topContainer.scrollLeft = mainContainer.scrollLeft;
+            };
+        }
+
+        // --- Modals & User Actions ---
+
+        function openAssignBucketModal(profNum, custLabel, currentGroup, estTons) {
+            document.getElementById('assignModalProfile').value = profNum || '';
+            document.getElementById('assignModalCustomer').value = custLabel || '';
+            document.getElementById('assignModalEstTons').value = estTons || 20.0;
+
+            const sel = document.getElementById('assignModalGroup');
+            sel.innerHTML = '';
+            allTonnageGroups.forEach(g => {
+                const opt = document.createElement('option');
+                opt.value = g.code;
+                opt.innerText = `[${g.category}] ${g.name}`;
+                if (g.code === currentGroup) opt.selected = true;
+                sel.appendChild(opt);
+            });
+
+            const modal = new bootstrap.Modal(document.getElementById('assignBucketModal'));
+            modal.show();
+        }
+
+        function saveProfileBucketAssignment() {
+            const prof = document.getElementById('assignModalProfile').value;
+            const cust = document.getElementById('assignModalCustomer').value;
+            const grp = document.getElementById('assignModalGroup').value;
+            const est = document.getElementById('assignModalEstTons').value;
+
+            fetch('/api/tonnage_budget/update_profile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile_number: prof,
+                    customer_label: cust,
+                    group_code: grp,
+                    est_tons_per_load: est
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    bootstrap.Modal.getInstance(document.getElementById('assignBucketModal')).hide();
+                    loadTonnageMatrix(true);
+                } else {
+                    alert('Error updating profile bucket: ' + (data.error || 'Server error'));
+                }
+            })
+            .catch(err => alert('Network error: ' + err.message));
+        }
+
+        function syncEstToHistAvg(prof, avgVal) {
+            if (!confirm(`Sync estimated tons/load for profile ${prof} to scale house average (${avgVal}t)?`)) return;
+
+            fetch('/api/tonnage_budget/update_profile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile_number: prof,
+                    est_tons_per_load: avgVal
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    loadTonnageMatrix(true);
+                } else {
+                    alert('Error syncing average: ' + (data.error || 'Server error'));
+                }
+            })
+            .catch(err => alert('Network error: ' + err.message));
+        }
+
+        function openCellOverrideModal(prof, dateStr, currentVal, notes) {
+            activeOverrideTarget = { profile: prof, date: dateStr };
+            document.getElementById('overrideModalProfDate').innerText = `Profile: ${prof} | Date: ${dateStr}`;
+            document.getElementById('overrideModalValue').value = currentVal || '';
+            document.getElementById('overrideModalNotes').value = notes || '';
+
+            const modal = new bootstrap.Modal(document.getElementById('cellOverrideModal'));
+            modal.show();
+        }
+
+        function saveCurrentCellOverride() {
+            const val = document.getElementById('overrideModalValue').value;
+            const notes = document.getElementById('overrideModalNotes').value;
+
+            fetch('/api/tonnage_budget/override_cell', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile_number: activeOverrideTarget.profile,
+                    date_str: activeOverrideTarget.date,
+                    override_tons: val,
+                    notes: notes
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    bootstrap.Modal.getInstance(document.getElementById('cellOverrideModal')).hide();
+                    loadTonnageMatrix(true);
+                } else {
+                    alert('Error saving override: ' + (data.error || 'Server error'));
+                }
+            })
+            .catch(err => alert('Network error: ' + err.message));
+        }
+
+        function clearCurrentCellOverride() {
+            document.getElementById('overrideModalValue').value = '';
+            saveCurrentCellOverride();
+        }
+
+        function exportTonnageExcel() {
+            const carryover = document.getElementById('tbCarryoverSwitch')?.checked ? 'true' : 'false';
+            window.location.href = `/api/tonnage_budget/export_excel?month=${currentTonnageMonth}&carryover=${carryover}`;
+        }
+
+        // --- Live Schedule Form Budget Warning Check ---
+        function checkProfileBudgetOnFormChange() {
+            const profInput = document.getElementById('profile_number');
+            const alertEl = document.getElementById('addScheduleBudgetAlert');
+            if (!profInput || !alertEl) return;
+
+            const profVal = (profInput.value || '').trim();
+            if (!profVal) {
+                alertEl.classList.add('d-none');
+                return;
+            }
+
+            const loadCount = parseInt(document.querySelector('#addScheduleForm input[name="load_count"]')?.value || '1') || 1;
+
+            fetch('/api/check_schedule_duplicate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile_number: profVal,
+                    load_count: loadCount,
+                    schedule_date: document.getElementById('viewScheduleDate')?.value || ''
+                })
+            })
+            .then(r => r.json())
+            .then(d => {
+                if (d.budget_status) {
+                    const bs = d.budget_status;
+                    if (bs.warning_message) {
+                        alertEl.className = 'alert alert-danger py-2 px-3 small mb-3 shadow-sm border border-danger fw-bold';
+                        alertEl.innerHTML = `⚠️ ${bs.warning_message}`;
+                        alertEl.classList.remove('d-none');
+                    } else if (bs.is_tracked) {
+                        alertEl.className = 'alert alert-info py-2 px-3 small mb-3 shadow-sm border border-info';
+                        alertEl.innerHTML = `📊 <strong>${bs.group_name}</strong>: ${Number(bs.budget_remaining).toLocaleString()}t remaining budget (Est. +${bs.est_tons_for_load}t for this load).`;
+                        alertEl.classList.remove('d-none');
+                    } else {
+                        alertEl.classList.add('d-none');
+                    }
+                } else {
+                    alertEl.classList.add('d-none');
+                }
+            })
+            .catch(() => {
+                alertEl.classList.add('d-none');
+            });
+        }
 
     </script>
 </body>

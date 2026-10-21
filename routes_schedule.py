@@ -1,5 +1,5 @@
 import uuid
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, jsonify, send_file
 from datetime import date, datetime, timedelta
 
 import time
@@ -578,12 +578,21 @@ def check_schedule_duplicate():
                 if day_u35 + requested_loads > 170:
                     over_capacity_dates.append({'date': d, 'new_total': day_u35 + requested_loads})
 
+    # Enrich with live budget status
+    budget_status = None
+    try:
+        from tonnage_services import get_profile_budget_status
+        budget_status = get_profile_budget_status(profile_number, requested_loads=requested_loads)
+    except Exception as be:
+        print(f"Warning in check_schedule_duplicate budget check: {be}")
+
     return jsonify({
         'duplicate': len(duplicate_dates) > 0,
         'date': ', '.join(duplicate_dates) if duplicate_dates else None,
         'duplicate_dates': duplicate_dates,
         'over_capacity': len(over_capacity_dates) > 0,
-        'over_capacity_dates': over_capacity_dates
+        'over_capacity_dates': over_capacity_dates,
+        'budget_status': budget_status
     })
 
 
@@ -674,3 +683,56 @@ def copy_schedule_day():
         'first_target_date': target_dates[0]
     })
 
+
+
+# =========================================================================
+# UNIT 35 TONNAGE BUDGET & CAP SPACE TRACKER API ENDPOINTS
+# =========================================================================
+
+@schedule_bp.route('/api/tonnage_budget/matrix')
+def api_tonnage_budget_matrix():
+    from tonnage_services import get_month_matrix_data
+    month = request.args.get('month', datetime.now().strftime('%Y-%m'))
+    include_carryover = request.args.get('carryover', 'true').lower() == 'true'
+    search = request.args.get('search', '')
+    bucket_filter = request.args.get('bucket', 'ALL')
+    data = get_month_matrix_data(year_month=month, include_carryover=include_carryover, search=search, bucket_filter=bucket_filter)
+    return jsonify(data)
+
+
+@schedule_bp.route('/api/tonnage_budget/update_profile', methods=['POST'])
+def api_tonnage_budget_update_profile():
+    from tonnage_services import update_profile_tonnage_config
+    payload = request.get_json(silent=True) or {}
+    prof = payload.get('profile_number')
+    est_tons = payload.get('est_tons_per_load')
+    group_code = payload.get('group_code')
+    cust_lbl = payload.get('customer_label')
+    res = update_profile_tonnage_config(prof, est_tons_per_load=est_tons, group_code=group_code, customer_label=cust_lbl)
+    return jsonify(res)
+
+
+@schedule_bp.route('/api/tonnage_budget/override_cell', methods=['POST'])
+def api_tonnage_budget_override_cell():
+    from tonnage_services import set_cell_override
+    payload = request.get_json(silent=True) or {}
+    prof = payload.get('profile_number')
+    d_str = payload.get('date_str')
+    val = payload.get('override_tons')
+    notes = payload.get('notes', '')
+    res = set_cell_override(prof, d_str, val, notes)
+    return jsonify(res)
+
+
+@schedule_bp.route('/api/tonnage_budget/export_excel')
+def api_tonnage_budget_export_excel():
+    from tonnage_services import export_tonnage_excel
+    month = request.args.get('month', datetime.now().strftime('%Y-%m'))
+    include_carryover = request.args.get('carryover', 'true').lower() == 'true'
+    excel_stream = export_tonnage_excel(year_month=month, include_carryover=include_carryover)
+    return send_file(
+        excel_stream,
+        as_attachment=True,
+        download_name=f"Unit35_Tonnage_Cap_Tracker_{month}.xlsx",
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )

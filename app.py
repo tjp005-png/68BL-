@@ -495,6 +495,13 @@ def upgrade_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_inv_upper_prof ON drum_inventory (TRIM(UPPER(inb_prof)))")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_queue_upper_prof ON drum_lab_queue (TRIM(UPPER(profile)))")
         
+        # 12. Unit 35 Tonnage Budget & Cap Space Tables
+        try:
+            from tonnage_services import init_tonnage_budget_tables
+            init_tonnage_budget_tables(conn)
+        except Exception as te:
+            print(f"Warning initializing tonnage budget tables: {te}")
+
         conn.commit()
 
 print("[DEBUG] 3. Running upgrade_db()...")
