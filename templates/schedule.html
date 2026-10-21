@@ -90,7 +90,7 @@
         .print-nested-requestor { display: none; }
         .print-badge { display: none; }
 
-        /* Master Profile Registry Styles */
+        /* Master Profile Styles */
         .btn-crimson {
             background-color: #970000 !important;
             color: #ffffff !important;
@@ -142,14 +142,14 @@
             </div>
         </div>
 
-        <!-- View Switcher (Daily Schedule vs Master Profile Registry) -->
+        <!-- View Switcher (Daily Schedule vs Master Profile) -->
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 d-print-none">
             <div class="btn-group shadow-sm" role="group">
                 <button type="button" id="tabBtnSchedule" class="btn btn-crimson fw-bold px-4 py-2" onclick="setSchedulePortalView('schedule')">
                     🗓️ Daily Schedule
                 </button>
                 <button type="button" id="tabBtnMasterRegistry" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setSchedulePortalView('registry')">
-                    🗂️ Master Profile Registry (<span id="masterRegistryBadgeCount">...</span>)
+                    🗂️ Master Profile (<span id="masterRegistryBadgeCount">...</span>)
                 </button>
             </div>
         </div>
@@ -503,12 +503,12 @@
         </div>
         </div> <!-- End #dailySchedulePanel -->
 
-        <!-- Panel 2: Master Profile Registry Database -->
+        <!-- Panel 2: Master Profile Database -->
         <div id="masterRegistryPanel" class="d-none d-print-none">
             <div class="card shadow-sm border-0 mb-4 bg-white">
                 <div class="card-header text-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" style="background-color: #00126b; border-bottom: 3px solid #ffc107;">
                     <div class="fw-bold d-flex align-items-center flex-wrap gap-2">
-                        <span class="fs-5">🗂️</span> Master Profile Registry Database
+                        <span class="fs-5">🗂️</span> Master Profile Database
                         <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: ...</span>
                         <span class="badge bg-success" id="kpiActiveProfiles">Active: ...</span>
                         <span class="badge bg-warning text-dark" id="kpiPendingProfiles">Pending LAS: ...</span>
@@ -516,7 +516,7 @@
                         <span class="badge bg-info text-dark" id="kpiHubManagedProfiles">✨ Hub Managed: ...</span>
                     </div>
                     <div class="d-flex gap-2 align-items-center flex-wrap">
-                        <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload registry">
+                        <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload master profile">
                             🔄 Refresh
                         </button>
                     </div>
@@ -585,7 +585,7 @@
                                 </tr>
                             </thead>
                             <tbody id="masterRegistryTableBody" class="small fw-semibold bg-white">
-                                <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile Registry" to load profiles...</td></tr>
+                                <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile" to load profiles...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -1410,7 +1410,7 @@
         }
 
         // ==========================================
-        // MASTER PROFILE REGISTRY LOGIC FOR SCHEDULE PORTAL
+        // MASTER PROFILE LOGIC FOR SCHEDULE PORTAL
         // ==========================================
         let currentSchedulePortalView = 'schedule';
         let registryCurrentPage = 1;
@@ -1463,7 +1463,7 @@
         function loadMasterRegistry(resetPage = false) {
             if (resetPage) registryCurrentPage = 1;
             const tbody = document.getElementById('masterRegistryTableBody');
-            if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">⏳ Loading Master Profile Registry...</td></tr>';
+            if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">⏳ Loading Master Profile...</td></tr>';
 
             const searchText = (document.getElementById('registryFilterSearch')?.value || '').trim();
             const statusFilter = document.getElementById('registryFilterStatus')?.value || 'ALL';
@@ -1515,7 +1515,7 @@
                 })
                 .catch(err => {
                     console.error("Error loading master registry:", err);
-                    if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">⚠️ Error loading registry: ${err.message}. <button class="btn btn-xs btn-outline-danger ms-2" onclick="loadMasterRegistry(true)">Retry</button></td></tr>`;
+                    if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">⚠️ Error loading master profile: ${err.message}. <button class="btn btn-xs btn-outline-danger ms-2" onclick="loadMasterRegistry(true)">Retry</button></td></tr>`;
                 });
         }
 
@@ -1556,7 +1556,7 @@
             });
 
             if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No matching profiles found in master registry.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No matching profiles found in Master Profile.</td></tr>';
                 updateRegistryPagination(0, 0, 0);
                 return;
             }

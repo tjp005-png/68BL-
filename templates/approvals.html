@@ -258,11 +258,11 @@
                     <span class="fs-2 me-3">📑</span>
                     <div>
                         <h2 class="mb-0 fw-bold">WASTE ACCEPTANCE & APPROVALS</h2>
-                        <p class="mb-0 text-white-50 small">Manage facilities compliance documentation and master profile registries</p>
+                        <p class="mb-0 text-white-50 small">Manage facilities compliance documentation and master profiles</p>
                     </div>
                 </div>
                 <div class="d-flex gap-2">
-                    <button id="btnBackLog" class="btn btn-light fw-bold shadow-sm text-dark px-3 py-2 d-none" onclick="showApprovalsHome()">⬅️ Back to Registry / Log</button>
+                    <button id="btnBackLog" class="btn btn-light fw-bold shadow-sm text-dark px-3 py-2 d-none" onclick="showApprovalsHome()">⬅️ Back to Master Profile / Log</button>
                     <a href="/" class="btn btn-light fw-bold shadow-sm text-dark px-3 py-2">🏠 Hub</a>
                 </div>
             </div>
@@ -284,14 +284,14 @@
             </div>
         </div>
 
-        <!-- View Switcher (Reviews Log vs Master Profile Registry) -->
+        <!-- View Switcher (Reviews Log vs Master Profile) -->
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <div class="btn-group shadow-sm" role="group">
                 <button type="button" id="tabBtnReviewsLog" class="btn btn-crimson fw-bold px-4 py-2" onclick="setApprovalsHomeView('log')">
                     📋 Reviews Log
                 </button>
                 <button type="button" id="tabBtnMasterRegistry" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setApprovalsHomeView('registry')">
-                    🗂️ Master Profile Registry (<span id="masterRegistryBadgeCount">...</span>)
+                    🗂️ Master Profile (<span id="masterRegistryBadgeCount">...</span>)
                 </button>
             </div>
             <div class="d-flex gap-2 align-items-center">
@@ -377,14 +377,14 @@
             </div>
         </div>
 
-        <!-- Panel 2: Master Profile Registry Database -->
+        <!-- Panel 2: Master Profile Database -->
         <div id="masterRegistryPanel" class="d-none">
             <div class="row mb-4">
                 <div class="col-12">
                     <div class="card premium-card border-secondary shadow-sm">
                         <div class="card-header card-header-dark py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <span class="fw-bold d-flex align-items-center flex-wrap gap-2">
-                                <span class="fs-5">🗂️</span> Master Profile Registry Database
+                                <span class="fs-5">🗂️</span> Master Profile Database
                                 <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: ...</span>
                                 <span class="badge bg-success" id="kpiActiveProfiles">Active: ...</span>
                                 <span class="badge bg-warning text-dark" id="kpiPendingProfiles">Pending LAS: ...</span>
@@ -395,10 +395,10 @@
                                 <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub">
                                     🌱 Seed Missing from Excel
                                 </button>
-                                <button class="btn btn-sm btn-success fw-bold text-nowrap shadow-sm" onclick="exportMasterProfileExcel()" title="Download full registry in MASTERPROFILE.xlsx format">
+                                <button class="btn btn-sm btn-success fw-bold text-nowrap shadow-sm" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format">
                                     📥 Export MASTERPROFILE.xlsx
                                 </button>
-                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload registry">
+                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload master profile">
                                     🔄 Refresh
                                 </button>
                             </div>
@@ -467,7 +467,7 @@
                                         </tr>
                                     </thead>
                                     <tbody id="masterRegistryTableBody" class="small fw-semibold">
-                                        <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile Registry" to load profiles...</td></tr>
+                                        <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile" to load profiles...</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -1431,7 +1431,7 @@
         function loadMasterRegistry(resetPage = false) {
             if (resetPage) registryCurrentPage = 1;
             const tbody = document.getElementById('masterRegistryTableBody');
-            if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">⏳ Loading Master Profile Registry...</td></tr>';
+            if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">⏳ Loading Master Profile...</td></tr>';
 
             const searchText = (document.getElementById('registryFilterSearch')?.value || '').trim();
             const statusFilter = document.getElementById('registryFilterStatus')?.value || 'ALL';
@@ -1483,7 +1483,7 @@
                 })
                 .catch(err => {
                     console.error("Error loading master registry:", err);
-                    if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">⚠️ Error loading registry: ${err.message}. <button class="btn btn-xs btn-outline-danger ms-2" onclick="loadMasterRegistry(true)">Retry</button></td></tr>`;
+                    if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">⚠️ Error loading master profile: ${err.message}. <button class="btn btn-xs btn-outline-danger ms-2" onclick="loadMasterRegistry(true)">Retry</button></td></tr>`;
                 });
         }
 
@@ -1508,7 +1508,7 @@
             });
 
             if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No matching profiles found in master registry.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No matching profiles found in Master Profile.</td></tr>';
                 updateRegistryPagination(0, 0, 0);
                 return;
             }
