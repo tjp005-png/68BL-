@@ -70,10 +70,8 @@ def calculate_las_tags(load):
     elif prof_status in ['S', 'PENDING', 'NEEDS REVIEW', 'INACTIVE', 'NOT APPROVED']:
         is_inactive_status = True
 
-    # If "LAS" is typed in notes, prevent the standard LAS tag from triggering
-    las_in_notes = bool(re.search(r'\bLAS\b', notes))
-
-    if (has_las_handling or is_asbestos_trigger or is_inactive_status) and not las_in_notes:
+    # Standard LAS tag is strictly driven by Master Profile / WA status (handling, asbestos, or inactive status)
+    if has_las_handling or is_asbestos_trigger or is_inactive_status:
         if 'LAS RECERT' not in tags and 'LAS VOC' not in tags:
             tags.append('LAS')
 
@@ -91,14 +89,13 @@ def calculate_las_status(load):
     return len(tags) > 0
 
 def clean_display_notes(notes):
-    """Strips out system tags (CERCLA, LAS) for a cleaner UI display."""
+    """Strips out system CERCLA tags for a cleaner UI display while preserving user-written notes (including LAS)."""
     if not notes: 
         return ""
     
     notes = str(notes)
     notes = re.sub(r'(?i)\bNOT CERCLA\b', '', notes)
     notes = re.sub(r'(?i)\bCERCLA\b', '', notes)
-    notes = re.sub(r'(?i)\bLAS\b', '', notes)
     notes = re.sub(r'^[,\s]+|[,\s]+$', '', notes) 
     notes = re.sub(r',\s*,', ',', notes)
     
@@ -142,3 +139,101 @@ def evaluate_untested_las(las_tags, p_info, wa_info, measured_voc=None):
         return True
 
     return False
+
+def classify_schedule_load(load):
+    """
+    Classifies a schedule load into one of four operational buckets:
+    - 'DRUM': Profile or WIN contains 'DRUM' (e.g., CHDRUMLOAD, EMDRUMLOAD)
+    - 'STU': Profile or WIN contains 'CCS' (or legacy 'CSS' typo)
+    - 'UNIT31': Profile or WIN contains 'CNOS' or 'CBPS'
+    - 'UNIT35': All other landfill loads (e.g., CBP, CNIA, CBPR, including CBP with 'TREAT AS DRUMLOAD' in notes)
+    """
+    prof_str = str(load.get('profile_number', '') or '').strip().upper()
+    win_str = str(load.get('routing_code', '') or '').strip().upper()
+    if 'DRUM' in prof_str or 'DRUM' in win_str:
+        return 'DRUM'
+    if 'CCS' in prof_str or 'CCS' in win_str or 'CSS' in prof_str or 'CSS' in win_str:
+        return 'STU'
+    if any(c in prof_str or c in win_str for c in ('CNOS', 'CBPS')):
+        return 'UNIT31'
+    return 'UNIT35'
+
+
+def sort_standard_schedule_loads(loads, force_auto_sort_unpinned=False):
+    """
+    Sorts standard (non-BLCBPNONEB) schedule rows while keeping Pinned (is_pinned == 1)
+    rows locked in their exact 0-based visual slot index.
+    - Unpinned rows sort around pinned rows (LAS first, then Load Count high-to-low, then ID high-to-low).
+    - Newly added rows (order_index == 0) never jump above pinned rows.
+    """
+    if not loads:
+        return []
+
+    n = len(loads)
+    for item in loads:
+        try: item['order_index'] = int(item.get('order_index') or 0)
+        except (ValueError, TypeError): item['order_index'] = 0
+        try: item['is_pinned'] = int(item.get('is_pinned') or 0)
+        except (ValueError, TypeError): item['is_pinned'] = 0
+        try: item['load_count'] = int(item.get('load_count') or 1)
+        except (ValueError, TypeError): item['load_count'] = 1
+        try: item['id'] = int(item.get('id') or 0)
+        except (ValueError, TypeError): item['id'] = 0
+
+    # Establish baseline order for any rows (ordered rows first in sequence, then new rows by LAS/load_count)
+    baseline = sorted(loads, key=lambda x: (
+        0 if x['order_index'] > 0 else 1,
+        x['order_index'] if x['order_index'] > 0 else 0,
+        not x.get('is_las', False),
+        -x['load_count'],
+        -x['id']
+    ))
+
+    locked_slots = {}
+    unpinned_items = []
+    for fallback_idx, item in enumerate(baseline):
+        if item['is_pinned'] == 1:
+            desired_slot = (item['order_index'] - 1) if item['order_index'] > 0 else fallback_idx
+            desired_slot = max(0, min(n - 1, desired_slot))
+            while desired_slot in locked_slots and desired_slot < n - 1:
+                desired_slot += 1
+            while desired_slot in locked_slots and desired_slot > 0:
+                desired_slot -= 1
+            locked_slots[desired_slot] = item
+        else:
+            unpinned_items.append(item)
+
+    if force_auto_sort_unpinned:
+        unpinned_items.sort(key=lambda x: (
+            not x.get('is_las', False),
+            -x['load_count'],
+            -x['id']
+        ))
+    else:
+        has_ordered_unpinned = any(x['order_index'] > 0 for x in unpinned_items)
+        if not has_ordered_unpinned:
+            unpinned_items.sort(key=lambda x: (
+                not x.get('is_las', False),
+                -x['load_count'],
+                -x['id']
+            ))
+        else:
+            unpinned_items.sort(key=lambda x: (
+                0 if x['order_index'] > 0 else 1,
+                x['order_index'] if x['order_index'] > 0 else 0,
+                not x.get('is_las', False),
+                -x['load_count'],
+                -x['id']
+            ))
+
+    result = [None] * n
+    for slot_idx, pinned_item in locked_slots.items():
+        result[slot_idx] = pinned_item
+
+    unpinned_iter = iter(unpinned_items)
+    for i in range(n):
+        if result[i] is None:
+            result[i] = next(unpinned_iter)
+
+    return result
+

@@ -444,7 +444,12 @@ def _load_excel_dataframe(excel_path):
                                 break
                         if sheet_to_use != 0:
                             break
-                return pd.read_excel(xl, sheet_name=sheet_to_use)
+                loaded_df = pd.read_excel(xl, sheet_name=sheet_to_use)
+                for col in loaded_df.columns:
+                    if str(col).strip().upper() in ['PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER']:
+                        loaded_df['_NORM_PROF_'] = loaded_df[col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
+                        break
+                return loaded_df
 
         try:
             df = _read_file(excel_path)
@@ -526,8 +531,11 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
             enrich_profile_from_wvi(conn, clean_profile, commit=commit)
             return row
             
-        normalized_col = df[prof_col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
-        matching = df[normalized_col == clean_profile]
+        if '_NORM_PROF_' in df.columns:
+            matching = df[df['_NORM_PROF_'] == clean_profile]
+        else:
+            normalized_col = df[prof_col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
+            matching = df[normalized_col == clean_profile]
         if matching.empty:
             raise ValueError(f"Profile {clean_profile} not found in Excel")
             

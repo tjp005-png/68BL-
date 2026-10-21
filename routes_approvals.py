@@ -586,31 +586,54 @@ def auto_sync_profiles():
     synced_count = 0
     
     import shared_state
-    from database import ensure_profile_exists, clear_excel_cache
+    from database import ensure_profile_exists
     
-    # Force re-read the live Excel file
-    clear_excel_cache()
+    # Rely on _load_excel_dataframe's mtime check so we only re-parse MASTERPROFILE.xlsx when it actually changed on disk
     excel_path = shared_state.get_master_excel_path()
     local_app_excel = os.path.join(shared_state.APP_DIR, 'MASTERPROFILE.xlsx')
     is_live = bool(excel_path and os.path.exists(excel_path) and os.path.abspath(excel_path) != os.path.abspath(local_app_excel))
     
     if date_str:
-        with closing(get_db_connection()) as conn:
-            schedules = conn.execute('SELECT id, profile_number, voc_level, generator FROM daily_schedule WHERE schedule_date = ?', (date_str,)).fetchall()
-            
-            distinct_profiles = {str(s['profile_number']).strip().upper() for s in schedules if s['profile_number']}
-            prof_cache = {}
-            for prof_num in distinct_profiles:
+        excel_mtime = None
+        try:
+            if excel_path and os.path.exists(excel_path):
+                excel_mtime = os.path.getmtime(excel_path)
+        except Exception:
+            pass
+
+        def _norm_voc(v, is_cnia_flag=False):
+            if v is not None and str(v).strip().upper() not in ['', 'NONE', 'NAN', 'NULL', 'TBD', '?']:
                 try:
-                    ensure_profile_exists(conn, prof_num, force_refresh=True, commit=False)
-                except Exception:
-                    pass
+                    return str(int(round(float(v))))
+                except (ValueError, TypeError):
+                    return '0' if is_cnia_flag else 'TBD'
+            return '0' if is_cnia_flag else 'TBD'
+
+        with closing(get_db_connection()) as conn:
+            schedules = conn.execute('SELECT id, profile_number, voc_level, generator, routing_code FROM daily_schedule WHERE schedule_date = ?', (date_str,)).fetchall()
+            
+            distinct_profiles = {str(s['profile_number']).strip().upper() for s in schedules if s['profile_number'] and str(s['profile_number']).strip().upper() != 'BLCBPNONEB'}
+            prof_cache = {}
+            needs_commit = False
+            for prof_num in distinct_profiles:
                 prof_row = conn.execute('''
-                    SELECT voc_percentage, generator, win_code 
+                    SELECT voc_percentage, generator, win_code, status, last_synced_mtime 
                     FROM profiles 
                     WHERE TRIM(UPPER(profile_number)) = ?
                 ''', (prof_num,)).fetchone()
-                if prof_row:
+                
+                if not prof_row or (excel_mtime and prof_row['last_synced_mtime'] != excel_mtime):
+                    try:
+                        ensure_profile_exists(conn, prof_num, force_refresh=False, commit=False)
+                        needs_commit = True
+                    except Exception:
+                        pass
+                    prof_row = conn.execute('''
+                        SELECT voc_percentage, generator, win_code, status, last_synced_mtime 
+                        FROM profiles 
+                        WHERE TRIM(UPPER(profile_number)) = ?
+                    ''', (prof_num,)).fetchone()
+                if prof_row and prof_row['status'] != 'NOT FOUND':
                     prof_cache[prof_num] = prof_row
 
             for s in schedules:
@@ -619,28 +642,30 @@ def auto_sync_profiles():
                 
                 if prof:
                     prof_win = str(prof['win_code'] or '').strip().upper()
+                    prof_gen = str(prof['generator'] or '').strip().upper()
+                    if 'HISTORIC' in prof_gen:
+                        continue
                     is_cnia = ('CNIA' in prof_win) or ('CNIA' in prof_num)
-                    voc_raw = prof['voc_percentage']
-                    if voc_raw is not None and str(voc_raw).strip() not in ['', 'None', 'NAN', 'NULL', 'TBD', '?']:
-                        try:
-                            val = float(voc_raw)
-                            new_voc = str(int(round(val)))
-                        except (ValueError, TypeError):
-                            new_voc = '0' if is_cnia else 'TBD'
-                    else:
-                        new_voc = '0' if is_cnia else 'TBD'
-                        
-                    # Only update the database IF the values are actually different
-                    if new_voc != str(s['voc_level']) or str(prof['generator']) != str(s['generator']):
+                    new_voc = _norm_voc(prof['voc_percentage'], is_cnia)
+                    cur_voc = _norm_voc(s['voc_level'], is_cnia)
+                    cur_gen = str(s['generator'] or '').strip().upper()
+                    cur_win = str(s['routing_code'] or '').strip().upper()
+                    target_gen = prof_gen or cur_gen
+                    target_win = prof_win or cur_win
+
+                    # Only update the database IF the normalized values are actually different
+                    if new_voc != cur_voc or target_gen != cur_gen or target_win != cur_win:
                         conn.execute('''
                             UPDATE daily_schedule 
                             SET voc_level = ?, generator = ?, routing_code = ?
                             WHERE id = ?
-                        ''', (new_voc, prof['generator'], prof['win_code'], s['id']))
+                        ''', (new_voc, target_gen, target_win, s['id']))
                         updates_made = True
+                        needs_commit = True
                         synced_count += 1
                         
-            conn.commit()
+            if needs_commit:
+                conn.commit()
                 
         # Broadcast real-time update to all connected users
         if updates_made:
