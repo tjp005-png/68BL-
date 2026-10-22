@@ -271,19 +271,24 @@
                             </div>
 
                             <div class="d-flex flex-wrap align-items-center gap-2">
-                                <div class="badge bg-primary text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Unit 35 Landfill (CBP, CNIA, CBPR, etc.)">
+                                <div class="badge bg-success text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Total Daily Loads Received at Scale House vs Total Scheduled">
+                                    <span class="small fw-semibold text-uppercase">Received:</span> 
+                                    <span id="count-received-pill" class="fw-bold fs-6 ms-1">{{ total_received|default(0) }} / {{ total_loads }}</span>
+                                    <span id="count-received-pct" class="small ms-1 opacity-75">({% if total_loads > 0 %}{{ (total_received|default(0) / total_loads * 100)|round|int }}{% else %}0{% endif %}%)</span>
+                                </div>
+                                <div class="badge bg-primary text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Unit 35 Landfill (CBP, CNIA, CBPR, etc.) - Scheduled vs Received">
                                     <span class="small fw-semibold text-uppercase">Unit 35:</span> <span id="count-unit35" class="fw-bold fs-6 ms-1">0</span>
                                 </div>
-                                <div class="badge bg-warning text-dark px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Unit 31 (All CNOS and CBPS loads)">
+                                <div class="badge bg-warning text-dark px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Unit 31 (All CNOS and CBPS loads) - Scheduled vs Received">
                                     <span class="small fw-semibold text-dark text-uppercase">Unit 31:</span> <span id="count-unit31" class="fw-bold fs-6 ms-1">0</span>
                                 </div>
-                                <div class="badge bg-success text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="STU Loads (All CCS, CCSF, CCSM loads)">
+                                <div class="badge text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default; background-color: #059669;" title="STU Loads (All CCS, CCSF, CCSM loads) - Scheduled vs Received">
                                     <span class="small fw-semibold text-uppercase">STU:</span> <span id="count-stu" class="fw-bold fs-6 ms-1">0</span>
                                 </div>
-                                <div class="badge bg-info text-dark px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Drum Loads (CHDRUMLOAD / EMDRUMLOAD)">
+                                <div class="badge bg-info text-dark px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Drum Loads (CHDRUMLOAD / EMDRUMLOAD) - Scheduled vs Received">
                                     <span class="small fw-semibold text-dark text-uppercase">Drum Loads:</span> <span id="count-drum" class="fw-bold fs-6 ms-1">0</span>
                                 </div>
-                                <div class="badge bg-dark text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Total Scheduled Loads">
+                                <div class="badge bg-dark text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Total Scheduled vs Total Received Loads">
                                     <span class="small fw-semibold text-light text-uppercase">Total:</span> <span id="count-total" class="fw-bold fs-6 ms-1">{{ total_loads }}</span>
                                 </div>
                             </div>
@@ -323,7 +328,7 @@
                             <thead class="sticky-top" style="background-color: #00126b; color: white;">
                                 <tr>
                                     <th class="d-print-none" style="width: 45px;"></th>
-                                    <th class="text-center" style="width: 65px;">Loads</th>
+                                    <th class="text-center" style="min-width: 105px;" title="Scheduled Loads vs Actually Received at Scale House">Loads (Sched/Recv)</th>
                                     <th style="width: 120px;">Profile</th>
                                     <th style="min-width: 200px;">Generator</th>
                                     <th class="d-print-none" style="min-width: 130px;">Requestor</th>
@@ -343,7 +348,7 @@
                                     data-generator="{{ load.generator }}"
                                     data-waste="{{ load.waste_type }}"
                                     data-sales="{{ load.sales_order }}"
-                                    data-count="{{ load.load_count }}"
+                                    data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}"
                                     data-win="{{ load.routing_code }}"
                                     data-voc="{{ load.voc_level }}"
                                     data-initials="{{ load.scheduler_initials }}"
@@ -363,7 +368,27 @@
                                         </div>
                                     </td>
                                     
-                                    <td class="fw-bold fs-5 text-center">{{ load.load_count }}</td>
+                                    <td class="text-center py-2" style="vertical-align: middle;">
+                                        <div class="d-flex flex-column align-items-center justify-content-center">
+                                            <span class="fw-bold fs-5 text-dark lh-1">{{ load.load_count }}</span>
+                                            {% set rec = load.received_count|default(0) %}
+                                            {% if rec > 0 %}
+                                                {% if rec >= load.load_count %}
+                                                    <span class="badge bg-success shadow-sm mt-1 py-1 px-2" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
+                                                        ✅ {{ rec }}/{{ load.load_count }} Recv
+                                                    </span>
+                                                {% else %}
+                                                    <span class="badge bg-primary shadow-sm mt-1 py-1 px-2" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received so far">
+                                                        ⏳ {{ rec }}/{{ load.load_count }} Recv
+                                                    </span>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="badge bg-light text-muted border mt-1 py-1 px-2" style="font-size: 0.68rem;" title="0 of {{ load.load_count }} load(s) received yet">
+                                                    0/{{ load.load_count }} Recv
+                                                </span>
+                                            {% endif %}
+                                        </div>
+                                    </td>
                                     <td class="fw-bold text-primary">{{ load.profile_number }}</td>
                                     <td class="fw-bold wrap-text">
                                         {{ load.generator }}
@@ -449,7 +474,7 @@
                                         data-generator="{{ load.generator }}"
                                         data-waste="{{ load.waste_type }}"
                                         data-sales="{{ load.sales_order }}"
-                                        data-count="{{ load.load_count }}"
+                                        data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}"
                                         data-win="{{ load.routing_code }}"
                                         data-voc="{{ load.voc_level }}"
                                         data-initials="{{ load.scheduler_initials }}"
@@ -458,7 +483,21 @@
                                         style="cursor: pointer;"
                                         class="clickable-row border-bottom text-muted">
                                         <td class="text-center d-print-none"></td>
-                                        <td class="fw-bold fs-6 text-center">{{ load.load_count }}</td>
+                                        <td class="text-center py-2" style="vertical-align: middle;">
+                                            <div class="d-flex flex-column align-items-center justify-content-center">
+                                                <span class="fw-bold fs-5 text-dark lh-1">{{ load.load_count }}</span>
+                                                {% set rec = load.received_count|default(0) %}
+                                                {% if rec > 0 %}
+                                                    <span class="badge bg-success shadow-sm mt-1 py-1 px-2" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
+                                                        ✅ {{ rec }}/{{ load.load_count }} Recv
+                                                    </span>
+                                                {% else %}
+                                                    <span class="badge bg-light text-muted border mt-1 py-1 px-2" style="font-size: 0.68rem;" title="0 of {{ load.load_count }} load(s) received yet">
+                                                        0/{{ load.load_count }} Recv
+                                                    </span>
+                                                {% endif %}
+                                            </div>
+                                        </td>
                                         <td class="fw-bold text-dark">{{ load.profile_number }}</td>
                                         <td class="fw-bold wrap-text">
                                             {{ load.generator }}
@@ -1199,6 +1238,8 @@
             }
         }
 
+        window.receivedTotals = {{ received_totals|default({})|tojson }};
+
         function updateTruckCounts() {
             let u35 = 0;
             let u31 = 0;
@@ -1229,17 +1270,27 @@
                 total += count;
             });
 
+            const recStats = window.receivedTotals || { total: 0, UNIT35: 0, UNIT31: 0, STU: 0, DRUM: 0 };
+
             const elU35 = document.getElementById('count-unit35');
             const elU31 = document.getElementById('count-unit31');
             const elStu = document.getElementById('count-stu');
             const elDrum = document.getElementById('count-drum');
             const elTotal = document.getElementById('count-total');
 
-            if (elU35) elU35.innerText = u35;
-            if (elU31) elU31.innerText = u31;
-            if (elStu) elStu.innerText = stu;
-            if (elDrum) elDrum.innerText = drum;
-            if (elTotal) elTotal.innerText = total;
+            if (elU35) elU35.innerText = `${u35} sched / ${recStats.UNIT35 || 0} recv`;
+            if (elU31) elU31.innerText = `${u31} sched / ${recStats.UNIT31 || 0} recv`;
+            if (elStu) elStu.innerText = `${stu} sched / ${recStats.STU || 0} recv`;
+            if (elDrum) elDrum.innerText = `${drum} sched / ${recStats.DRUM || 0} recv`;
+            if (elTotal) elTotal.innerText = `${total} sched / ${recStats.total || 0} recv`;
+
+            const elRecvPill = document.getElementById('count-received-pill');
+            const elRecvPct = document.getElementById('count-received-pct');
+            if (elRecvPill) elRecvPill.innerText = `${recStats.total || 0} / ${total}`;
+            if (elRecvPct) {
+                const pct = total > 0 ? Math.round(((recStats.total || 0) / total) * 100) : 0;
+                elRecvPct.innerText = `(${pct}%)`;
+            }
         }
 
         // Run calculation on load

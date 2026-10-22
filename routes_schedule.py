@@ -64,6 +64,38 @@ def schedule_portal():
             ORDER BY ds.order_index ASC, ds.id ASC
         ''', (selected_date,)).fetchall()
         
+        # Fetch received loads from truck_logs for selected_date
+        received_rows = conn.execute('''
+            SELECT TRIM(UPPER(t.profile_number)) as norm_prof,
+                   t.cell_location,
+                   p.win_code,
+                   t.container_type
+            FROM truck_logs t
+            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
+            WHERE t.date_received = ?
+              AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+        ''', (selected_date,)).fetchall()
+
+    received_by_profile = {}
+    unit_recv = {'UNIT35': 0, 'UNIT31': 0, 'STU': 0, 'DRUM': 0, 'total': len(received_rows)}
+    
+    for r in received_rows:
+        p_num = r['norm_prof'] or ''
+        received_by_profile[p_num] = received_by_profile.get(p_num, 0) + 1
+        
+        win_str = str(r['win_code'] or '').strip().upper()
+        cell_str = str(r['cell_location'] or '').strip().upper()
+        c_type = str(r['container_type'] or '').strip().upper()
+        
+        if 'DRUM' in p_num or 'DRUM' in win_str or c_type == 'DRUM':
+            unit_recv['DRUM'] += 1
+        elif 'CCS' in p_num or 'CCS' in win_str or 'CSS' in p_num or 'CSS' in win_str or cell_str.startswith('STU') or cell_str.startswith('34') or cell_str in ['CCS', 'CCSF', 'CCSM']:
+            unit_recv['STU'] += 1
+        elif any(c in p_num or c in win_str for c in ('CNOS', 'CBPS')) or cell_str.startswith('31'):
+            unit_recv['UNIT31'] += 1
+        else:
+            unit_recv['UNIT35'] += 1
+
     daily_loads = []
     total_loads = 0 
     unit35_loads = 0
@@ -106,6 +138,8 @@ def schedule_portal():
         load['las_tags'] = calculate_las_tags(load)
         load['is_las'] = len(load['las_tags']) > 0
         load['clean_notes'] = clean_display_notes(load.get('special_notes'))
+        norm_p = str(load.get('profile_number', '')).strip().upper()
+        load['received_count'] = received_by_profile.get(norm_p, 0)
         
         daily_loads.append(load)
 
@@ -133,7 +167,16 @@ def schedule_portal():
     # Sort standard loads while keeping Pinned (is_pinned == 1) rows locked in their exact slot index
     standard_loads = sort_standard_schedule_loads(standard_loads, force_auto_sort_unpinned=False)
 
-    return render_template('schedule.html', daily_loads=standard_loads, blcb_loads=blcb_loads, selected_date=selected_date, total_loads=total_loads, unit35_loads=unit35_loads)
+    return render_template(
+        'schedule.html',
+        daily_loads=standard_loads,
+        blcb_loads=blcb_loads,
+        selected_date=selected_date,
+        total_loads=total_loads,
+        unit35_loads=unit35_loads,
+        total_received=unit_recv['total'],
+        received_totals=unit_recv
+    )
 
 
 @schedule_bp.route('/update_schedule_order', methods=['POST'])
