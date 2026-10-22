@@ -14,6 +14,7 @@
             <div class="card-header text-white d-flex justify-content-between align-items-center" style="background-color: #970000; border-bottom: 4px solid #5a0000;">
                 <h2 class="mb-0 fw-bold">🧪 LABORATORY PORTAL</h2>
                 <div>
+                    <a href="/chemist/drums" class="btn btn-warning text-dark fw-bold shadow-sm me-2">🧪 Drum Lab Queue{% if pending_drum_loads and pending_drum_loads > 0 %} <span class="badge bg-danger ms-1">{{ pending_drum_loads }}</span>{% endif %}</a>
                     <a href="/" class="btn btn-dark fw-bold shadow-sm me-2">⬅️ Back to Hub</a>
                     <a href="/reports" class="btn btn-outline-light fw-bold shadow-sm">📊 Dashboard</a>
                 </div>

@@ -278,9 +278,16 @@ def generate_sampling_packet():
                 existing_lab = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = ? AND status != 'COMPLETED'", (p['drum_id'],)).fetchone()
                 if not existing_lab:
                     conn.execute('''
-                        INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, tests_required, status)
-                        VALUES (?, ?, ?, ?, ?, 'PENDING')
-                    ''', (job_name, p['drum_id'], p['profile'], p['manifest'], p.get('voc_testing_trigger', 'FingerPrint')))
+                        INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, tests_required, status, sample_num, waste_code)
+                        VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?)
+                    ''', (job_name, p['drum_id'], p['profile'], p['manifest'], p.get('voc_testing_trigger', 'FingerPrint'), p.get('sample_num', ''), p.get('waste_code', '')))
+                else:
+                    conn.execute('''
+                        UPDATE drum_lab_queue 
+                        SET sample_num = COALESCE(NULLIF(sample_num, ''), ?),
+                            waste_code = COALESCE(NULLIF(waste_code, ''), ?)
+                        WHERE id = ?
+                    ''', (p.get('sample_num', ''), p.get('waste_code', ''), existing_lab['id']))
                 
         conn.commit()
 

@@ -345,6 +345,8 @@ def upgrade_db():
         if not column_exists(cursor, 'drum_lab_queue', 'sulfide'): cursor.execute('ALTER TABLE drum_lab_queue ADD COLUMN sulfide TEXT')
         if not column_exists(cursor, 'drum_lab_queue', 'oxidation'): cursor.execute('ALTER TABLE drum_lab_queue ADD COLUMN oxidation TEXT')
         if not column_exists(cursor, 'drum_lab_queue', 'coded_in_win'): cursor.execute('ALTER TABLE drum_lab_queue ADD COLUMN coded_in_win INTEGER DEFAULT 0')
+        if not column_exists(cursor, 'drum_lab_queue', 'sample_num'): cursor.execute('ALTER TABLE drum_lab_queue ADD COLUMN sample_num TEXT')
+        if not column_exists(cursor, 'drum_lab_queue', 'waste_code'): cursor.execute('ALTER TABLE drum_lab_queue ADD COLUMN waste_code TEXT')
         
         # 7. WVI PROFILE CACHE (Prevent JOIN crashes)
         cursor.execute('''

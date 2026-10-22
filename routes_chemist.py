@@ -1,5 +1,5 @@
 from profile_services import parse_ph_range, get_voc_ppm
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, jsonify, flash
 from datetime import date
 from contextlib import closing
 import re
@@ -149,7 +149,14 @@ def chemist_dashboard():
                 
             pending_list.append(truck)
             
-    return render_template('chemist.html', pending_trucks=pending_list)
+        pending_drum_loads = conn.execute('''
+            SELECT COUNT(DISTINCT job_id) 
+            FROM drum_lab_queue 
+            WHERE status NOT IN ('FINAL CODED', 'COMPLETED')
+              AND job_id IS NOT NULL AND TRIM(job_id) != ''
+        ''').fetchone()[0]
+        
+    return render_template('chemist.html', pending_trucks=pending_list, pending_drum_loads=pending_drum_loads)
 
 @chemist_bp.route('/update_lab', methods=['POST'])
 def update_lab():
@@ -215,13 +222,20 @@ def chemist_drums():
             SELECT job_id,
                    COUNT(*) AS total_samples,
                    SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending_samples,
-                   SUM(CASE WHEN status = 'RECEIVED' THEN 1 ELSE 0 END) AS received_samples
+                   SUM(CASE WHEN status = 'RECEIVED' THEN 1 ELSE 0 END) AS received_samples,
+                   SUM(CASE WHEN status IN ('COMPLETED', 'FINAL CODED') THEN 1 ELSE 0 END) AS completed_samples
             FROM drum_lab_queue
-            WHERE status NOT IN ('FINAL CODED', 'COMPLETED')
-              AND job_id IS NOT NULL AND TRIM(job_id) != ''
+            WHERE job_id IS NOT NULL AND TRIM(job_id) != ''
             GROUP BY job_id
+            ORDER BY (CASE WHEN SUM(CASE WHEN status NOT IN ('FINAL CODED', 'COMPLETED') THEN 1 ELSE 0 END) > 0 THEN 0 ELSE 1 END), job_id DESC
         ''').fetchall()
-        jobs_list = [dict(r) for r in rows]
+        jobs_list = []
+        for r in rows:
+            j = dict(r)
+            tot = j.get('total_samples') or 0
+            comp = j.get('completed_samples') or 0
+            j['percent_complete'] = int(round((comp / tot) * 100)) if tot > 0 else 0
+            jobs_list.append(j)
             
     return render_template('chemist_drums.html', jobs=jobs_list)
 
@@ -311,37 +325,120 @@ def final_code():
 @chemist_bp.route('/chemist/drums/bulk/<job_id>')
 def chemist_drums_bulk(job_id):
     with closing(get_db_connection()) as conn:
-        drums = conn.execute('''
+        drums_raw = conn.execute('''
             SELECT q.*, 
                    w.ph_min, w.ph_max, w.sulfides as wvi_sulfides, w.cyanide as wvi_cyanide, 
                    w.free_liquids as wvi_free_liquids, w.flashpoint as wvi_flashpoint, 
-                   w.voc_ppm as wvi_voc_ppm
+                   w.voc_ppm as wvi_voc_ppm,
+                   p.waste_description, p.win_code, p.ph_range as p_ph_range, p.voc_percentage as p_voc_pct,
+                   p.cyanide as p_cyanide, p.sulfide as p_sulfide, p.treatment_recipe as p_treatment_recipe
             FROM drum_lab_queue q
             LEFT JOIN profile_wvi w ON TRIM(UPPER(q.profile)) = TRIM(UPPER(w.profile))
+            LEFT JOIN profiles p ON TRIM(UPPER(q.profile)) = TRIM(UPPER(p.profile_number))
             WHERE q.job_id = ?
+            ORDER BY q.id ASC
         ''', (job_id,)).fetchall()
         
-    return render_template('chemist_drums_bulk.html', job_id=job_id, drums=drums)
+        all_drums = []
+        cp1_drums = []
+        voc_fp_drums = []
+        standard_drums = []
+        
+        for idx, row in enumerate(drums_raw, 1):
+            d = dict(row)
+            # Ensure sample_num fallback
+            if not d.get('sample_num') or str(d.get('sample_num')).strip() in ('', 'None', '-'):
+                d['sample_num'] = f"#{idx}"
+            
+            # Ensure waste_code fallback
+            if not d.get('waste_code') or str(d.get('waste_code')).strip() in ('', 'None'):
+                d['waste_code'] = d.get('win_code') or '-'
+                
+            # Parse pH range if WVI is missing
+            if d.get('ph_min') is None and d.get('ph_max') is None and d.get('p_ph_range'):
+                ph_str = str(d['p_ph_range']).strip().upper()
+                if "7 (NEUTRAL)" in ph_str or ph_str in ("7", "7 NEUTRAL"):
+                    d['ph_min'] = 4.0
+                    d['ph_max'] = 10.0
+                else:
+                    m = re.findall(r'(\d+\.?\d*)', ph_str)
+                    if len(m) >= 2:
+                        try:
+                            d['ph_min'] = float(m[0])
+                            d['ph_max'] = float(m[1])
+                        except: pass
+                    elif len(m) == 1:
+                        try:
+                            d['ph_min'] = float(m[0])
+                            d['ph_max'] = float(m[0])
+                        except: pass
+                        
+            # Parse VOC limit if WVI is missing
+            if d.get('wvi_voc_ppm') is None and d.get('p_voc_pct') is not None:
+                try: d['wvi_voc_ppm'] = float(d['p_voc_pct'])
+                except: pass
+                
+            all_drums.append(d)
+            
+            trig = str(d.get('tests_required') or '').upper()
+            if any(k in trig for k in ('CP1', 'RECERT', 'NEW')):
+                cp1_drums.append(d)
+            elif 'VOC' in trig:
+                voc_fp_drums.append(d)
+            else:
+                standard_drums.append(d)
+                
+        def sort_key(item):
+            s = str(item.get('sample_num') or '').replace('#', '').strip()
+            return int(s) if s.isdigit() else 999999
+            
+        cp1_drums.sort(key=sort_key)
+        voc_fp_drums.sort(key=sort_key)
+        standard_drums.sort(key=sort_key)
+        
+        total_count = len(all_drums)
+        completed_count = sum(1 for d in all_drums if d.get('status') in ('COMPLETED', 'FINAL CODED') or (d.get('ph_result') is not None and d.get('ph_result') > 0))
+        
+    return render_template(
+        'chemist_drums_bulk.html', 
+        job_id=job_id, 
+        drums=all_drums,
+        cp1_drums=cp1_drums,
+        voc_fp_drums=voc_fp_drums,
+        standard_drums=standard_drums,
+        total_count=total_count,
+        completed_count=completed_count
+    )
 
 @chemist_bp.route('/chemist/drums/bulk/submit', methods=['POST'])
 def chemist_drums_bulk_submit():
     job_id = request.form.get('job_id')
     drum_db_ids = request.form.getlist('drum_db_id')
     
+    saved_count = 0
     with closing(get_db_connection()) as conn:
         for d_id in drum_db_ids:
             status = request.form.get(f'status_{d_id}')
-            notes = request.form.get(f'notes_{d_id}', '')
-            flashpoint = request.form.get(f'flashpoint_{d_id}', '')
-            cyanide = request.form.get(f'cyanide_{d_id}', '')
-            sulfide = request.form.get(f'sulfide_{d_id}', '')
-            oxidation = request.form.get(f'oxidation_{d_id}', '')
+            notes = request.form.get(f'notes_{d_id}', '').strip()
+            flashpoint = request.form.get(f'flashpoint_{d_id}', '').strip()
+            cyanide = request.form.get(f'cyanide_{d_id}', '').strip()
+            sulfide = request.form.get(f'sulfide_{d_id}', '').strip()
+            oxidation = request.form.get(f'oxidation_{d_id}', '').strip()
             
-            try: ph_result = float(request.form.get(f'ph_{d_id}', 0))
-            except: ph_result = 0.0
+            ph_raw = request.form.get(f'ph_{d_id}')
+            try: ph_result = float(ph_raw) if ph_raw not in (None, '') else None
+            except: ph_result = None
                 
-            try: voc_result = float(request.form.get(f'voc_{d_id}', 0))
-            except: voc_result = 0.0
+            voc_raw = request.form.get(f'voc_{d_id}')
+            try: voc_result = float(voc_raw) if voc_raw not in (None, '') else None
+            except: voc_result = None
+            
+            # Auto-promote to COMPLETED if lab results are entered and status wasn't explicitly forced to PENDING
+            if not status or status == 'RECEIVED':
+                if ph_result is not None or flashpoint != '' or voc_result is not None:
+                    status = 'COMPLETED'
+                else:
+                    status = 'PENDING'
             
             conn.execute('''
                 UPDATE drum_lab_queue 
@@ -349,10 +446,13 @@ def chemist_drums_bulk_submit():
                     cyanide = ?, sulfide = ?, oxidation = ?, notes = ?
                 WHERE id = ?
             ''', (status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, d_id))
+            saved_count += 1
                     
         conn.commit()
         socketio.emit('drum_update', {'job_id': job_id})
-    return redirect(url_for('stu_bp.stu_hub', view='pipeline'))
+        
+    flash(f"✅ Load {job_id}: Lab results saved successfully for {saved_count} drum samples.", "success")
+    return redirect(url_for('chemist_bp.chemist_drums'))
 
 
 # --- YELLOW ENTRY LOG ---

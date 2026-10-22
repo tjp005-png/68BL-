@@ -1,212 +1,882 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chemist Bulk Drum Entry - {{ job_id }}</title>
-    <!-- Google Fonts Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f4f6f9;
-            color: #333;
-            -webkit-text-size-adjust: 100%; /* Prevents text resizing on iOS orientation change */
-        }
-        .ch-red-bg { 
-            background: linear-gradient(135deg, #970000 0%, #c10000 100%) !important; 
-            color: white; 
-        }
-        .ch-dark-red-border { 
-            border-bottom: 4px solid #5a0000; 
-        }
-        .glass-card {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 12px;
-            border: 1px solid rgba(0, 0, 0, 0.08);
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
-        }
-        /* iPad & Safari optimization to prevent automatic viewport zoom on input focus */
-        .input-sm {
-            padding: 8px 12px;
-            font-size: 16px !important; /* iOS Safari zoom prevention */
-            border-radius: 8px;
-            min-height: 40px;
-        }
-        /* Safari select styling alignment */
-        select.input-sm {
-            -webkit-appearance: none;
-            appearance: none;
-            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
-            background-repeat: no-repeat;
-            background-position: right 0.75rem center;
-            background-size: 16px 12px;
-            padding-right: 2rem;
-        }
-        /* Enable momentum touch scrolling for Safari on iOS */
-        .table-responsive {
-            -webkit-overflow-scrolling: touch;
-            border-radius: 8px;
-            overflow-x: auto;
-        }
-        .table th, .table td {
-            vertical-align: middle;
-            padding: 10px 12px;
-        }
-        /* Apple iOS minimum touch target compliance (44x44px for buttons) */
-        .btn-touch {
-            min-height: 44px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-        }
-        /* Custom highlight for active focus rings */
-        .form-control:focus, .form-select:focus {
-            border-color: #3860b2;
-            box-shadow: 0 0 0 0.25rem rgba(56, 96, 178, 0.25);
-        }
-    </style>
-</head>
-<body class="bg-light">
-
-    <div class="container-fluid mt-4 px-3 px-md-5">
-        
-        <!-- Header Card -->
-        <div class="card shadow mb-4 border-0">
-            <div class="card-header text-white d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 ch-red-bg ch-dark-red-border" style="border-radius: 12px 12px 0 0;">
-                <div class="d-flex align-items-center">
-                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
-                    <h2 class="mb-0 fw-bold fs-3">🧪 CHEMIST DRUM ENTRY GRID - LOAD: {{ job_id }}</h2>
-                </div>
-                <div class="d-flex gap-2">
-                    <button type="button" onclick="prefillDefaults()" class="btn btn-warning fw-bold btn-touch shadow-sm text-dark">
-                        ⚡ Pre-fill Defaults
-                    </button>
-                    <a href="/chemist/drums" class="btn btn-light fw-bold btn-touch shadow-sm text-dark">⬅️ Lab Queue</a>
-                </div>
-            </div>
-        </div>
-
-        <!-- Touchscreen Swipe Assist Indicator -->
-        <div class="alert alert-secondary d-lg-none text-center py-2 mb-3 border-0" style="font-size: 0.85rem; border-radius: 8px;">
-            ↔️ Swipe horizontally to view all columns on iPad/mobile
-        </div>
-
-        <form action="/chemist/drums/bulk/submit" method="POST" id="bulk-submit-form" onsubmit="disableSubmitButton(this)">
-            <input type="hidden" name="job_id" value="{{ job_id }}">
-            
-            <div class="card shadow glass-card">
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 text-nowrap">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th style="min-width: 130px;">Drum ID</th>
-                                    <th style="min-width: 120px;">Profile</th>
-                                    <th style="min-width: 120px;">Manifest</th>
-                                    <th style="min-width: 170px;">WVI Limits (Ref)</th>
-                                    <th style="min-width: 100px;">pH</th>
-                                    <th style="min-width: 100px;">VOC (ppm)</th>
-                                    <th style="min-width: 120px;">Flashpoint</th>
-                                    <th style="min-width: 100px;">Cyanide</th>
-                                    <th style="min-width: 110px;">Sulfide</th>
-                                    <th style="min-width: 100px;">Oxidation</th>
-                                    <th style="min-width: 130px;">Status</th>
-                                    <th style="min-width: 250px;">Chemist Notes</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for drum in drums %}
-                                <tr>
-                                    <td class="fw-bold">
-                                        {{ drum.drum_id }}
-                                        <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
-                                    </td>
-                                    <td class="fw-bold text-primary">{{ drum.profile }}</td>
-                                    <td class="text-muted">{{ drum.manifest }}</td>
-                                    <td style="font-size: 0.85rem; line-height: 1.3;" class="text-secondary">
-                                        <strong>pH:</strong> {{ drum.ph_min or '-' }} to {{ drum.ph_max or '-' }}<br>
-                                        <strong>VOC:</strong> {{ drum.wvi_voc_ppm or '-' }} ppm<br>
-                                        <strong>Sulf/Cyan:</strong> {{ drum.wvi_sulfides or '-' }}/{{ drum.wvi_cyanide or '-' }}
-                                    </td>
-                                    <td>
-                                        <input type="number" step="0.1" class="form-control form-control-sm input-sm ph-input" name="ph_{{ drum.id }}" value="{{ drum.ph_result or '' }}" placeholder="pH" required>
-                                    </td>
-                                    <td>
-                                        <input type="number" step="0.1" class="form-control form-control-sm input-sm voc-input" name="voc_{{ drum.id }}" value="{{ drum.voc_result or '' }}" placeholder="VOC" required>
-                                    </td>
-                                    <td>
-                                        <input type="text" class="form-control form-control-sm input-sm fp-input" name="flashpoint_{{ drum.id }}" value="{{ drum.flashpoint or '' }}" placeholder="e.g. >200">
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm input-sm cy-input" name="cyanide_{{ drum.id }}">
-                                            <option value="No" {% if drum.cyanide == 'No' %}selected{% endif %}>No</option>
-                                            <option value="Yes" {% if drum.cyanide == 'Yes' %}selected{% endif %}>Yes</option>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm input-sm sulf-input" name="sulfide_{{ drum.id }}">
-                                            <option value="Negative" {% if drum.sulfide == 'Negative' %}selected{% endif %}>Negative</option>
-                                            <option value="Positive" {% if drum.sulfide == 'Positive' %}selected{% endif %}>Positive</option>
-                                            <option value="Quant Required" {% if drum.sulfide == 'Quant Required' %}selected{% endif %}>Quant Required</option>
-                                            <option value="No Quant Required" {% if drum.sulfide == 'No Quant Required' %}selected{% endif %}>No Quant Required</option>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm input-sm ox-input" name="oxidation_{{ drum.id }}">
-                                            <option value="No" {% if drum.oxidation == 'No' %}selected{% endif %}>No</option>
-                                            <option value="Yes" {% if drum.oxidation == 'Yes' %}selected{% endif %}>Yes</option>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <select class="form-select form-select-sm input-sm status-input" name="status_{{ drum.id }}" required>
-                                            <option value="PENDING" {% if drum.status == 'PENDING' %}selected{% endif %}>PENDING</option>
-                                            <option value="COMPLETED" {% if drum.status == 'COMPLETED' or not drum.status %}selected{% endif %}>COMPLETED</option>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <input type="text" class="form-control form-control-sm input-sm notes-input" name="notes_{{ drum.id }}" value="{{ drum.notes or '' }}" placeholder="Optional notes">
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                <div class="card-footer bg-light p-3 text-end">
-                    <button type="submit" id="submit-btn" class="btn btn-success btn-touch fw-bold px-5 shadow-sm fs-5">
-                        💾 Submit All Lab Results
-                    </button>
-                </div>
-            </div>
-        </form>
-    </div>
-
-    <script>
-        // Set all drum values to standard pre-filled defaults
-        function prefillDefaults() {
-            if (confirm("This will pre-fill all empty inputs with standard defaults (pH: 7.0, VOC: 0, Negative, Completed). Continue?")) {
-                document.querySelectorAll('.ph-input').forEach(input => { if (!input.value) input.value = "7.0"; });
-                document.querySelectorAll('.voc-input').forEach(input => { if (!input.value) input.value = "0"; });
-                document.querySelectorAll('.fp-input').forEach(input => { if (!input.value) input.value = ">200"; });
-                document.querySelectorAll('.cy-input').forEach(select => { select.value = "No"; });
-                document.querySelectorAll('.sulf-input').forEach(select => { select.value = "Negative"; });
-                document.querySelectorAll('.ox-input').forEach(select => { select.value = "No"; });
-                document.querySelectorAll('.status-input').forEach(select => { select.value = "COMPLETED"; });
-            }
-        }
-
-        // Disable submit button on click to prevent double submits in iOS Safari
-        function disableSubmitButton(form) {
-            const btn = document.getElementById('submit-btn');
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Saving Results...`;
-            }
-        }
-    </script>
-</body>
-</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Chemist Bench Entry - Load {{ job_id }}</title>
+    <!-- Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+
+    <style>
+        :root {
+            --ch-red: #970000;
+            --ch-dark-red: #5a0000;
+            --ch-blue: #0d6efd;
+            --ch-border: #dee2e6;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f1f4f8;
+            color: #212529;
+            padding-bottom: 95px; /* Room for sticky bottom save bar */
+            -webkit-text-size-adjust: 100%;
+        }
+
+        /* iPad & Safari Form Optimization (Strict 16px to prevent viewport zoom) */
+        .bench-input, .form-control, .form-select {
+            font-size: 16px !important;
+            font-weight: 500;
+            border-radius: 8px;
+            min-height: 42px;
+            transition: all 0.15s ease-in-out;
+        }
+
+        .bench-input:focus {
+            border-color: #0d6efd !important;
+            box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25) !important;
+            background-color: #ffffff !important;
+        }
+
+        /* Touch target minimums (44x44px for iOS compliance) */
+        .btn-touch {
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            border-radius: 8px;
+            touch-action: manipulation;
+        }
+
+        .quick-pill {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            border: 1px solid rgba(0,0,0,0.15);
+            background: #ffffff;
+            transition: all 0.1s ease;
+            white-space: nowrap;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .quick-pill:active {
+            transform: scale(0.94);
+        }
+        .quick-pill:hover {
+            background: #e9ecef;
+        }
+
+        /* Glass Cards */
+        .glass-card {
+            background: #ffffff;
+            border-radius: 12px;
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+            overflow: hidden;
+        }
+
+        /* Sticky Left Drum Identifiers on Horizontal Scroll */
+        .sticky-col-sample {
+            position: sticky;
+            left: 0;
+            background-color: #ffffff !important;
+            z-index: 4;
+            min-width: 75px;
+            width: 75px;
+            text-align: center;
+            border-right: 1px solid #dee2e6;
+        }
+
+        .sticky-col-drum {
+            position: sticky;
+            left: 75px;
+            background-color: #ffffff !important;
+            z-index: 4;
+            min-width: 130px;
+            width: 130px;
+            box-shadow: 4px 0 8px -2px rgba(0, 0, 0, 0.08);
+            border-right: 2px solid #ced4da;
+        }
+
+        /* Sticky Top Table Headers */
+        .table-responsive {
+            -webkit-overflow-scrolling: touch;
+            max-height: 75vh;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        .table-sticky-header th {
+            position: sticky;
+            top: 0;
+            z-index: 5;
+            background-color: #212529 !important;
+            color: #ffffff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.12);
+        }
+
+        .table-sticky-header th.sticky-col-sample {
+            background-color: #1a1e21 !important;
+            z-index: 6;
+        }
+
+        .table-sticky-header th.sticky-col-drum {
+            background-color: #1a1e21 !important;
+            z-index: 6;
+        }
+
+        /* Tier Headers */
+        .tier-header-cp1 {
+            background: linear-gradient(90deg, #dc3545 0%, #b02a37 100%);
+            color: #fff;
+        }
+        .tier-header-voc {
+            background: linear-gradient(90deg, #fd7e14 0%, #d65b00 100%);
+            color: #fff;
+        }
+        .tier-header-standard {
+            background: linear-gradient(90deg, #198754 0%, #146c43 100%);
+            color: #fff;
+        }
+
+        /* Cascade Flash Animation */
+        @keyframes cascadeFlash {
+            0% { background-color: #bbf7d0; }
+            50% { background-color: #dbeafe; }
+            100% { background-color: transparent; }
+        }
+        .cascade-flash {
+            animation: cascadeFlash 1.4s ease-out;
+        }
+
+        /* Out of Spec Badges */
+        .out-of-spec-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #dc3545;
+            display: block;
+            margin-top: 3px;
+        }
+
+        .voc-warning-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            display: block;
+            margin-top: 3px;
+        }
+
+        /* Fixed Bottom Action Bar */
+        .fixed-bottom-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-top: 1px solid rgba(0, 0, 0, 0.12);
+            box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
+            z-index: 1040;
+            padding: 12px 24px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header Section -->
+    <div class="container-fluid mt-3 px-3 px-md-4">
+        
+        <div class="card shadow-sm mb-3 border-0">
+            <div class="card-header text-white d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2" 
+                 style="background: linear-gradient(135deg, #970000 0%, #c10000 100%); border-bottom: 4px solid #5a0000; border-radius: 12px 12px 0 0;">
+                <div class="d-flex align-items-center">
+                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 42px; margin-right: 14px; background-color: white; padding: 4px; border-radius: 6px;">
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <h2 class="mb-0 fw-bold fs-4">🧪 CHEMIST DRUM BENCH GRID</h2>
+                            <span class="badge bg-light text-dark fw-bold fs-6">LOAD: {{ job_id }}</span>
+                        </div>
+                        <small class="text-white-50">Paper Bench Sheet Parity • Tablet & Desktop Hands-Free Entry</small>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-warning fw-bold btn-touch shadow-sm text-dark px-3" onclick="prefillStandardFingerprints()">
+                        ⚡ Pre-fill FP Defaults
+                    </button>
+                    <a href="/chemist/drums" class="btn btn-light fw-bold btn-touch shadow-sm text-dark px-3">
+                        ⬅️ Lab Queue
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Touch Screen Tablet Guide Pill -->
+        <div class="d-flex justify-content-between align-items-center px-1 mb-2">
+            <span class="text-muted small">
+                <i class="bi bi-tablet me-1"></i><strong>iPad Bench Mode:</strong> Tap input for decimal keypad. <code>Enter</code> or <code>↓</code> navigates down column.
+            </span>
+            <span class="badge bg-secondary" id="kpi-progress">
+                {{ completed_count }} / {{ total_count }} Tested
+            </span>
+        </div>
+
+        <!-- Form Submission -->
+        <form action="/chemist/drums/bulk/submit" method="POST" id="bench-form">
+            <input type="hidden" name="job_id" value="{{ job_id }}">
+
+            <!-- ================================================================= -->
+            <!-- 1. NEW PROFILE & RECERTIFICATION (CP1 / RECERT VOC TESTS REQUIRED) -->
+            <!-- ================================================================= -->
+            {% if cp1_drums %}
+            <div class="card shadow-sm mb-4 border-0 glass-card">
+                <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-cp1">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-white text-danger fw-bold fs-6">TIER 1</span>
+                        <h5 class="mb-0 fw-bold">1. NEW PROFILE & RECERTIFICATION (CP1 / RECERT VOC REQUIRED)</h5>
+                    </div>
+                    <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ cp1_drums|length }} Samples</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 text-nowrap">
+                            <thead class="table-sticky-header">
+                                <tr>
+                                    <th class="sticky-col-sample">Sample #</th>
+                                    <th class="sticky-col-drum">Drum ID</th>
+                                    <th style="min-width: 140px;">Profile</th>
+                                    <th style="min-width: 85px;">Code</th>
+                                    <th style="min-width: 130px;">Tests Required</th>
+                                    <th style="min-width: 135px;">FP Result</th>
+                                    <th style="min-width: 145px;">pH Result</th>
+                                    <th style="min-width: 145px;">VOC (ppm)</th>
+                                    <th style="min-width: 130px;">Reactivity</th>
+                                    <th style="min-width: 200px;">Notes / CP1 Lab #</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for drum in cp1_drums %}
+                                <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
+                                    <!-- Sticky Sample # -->
+                                    <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
+                                        {{ drum.sample_num or ('#' ~ loop.index) }}
+                                        <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
+                                    </td>
+
+                                    <!-- Sticky Drum ID -->
+                                    <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">
+                                        {{ drum.drum_id }}
+                                    </td>
+
+                                    <!-- Profile + 1-Click Apply to Batch -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <span class="fw-bold text-primary">{{ drum.profile }}</span>
+                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" 
+                                                    title="Apply this drum's test results to all drums with profile {{ drum.profile }} in this load"
+                                                    onclick="applyToBatch('{{ drum.id }}', '{{ drum.profile }}')">
+                                                ⚡ Batch
+                                            </button>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ drum.manifest }}</small>
+                                    </td>
+
+                                    <!-- Waste Code -->
+                                    <td>
+                                        <span class="badge bg-secondary">{{ drum.waste_code or drum.win_code or '-' }}</span>
+                                    </td>
+
+                                    <!-- Tests Required -->
+                                    <td>
+                                        <span class="badge bg-danger text-white fw-bold">{{ drum.tests_required or 'CP1' }}</span>
+                                    </td>
+
+                                    <!-- Flashpoint Result -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                            <input type="text" class="form-control form-control-sm bench-input col-fp" 
+                                                   name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" 
+                                                   value="{{ drum.flashpoint or '' }}" placeholder=">200">
+                                        </div>
+                                        <div class="d-flex gap-1">
+                                            <span class="quick-pill text-success" onclick="setFieldValue('fp_{{ drum.id }}', '>200')">&gt;200</span>
+                                            <span class="quick-pill text-warning" onclick="setFieldValue('fp_{{ drum.id }}', '140-200')">140-200</span>
+                                            <span class="quick-pill text-danger" onclick="setFieldValue('fp_{{ drum.id }}', '<140')">&lt;140</span>
+                                        </div>
+                                    </td>
+
+                                    <!-- pH Result with Live Out-of-Spec Warning -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
+                                                   class="form-control form-control-sm bench-input col-ph" 
+                                                   name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" 
+                                                   value="{{ drum.ph_result if drum.ph_result is not none else '' }}" 
+                                                   data-ph-min="{{ drum.ph_min if drum.ph_min is not none else 2.0 }}" 
+                                                   data-ph-max="{{ drum.ph_max if drum.ph_max is not none else 12.5 }}" 
+                                                   oninput="validateRow('{{ drum.id }}')" placeholder="pH">
+                                            <span class="quick-pill text-primary" onclick="setFieldValue('ph_{{ drum.id }}', '7.0'); validateRow('{{ drum.id }}');">7.0</span>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
+                                            Limits: {{ drum.ph_min or 2.0 }} - {{ drum.ph_max or 12.5 }}
+                                        </small>
+                                        <div class="out-of-spec-badge" id="ph-alert-{{ drum.id }}"></div>
+                                    </td>
+
+                                    <!-- VOC ppm Result with Air Permit Warning -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
+                                                   class="form-control form-control-sm bench-input col-voc" 
+                                                   name="voc_{{ drum.id }}" id="voc_{{ drum.id }}" 
+                                                   value="{{ drum.voc_result if drum.voc_result is not none else '' }}" 
+                                                   oninput="validateRow('{{ drum.id }}')" placeholder="ppm">
+                                            <span class="quick-pill text-secondary" onclick="setFieldValue('voc_{{ drum.id }}', '0'); validateRow('{{ drum.id }}');">0</span>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
+                                            Permit: &le;50 ppm
+                                        </small>
+                                        <div class="voc-warning-badge" id="voc-alert-{{ drum.id }}"></div>
+                                    </td>
+
+                                    <!-- Reactivity (Cyanide / Sulfide / Oxidation) -->
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-secondary py-1 px-2 d-flex align-items-center gap-1" 
+                                                type="button" data-bs-toggle="collapse" data-bs-target="#reactivity-{{ drum.id }}">
+                                            <span>🧪 Cy/Sulf/Ox</span>
+                                            <i class="bi bi-chevron-down small"></i>
+                                        </button>
+                                        <div class="collapse mt-2 p-2 border rounded bg-light" id="reactivity-{{ drum.id }}">
+                                            <label class="form-label small fw-bold mb-0">Cyanide:</label>
+                                            <select class="form-select form-select-sm mb-1" name="cyanide_{{ drum.id }}" id="cy_{{ drum.id }}">
+                                                <option value="No" {% if drum.cyanide != 'Yes' %}selected{% endif %}>No</option>
+                                                <option value="Yes" {% if drum.cyanide == 'Yes' %}selected{% endif %}>Yes</option>
+                                            </select>
+                                            <label class="form-label small fw-bold mb-0">Sulfide:</label>
+                                            <select class="form-select form-select-sm mb-1" name="sulfide_{{ drum.id }}" id="sulf_{{ drum.id }}">
+                                                <option value="Negative" {% if drum.sulfide == 'Negative' or not drum.sulfide %}selected{% endif %}>Negative</option>
+                                                <option value="Positive" {% if drum.sulfide == 'Positive' %}selected{% endif %}>Positive</option>
+                                                <option value="Quant Required" {% if drum.sulfide == 'Quant Required' %}selected{% endif %}>Quant Required</option>
+                                                <option value="No Quant Required" {% if drum.sulfide == 'No Quant Required' %}selected{% endif %}>No Quant Required</option>
+                                            </select>
+                                            <label class="form-label small fw-bold mb-0">Oxidation:</label>
+                                            <select class="form-select form-select-sm" name="oxidation_{{ drum.id }}" id="ox_{{ drum.id }}">
+                                                <option value="No" {% if drum.oxidation != 'Yes' %}selected{% endif %}>No</option>
+                                                <option value="Yes" {% if drum.oxidation == 'Yes' %}selected{% endif %}>Yes</option>
+                                            </select>
+                                        </div>
+                                    </td>
+
+                                    <!-- Notes / CP1 Lab # -->
+                                    <td>
+                                        <input type="text" class="form-control form-control-sm bench-input col-notes" 
+                                               name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" 
+                                               value="{{ drum.notes or '' }}" placeholder="CP1 Lab # / Notes">
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- ================================================================= -->
+            <!-- 2. COMPLIANCE FINGERPRINT with VOC TEST (1-in-10 Rule)            -->
+            <!-- ================================================================= -->
+            {% if voc_fp_drums %}
+            <div class="card shadow-sm mb-4 border-0 glass-card">
+                <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-voc">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-white text-dark fw-bold fs-6">TIER 2</span>
+                        <h5 class="mb-0 fw-bold">2. COMPLIANCE FINGERPRINT with VOC TEST (1-in-10 Rule)</h5>
+                    </div>
+                    <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ voc_fp_drums|length }} Samples</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 text-nowrap">
+                            <thead class="table-sticky-header">
+                                <tr>
+                                    <th class="sticky-col-sample">Sample #</th>
+                                    <th class="sticky-col-drum">Drum ID</th>
+                                    <th style="min-width: 140px;">Profile</th>
+                                    <th style="min-width: 85px;">Code</th>
+                                    <th style="min-width: 130px;">Tests Required</th>
+                                    <th style="min-width: 135px;">FP Result</th>
+                                    <th style="min-width: 145px;">pH Result</th>
+                                    <th style="min-width: 155px;">VOC Result</th>
+                                    <th style="min-width: 220px;">Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for drum in voc_fp_drums %}
+                                <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
+                                    <!-- Sticky Sample # -->
+                                    <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
+                                        {{ drum.sample_num or ('#' ~ loop.index) }}
+                                        <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
+                                    </td>
+
+                                    <!-- Sticky Drum ID -->
+                                    <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">
+                                        {{ drum.drum_id }}
+                                    </td>
+
+                                    <!-- Profile + 1-Click Apply to Batch -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <span class="fw-bold text-primary">{{ drum.profile }}</span>
+                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" 
+                                                    title="Apply this drum's test results to all drums with profile {{ drum.profile }} in this load"
+                                                    onclick="applyToBatch('{{ drum.id }}', '{{ drum.profile }}')">
+                                                ⚡ Batch
+                                            </button>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ drum.manifest }}</small>
+                                    </td>
+
+                                    <!-- Waste Code -->
+                                    <td>
+                                        <span class="badge bg-secondary">{{ drum.waste_code or drum.win_code or '-' }}</span>
+                                    </td>
+
+                                    <!-- Tests Required -->
+                                    <td>
+                                        <span class="badge bg-warning text-dark fw-bold">{{ drum.tests_required or 'VOC TEST' }}</span>
+                                    </td>
+
+                                    <!-- Flashpoint Result -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                            <input type="text" class="form-control form-control-sm bench-input col-fp" 
+                                                   name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" 
+                                                   value="{{ drum.flashpoint or '' }}" placeholder=">200">
+                                        </div>
+                                        <div class="d-flex gap-1">
+                                            <span class="quick-pill text-success" onclick="setFieldValue('fp_{{ drum.id }}', '>200')">&gt;200</span>
+                                            <span class="quick-pill text-warning" onclick="setFieldValue('fp_{{ drum.id }}', '140-200')">140-200</span>
+                                            <span class="quick-pill text-danger" onclick="setFieldValue('fp_{{ drum.id }}', '<140')">&lt;140</span>
+                                        </div>
+                                    </td>
+
+                                    <!-- pH Result with Live Out-of-Spec Warning -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
+                                                   class="form-control form-control-sm bench-input col-ph" 
+                                                   name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" 
+                                                   value="{{ drum.ph_result if drum.ph_result is not none else '' }}" 
+                                                   data-ph-min="{{ drum.ph_min if drum.ph_min is not none else 2.0 }}" 
+                                                   data-ph-max="{{ drum.ph_max if drum.ph_max is not none else 12.5 }}" 
+                                                   oninput="validateRow('{{ drum.id }}')" placeholder="pH">
+                                            <span class="quick-pill text-primary" onclick="setFieldValue('ph_{{ drum.id }}', '7.0'); validateRow('{{ drum.id }}');">7.0</span>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
+                                            Limits: {{ drum.ph_min or 2.0 }} - {{ drum.ph_max or 12.5 }}
+                                        </small>
+                                        <div class="out-of-spec-badge" id="ph-alert-{{ drum.id }}"></div>
+                                    </td>
+
+                                    <!-- VOC Result (ppm or Pass/Fail) -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
+                                                   class="form-control form-control-sm bench-input col-voc" 
+                                                   name="voc_{{ drum.id }}" id="voc_{{ drum.id }}" 
+                                                   value="{{ drum.voc_result if drum.voc_result is not none else '' }}" 
+                                                   oninput="validateRow('{{ drum.id }}')" placeholder="ppm">
+                                            <span class="quick-pill text-success" onclick="setFieldValue('voc_{{ drum.id }}', '0'); validateRow('{{ drum.id }}');">Pass</span>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
+                                            Permit: &le;50 ppm
+                                        </small>
+                                        <div class="voc-warning-badge" id="voc-alert-{{ drum.id }}"></div>
+                                    </td>
+
+                                    <!-- Notes -->
+                                    <td>
+                                        <input type="text" class="form-control form-control-sm bench-input col-notes" 
+                                               name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" 
+                                               value="{{ drum.notes or '' }}" placeholder="Optional notes">
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- ================================================================= -->
+            <!-- 3. STANDARD FINGERPRINT ONLY (No VOC Required)                   -->
+            <!-- ================================================================= -->
+            {% if standard_drums %}
+            <div class="card shadow-sm mb-4 border-0 glass-card">
+                <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-standard">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-white text-dark fw-bold fs-6">TIER 3</span>
+                        <h5 class="mb-0 fw-bold">3. STANDARD FINGERPRINT ONLY (No VOC Required)</h5>
+                    </div>
+                    <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ standard_drums|length }} Samples</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 text-nowrap">
+                            <thead class="table-sticky-header">
+                                <tr>
+                                    <th class="sticky-col-sample">Sample #</th>
+                                    <th class="sticky-col-drum">Drum ID</th>
+                                    <th style="min-width: 140px;">Profile</th>
+                                    <th style="min-width: 85px;">Code</th>
+                                    <th style="min-width: 130px;">Tests Required</th>
+                                    <th style="min-width: 135px;">FP Result</th>
+                                    <th style="min-width: 145px;">pH Result</th>
+                                    <th style="min-width: 250px;">Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for drum in standard_drums %}
+                                <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
+                                    <!-- Sticky Sample # -->
+                                    <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
+                                        {{ drum.sample_num or ('#' ~ loop.index) }}
+                                        <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
+                                    </td>
+
+                                    <!-- Sticky Drum ID -->
+                                    <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">
+                                        {{ drum.drum_id }}
+                                    </td>
+
+                                    <!-- Profile + 1-Click Apply to Batch -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <span class="fw-bold text-primary">{{ drum.profile }}</span>
+                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" 
+                                                    title="Apply this drum's test results to all drums with profile {{ drum.profile }} in this load"
+                                                    onclick="applyToBatch('{{ drum.id }}', '{{ drum.profile }}')">
+                                                ⚡ Batch
+                                            </button>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ drum.manifest }}</small>
+                                    </td>
+
+                                    <!-- Waste Code -->
+                                    <td>
+                                        <span class="badge bg-secondary">{{ drum.waste_code or drum.win_code or '-' }}</span>
+                                    </td>
+
+                                    <!-- Tests Required -->
+                                    <td>
+                                        <span class="badge bg-success text-white fw-bold">FINGERPRINT</span>
+                                    </td>
+
+                                    <!-- Flashpoint Result -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                            <input type="text" class="form-control form-control-sm bench-input col-fp" 
+                                                   name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" 
+                                                   value="{{ drum.flashpoint or '' }}" placeholder=">200">
+                                        </div>
+                                        <div class="d-flex gap-1">
+                                            <span class="quick-pill text-success" onclick="setFieldValue('fp_{{ drum.id }}', '>200')">&gt;200</span>
+                                            <span class="quick-pill text-warning" onclick="setFieldValue('fp_{{ drum.id }}', '140-200')">140-200</span>
+                                            <span class="quick-pill text-danger" onclick="setFieldValue('fp_{{ drum.id }}', '<140')">&lt;140</span>
+                                        </div>
+                                    </td>
+
+                                    <!-- pH Result with Live Out-of-Spec Warning -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
+                                                   class="form-control form-control-sm bench-input col-ph" 
+                                                   name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" 
+                                                   value="{{ drum.ph_result if drum.ph_result is not none else '' }}" 
+                                                   data-ph-min="{{ drum.ph_min if drum.ph_min is not none else 2.0 }}" 
+                                                   data-ph-max="{{ drum.ph_max if drum.ph_max is not none else 12.5 }}" 
+                                                   oninput="validateRow('{{ drum.id }}')" placeholder="pH">
+                                            <span class="quick-pill text-primary" onclick="setFieldValue('ph_{{ drum.id }}', '7.0'); validateRow('{{ drum.id }}');">7.0</span>
+                                        </div>
+                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
+                                            Limits: {{ drum.ph_min or 2.0 }} - {{ drum.ph_max or 12.5 }}
+                                        </small>
+                                        <div class="out-of-spec-badge" id="ph-alert-{{ drum.id }}"></div>
+                                    </td>
+
+                                    <!-- Notes -->
+                                    <td>
+                                        <input type="text" class="form-control form-control-sm bench-input col-notes" 
+                                               name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" 
+                                               value="{{ drum.notes or '' }}" placeholder="Optional notes">
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- ================================================================= -->
+            <!-- FIXED BOTTOM ACTION BAR (Save & Status Always in Reach)           -->
+            <!-- ================================================================= -->
+            <div class="fixed-bottom-bar d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-3">
+                    <div>
+                        <div class="fw-bold fs-6 text-dark" id="bottom-progress-text">
+                            Drums Analyzed: <span id="analyzed-count">0</span> / {{ total_count }}
+                        </div>
+                        <div class="progress" style="width: 180px; height: 6px;">
+                            <div class="progress-bar bg-success" id="bottom-progress-bar" role="progressbar" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                    <div id="safety-status-badge">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                            <i class="bi bi-shield-check me-1"></i>All Specs Normal
+                        </span>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                    <button type="submit" id="save-btn" class="btn btn-success btn-touch fw-bold px-4 px-md-5 shadow fs-5">
+                        <i class="bi bi-floppy me-2"></i>Save Lab Results
+                    </button>
+                </div>
+            </div>
+
+        </form>
+    </div>
+
+    <!-- Bootstrap 5 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // Set input value cleanly and trigger input event
+        function setFieldValue(elementId, val) {
+            const el = document.getElementById(elementId);
+            if (el) {
+                el.value = val;
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                updateProgress();
+            }
+        }
+
+        // Validate pH and VOC out-of-spec tolerances
+        function validateRow(drumId) {
+            const phInput = document.getElementById('ph_' + drumId);
+            const phAlert = document.getElementById('ph-alert-' + drumId);
+            const vocInput = document.getElementById('voc_' + drumId);
+            const vocAlert = document.getElementById('voc-alert-' + drumId);
+
+            // 1. pH Check
+            if (phInput && phAlert) {
+                const valStr = phInput.value.trim();
+                const min = parseFloat(phInput.getAttribute('data-ph-min') || '2.0');
+                const max = parseFloat(phInput.getAttribute('data-ph-max') || '12.5');
+
+                if (valStr !== '') {
+                    const val = parseFloat(valStr);
+                    if (!isNaN(val)) {
+                        if (val < min || val > max) {
+                            phInput.classList.add('is-invalid');
+                            phAlert.innerHTML = `⚠️ Out of Spec (${min} - ${max})`;
+                        } else {
+                            phInput.classList.remove('is-invalid');
+                            phAlert.innerHTML = '';
+                        }
+                    } else {
+                        phInput.classList.remove('is-invalid');
+                        phAlert.innerHTML = '';
+                    }
+                } else {
+                    phInput.classList.remove('is-invalid');
+                    phAlert.innerHTML = '';
+                }
+            }
+
+            // 2. VOC Check
+            if (vocInput && vocAlert) {
+                const vocStr = vocInput.value.trim();
+                if (vocStr !== '') {
+                    const voc = parseFloat(vocStr);
+                    if (!isNaN(voc)) {
+                        if (voc > 500) {
+                            vocInput.classList.add('is-invalid');
+                            vocAlert.className = 'voc-warning-badge text-danger fw-bold';
+                            vocAlert.innerHTML = `🚨 >500 ppm Alert`;
+                        } else if (voc > 50) {
+                            vocInput.classList.remove('is-invalid');
+                            vocAlert.className = 'voc-warning-badge text-warning fw-bold';
+                            vocAlert.innerHTML = `⚠️ >50 ppm Trigger`;
+                        } else {
+                            vocInput.classList.remove('is-invalid');
+                            vocAlert.innerHTML = '';
+                        }
+                    } else {
+                        vocInput.classList.remove('is-invalid');
+                        vocAlert.innerHTML = '';
+                    }
+                } else {
+                    vocInput.classList.remove('is-invalid');
+                    vocAlert.innerHTML = '';
+                }
+            }
+
+            updateProgress();
+        }
+
+        // 1-Click Apply to Profile Batch
+        function applyToBatch(sourceDrumId, profile) {
+            const sourceFp = document.getElementById('fp_' + sourceDrumId)?.value || '';
+            const sourcePh = document.getElementById('ph_' + sourceDrumId)?.value || '';
+            const sourceVoc = document.getElementById('voc_' + sourceDrumId)?.value || '';
+            const sourceNotes = document.getElementById('notes_' + sourceDrumId)?.value || '';
+
+            const matchingRows = document.querySelectorAll(`tr.bench-row[data-profile="${profile}"]`);
+            let countApplied = 0;
+
+            matchingRows.forEach(row => {
+                const rowId = row.id.replace('row-', '');
+                if (rowId === String(sourceDrumId)) return; // Don't re-copy source
+
+                const fpEl = document.getElementById('fp_' + rowId);
+                const phEl = document.getElementById('ph_' + rowId);
+                const vocEl = document.getElementById('voc_' + rowId);
+                const notesEl = document.getElementById('notes_' + rowId);
+
+                if (fpEl && sourceFp) fpEl.value = sourceFp;
+                if (phEl && sourcePh) phEl.value = sourcePh;
+                if (vocEl && sourceVoc) vocEl.value = sourceVoc;
+                if (notesEl && sourceNotes) notesEl.value = sourceNotes;
+
+                validateRow(rowId);
+
+                // Add visual cascade animation
+                row.classList.remove('cascade-flash');
+                void row.offsetWidth; // Force CSS reflow
+                row.classList.add('cascade-flash');
+                countApplied++;
+            });
+
+            updateProgress();
+        }
+
+        // Global Pre-fill standard FP defaults for un-entered rows
+        function prefillStandardFingerprints() {
+            if (!confirm("Pre-fill empty rows with standard defaults (>200 Flashpoint & 7.0 pH)?")) return;
+
+            document.querySelectorAll('tr.bench-row').forEach(row => {
+                const drumId = row.id.replace('row-', '');
+                const fpEl = document.getElementById('fp_' + drumId);
+                const phEl = document.getElementById('ph_' + drumId);
+
+                if (fpEl && !fpEl.value.trim()) fpEl.value = '>200';
+                if (phEl && !phEl.value.trim()) phEl.value = '7.0';
+                validateRow(drumId);
+            });
+
+            updateProgress();
+        }
+
+        // Update live bottom bar progress & alerts counter
+        function updateProgress() {
+            const allRows = document.querySelectorAll('tr.bench-row');
+            let completed = 0;
+            let total = allRows.length;
+            let outOfSpecCount = 0;
+
+            allRows.forEach(row => {
+                const drumId = row.id.replace('row-', '');
+                const phVal = document.getElementById('ph_' + drumId)?.value.trim() || '';
+                const fpVal = document.getElementById('fp_' + drumId)?.value.trim() || '';
+
+                if (phVal || fpVal) {
+                    completed++;
+                }
+
+                if (row.querySelector('.is-invalid')) {
+                    outOfSpecCount++;
+                }
+            });
+
+            const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+            const analyzedCounter = document.getElementById('analyzed-count');
+            if (analyzedCounter) analyzedCounter.textContent = completed;
+
+            const kpiProgress = document.getElementById('kpi-progress');
+            if (kpiProgress) kpiProgress.textContent = `${completed} / ${total} Tested (${pct}%)`;
+
+            const progressBar = document.getElementById('bottom-progress-bar');
+            if (progressBar) progressBar.style.width = pct + '%';
+
+            const safetyBadge = document.getElementById('safety-status-badge');
+            if (safetyBadge) {
+                if (outOfSpecCount > 0) {
+                    safetyBadge.innerHTML = `<span class="badge bg-danger text-white px-2 py-1"><i class="bi bi-exclamation-triangle me-1"></i>${outOfSpecCount} Out-of-Spec Alert(s)</span>`;
+                } else {
+                    safetyBadge.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="bi bi-shield-check me-1"></i>All Specs Normal</span>`;
+                }
+            }
+        }
+
+        // Hands-Free Excel Navigation (Enter or Down Arrow moves down the column)
+        document.addEventListener('keydown', function(e) {
+            const active = document.activeElement;
+            if (!active || !active.classList.contains('bench-input')) return;
+
+            const isDown = e.key === 'ArrowDown' || e.key === 'Enter';
+            const isUp = e.key === 'ArrowUp';
+
+            if (!isDown && !isUp) return;
+
+            // Determine column type
+            let colClass = '';
+            if (active.classList.contains('col-fp')) colClass = 'col-fp';
+            else if (active.classList.contains('col-ph')) colClass = 'col-ph';
+            else if (active.classList.contains('col-voc')) colClass = 'col-voc';
+            else if (active.classList.contains('col-notes')) colClass = 'col-notes';
+
+            if (!colClass) return;
+
+            e.preventDefault(); // Prevent accidental form submit on Enter
+
+            const inputs = Array.from(document.querySelectorAll('.' + colClass));
+            const currentIndex = inputs.indexOf(active);
+
+            if (isDown && currentIndex < inputs.length - 1) {
+                inputs[currentIndex + 1].focus();
+                if (typeof inputs[currentIndex + 1].select === 'function') {
+                    inputs[currentIndex + 1].select();
+                }
+            } else if (isUp && currentIndex > 0) {
+                inputs[currentIndex - 1].focus();
+                if (typeof inputs[currentIndex - 1].select === 'function') {
+                    inputs[currentIndex - 1].select();
+                }
+            }
+        });
+
+        // Initialize validations on load
+        window.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('tr.bench-row').forEach(row => {
+                const drumId = row.id.replace('row-', '');
+                validateRow(drumId);
+            });
+            updateProgress();
+        });
+    </script>
+</body>
+</html>

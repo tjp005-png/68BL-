@@ -1,170 +1,206 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Drum Lab Dashboard - Active Packets</title>
-    <!-- Google Fonts Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f4f6f9;
-            color: #333;
-        }
-        .ch-red-bg { 
-            background: linear-gradient(135deg, #970000 0%, #c10000 100%) !important; 
-            color: white; 
-        }
-        .ch-dark-red-border { 
-            border-bottom: 4px solid #5a0000; 
-        }
-        .glass-card {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 12px;
-            border: 1px solid rgba(0, 0, 0, 0.08);
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
-        }
-        .table-row-clickable {
-            transition: background-color 0.2s ease;
-        }
-        .table-row-clickable:hover {
-            background-color: #f1f3f5;
-        }
-    </style>
-</head>
-<body class="bg-light">
-
-    <div class="container-fluid mt-4 px-5">
-        
-        <!-- Header Card -->
-        <div class="card shadow mb-4 border-0">
-            <div class="card-header text-white d-flex justify-content-between align-items-center ch-red-bg ch-dark-red-border" style="border-radius: 12px 12px 0 0;">
-                <div class="d-flex align-items-center">
-                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
-                    <h2 class="mb-0 fw-bold">🧪 DRUM SAMPLING LAB QUEUE</h2>
-                </div>
-                <div>
-                    <a href="/chemist" class="btn btn-outline-light fw-bold shadow-sm me-2">🚚 Bulk Truck Lab</a>
-                    <a href="/" class="btn btn-light fw-bold shadow-sm text-dark">⬅️ Hub</a>
-                </div>
-            </div>
-        </div>
-
-        <!-- Barcode Scanner Check-In Card -->
-        <div class="card shadow-sm mb-4 border-primary border-2 glass-card">
-            <div class="card-body p-4 text-center" style="background-color: #f0f4f8; border-radius: 10px;">
-                <h5 class="fw-bold text-dark mb-3">🔫 Barcode Scanner Check-In</h5>
-                <div id="scan-alert-container"></div>
-                <form onsubmit="return false;" class="d-flex justify-content-center">
-                    <input type="text" id="barcodeScanner" class="form-control form-control-lg border-primary shadow-sm text-center fw-bold text-uppercase" 
-                           placeholder="Scan or Type Drum ID and press Enter..." 
-                           style="max-width: 600px; font-size: 1.5rem; letter-spacing: 2px;" autofocus autocomplete="off">
-                </form>
-                <small class="text-muted mt-2 d-block">Scanning a drum automatically marks it as <strong>RECEIVED</strong> in the database.</small>
-            </div>
-        </div>
-
-        {% if not jobs %}
-            <div class="alert alert-success text-center shadow-sm fs-4 fw-bold py-5 mt-4 border-0 rounded-3">
-                🎉 No pending drum packets in the queue! The lab is fully caught up.
-            </div>
-        {% endif %}
-
-        {% if jobs %}
-        <!-- Active Packets Card -->
-        <div class="card shadow glass-card">
-            <div class="card-header bg-dark text-white py-3">
-                <h4 class="mb-0 fw-bold">Active Sampling Packets</h4>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table align-middle mb-0 text-nowrap">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Load Number (Job ID)</th>
-                                <th>Total Samples</th>
-                                <th>Status Breakdown</th>
-                                <th class="text-end px-4">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for job in jobs %}
-                            <tr class="table-row-clickable">
-                                <td class="fw-bold text-dark fs-5">{{ job.job_id }}</td>
-                                <td>
-                                    <span class="badge bg-secondary fs-6">{{ job.total_samples }} Samples</span>
-                                </td>
-                                <td>
-                                    <span class="badge bg-warning text-dark me-2">{{ job.pending_samples }} Pending Check-in</span>
-                                    <span class="badge bg-info text-dark">{{ job.received_samples }} Received (At Lab)</span>
-                                </td>
-                                <td class="text-end px-4">
-                                    <a href="/chemist/drums/bulk/{{ job.job_id }}" class="btn btn-primary fw-bold shadow-sm">
-                                        🧪 Open Bulk Entry Grid
-                                    </a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-        {% endif %}
-    </div>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        document.getElementById('barcodeScanner').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault(); 
-                let scannedId = this.value.trim().toUpperCase();
-                this.value = ''; 
-                if (!scannedId) return;
-
-                const alertContainer = document.getElementById('scan-alert-container');
-                alertContainer.innerHTML = ''; // Clear old alerts
-
-                fetch('/api/chemist/check_in_drum', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ drum_id: scannedId })
-                })
-                .then(response => {
-                    if (!response.ok) {
-                        return response.json().then(err => { throw err; });
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    if (data.success) {
-                        alertContainer.innerHTML = `
-                            <div class="alert alert-success alert-dismissible fade show fw-bold shadow-sm" role="alert">
-                                ✅ SUCCESS: Drum [ ${scannedId} ] checked in under Load [ ${data.job_id} ]!
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                            </div>
-                        `;
-                        // Reload the page after a brief delay to update counts
-                        setTimeout(() => { window.location.reload(); }, 1200);
-                    }
-                })
-                .catch(err => {
-                    const errMsg = err.error || "Network error. Please try again.";
-                    alertContainer.innerHTML = `
-                        <div class="alert alert-danger alert-dismissible fade show fw-bold shadow-sm" role="alert">
-                            ⚠️ ERROR: ${errMsg}
-                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                        </div>
-                    `;
-                });
-            }
-        });
-    </script>
-</body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drum Lab Dashboard - Active Packets</title>
+    <!-- Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f6f9;
+            color: #333;
+        }
+        .ch-red-bg { 
+            background: linear-gradient(135deg, #970000 0%, #c10000 100%) !important; 
+            color: white; 
+        }
+        .ch-dark-red-border { 
+            border-bottom: 4px solid #5a0000; 
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+        }
+        .table-row-clickable {
+            transition: background-color 0.2s ease;
+        }
+        .table-row-clickable:hover {
+            background-color: #f1f3f5;
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+    <div class="container-fluid mt-4 px-5">
+        
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show fw-bold shadow-sm mb-4" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+        
+        <!-- Header Card -->
+        <div class="card shadow mb-4 border-0">
+            <div class="card-header text-white d-flex justify-content-between align-items-center ch-red-bg ch-dark-red-border" style="border-radius: 12px 12px 0 0;">
+                <div class="d-flex align-items-center">
+                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
+                    <h2 class="mb-0 fw-bold">🧪 DRUM SAMPLING LAB QUEUE</h2>
+                </div>
+                <div>
+                    <a href="/chemist" class="btn btn-outline-light fw-bold shadow-sm me-2">🚚 Bulk Truck Lab</a>
+                    <a href="/" class="btn btn-light fw-bold shadow-sm text-dark">⬅️ Hub</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barcode Scanner Check-In Card -->
+        <div class="card shadow-sm mb-4 border-primary border-2 glass-card">
+            <div class="card-body p-4 text-center" style="background-color: #f0f4f8; border-radius: 10px;">
+                <h5 class="fw-bold text-dark mb-3">🔫 Barcode Scanner Check-In</h5>
+                <div id="scan-alert-container"></div>
+                <form onsubmit="return false;" class="d-flex justify-content-center">
+                    <input type="text" id="barcodeScanner" class="form-control form-control-lg border-primary shadow-sm text-center fw-bold text-uppercase" 
+                           placeholder="Scan or Type Drum ID and press Enter..." 
+                           style="max-width: 600px; font-size: 1.5rem; letter-spacing: 2px;" autofocus autocomplete="off">
+                </form>
+                <small class="text-muted mt-2 d-block">Scanning a drum automatically marks it as <strong>RECEIVED</strong> in the database.</small>
+            </div>
+        </div>
+
+        {% if not jobs %}
+            <div class="alert alert-success text-center shadow-sm fs-4 fw-bold py-5 mt-4 border-0 rounded-3">
+                🎉 No pending drum packets in the queue! The lab is fully caught up.
+            </div>
+        {% endif %}
+
+        {% if jobs %}
+        <!-- Active Packets Card -->
+        <div class="card shadow glass-card">
+            <div class="card-header bg-dark text-white py-3">
+                <h4 class="mb-0 fw-bold">Active Sampling Packets</h4>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0 text-nowrap">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Load Number (Job ID)</th>
+                                <th>Total Samples</th>
+                                <th>Status Breakdown</th>
+                                <th class="text-end px-4">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for job in jobs %}
+                            <tr class="table-row-clickable">
+                                <td class="fw-bold text-dark fs-5">
+                                    {{ job.job_id }}
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary fs-6">{{ job.total_samples }} Samples</span>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        {% if job.percent_complete == 100 %}
+                                            <span class="badge bg-success fs-6"><i class="bi bi-check-circle me-1"></i>100% Tested (Ready for WIN Coding)</span>
+                                        {% elif job.completed_samples and job.completed_samples > 0 %}
+                                            <span class="badge bg-primary fs-6">{{ job.completed_samples }}/{{ job.total_samples }} Tested ({{ job.percent_complete }}%)</span>
+                                        {% endif %}
+                                        
+                                        {% if job.received_samples and job.received_samples > 0 %}
+                                            <span class="badge bg-info text-dark">{{ job.received_samples }} At Bench</span>
+                                        {% endif %}
+
+                                        {% if job.pending_samples and job.pending_samples > 0 %}
+                                            <span class="badge bg-warning text-dark">{{ job.pending_samples }} Pending Check-in</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="progress" style="height: 6px; max-width: 280px;">
+                                        <div class="progress-bar bg-success" role="progressbar" style="width: {{ job.percent_complete }}%;" aria-valuenow="{{ job.percent_complete }}" aria-valuemin="0" aria-valuemax="100"></div>
+                                    </div>
+                                </td>
+                                <td class="text-end px-4">
+                                    {% if job.percent_complete == 100 %}
+                                        <a href="/chemist/drums/bulk/{{ job.job_id }}" class="btn btn-outline-success fw-bold shadow-sm">
+                                            🔍 Review / Edit Results
+                                        </a>
+                                    {% else %}
+                                        <a href="/chemist/drums/bulk/{{ job.job_id }}" class="btn btn-primary fw-bold shadow-sm">
+                                            🧪 Open Bench Grid
+                                        </a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('barcodeScanner').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault(); 
+                let scannedId = this.value.trim().toUpperCase();
+                this.value = ''; 
+                if (!scannedId) return;
+
+                const alertContainer = document.getElementById('scan-alert-container');
+                alertContainer.innerHTML = ''; // Clear old alerts
+
+                fetch('/api/chemist/check_in_drum', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ drum_id: scannedId })
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        return response.json().then(err => { throw err; });
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    if (data.success) {
+                        alertContainer.innerHTML = `
+                            <div class="alert alert-success alert-dismissible fade show fw-bold shadow-sm" role="alert">
+                                ✅ SUCCESS: Drum [ ${scannedId} ] checked in under Load [ ${data.job_id} ]!
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
+                        `;
+                        // Reload the page after a brief delay to update counts
+                        setTimeout(() => { window.location.reload(); }, 1200);
+                    }
+                })
+                .catch(err => {
+                    const errMsg = err.error || "Network error. Please try again.";
+                    alertContainer.innerHTML = `
+                        <div class="alert alert-danger alert-dismissible fade show fw-bold shadow-sm" role="alert">
+                            ⚠️ ERROR: ${errMsg}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    `;
+                });
+            }
+        });
+    </script>
+</body>
 </html>
