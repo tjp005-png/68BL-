@@ -1,6 +1,7 @@
 import unittest
 import sqlite3
 import os
+import json
 from contextlib import closing
 
 # Use test environment isolation
@@ -20,10 +21,11 @@ class TestChemistDrumEntry(unittest.TestCase):
         with closing(get_db_connection()) as conn:
             # Clean up and seed test drum lab queue
             conn.execute("DELETE FROM drum_lab_queue WHERE job_id = 'TEST_JOB_BENCH'")
+            conn.execute("DELETE FROM voc_analyzer_logs WHERE profile_number IN ('PROF_CP1', 'PROF_VOC', 'PROF_STD')")
             conn.execute('''
                 INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, tests_required, status, sample_num, waste_code)
                 VALUES 
-                ('TEST_JOB_BENCH', 'DRUM-001', 'PROF_CP1', 'MAN-101', 'CP1 RECERT VOC', 'PENDING', '#1', 'CBP-1'),
+                ('TEST_JOB_BENCH', 'DRUM-001', 'PROF_CP1', 'MAN-101', 'NEW PROFILE CP1 VOC', 'PENDING', '#1', 'CBP-1'),
                 ('TEST_JOB_BENCH', 'DRUM-002', 'PROF_VOC', 'MAN-101', 'VOC TEST 1-IN-10', 'PENDING', '#2', 'CNOS'),
                 ('TEST_JOB_BENCH', 'DRUM-003', 'PROF_STD', 'MAN-101', 'FingerPrint', 'PENDING', '#3', 'CBP-1'),
                 ('TEST_JOB_BENCH', 'DRUM-004', 'PROF_STD', 'MAN-101', 'FingerPrint', 'PENDING', '#4', 'CBP-1')
@@ -33,6 +35,7 @@ class TestChemistDrumEntry(unittest.TestCase):
     def tearDown(self):
         with closing(get_db_connection()) as conn:
             conn.execute("DELETE FROM drum_lab_queue WHERE job_id = 'TEST_JOB_BENCH'")
+            conn.execute("DELETE FROM voc_analyzer_logs WHERE profile_number IN ('PROF_CP1', 'PROF_VOC', 'PROF_STD')")
             conn.commit()
 
     def test_01_chemist_dashboard_shows_pending_drum_counter(self):
@@ -46,31 +49,88 @@ class TestChemistDrumEntry(unittest.TestCase):
         self.assertIn(b'TEST_JOB_BENCH', res.data)
         self.assertIn(b'4 Samples', res.data)
 
-    def test_03_bulk_grid_segments_into_three_tiers_and_ipad_attrs(self):
+    def test_03_knuckle_tapper_hood_mode_and_table_overview_render(self):
         res = self.client.get('/chemist/drums/bulk/TEST_JOB_BENCH')
         self.assertEqual(res.status_code, 200)
         html = res.data.decode('utf-8')
         
-        # Verify 3 tiered headers
-        self.assertIn('1. NEW PROFILE & RECERTIFICATION', html)
-        self.assertIn('2. COMPLIANCE FINGERPRINT with VOC TEST', html)
+        # Verify Hood Mode (Knuckle Tapper) elements
+        self.assertIn('Jar-by-Jar Hood Mode', html)
+        self.assertIn('Table Overview (3 Tiers)', html)
+        self.assertIn('SAVE &amp; NEXT JAR', html)
+        self.assertIn('PASS (&gt;140&deg;F)', html)
+        self.assertIn('FAIL (&lt;140&deg;F)', html)
+        self.assertIn('N/A (Solid)', html)
+        self.assertIn('passAllRemainingFingerprints', html)
+        
+        # Verify 3 tiered headers in Table Overview
+        self.assertIn('1. NEW PROFILE (VOC GC) &amp; RECERTIFICATION (VOC ANALYZER)', html)
+        self.assertIn('2. COMPLIANCE FINGERPRINT with VOC ANALYZER (1-in-10 Rule)', html)
         self.assertIn('3. STANDARD FINGERPRINT ONLY', html)
         
-        # Verify Sample # and Drum ID
+        # Verify Sample # and Drum IDs in DRUMS_DATA JSON & Table
         self.assertIn('#1', html)
         self.assertIn('DRUM-001', html)
         self.assertIn('DRUM-002', html)
         self.assertIn('DRUM-003', html)
         self.assertIn('DRUM-004', html)
-        
-        # Verify iPad optimization: inputmode="decimal" and sticky classes
-        self.assertIn('inputmode="decimal"', html)
-        self.assertIn('sticky-col-sample', html)
-        self.assertIn('sticky-col-drum', html)
-        self.assertIn('fixed-bottom-bar', html)
-        self.assertIn('applyToBatch', html)
 
-    def test_04_submit_results_persists_and_redirects_to_chemist_drums(self):
+    def test_04_api_save_single_drum_and_batch_profile_sync(self):
+        with closing(get_db_connection()) as conn:
+            r1 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-001'").fetchone()
+            r2 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-002'").fetchone()
+            r3 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-003'").fetchone()
+            r4 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-004'").fetchone()
+
+        # 1. Save Liquid VOC Jar (#2 - CNOS) with pH 7.0, Flash PASS (>140), VOC Analyzer 12.5 ppm
+        res_liq = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r2['id'],
+            'ph_result': '7.0',
+            'flashpoint': '>140 (PASS)',
+            'voc_result': '12.5',
+            'voc_mode': 'ANALYZER',
+            'status': 'COMPLETED',
+            'notes': 'Liquid VOC Pass'
+        })
+        self.assertEqual(res_liq.status_code, 200)
+        data_liq = res_liq.get_json()
+        self.assertTrue(data_liq['success'])
+
+        # 2. Batch Save Solid Standard Fingerprint Profile (DRUM-003 & DRUM-004) with pH='N/A' and Flash='N/A - Solid'
+        res_batch = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_ids': [r3['id'], r4['id']],
+            'ph_result': 'N/A',
+            'flashpoint': 'N/A - Solid',
+            'voc_result': '',
+            'status': 'COMPLETED',
+            'notes': '[Solid Debris] Match'
+        })
+        self.assertEqual(res_batch.status_code, 200)
+        data_batch = res_batch.get_json()
+        self.assertTrue(data_batch['success'])
+        self.assertEqual(len(data_batch['saved_ids']), 2)
+
+        with closing(get_db_connection()) as conn:
+            d2 = conn.execute("SELECT * FROM drum_lab_queue WHERE id = ?", (r2['id'],)).fetchone()
+            d3 = conn.execute("SELECT * FROM drum_lab_queue WHERE id = ?", (r3['id'],)).fetchone()
+            d4 = conn.execute("SELECT * FROM drum_lab_queue WHERE id = ?", (r4['id'],)).fetchone()
+            voc_log = conn.execute("SELECT * FROM voc_analyzer_logs WHERE profile_number = 'PROF_VOC'").fetchone()
+
+            self.assertEqual(d2['ph_result'], 7.0)
+            self.assertEqual(d2['flashpoint'], '>140 (PASS)')
+            self.assertEqual(d2['voc_result'], 12.5)
+            self.assertEqual(d2['status'], 'COMPLETED')
+            self.assertIsNotNone(voc_log)
+            self.assertEqual(voc_log['voc_analyzer_value'], 12.5)
+
+            self.assertIsNone(d3['ph_result'])
+            self.assertEqual(d3['flashpoint'], 'N/A - Solid')
+            self.assertEqual(d3['status'], 'COMPLETED')
+            self.assertEqual(d4['status'], 'COMPLETED')
+
+    def test_05_bulk_table_submit_persists_and_redirects_to_chemist_drums(self):
         with closing(get_db_connection()) as conn:
             row1 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-001'").fetchone()
             row2 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-003'").fetchone()
@@ -80,33 +140,31 @@ class TestChemistDrumEntry(unittest.TestCase):
             'drum_db_id': [str(row1['id']), str(row2['id'])],
             f'ph_{row1["id"]}': '7.4',
             f'voc_{row1["id"]}': '2.1',
-            f'flashpoint_{row1["id"]}': '>200',
+            f'flashpoint_{row1["id"]}': '>140 (PASS)',
             f'notes_{row1["id"]}': 'CP1 pass',
             f'status_{row1["id"]}': 'COMPLETED',
             
             f'ph_{row2["id"]}': '6.8',
-            f'flashpoint_{row2["id"]}': '>200',
+            f'flashpoint_{row2["id"]}': 'N/A - Solid',
             f'notes_{row2["id"]}': 'Fingerprint routine'
         }
         
         res = self.client.post('/chemist/drums/bulk/submit', data=post_data, follow_redirects=False)
-        # Verify redirect is to /chemist/drums, NOT /stu/hub
         self.assertEqual(res.status_code, 302)
         self.assertIn('/chemist/drums', res.headers['Location'])
         
-        # Check database persistence
         with closing(get_db_connection()) as conn:
             d1 = conn.execute("SELECT * FROM drum_lab_queue WHERE id = ?", (row1['id'],)).fetchone()
             d2 = conn.execute("SELECT * FROM drum_lab_queue WHERE id = ?", (row2['id'],)).fetchone()
             
             self.assertEqual(d1['ph_result'], 7.4)
             self.assertEqual(d1['voc_result'], 2.1)
-            self.assertEqual(d1['flashpoint'], '>200')
+            self.assertEqual(d1['flashpoint'], '>140 (PASS)')
             self.assertEqual(d1['notes'], 'CP1 pass')
             self.assertEqual(d1['status'], 'COMPLETED')
             
             self.assertEqual(d2['ph_result'], 6.8)
-            self.assertEqual(d2['flashpoint'], '>200')
+            self.assertEqual(d2['flashpoint'], 'N/A - Solid')
             self.assertEqual(d2['status'], 'COMPLETED')
 
 if __name__ == '__main__':

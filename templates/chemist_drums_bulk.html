@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-    <title>Chemist Bench Entry - Load {{ job_id }}</title>
+    <title>Chemist Hood & Bench Entry - Load {{ job_id }}</title>
     <!-- Google Fonts Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
@@ -17,74 +17,254 @@
         :root {
             --ch-red: #970000;
             --ch-dark-red: #5a0000;
-            --ch-blue: #0d6efd;
-            --ch-border: #dee2e6;
         }
 
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #f1f4f8;
-            color: #212529;
-            padding-bottom: 95px; /* Room for sticky bottom save bar */
+            background-color: #eef2f6;
+            color: #1e293b;
+            padding-bottom: 90px;
             -webkit-text-size-adjust: 100%;
-        }
-
-        /* iPad & Safari Form Optimization (Strict 16px to prevent viewport zoom) */
-        .bench-input, .form-control, .form-select {
-            font-size: 16px !important;
-            font-weight: 500;
-            border-radius: 8px;
-            min-height: 42px;
-            transition: all 0.15s ease-in-out;
-        }
-
-        .bench-input:focus {
-            border-color: #0d6efd !important;
-            box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25) !important;
-            background-color: #ffffff !important;
-        }
-
-        /* Touch target minimums (44x44px for iOS compliance) */
-        .btn-touch {
-            min-height: 44px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 600;
-            border-radius: 8px;
-            touch-action: manipulation;
-        }
-
-        .quick-pill {
-            font-size: 0.75rem;
-            font-weight: 700;
-            padding: 3px 8px;
-            border-radius: 6px;
-            cursor: pointer;
-            border: 1px solid rgba(0,0,0,0.15);
-            background: #ffffff;
-            transition: all 0.1s ease;
-            white-space: nowrap;
             user-select: none;
             -webkit-user-select: none;
         }
-        .quick-pill:active {
-            transform: scale(0.94);
-        }
-        .quick-pill:hover {
-            background: #e9ecef;
+
+        /* Prevent iOS Safari zoom on any input */
+        input, select, textarea, .bench-input {
+            font-size: 16px !important;
+            user-select: text;
+            -webkit-user-select: text;
         }
 
-        /* Glass Cards */
-        .glass-card {
+        /* Jar Scrubber Strip */
+        .jar-scrubber {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 10px 12px;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: thin;
             background: #ffffff;
             border-radius: 12px;
-            border: 1px solid rgba(0, 0, 0, 0.08);
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
-            overflow: hidden;
+            border: 1px solid #cbd5e1;
         }
 
-        /* Sticky Left Drum Identifiers on Horizontal Scroll */
+        .jar-pill {
+            min-width: 68px;
+            height: 48px;
+            border-radius: 10px;
+            border: 2px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            font-weight: 800;
+            font-size: 1rem;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.12s ease;
+            flex-shrink: 0;
+            position: relative;
+            line-height: 1.1;
+        }
+        .jar-pill .jar-sub {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .jar-pill.done {
+            background: #dcfce7;
+            border-color: #16a34a;
+            color: #15803d;
+        }
+        .jar-pill.voc-req {
+            border-color: #f59e0b;
+        }
+        .jar-pill.gc-req {
+            border-color: #dc2626;
+        }
+        .jar-pill.exception-flagged {
+            background: #fee2e2 !important;
+            border-color: #dc2626 !important;
+            color: #b91c1c !important;
+        }
+        .jar-pill.active-jar {
+            background: #1d4ed8 !important;
+            border-color: #1e3a8a !important;
+            color: #ffffff !important;
+            transform: scale(1.06);
+            box-shadow: 0 4px 12px rgba(29, 78, 216, 0.35);
+        }
+
+        /* Giant Sample Lid Circle (matches red Sharpie circle on sample jar lid) */
+        .sample-lid-circle {
+            width: 88px;
+            height: 88px;
+            border-radius: 50%;
+            border: 5px solid #dc2626;
+            background: #fff5f5;
+            color: #b91c1c;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            font-weight: 900;
+            box-shadow: 0 4px 10px rgba(220, 38, 38, 0.15);
+            flex-shrink: 0;
+        }
+
+        /* Giant Knuckle Buttons */
+        .knuckle-btn-ph {
+            min-width: 58px;
+            height: 56px;
+            font-size: 1.2rem;
+            font-weight: 800;
+            border-radius: 10px;
+            border: 2px solid #cbd5e1;
+            background: #ffffff;
+            color: #1e293b;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.1s ease;
+            touch-action: manipulation;
+        }
+        .knuckle-btn-ph:active {
+            transform: scale(0.95);
+        }
+        .knuckle-btn-ph.selected {
+            background: #2563eb;
+            border-color: #1d4ed8;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+        }
+        .knuckle-btn-ph.out-of-spec {
+            background: #dc2626 !important;
+            border-color: #991b1b !important;
+            color: #ffffff !important;
+        }
+
+        /* Giant Flashpoint Pass / Fail Buttons */
+        .knuckle-btn-fp {
+            height: 64px;
+            font-size: 1.25rem;
+            font-weight: 800;
+            border-radius: 12px;
+            border: 3px solid #cbd5e1;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            cursor: pointer;
+            transition: all 0.12s ease;
+            touch-action: manipulation;
+        }
+        .knuckle-btn-fp.fp-pass.selected {
+            background: #16a34a;
+            border-color: #15803d;
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(22, 163, 74, 0.35);
+        }
+        .knuckle-btn-fp.fp-fail.selected {
+            background: #dc2626;
+            border-color: #991b1b;
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
+        }
+
+        /* Built-In 10-Key Calculator Pad (Prevents Safari Keyboard Popup) */
+        .calc-display-box {
+            height: 58px;
+            border-radius: 10px;
+            border: 3px solid #94a3b8;
+            background: #f8fafc;
+            padding: 6px 14px;
+            font-size: 1.65rem;
+            font-weight: 800;
+            font-family: monospace;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .calc-display-box.active-target {
+            border-color: #2563eb;
+            background: #eff6ff;
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.18);
+        }
+        .calc-display-box.invalid-target {
+            border-color: #dc2626;
+            background: #fef2f2;
+            color: #b91c1c;
+        }
+
+        .numpad-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .numpad-key {
+            height: 52px;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+            touch-action: manipulation;
+        }
+        .numpad-key:active {
+            background: #e2e8f0;
+            transform: scale(0.95);
+        }
+
+        /* Exception Chips */
+        .exception-chip {
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 2px solid #cbd5e1;
+            background: #ffffff;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.12s ease;
+        }
+        .exception-chip.active {
+            background: #fef2f2;
+            border-color: #dc2626;
+            color: #b91c1c;
+        }
+
+        /* Save & Next Giant Button */
+        .btn-save-next {
+            height: 70px;
+            font-size: 1.4rem;
+            font-weight: 800;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+            color: white;
+            border: none;
+            box-shadow: 0 6px 18px rgba(22, 163, 74, 0.35);
+            transition: all 0.12s ease;
+            touch-action: manipulation;
+        }
+        .btn-save-next:active {
+            transform: scale(0.98);
+        }
+
+        /* Table View Styles */
         .sticky-col-sample {
             position: sticky;
             left: 0;
@@ -95,7 +275,6 @@
             text-align: center;
             border-right: 1px solid #dee2e6;
         }
-
         .sticky-col-drum {
             position: sticky;
             left: 75px;
@@ -106,75 +285,17 @@
             box-shadow: 4px 0 8px -2px rgba(0, 0, 0, 0.08);
             border-right: 2px solid #ced4da;
         }
-
-        /* Sticky Top Table Headers */
-        .table-responsive {
-            -webkit-overflow-scrolling: touch;
-            max-height: 75vh;
-            overflow-y: auto;
-            position: relative;
-        }
-
         .table-sticky-header th {
             position: sticky;
             top: 0;
             z-index: 5;
             background-color: #212529 !important;
             color: #ffffff;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.12);
         }
+        .tier-header-cp1 { background: linear-gradient(90deg, #dc3545 0%, #b02a37 100%); color: #fff; }
+        .tier-header-voc { background: linear-gradient(90deg, #fd7e14 0%, #d65b00 100%); color: #fff; }
+        .tier-header-standard { background: linear-gradient(90deg, #198754 0%, #146c43 100%); color: #fff; }
 
-        .table-sticky-header th.sticky-col-sample {
-            background-color: #1a1e21 !important;
-            z-index: 6;
-        }
-
-        .table-sticky-header th.sticky-col-drum {
-            background-color: #1a1e21 !important;
-            z-index: 6;
-        }
-
-        /* Tier Headers */
-        .tier-header-cp1 {
-            background: linear-gradient(90deg, #dc3545 0%, #b02a37 100%);
-            color: #fff;
-        }
-        .tier-header-voc {
-            background: linear-gradient(90deg, #fd7e14 0%, #d65b00 100%);
-            color: #fff;
-        }
-        .tier-header-standard {
-            background: linear-gradient(90deg, #198754 0%, #146c43 100%);
-            color: #fff;
-        }
-
-        /* Cascade Flash Animation */
-        @keyframes cascadeFlash {
-            0% { background-color: #bbf7d0; }
-            50% { background-color: #dbeafe; }
-            100% { background-color: transparent; }
-        }
-        .cascade-flash {
-            animation: cascadeFlash 1.4s ease-out;
-        }
-
-        /* Out of Spec Badges */
-        .out-of-spec-badge {
-            font-size: 0.72rem;
-            font-weight: 700;
-            color: #dc3545;
-            display: block;
-            margin-top: 3px;
-        }
-
-        .voc-warning-badge {
-            font-size: 0.72rem;
-            font-weight: 700;
-            display: block;
-            margin-top: 3px;
-        }
-
-        /* Fixed Bottom Action Bar */
         .fixed-bottom-bar {
             position: fixed;
             bottom: 0;
@@ -182,700 +303,1188 @@
             right: 0;
             background: rgba(255, 255, 255, 0.96);
             backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
             border-top: 1px solid rgba(0, 0, 0, 0.12);
             box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
             z-index: 1040;
-            padding: 12px 24px;
+            padding: 10px 20px;
         }
     </style>
 </head>
 <body>
 
-    <!-- Header Section -->
-    <div class="container-fluid mt-3 px-3 px-md-4">
-        
-        <div class="card shadow-sm mb-3 border-0">
-            <div class="card-header text-white d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2" 
-                 style="background: linear-gradient(135deg, #970000 0%, #c10000 100%); border-bottom: 4px solid #5a0000; border-radius: 12px 12px 0 0;">
+    <div class="container-fluid mt-2 px-2 px-md-4">
+
+        <!-- Top Header Bar -->
+        <div class="card shadow-sm mb-2 border-0">
+            <div class="card-header text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
+                 style="background: linear-gradient(135deg, #970000 0%, #c10000 100%); border-bottom: 3px solid #5a0000; border-radius: 10px;">
                 <div class="d-flex align-items-center">
-                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 42px; margin-right: 14px; background-color: white; padding: 4px; border-radius: 6px;">
+                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 36px; margin-right: 12px; background-color: white; padding: 3px; border-radius: 5px;">
                     <div>
                         <div class="d-flex align-items-center gap-2">
-                            <h2 class="mb-0 fw-bold fs-4">🧪 CHEMIST DRUM BENCH GRID</h2>
-                            <span class="badge bg-light text-dark fw-bold fs-6">LOAD: {{ job_id }}</span>
+                            <h2 class="mb-0 fw-bold fs-5">🧪 CHEMIST DRUM BENCH</h2>
+                            <span class="badge bg-light text-dark fw-bold">LOAD: {{ job_id }}</span>
+                            <span class="badge bg-success fw-bold" id="header-progress-badge">{{ completed_count }} / {{ total_count }} Done</span>
                         </div>
-                        <small class="text-white-50">Paper Bench Sheet Parity • Tablet & Desktop Hands-Free Entry</small>
                     </div>
                 </div>
+
+                <!-- Mode Switcher: Hood Knuckle Mode vs Table View -->
                 <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-warning fw-bold btn-touch shadow-sm text-dark px-3" onclick="prefillStandardFingerprints()">
-                        ⚡ Pre-fill FP Defaults
-                    </button>
-                    <a href="/chemist/drums" class="btn btn-light fw-bold btn-touch shadow-sm text-dark px-3">
-                        ⬅️ Lab Queue
+                    <div class="btn-group shadow-sm" role="group">
+                        <button type="button" id="btn-mode-hood" class="btn btn-warning fw-bold text-dark px-3" onclick="switchMode('hood')">
+                            🧤 Jar-by-Jar Hood Mode
+                        </button>
+                        <button type="button" id="btn-mode-table" class="btn btn-outline-light fw-bold px-3" onclick="switchMode('table')">
+                            📋 Table Overview (3 Tiers)
+                        </button>
+                    </div>
+                    <a href="/chemist/drums" class="btn btn-light fw-bold text-dark px-3 shadow-sm">
+                        ⬅️ Queue
                     </a>
                 </div>
             </div>
         </div>
 
-        <!-- Touch Screen Tablet Guide Pill -->
-        <div class="d-flex justify-content-between align-items-center px-1 mb-2">
-            <span class="text-muted small">
-                <i class="bi bi-tablet me-1"></i><strong>iPad Bench Mode:</strong> Tap input for decimal keypad. <code>Enter</code> or <code>↓</code> navigates down column.
-            </span>
-            <span class="badge bg-secondary" id="kpi-progress">
-                {{ completed_count }} / {{ total_count }} Tested
-            </span>
-        </div>
+        <!-- ========================================================================= -->
+        <!-- MODE 1: JAR-BY-JAR "KNUCKLE TAPPER" HOOD MODE (DEFAULT)                   -->
+        <!-- ========================================================================= -->
+        <div id="hood-mode-container">
 
-        <!-- Form Submission -->
-        <form action="/chemist/drums/bulk/submit" method="POST" id="bench-form">
-            <input type="hidden" name="job_id" value="{{ job_id }}">
-
-            <!-- ================================================================= -->
-            <!-- 1. NEW PROFILE & RECERTIFICATION (CP1 / RECERT VOC TESTS REQUIRED) -->
-            <!-- ================================================================= -->
-            {% if cp1_drums %}
-            <div class="card shadow-sm mb-4 border-0 glass-card">
-                <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-cp1">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-white text-danger fw-bold fs-6">TIER 1</span>
-                        <h5 class="mb-0 fw-bold">1. NEW PROFILE & RECERTIFICATION (CP1 / RECERT VOC REQUIRED)</h5>
-                    </div>
-                    <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ cp1_drums|length }} Samples</span>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 text-nowrap">
-                            <thead class="table-sticky-header">
-                                <tr>
-                                    <th class="sticky-col-sample">Sample #</th>
-                                    <th class="sticky-col-drum">Drum ID</th>
-                                    <th style="min-width: 140px;">Profile</th>
-                                    <th style="min-width: 85px;">Code</th>
-                                    <th style="min-width: 130px;">Tests Required</th>
-                                    <th style="min-width: 135px;">FP Result</th>
-                                    <th style="min-width: 145px;">pH Result</th>
-                                    <th style="min-width: 145px;">VOC (ppm)</th>
-                                    <th style="min-width: 130px;">Reactivity</th>
-                                    <th style="min-width: 200px;">Notes / CP1 Lab #</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for drum in cp1_drums %}
-                                <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
-                                    <!-- Sticky Sample # -->
-                                    <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
-                                        {{ drum.sample_num or ('#' ~ loop.index) }}
-                                        <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
-                                    </td>
-
-                                    <!-- Sticky Drum ID -->
-                                    <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">
-                                        {{ drum.drum_id }}
-                                    </td>
-
-                                    <!-- Profile + 1-Click Apply to Batch -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1">
-                                            <span class="fw-bold text-primary">{{ drum.profile }}</span>
-                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" 
-                                                    title="Apply this drum's test results to all drums with profile {{ drum.profile }} in this load"
-                                                    onclick="applyToBatch('{{ drum.id }}', '{{ drum.profile }}')">
-                                                ⚡ Batch
-                                            </button>
-                                        </div>
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ drum.manifest }}</small>
-                                    </td>
-
-                                    <!-- Waste Code -->
-                                    <td>
-                                        <span class="badge bg-secondary">{{ drum.waste_code or drum.win_code or '-' }}</span>
-                                    </td>
-
-                                    <!-- Tests Required -->
-                                    <td>
-                                        <span class="badge bg-danger text-white fw-bold">{{ drum.tests_required or 'CP1' }}</span>
-                                    </td>
-
-                                    <!-- Flashpoint Result -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 mb-1">
-                                            <input type="text" class="form-control form-control-sm bench-input col-fp" 
-                                                   name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" 
-                                                   value="{{ drum.flashpoint or '' }}" placeholder=">200">
-                                        </div>
-                                        <div class="d-flex gap-1">
-                                            <span class="quick-pill text-success" onclick="setFieldValue('fp_{{ drum.id }}', '>200')">&gt;200</span>
-                                            <span class="quick-pill text-warning" onclick="setFieldValue('fp_{{ drum.id }}', '140-200')">140-200</span>
-                                            <span class="quick-pill text-danger" onclick="setFieldValue('fp_{{ drum.id }}', '<140')">&lt;140</span>
-                                        </div>
-                                    </td>
-
-                                    <!-- pH Result with Live Out-of-Spec Warning -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 mb-1">
-                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
-                                                   class="form-control form-control-sm bench-input col-ph" 
-                                                   name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" 
-                                                   value="{{ drum.ph_result if drum.ph_result is not none else '' }}" 
-                                                   data-ph-min="{{ drum.ph_min if drum.ph_min is not none else 2.0 }}" 
-                                                   data-ph-max="{{ drum.ph_max if drum.ph_max is not none else 12.5 }}" 
-                                                   oninput="validateRow('{{ drum.id }}')" placeholder="pH">
-                                            <span class="quick-pill text-primary" onclick="setFieldValue('ph_{{ drum.id }}', '7.0'); validateRow('{{ drum.id }}');">7.0</span>
-                                        </div>
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
-                                            Limits: {{ drum.ph_min or 2.0 }} - {{ drum.ph_max or 12.5 }}
-                                        </small>
-                                        <div class="out-of-spec-badge" id="ph-alert-{{ drum.id }}"></div>
-                                    </td>
-
-                                    <!-- VOC ppm Result with Air Permit Warning -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 mb-1">
-                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
-                                                   class="form-control form-control-sm bench-input col-voc" 
-                                                   name="voc_{{ drum.id }}" id="voc_{{ drum.id }}" 
-                                                   value="{{ drum.voc_result if drum.voc_result is not none else '' }}" 
-                                                   oninput="validateRow('{{ drum.id }}')" placeholder="ppm">
-                                            <span class="quick-pill text-secondary" onclick="setFieldValue('voc_{{ drum.id }}', '0'); validateRow('{{ drum.id }}');">0</span>
-                                        </div>
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
-                                            Permit: &le;50 ppm
-                                        </small>
-                                        <div class="voc-warning-badge" id="voc-alert-{{ drum.id }}"></div>
-                                    </td>
-
-                                    <!-- Reactivity (Cyanide / Sulfide / Oxidation) -->
-                                    <td>
-                                        <button class="btn btn-sm btn-outline-secondary py-1 px-2 d-flex align-items-center gap-1" 
-                                                type="button" data-bs-toggle="collapse" data-bs-target="#reactivity-{{ drum.id }}">
-                                            <span>🧪 Cy/Sulf/Ox</span>
-                                            <i class="bi bi-chevron-down small"></i>
-                                        </button>
-                                        <div class="collapse mt-2 p-2 border rounded bg-light" id="reactivity-{{ drum.id }}">
-                                            <label class="form-label small fw-bold mb-0">Cyanide:</label>
-                                            <select class="form-select form-select-sm mb-1" name="cyanide_{{ drum.id }}" id="cy_{{ drum.id }}">
-                                                <option value="No" {% if drum.cyanide != 'Yes' %}selected{% endif %}>No</option>
-                                                <option value="Yes" {% if drum.cyanide == 'Yes' %}selected{% endif %}>Yes</option>
-                                            </select>
-                                            <label class="form-label small fw-bold mb-0">Sulfide:</label>
-                                            <select class="form-select form-select-sm mb-1" name="sulfide_{{ drum.id }}" id="sulf_{{ drum.id }}">
-                                                <option value="Negative" {% if drum.sulfide == 'Negative' or not drum.sulfide %}selected{% endif %}>Negative</option>
-                                                <option value="Positive" {% if drum.sulfide == 'Positive' %}selected{% endif %}>Positive</option>
-                                                <option value="Quant Required" {% if drum.sulfide == 'Quant Required' %}selected{% endif %}>Quant Required</option>
-                                                <option value="No Quant Required" {% if drum.sulfide == 'No Quant Required' %}selected{% endif %}>No Quant Required</option>
-                                            </select>
-                                            <label class="form-label small fw-bold mb-0">Oxidation:</label>
-                                            <select class="form-select form-select-sm" name="oxidation_{{ drum.id }}" id="ox_{{ drum.id }}">
-                                                <option value="No" {% if drum.oxidation != 'Yes' %}selected{% endif %}>No</option>
-                                                <option value="Yes" {% if drum.oxidation == 'Yes' %}selected{% endif %}>Yes</option>
-                                            </select>
-                                        </div>
-                                    </td>
-
-                                    <!-- Notes / CP1 Lab # -->
-                                    <td>
-                                        <input type="text" class="form-control form-control-sm bench-input col-notes" 
-                                               name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" 
-                                               value="{{ drum.notes or '' }}" placeholder="CP1 Lab # / Notes">
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-
-            <!-- ================================================================= -->
-            <!-- 2. COMPLIANCE FINGERPRINT with VOC TEST (1-in-10 Rule)            -->
-            <!-- ================================================================= -->
-            {% if voc_fp_drums %}
-            <div class="card shadow-sm mb-4 border-0 glass-card">
-                <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-voc">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-white text-dark fw-bold fs-6">TIER 2</span>
-                        <h5 class="mb-0 fw-bold">2. COMPLIANCE FINGERPRINT with VOC TEST (1-in-10 Rule)</h5>
-                    </div>
-                    <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ voc_fp_drums|length }} Samples</span>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 text-nowrap">
-                            <thead class="table-sticky-header">
-                                <tr>
-                                    <th class="sticky-col-sample">Sample #</th>
-                                    <th class="sticky-col-drum">Drum ID</th>
-                                    <th style="min-width: 140px;">Profile</th>
-                                    <th style="min-width: 85px;">Code</th>
-                                    <th style="min-width: 130px;">Tests Required</th>
-                                    <th style="min-width: 135px;">FP Result</th>
-                                    <th style="min-width: 145px;">pH Result</th>
-                                    <th style="min-width: 155px;">VOC Result</th>
-                                    <th style="min-width: 220px;">Notes</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for drum in voc_fp_drums %}
-                                <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
-                                    <!-- Sticky Sample # -->
-                                    <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
-                                        {{ drum.sample_num or ('#' ~ loop.index) }}
-                                        <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
-                                    </td>
-
-                                    <!-- Sticky Drum ID -->
-                                    <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">
-                                        {{ drum.drum_id }}
-                                    </td>
-
-                                    <!-- Profile + 1-Click Apply to Batch -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1">
-                                            <span class="fw-bold text-primary">{{ drum.profile }}</span>
-                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" 
-                                                    title="Apply this drum's test results to all drums with profile {{ drum.profile }} in this load"
-                                                    onclick="applyToBatch('{{ drum.id }}', '{{ drum.profile }}')">
-                                                ⚡ Batch
-                                            </button>
-                                        </div>
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ drum.manifest }}</small>
-                                    </td>
-
-                                    <!-- Waste Code -->
-                                    <td>
-                                        <span class="badge bg-secondary">{{ drum.waste_code or drum.win_code or '-' }}</span>
-                                    </td>
-
-                                    <!-- Tests Required -->
-                                    <td>
-                                        <span class="badge bg-warning text-dark fw-bold">{{ drum.tests_required or 'VOC TEST' }}</span>
-                                    </td>
-
-                                    <!-- Flashpoint Result -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 mb-1">
-                                            <input type="text" class="form-control form-control-sm bench-input col-fp" 
-                                                   name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" 
-                                                   value="{{ drum.flashpoint or '' }}" placeholder=">200">
-                                        </div>
-                                        <div class="d-flex gap-1">
-                                            <span class="quick-pill text-success" onclick="setFieldValue('fp_{{ drum.id }}', '>200')">&gt;200</span>
-                                            <span class="quick-pill text-warning" onclick="setFieldValue('fp_{{ drum.id }}', '140-200')">140-200</span>
-                                            <span class="quick-pill text-danger" onclick="setFieldValue('fp_{{ drum.id }}', '<140')">&lt;140</span>
-                                        </div>
-                                    </td>
-
-                                    <!-- pH Result with Live Out-of-Spec Warning -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 mb-1">
-                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
-                                                   class="form-control form-control-sm bench-input col-ph" 
-                                                   name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" 
-                                                   value="{{ drum.ph_result if drum.ph_result is not none else '' }}" 
-                                                   data-ph-min="{{ drum.ph_min if drum.ph_min is not none else 2.0 }}" 
-                                                   data-ph-max="{{ drum.ph_max if drum.ph_max is not none else 12.5 }}" 
-                                                   oninput="validateRow('{{ drum.id }}')" placeholder="pH">
-                                            <span class="quick-pill text-primary" onclick="setFieldValue('ph_{{ drum.id }}', '7.0'); validateRow('{{ drum.id }}');">7.0</span>
-                                        </div>
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
-                                            Limits: {{ drum.ph_min or 2.0 }} - {{ drum.ph_max or 12.5 }}
-                                        </small>
-                                        <div class="out-of-spec-badge" id="ph-alert-{{ drum.id }}"></div>
-                                    </td>
-
-                                    <!-- VOC Result (ppm or Pass/Fail) -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 mb-1">
-                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
-                                                   class="form-control form-control-sm bench-input col-voc" 
-                                                   name="voc_{{ drum.id }}" id="voc_{{ drum.id }}" 
-                                                   value="{{ drum.voc_result if drum.voc_result is not none else '' }}" 
-                                                   oninput="validateRow('{{ drum.id }}')" placeholder="ppm">
-                                            <span class="quick-pill text-success" onclick="setFieldValue('voc_{{ drum.id }}', '0'); validateRow('{{ drum.id }}');">Pass</span>
-                                        </div>
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
-                                            Permit: &le;50 ppm
-                                        </small>
-                                        <div class="voc-warning-badge" id="voc-alert-{{ drum.id }}"></div>
-                                    </td>
-
-                                    <!-- Notes -->
-                                    <td>
-                                        <input type="text" class="form-control form-control-sm bench-input col-notes" 
-                                               name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" 
-                                               value="{{ drum.notes or '' }}" placeholder="Optional notes">
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-
-            <!-- ================================================================= -->
-            <!-- 3. STANDARD FINGERPRINT ONLY (No VOC Required)                   -->
-            <!-- ================================================================= -->
-            {% if standard_drums %}
-            <div class="card shadow-sm mb-4 border-0 glass-card">
-                <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-standard">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-white text-dark fw-bold fs-6">TIER 3</span>
-                        <h5 class="mb-0 fw-bold">3. STANDARD FINGERPRINT ONLY (No VOC Required)</h5>
-                    </div>
-                    <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ standard_drums|length }} Samples</span>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 text-nowrap">
-                            <thead class="table-sticky-header">
-                                <tr>
-                                    <th class="sticky-col-sample">Sample #</th>
-                                    <th class="sticky-col-drum">Drum ID</th>
-                                    <th style="min-width: 140px;">Profile</th>
-                                    <th style="min-width: 85px;">Code</th>
-                                    <th style="min-width: 130px;">Tests Required</th>
-                                    <th style="min-width: 135px;">FP Result</th>
-                                    <th style="min-width: 145px;">pH Result</th>
-                                    <th style="min-width: 250px;">Notes</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for drum in standard_drums %}
-                                <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
-                                    <!-- Sticky Sample # -->
-                                    <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
-                                        {{ drum.sample_num or ('#' ~ loop.index) }}
-                                        <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
-                                    </td>
-
-                                    <!-- Sticky Drum ID -->
-                                    <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">
-                                        {{ drum.drum_id }}
-                                    </td>
-
-                                    <!-- Profile + 1-Click Apply to Batch -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1">
-                                            <span class="fw-bold text-primary">{{ drum.profile }}</span>
-                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" 
-                                                    title="Apply this drum's test results to all drums with profile {{ drum.profile }} in this load"
-                                                    onclick="applyToBatch('{{ drum.id }}', '{{ drum.profile }}')">
-                                                ⚡ Batch
-                                            </button>
-                                        </div>
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">{{ drum.manifest }}</small>
-                                    </td>
-
-                                    <!-- Waste Code -->
-                                    <td>
-                                        <span class="badge bg-secondary">{{ drum.waste_code or drum.win_code or '-' }}</span>
-                                    </td>
-
-                                    <!-- Tests Required -->
-                                    <td>
-                                        <span class="badge bg-success text-white fw-bold">FINGERPRINT</span>
-                                    </td>
-
-                                    <!-- Flashpoint Result -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 mb-1">
-                                            <input type="text" class="form-control form-control-sm bench-input col-fp" 
-                                                   name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" 
-                                                   value="{{ drum.flashpoint or '' }}" placeholder=">200">
-                                        </div>
-                                        <div class="d-flex gap-1">
-                                            <span class="quick-pill text-success" onclick="setFieldValue('fp_{{ drum.id }}', '>200')">&gt;200</span>
-                                            <span class="quick-pill text-warning" onclick="setFieldValue('fp_{{ drum.id }}', '140-200')">140-200</span>
-                                            <span class="quick-pill text-danger" onclick="setFieldValue('fp_{{ drum.id }}', '<140')">&lt;140</span>
-                                        </div>
-                                    </td>
-
-                                    <!-- pH Result with Live Out-of-Spec Warning -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 mb-1">
-                                            <input type="text" inputmode="decimal" pattern="[0-9]*\.?[0-9]*" 
-                                                   class="form-control form-control-sm bench-input col-ph" 
-                                                   name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" 
-                                                   value="{{ drum.ph_result if drum.ph_result is not none else '' }}" 
-                                                   data-ph-min="{{ drum.ph_min if drum.ph_min is not none else 2.0 }}" 
-                                                   data-ph-max="{{ drum.ph_max if drum.ph_max is not none else 12.5 }}" 
-                                                   oninput="validateRow('{{ drum.id }}')" placeholder="pH">
-                                            <span class="quick-pill text-primary" onclick="setFieldValue('ph_{{ drum.id }}', '7.0'); validateRow('{{ drum.id }}');">7.0</span>
-                                        </div>
-                                        <small class="text-muted d-block" style="font-size: 0.72rem;">
-                                            Limits: {{ drum.ph_min or 2.0 }} - {{ drum.ph_max or 12.5 }}
-                                        </small>
-                                        <div class="out-of-spec-badge" id="ph-alert-{{ drum.id }}"></div>
-                                    </td>
-
-                                    <!-- Notes -->
-                                    <td>
-                                        <input type="text" class="form-control form-control-sm bench-input col-notes" 
-                                               name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" 
-                                               value="{{ drum.notes or '' }}" placeholder="Optional notes">
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-
-            <!-- ================================================================= -->
-            <!-- FIXED BOTTOM ACTION BAR (Save & Status Always in Reach)           -->
-            <!-- ================================================================= -->
-            <div class="fixed-bottom-bar d-flex justify-content-between align-items-center">
-                <div class="d-flex align-items-center gap-3">
-                    <div>
-                        <div class="fw-bold fs-6 text-dark" id="bottom-progress-text">
-                            Drums Analyzed: <span id="analyzed-count">0</span> / {{ total_count }}
-                        </div>
-                        <div class="progress" style="width: 180px; height: 6px;">
-                            <div class="progress-bar bg-success" id="bottom-progress-bar" role="progressbar" style="width: 0%;"></div>
-                        </div>
-                    </div>
-                    <div id="safety-status-badge">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                            <i class="bi bi-shield-check me-1"></i>All Specs Normal
-                        </span>
-                    </div>
+            <!-- Filter Bar + Scrubber Strip -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-dark fw-bold filter-btn active" onclick="setJarFilter('all', this)">
+                        All Jars ({{ total_count }})
+                    </button>
+                    <button type="button" class="btn btn-outline-dark fw-bold filter-btn" onclick="setJarFilter('pending', this)">
+                        ⏳ Pending Only
+                    </button>
+                    <button type="button" class="btn btn-outline-warning text-dark fw-bold filter-btn" onclick="setJarFilter('voc', this)">
+                        🧪 VOC / GC Jars ({{ (cp1_drums|length) + (voc_fp_drums|length) }})
+                    </button>
+                    <button type="button" class="btn btn-outline-danger fw-bold filter-btn" onclick="setJarFilter('exception', this)">
+                        ⚠️ Exceptions
+                    </button>
                 </div>
 
                 <div class="d-flex align-items-center gap-2">
-                    <button type="submit" id="save-btn" class="btn btn-success btn-touch fw-bold px-4 px-md-5 shadow fs-5">
-                        <i class="bi bi-floppy me-2"></i>Save Lab Results
+                    <span class="text-muted small d-none d-md-inline">
+                        <i class="bi bi-Explicit me-1"></i><strong>Tip:</strong> Tap pH &rarr; Tap Save &amp; Next. Every jar saves immediately.
+                    </span>
+                    <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="passAllRemainingFingerprints()">
+                        ⚡ Auto-Pass Remaining Solid Fingerprints
                     </button>
                 </div>
             </div>
 
-        </form>
+            <!-- Horizontal Jar Scrubber Strip -->
+            <div class="jar-scrubber mb-3 shadow-sm" id="jar-scrubber-strip">
+                <!-- Populated dynamically by JS -->
+            </div>
+
+            <!-- Main Giant Single-Jar Card -->
+            <div class="card border-0 shadow" style="border-radius: 16px; overflow: hidden;">
+                <div class="card-body p-3 p-lg-4">
+                    <div class="row g-4">
+
+                        <!-- LEFT COLUMN: JAR IDENTITY & EXPECTED SPEC -->
+                        <div class="col-lg-4 border-end-lg">
+                            <div class="d-flex align-items-center gap-3 mb-3">
+                                <div class="sample-lid-circle" id="card-sample-num">#1</div>
+                                <div>
+                                    <div class="text-muted small fw-bold text-uppercase">Drum ID</div>
+                                    <div class="fs-3 fw-black font-monospace text-dark" id="card-drum-id" style="font-weight: 800;">-</div>
+                                    <div id="card-tier-badge"></div>
+                                </div>
+                            </div>
+
+                            <!-- Profile & Waste Code Box -->
+                            <div class="p-3 rounded-3 mb-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div>
+                                        <span class="text-muted small fw-bold d-block">PROFILE</span>
+                                        <span class="fs-4 fw-bold text-primary" id="card-profile">-</span>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="text-muted small fw-bold d-block">WASTE CODE</span>
+                                        <span class="badge bg-dark fs-6 px-3 py-1" id="card-waste-code">-</span>
+                                    </div>
+                                </div>
+                                <div class="small text-muted mb-2">
+                                    Manifest: <strong class="text-dark" id="card-manifest">-</strong>
+                                    <span id="card-batch-pill" class="badge bg-primary-subtle text-primary ms-2"></span>
+                                </div>
+                                <div class="small text-secondary fw-medium" id="card-waste-desc"></div>
+                            </div>
+
+                            <!-- Liquid vs Solid State Toggle ("only flashpoint for liquid samples CBPS or if liquid yes") -->
+                            <div class="p-3 rounded-3 mb-3 d-flex justify-content-between align-items-center" id="card-state-box" style="background: #f1f5f9; border: 2px solid #cbd5e1;">
+                                <div>
+                                    <div class="small fw-bold text-muted text-uppercase">Sample State</div>
+                                    <div class="fs-5 fw-bold" id="card-state-label">🧱 Solid Sample</div>
+                                </div>
+                                <button type="button" class="btn btn-outline-primary fw-bold px-3 py-2" id="btn-toggle-liquid" onclick="toggleLiquidState()">
+                                    💧 Liquid: NO
+                                </button>
+                            </div>
+
+                            <!-- WVI Expected Reference Specs -->
+                            <div class="p-3 rounded-3" style="background: #fffbeb; border: 1px solid #fde68a;">
+                                <div class="fw-bold text-dark mb-1 small text-uppercase">
+                                    <i class="bi bi-clipboard2-check me-1"></i>Expected Profile Spec (WVI)
+                                </div>
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="text-muted">Allowed pH Range:</span>
+                                    <strong class="text-dark" id="card-wvi-ph">2.0 - 12.5</strong>
+                                </div>
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="text-muted">Baseline VOC:</span>
+                                    <strong class="text-dark" id="card-wvi-voc">-</strong>
+                                </div>
+                                <div class="d-flex justify-content-between small">
+                                    <span class="text-muted">Free Liquids / Color:</span>
+                                    <strong class="text-dark" id="card-wvi-liq">-</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- RIGHT COLUMN: GIANT KNUCKLE-TAPPER CONTROLS -->
+                        <div class="col-lg-8">
+                            <div class="row g-3">
+
+                                <!-- MAIN CONTROLS (LEFT SIDE OF RIGHT PANEL) -->
+                                <div class="col-md-7">
+
+                                    <!-- 1. pH VALUE (REQUIRED) -->
+                                    <div class="p-3 rounded-3 mb-3 bg-white border shadow-sm">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <label class="fw-bold fs-5 text-dark mb-0">
+                                                1. pH Value
+                                            </label>
+                                            <span id="hood-ph-spec-badge" class="badge bg-success-subtle text-success border border-success-subtle">
+                                                Allowed: 2.0 - 12.5
+                                            </span>
+                                        </div>
+
+                                        <!-- Giant 1-Tap pH Buttons -->
+                                        <div class="d-flex flex-wrap gap-2 mb-2" id="ph-quick-grid">
+                                            <button type="button" class="knuckle-btn-ph px-3" data-ph="N/A" onclick="selectQuickPh('N/A')">N/A (Solid)</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="4" onclick="selectQuickPh('4.0')">4</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="5" onclick="selectQuickPh('5.0')">5</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="6" onclick="selectQuickPh('6.0')">6</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="6.5" onclick="selectQuickPh('6.5')">6.5</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="7" onclick="selectQuickPh('7.0')">7.0</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="7.5" onclick="selectQuickPh('7.5')">7.5</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="8" onclick="selectQuickPh('8.0')">8</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="9" onclick="selectQuickPh('9.0')">9</button>
+                                            <button type="button" class="knuckle-btn-ph" data-ph="10" onclick="selectQuickPh('10.0')">10</button>
+                                        </div>
+
+                                        <!-- Active pH Display Box (Wired to 10-Key Pad) -->
+                                        <div class="calc-display-box active-target" id="display-box-ph" onclick="setPadTarget('ph')">
+                                            <span class="text-muted small fw-bold" style="font-size: 0.8rem; font-family: 'Inter', sans-serif;">pH READING (Use 10-Key Pad &rarr;)</span>
+                                            <span id="hood-ph-val">7.0</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- 2. FLASHPOINT (ONLY FOR LIQUIDS: CBPS OR LIQUID = YES) -->
+                                    <div class="p-3 rounded-3 mb-3 bg-white border shadow-sm" id="hood-fp-section">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <label class="fw-bold fs-5 text-dark mb-0">
+                                                2. Flashpoint <span class="badge bg-info text-dark ms-1">💧 Liquid Required</span>
+                                            </label>
+                                        </div>
+                                        <div class="row g-2">
+                                            <div class="col-6">
+                                                <div class="knuckle-btn-fp fp-pass selected" id="btn-fp-pass" onclick="selectFlashpoint('>140 (PASS)')">
+                                                    <i class="bi bi-check-circle-fill"></i> PASS (&gt;140&deg;F)
+                                                </div>
+                                            </div>
+                                            <div class="col-6">
+                                                <div class="knuckle-btn-fp fp-fail" id="btn-fp-fail" onclick="selectFlashpoint('<140 (FAIL)')">
+                                                    <i class="bi bi-fire"></i> FAIL (&lt;140&deg;F)
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- 3. VOC SECTION (GC FOR NEW PROFILES, ANALYZER FOR RECERT / 1-IN-10) -->
+                                    <div class="p-3 rounded-3 mb-3 border shadow-sm" id="hood-voc-section" style="background: #fffbeb; border-color: #f59e0b !important;">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <label class="fw-bold fs-5 text-dark mb-0" id="hood-voc-title">
+                                                📟 3. VOC Analyzer (Recert / 1-in-10)
+                                            </label>
+                                            <span id="hood-voc-badge" class="badge bg-warning text-dark fw-bold">Required</span>
+                                        </div>
+
+                                        <!-- Quick VOC Presets -->
+                                        <div class="d-flex flex-wrap gap-2 mb-2">
+                                            <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2" onclick="selectQuickVoc('0')">0 ppm (ND)</button>
+                                            <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2" onclick="selectQuickVoc('5')">5 ppm</button>
+                                            <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2" onclick="selectQuickVoc('15')">15 ppm</button>
+                                            <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2" onclick="selectQuickVoc('35')">35 ppm</button>
+                                        </div>
+
+                                        <!-- Active VOC Display Box (Wired to 10-Key Pad) -->
+                                        <div class="calc-display-box mb-2" id="display-box-voc" onclick="setPadTarget('voc')">
+                                            <span class="text-muted small fw-bold" id="hood-voc-input-label" style="font-size: 0.8rem; font-family: 'Inter', sans-serif;">VOC READING (ppm)</span>
+                                            <span id="hood-voc-val">0</span>
+                                        </div>
+
+                                        <!-- Optional CP1 Lab # (Shown for GC / New Profile / Recert) -->
+                                        <div id="hood-cp1-box" class="mt-2">
+                                            <input type="text" class="form-control fw-bold" id="hood-cp1-input" placeholder="CP1 / Lab # (Optional, e.g. CP1-1042)">
+                                        </div>
+                                    </div>
+
+                                    <!-- Unscheduled VOC Toggle for Standard Fingerprint Jars -->
+                                    <div id="hood-voc-collapsed" class="mb-3 text-end" style="display: none;">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="enableUnscheduledVoc()">
+                                            + Add Unscheduled VOC Reading
+                                        </button>
+                                    </div>
+
+                                </div>
+
+                                <!-- BUILT-IN 10-KEY DECIMAL PAD & EXCEPTION CHIPS (RIGHT SIDE OF RIGHT PANEL) -->
+                                <div class="col-md-5">
+
+                                    <!-- Built-In 10-Key Decimal Pad (Zero iOS Keyboard Popup!) -->
+                                    <div class="p-3 rounded-3 bg-light border mb-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="small fw-bold text-uppercase text-muted">
+                                                <i class="bi bi-calculator me-1"></i>Exact Decimal Pad
+                                            </span>
+                                            <span class="badge bg-primary" id="pad-target-indicator">Target: pH</span>
+                                        </div>
+                                        <div class="numpad-grid">
+                                            <button type="button" class="numpad-key" onclick="padPress('7')">7</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('8')">8</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('9')">9</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('4')">4</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('5')">5</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('6')">6</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('1')">1</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('2')">2</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('3')">3</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('0')">0</button>
+                                            <button type="button" class="numpad-key" onclick="padPress('.')">.</button>
+                                            <button type="button" class="numpad-key text-danger" onclick="padPress('BACK')"><i class="bi bi-backspace"></i></button>
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2 fw-bold" onclick="padPress('CLEAR')">
+                                            Clear Value
+                                        </button>
+                                    </div>
+
+                                    <!-- 1-Tap Exception Chips -->
+                                    <div class="p-3 rounded-3 bg-white border">
+                                        <div class="fw-bold small text-uppercase text-danger mb-2">
+                                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Exceptions &amp; Discrepancies
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-1 mb-2" id="exception-chips-container">
+                                            <span class="exception-chip" data-tag="Unexpected Liquid" onclick="toggleExceptionChip(this)">💧 Liquid Found</span>
+                                            <span class="exception-chip" data-tag="Off-Spec pH" onclick="toggleExceptionChip(this)">🧪 Off-Spec pH</span>
+                                            <span class="exception-chip" data-tag="Flash <140F" onclick="toggleExceptionChip(this)">🔥 Flash &lt;140&deg;F</span>
+                                            <span class="exception-chip" data-tag="Color/Odor Mismatch" onclick="toggleExceptionChip(this)">🎨 Color/Odor</span>
+                                            <span class="exception-chip" data-tag="Sulfide Positive" onclick="toggleExceptionChip(this)">☣️ Sulfide +</span>
+                                            <span class="exception-chip" data-tag="Cyanide Positive" onclick="toggleExceptionChip(this)">☠️ Cyanide +</span>
+                                            <span class="exception-chip" data-tag="HOLD DRUM" onclick="toggleExceptionChip(this)">🛑 Hold Drum</span>
+                                        </div>
+                                        <input type="text" class="form-control form-control-sm" id="hood-notes-input" placeholder="Additional chemist notes...">
+                                    </div>
+
+                                </div>
+                            </div>
+
+                            <!-- GIANT BOTTOM ACTION BAR INSIDE CARD -->
+                            <div class="row g-2 mt-3 pt-3 border-top align-items-center">
+                                <div class="col-4 col-md-2">
+                                    <button type="button" class="btn btn-outline-secondary w-100 fw-bold" style="height: 64px;" onclick="prevJar()">
+                                        ⬅️ Prev
+                                    </button>
+                                </div>
+                                <div class="col-8 col-md-4" id="batch-apply-col">
+                                    <button type="button" class="btn btn-outline-primary w-100 fw-bold" style="height: 64px;" id="btn-hood-batch" onclick="saveAndApplyToProfileBatch()">
+                                        ⚡ Apply to All Profile Jars
+                                    </button>
+                                </div>
+                                <div class="col-12 col-md-6" id="save-next-col">
+                                    <button type="button" class="btn-save-next w-100 d-flex align-items-center justify-content-center gap-2" id="btn-save-next-jar" onclick="saveCurrentJarAndAdvance()">
+                                        <span>✅ SAVE &amp; NEXT JAR</span>
+                                        <i class="bi bi-arrow-right-circle-fill fs-3"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- MODE 2: FULL TABLE OVERVIEW (3 TIERS - SYNCED LIVE)                       -->
+        <!-- ========================================================================= -->
+        <div id="table-mode-container" style="display: none;">
+            <form action="/chemist/drums/bulk/submit" method="POST" id="bench-form">
+                <input type="hidden" name="job_id" value="{{ job_id }}">
+
+                <!-- TIER 1: NEW PROFILE & RECERTIFICATION -->
+                {% if cp1_drums %}
+                <div class="card shadow-sm mb-4 border-0 rounded-3 overflow-hidden">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-cp1">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-white text-danger fw-bold fs-6">TIER 1</span>
+                            <h5 class="mb-0 fw-bold">1. NEW PROFILE (VOC GC) &amp; RECERTIFICATION (VOC ANALYZER)</h5>
+                        </div>
+                        <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ cp1_drums|length }} Samples</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0 text-nowrap">
+                                <thead class="table-sticky-header">
+                                    <tr>
+                                        <th class="sticky-col-sample">Sample #</th>
+                                        <th class="sticky-col-drum">Drum ID</th>
+                                        <th>Profile</th>
+                                        <th>Code</th>
+                                        <th>Instrument / Trigger</th>
+                                        <th>pH Result</th>
+                                        <th>Flashpoint (Liquids)</th>
+                                        <th>VOC Reading (ppm)</th>
+                                        <th>Notes / Exceptions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for drum in cp1_drums %}
+                                    <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
+                                        <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
+                                            <a href="javascript:void(0)" onclick="jumpToJarById({{ drum.id }})" class="text-decoration-none fw-bold">{{ drum.sample_num }}</a>
+                                            <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
+                                        </td>
+                                        <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">{{ drum.drum_id }}</td>
+                                        <td class="fw-bold text-primary">{{ drum.profile }}</td>
+                                        <td><span class="badge bg-secondary">{{ drum.waste_code }}</span></td>
+                                        <td>
+                                            {% if drum.voc_mode == 'GC' %}
+                                                <span class="badge bg-danger">🔬 VOC GC (New Profile)</span>
+                                            {% else %}
+                                                <span class="badge bg-warning text-dark">📟 VOC Analyzer (Recert)</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-ph" name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" value="{{ drum.ph_result if drum.ph_result is not none else '' }}" placeholder="pH or N/A">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-fp" name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" value="{{ drum.flashpoint or ('>140 (PASS)' if drum.is_liquid else 'N/A - Solid') }}">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-voc" name="voc_{{ drum.id }}" id="voc_{{ drum.id }}" value="{{ drum.voc_result if drum.voc_result is not none else '' }}" placeholder="ppm">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-notes" name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" value="{{ drum.notes or '' }}" placeholder="Notes / CP1 #">
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- TIER 2: 1-IN-10 VOC ANALYZER -->
+                {% if voc_fp_drums %}
+                <div class="card shadow-sm mb-4 border-0 rounded-3 overflow-hidden">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-voc">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-white text-dark fw-bold fs-6">TIER 2</span>
+                            <h5 class="mb-0 fw-bold">2. COMPLIANCE FINGERPRINT with VOC ANALYZER (1-in-10 Rule)</h5>
+                        </div>
+                        <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ voc_fp_drums|length }} Samples</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0 text-nowrap">
+                                <thead class="table-sticky-header">
+                                    <tr>
+                                        <th class="sticky-col-sample">Sample #</th>
+                                        <th class="sticky-col-drum">Drum ID</th>
+                                        <th>Profile</th>
+                                        <th>Code</th>
+                                        <th>Instrument</th>
+                                        <th>pH Result</th>
+                                        <th>Flashpoint (Liquids)</th>
+                                        <th>VOC Analyzer (ppm)</th>
+                                        <th>Notes / Exceptions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for drum in voc_fp_drums %}
+                                    <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
+                                        <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
+                                            <a href="javascript:void(0)" onclick="jumpToJarById({{ drum.id }})" class="text-decoration-none fw-bold">{{ drum.sample_num }}</a>
+                                            <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
+                                        </td>
+                                        <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">{{ drum.drum_id }}</td>
+                                        <td class="fw-bold text-primary">{{ drum.profile }}</td>
+                                        <td><span class="badge bg-secondary">{{ drum.waste_code }}</span></td>
+                                        <td><span class="badge bg-warning text-dark">📟 VOC Analyzer (1-in-10)</span></td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-ph" name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" value="{{ drum.ph_result if drum.ph_result is not none else '' }}" placeholder="pH or N/A">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-fp" name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" value="{{ drum.flashpoint or ('>140 (PASS)' if drum.is_liquid else 'N/A - Solid') }}">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-voc" name="voc_{{ drum.id }}" id="voc_{{ drum.id }}" value="{{ drum.voc_result if drum.voc_result is not none else '' }}" placeholder="ppm">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-notes" name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" value="{{ drum.notes or '' }}" placeholder="Notes">
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- TIER 3: STANDARD FINGERPRINT ONLY -->
+                {% if standard_drums %}
+                <div class="card shadow-sm mb-4 border-0 rounded-3 overflow-hidden">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-standard">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-white text-dark fw-bold fs-6">TIER 3</span>
+                            <h5 class="mb-0 fw-bold">3. STANDARD FINGERPRINT ONLY (No VOC Required)</h5>
+                        </div>
+                        <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ standard_drums|length }} Samples</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0 text-nowrap">
+                                <thead class="table-sticky-header">
+                                    <tr>
+                                        <th class="sticky-col-sample">Sample #</th>
+                                        <th class="sticky-col-drum">Drum ID</th>
+                                        <th>Profile</th>
+                                        <th>Code</th>
+                                        <th>State</th>
+                                        <th>pH Result</th>
+                                        <th>Flashpoint (Liquids Only)</th>
+                                        <th>Notes / Exceptions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for drum in standard_drums %}
+                                    <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
+                                        <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
+                                            <a href="javascript:void(0)" onclick="jumpToJarById({{ drum.id }})" class="text-decoration-none fw-bold">{{ drum.sample_num }}</a>
+                                            <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
+                                        </td>
+                                        <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">{{ drum.drum_id }}</td>
+                                        <td class="fw-bold text-primary">{{ drum.profile }}</td>
+                                        <td><span class="badge bg-secondary">{{ drum.waste_code }}</span></td>
+                                        <td>
+                                            {% if drum.is_liquid %}
+                                                <span class="badge bg-info text-dark">💧 Liquid</span>
+                                            {% else %}
+                                                <span class="badge bg-light text-secondary border">🧱 Solid</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-ph" name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" value="{{ drum.ph_result if drum.ph_result is not none else '' }}" placeholder="pH or N/A">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-fp" name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" value="{{ drum.flashpoint or ('>140 (PASS)' if drum.is_liquid else 'N/A - Solid') }}">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm bench-input col-notes" name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" value="{{ drum.notes or '' }}" placeholder="Notes">
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Sticky Bottom Bar for Table View -->
+                <div class="fixed-bottom-bar d-flex justify-content-between align-items-center">
+                    <div class="fw-bold">
+                        Table Overview Mode • Click any Sample # to open in Hood Knuckle Mode
+                    </div>
+                    <button type="submit" class="btn btn-success fw-bold px-5 py-2 fs-5 shadow">
+                        💾 Save All Table Edits
+                    </button>
+                </div>
+            </form>
+        </div>
+
     </div>
 
     <!-- Bootstrap 5 JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
+    <!-- Embedded Drum Dataset for Instant Zero-Latency Jar Stepping -->
     <script>
-        // Set input value cleanly and trigger input event
-        function setFieldValue(elementId, val) {
-            const el = document.getElementById(elementId);
-            if (el) {
-                el.value = val;
-                el.dispatchEvent(new Event('input', { bubbles: true }));
-                updateProgress();
+        const JOB_ID = {{ job_id | tojson }};
+        const DRUMS = {{ drums | tojson }};
+
+        let currentIndex = 0;
+        let currentFilter = 'all'; // 'all', 'pending', 'voc', 'exception'
+        let padTarget = 'ph';      // 'ph' or 'voc'
+        let padFreshFocus = true;  // Overwrite on first digit press after switching jar/target
+
+        // Current working state for the active jar
+        let activeState = {
+            ph: '7.0',
+            is_liquid: false,
+            fp: 'N/A - Solid',
+            voc: '',
+            cp1: '',
+            exceptions: new Set(),
+            notes: ''
+        };
+
+        function isDrumDone(d) {
+            return d.status === 'COMPLETED' || d.status === 'FINAL CODED';
+        }
+
+        function hasDrumException(d) {
+            const n = (d.notes || '').toUpperCase();
+            const fp = (d.flashpoint || '').toUpperCase();
+            return n.includes('EXCEPTION') || n.includes('HOLD') || n.includes('MISMATCH') || n.includes('POSITIVE') || n.includes('OFF-SPEC') || fp.includes('FAIL') || fp.includes('<140');
+        }
+
+        function matchesFilter(d) {
+            if (currentFilter === 'pending') return !isDrumDone(d);
+            if (currentFilter === 'voc') return d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER';
+            if (currentFilter === 'exception') return hasDrumException(d);
+            return true;
+        }
+
+        function switchMode(mode) {
+            const hood = document.getElementById('hood-mode-container');
+            const table = document.getElementById('table-mode-container');
+            const btnHood = document.getElementById('btn-mode-hood');
+            const btnTable = document.getElementById('btn-mode-table');
+
+            if (mode === 'hood') {
+                hood.style.display = 'block';
+                table.style.display = 'none';
+                btnHood.className = 'btn btn-warning fw-bold text-dark px-3';
+                btnTable.className = 'btn btn-outline-light fw-bold px-3';
+                renderScrubber();
+                loadJar(currentIndex);
+            } else {
+                hood.style.display = 'none';
+                table.style.display = 'block';
+                btnHood.className = 'btn btn-outline-light fw-bold px-3';
+                btnTable.className = 'btn btn-warning fw-bold text-dark px-3';
             }
         }
 
-        // Validate pH and VOC out-of-spec tolerances
-        function validateRow(drumId) {
-            const phInput = document.getElementById('ph_' + drumId);
-            const phAlert = document.getElementById('ph-alert-' + drumId);
-            const vocInput = document.getElementById('voc_' + drumId);
-            const vocAlert = document.getElementById('voc-alert-' + drumId);
-
-            // 1. pH Check
-            if (phInput && phAlert) {
-                const valStr = phInput.value.trim();
-                const min = parseFloat(phInput.getAttribute('data-ph-min') || '2.0');
-                const max = parseFloat(phInput.getAttribute('data-ph-max') || '12.5');
-
-                if (valStr !== '') {
-                    const val = parseFloat(valStr);
-                    if (!isNaN(val)) {
-                        if (val < min || val > max) {
-                            phInput.classList.add('is-invalid');
-                            phAlert.innerHTML = `⚠️ Out of Spec (${min} - ${max})`;
-                        } else {
-                            phInput.classList.remove('is-invalid');
-                            phAlert.innerHTML = '';
-                        }
-                    } else {
-                        phInput.classList.remove('is-invalid');
-                        phAlert.innerHTML = '';
-                    }
-                } else {
-                    phInput.classList.remove('is-invalid');
-                    phAlert.innerHTML = '';
-                }
+        function jumpToJarById(dbId) {
+            const idx = DRUMS.findIndex(d => d.id === dbId);
+            if (idx !== -1) {
+                currentFilter = 'all';
+                currentIndex = idx;
+                switchMode('hood');
             }
-
-            // 2. VOC Check
-            if (vocInput && vocAlert) {
-                const vocStr = vocInput.value.trim();
-                if (vocStr !== '') {
-                    const voc = parseFloat(vocStr);
-                    if (!isNaN(voc)) {
-                        if (voc > 500) {
-                            vocInput.classList.add('is-invalid');
-                            vocAlert.className = 'voc-warning-badge text-danger fw-bold';
-                            vocAlert.innerHTML = `🚨 >500 ppm Alert`;
-                        } else if (voc > 50) {
-                            vocInput.classList.remove('is-invalid');
-                            vocAlert.className = 'voc-warning-badge text-warning fw-bold';
-                            vocAlert.innerHTML = `⚠️ >50 ppm Trigger`;
-                        } else {
-                            vocInput.classList.remove('is-invalid');
-                            vocAlert.innerHTML = '';
-                        }
-                    } else {
-                        vocInput.classList.remove('is-invalid');
-                        vocAlert.innerHTML = '';
-                    }
-                } else {
-                    vocInput.classList.remove('is-invalid');
-                    vocAlert.innerHTML = '';
-                }
-            }
-
-            updateProgress();
         }
 
-        // 1-Click Apply to Profile Batch
-        function applyToBatch(sourceDrumId, profile) {
-            const sourceFp = document.getElementById('fp_' + sourceDrumId)?.value || '';
-            const sourcePh = document.getElementById('ph_' + sourceDrumId)?.value || '';
-            const sourceVoc = document.getElementById('voc_' + sourceDrumId)?.value || '';
-            const sourceNotes = document.getElementById('notes_' + sourceDrumId)?.value || '';
-
-            const matchingRows = document.querySelectorAll(`tr.bench-row[data-profile="${profile}"]`);
-            let countApplied = 0;
-
-            matchingRows.forEach(row => {
-                const rowId = row.id.replace('row-', '');
-                if (rowId === String(sourceDrumId)) return; // Don't re-copy source
-
-                const fpEl = document.getElementById('fp_' + rowId);
-                const phEl = document.getElementById('ph_' + rowId);
-                const vocEl = document.getElementById('voc_' + rowId);
-                const notesEl = document.getElementById('notes_' + rowId);
-
-                if (fpEl && sourceFp) fpEl.value = sourceFp;
-                if (phEl && sourcePh) phEl.value = sourcePh;
-                if (vocEl && sourceVoc) vocEl.value = sourceVoc;
-                if (notesEl && sourceNotes) notesEl.value = sourceNotes;
-
-                validateRow(rowId);
-
-                // Add visual cascade animation
-                row.classList.remove('cascade-flash');
-                void row.offsetWidth; // Force CSS reflow
-                row.classList.add('cascade-flash');
-                countApplied++;
+        function setJarFilter(filter, btnEl) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                b.classList.remove('active', 'btn-dark');
+                if (!b.className.includes('btn-outline-')) {
+                    b.classList.add('btn-outline-dark');
+                }
             });
-
-            updateProgress();
+            if (btnEl) {
+                btnEl.classList.add('active');
+            }
+            const firstMatch = DRUMS.findIndex(matchesFilter);
+            if (firstMatch !== -1) {
+                currentIndex = firstMatch;
+            }
+            renderScrubber();
+            loadJar(currentIndex);
         }
 
-        // Global Pre-fill standard FP defaults for un-entered rows
-        function prefillStandardFingerprints() {
-            if (!confirm("Pre-fill empty rows with standard defaults (>200 Flashpoint & 7.0 pH)?")) return;
+        function renderScrubber() {
+            const strip = document.getElementById('jar-scrubber-strip');
+            if (!strip) return;
+            strip.innerHTML = '';
 
-            document.querySelectorAll('tr.bench-row').forEach(row => {
-                const drumId = row.id.replace('row-', '');
-                const fpEl = document.getElementById('fp_' + drumId);
-                const phEl = document.getElementById('ph_' + drumId);
+            let doneCount = 0;
+            DRUMS.forEach((d, idx) => {
+                if (isDrumDone(d)) doneCount++;
+                if (!matchesFilter(d)) return;
 
-                if (fpEl && !fpEl.value.trim()) fpEl.value = '>200';
-                if (phEl && !phEl.value.trim()) phEl.value = '7.0';
-                validateRow(drumId);
-            });
+                const pill = document.createElement('div');
+                let cls = 'jar-pill';
+                if (isDrumDone(d)) cls += ' done';
+                if (d.voc_mode === 'GC') cls += ' gc-req';
+                else if (d.voc_mode === 'ANALYZER') cls += ' voc-req';
+                if (hasDrumException(d)) cls += ' exception-flagged';
+                if (idx === currentIndex) cls += ' active-jar';
 
-            updateProgress();
-        }
+                let subLabel = d.is_liquid ? '💧LIQ' : '🧱SOL';
+                if (d.voc_mode === 'GC') subLabel = '🔬GC';
+                else if (d.voc_mode === 'ANALYZER') subLabel = '📟VOC';
+                if (isDrumDone(d)) subLabel = '✅ ' + (d.ph_result !== null && d.ph_result !== undefined ? d.ph_result : 'N/A');
 
-        // Update live bottom bar progress & alerts counter
-        function updateProgress() {
-            const allRows = document.querySelectorAll('tr.bench-row');
-            let completed = 0;
-            let total = allRows.length;
-            let outOfSpecCount = 0;
+                pill.className = cls;
+                pill.innerHTML = `<span>${d.sample_num}</span><span class="jar-sub">${subLabel}</span>`;
+                pill.onclick = () => {
+                    currentIndex = idx;
+                    renderScrubber();
+                    loadJar(currentIndex);
+                };
+                strip.appendChild(pill);
 
-            allRows.forEach(row => {
-                const drumId = row.id.replace('row-', '');
-                const phVal = document.getElementById('ph_' + drumId)?.value.trim() || '';
-                const fpVal = document.getElementById('fp_' + drumId)?.value.trim() || '';
-
-                if (phVal || fpVal) {
-                    completed++;
-                }
-
-                if (row.querySelector('.is-invalid')) {
-                    outOfSpecCount++;
+                if (idx === currentIndex) {
+                    setTimeout(() => pill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }), 30);
                 }
             });
 
-            const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+            const headerBadge = document.getElementById('header-progress-badge');
+            if (headerBadge) {
+                headerBadge.textContent = `${doneCount} / ${DRUMS.length} Done`;
+            }
+        }
 
-            const analyzedCounter = document.getElementById('analyzed-count');
-            if (analyzedCounter) analyzedCounter.textContent = completed;
+        function loadJar(idx) {
+            if (!DRUMS.length) return;
+            if (idx < 0) idx = 0;
+            if (idx >= DRUMS.length) idx = DRUMS.length - 1;
+            currentIndex = idx;
 
-            const kpiProgress = document.getElementById('kpi-progress');
-            if (kpiProgress) kpiProgress.textContent = `${completed} / ${total} Tested (${pct}%)`;
+            const d = DRUMS[idx];
 
-            const progressBar = document.getElementById('bottom-progress-bar');
-            if (progressBar) progressBar.style.width = pct + '%';
+            // 1. Populate Identity Panel
+            document.getElementById('card-sample-num').textContent = d.sample_num || ('#' + (idx + 1));
+            document.getElementById('card-drum-id').textContent = d.drum_id;
+            document.getElementById('card-profile').textContent = d.profile;
+            document.getElementById('card-waste-code').textContent = d.waste_code || d.win_code || '-';
+            document.getElementById('card-manifest').textContent = d.manifest || '-';
+            document.getElementById('card-waste-desc').textContent = d.waste_description || '';
 
-            const safetyBadge = document.getElementById('safety-status-badge');
-            if (safetyBadge) {
-                if (outOfSpecCount > 0) {
-                    safetyBadge.innerHTML = `<span class="badge bg-danger text-white px-2 py-1"><i class="bi bi-exclamation-triangle me-1"></i>${outOfSpecCount} Out-of-Spec Alert(s)</span>`;
+            const tierBadge = document.getElementById('card-tier-badge');
+            if (d.voc_mode === 'GC') {
+                tierBadge.innerHTML = `<span class="badge bg-danger">🔴 NEW PROFILE — VOC GC REQUIRED</span>`;
+            } else if (d.voc_mode === 'ANALYZER') {
+                tierBadge.innerHTML = `<span class="badge bg-warning text-dark">🟡 RECERT / 1-IN-10 — VOC ANALYZER</span>`;
+            } else {
+                tierBadge.innerHTML = `<span class="badge bg-success">🟢 STANDARD FINGERPRINT</span>`;
+            }
+
+            // Batch count indicator
+            const sameProfileJars = DRUMS.filter(x => x.profile === d.profile && x.voc_mode === d.voc_mode);
+            const batchPill = document.getElementById('card-batch-pill');
+            const batchCol = document.getElementById('batch-apply-col');
+            const saveNextCol = document.getElementById('save-next-col');
+            const btnHoodBatch = document.getElementById('btn-hood-batch');
+
+            if (sameProfileJars.length > 1) {
+                batchPill.textContent = `${sameProfileJars.length} Jars of ${d.profile}`;
+                batchCol.style.display = 'block';
+                saveNextCol.className = 'col-12 col-md-6';
+                btnHoodBatch.innerHTML = `⚡ Save &amp; Apply to All ${sameProfileJars.length} <span class="text-decoration-underline">${d.profile}</span> Jars`;
+            } else {
+                batchPill.textContent = '';
+                batchCol.style.display = 'none';
+                saveNextCol.className = 'col-8 col-md-10';
+            }
+
+            // WVI Reference Specs
+            const phMin = d.ph_min !== null && d.ph_min !== undefined ? d.ph_min : 2.0;
+            const phMax = d.ph_max !== null && d.ph_max !== undefined ? d.ph_max : 12.5;
+            document.getElementById('card-wvi-ph').textContent = `${phMin} - ${phMax}`;
+            document.getElementById('card-wvi-voc').textContent = d.wvi_voc_ppm !== null && d.wvi_voc_ppm !== undefined ? `${d.wvi_voc_ppm} ppm` : 'Standard';
+            document.getElementById('card-wvi-liq').textContent = `${d.wvi_free_liquids || d.p_free_liquids || 'None'} / ${d.wvi_color || d.p_color || '-'}`;
+
+            // Initialize Working State for this Jar
+            activeState.is_liquid = Boolean(d.is_liquid);
+            if (d.ph_result !== null && d.ph_result !== undefined && d.ph_result !== '') {
+                activeState.ph = String(d.ph_result);
+            } else {
+                activeState.ph = activeState.is_liquid ? '7.0' : 'N/A';
+            }
+
+            if (d.flashpoint && d.flashpoint.trim() !== '') {
+                activeState.fp = d.flashpoint;
+            } else {
+                activeState.fp = activeState.is_liquid ? '>140 (PASS)' : 'N/A - Solid';
+            }
+
+            if (d.voc_result !== null && d.voc_result !== undefined && d.voc_result !== '') {
+                activeState.voc = String(d.voc_result);
+            } else {
+                activeState.voc = (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? '0' : '';
+            }
+
+            activeState.exceptions = new Set();
+            let rawNotes = d.notes || '';
+            document.querySelectorAll('.exception-chip').forEach(chip => {
+                const tag = chip.getAttribute('data-tag');
+                if (rawNotes.includes(tag)) {
+                    activeState.exceptions.add(tag);
+                    chip.classList.add('active');
                 } else {
-                    safetyBadge.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="bi bi-shield-check me-1"></i>All Specs Normal</span>`;
+                    chip.classList.remove('active');
+                }
+            });
+            document.getElementById('hood-notes-input').value = rawNotes;
+            document.getElementById('hood-cp1-input').value = '';
+
+            // Render State UI
+            renderLiquidStateUI();
+            renderPhUI();
+            renderVocUI(d);
+            setPadTarget('ph');
+
+            // Update Next Jar Button Label
+            const nextIdx = findNextJarIndex(idx);
+            const btnNext = document.getElementById('btn-save-next-jar');
+            if (nextIdx !== -1 && nextIdx !== idx) {
+                btnNext.innerHTML = `<span>✅ SAVE &amp; NEXT JAR (${DRUMS[nextIdx].sample_num})</span> <i class="bi bi-arrow-right-circle-fill fs-3"></i>`;
+            } else {
+                btnNext.innerHTML = `<span>✅ SAVE FINAL JAR (${d.sample_num})</span> <i class="bi bi-check-circle-fill fs-3"></i>`;
+            }
+        }
+
+        function renderLiquidStateUI() {
+            const stateBox = document.getElementById('card-state-box');
+            const stateLabel = document.getElementById('card-state-label');
+            const btnToggle = document.getElementById('btn-toggle-liquid');
+            const fpSection = document.getElementById('hood-fp-section');
+            const btnFpPass = document.getElementById('btn-fp-pass');
+            const btnFpFail = document.getElementById('btn-fp-fail');
+
+            if (activeState.is_liquid) {
+                stateBox.style.background = '#e0f2fe';
+                stateBox.style.borderColor = '#0284c7';
+                stateLabel.innerHTML = '💧 Liquid Sample <small class="text-primary d-block" style="font-size:0.75rem;">Flashpoint Required</small>';
+                btnToggle.className = 'btn btn-primary fw-bold px-3 py-2';
+                btnToggle.textContent = '💧 Liquid: YES';
+                fpSection.style.display = 'block';
+
+                if (activeState.fp.includes('FAIL') || activeState.fp.includes('<140')) {
+                    btnFpPass.classList.remove('selected');
+                    btnFpFail.classList.add('selected');
+                } else {
+                    activeState.fp = '>140 (PASS)';
+                    btnFpPass.classList.add('selected');
+                    btnFpFail.classList.remove('selected');
+                }
+            } else {
+                stateBox.style.background = '#f1f5f9';
+                stateBox.style.borderColor = '#cbd5e1';
+                stateLabel.innerHTML = '🧱 Solid Sample <small class="text-muted d-block" style="font-size:0.75rem;">No Flashpoint Needed</small>';
+                btnToggle.className = 'btn btn-outline-secondary fw-bold px-3 py-2';
+                btnToggle.textContent = '💧 Liquid: NO';
+                fpSection.style.display = 'none';
+                activeState.fp = 'N/A - Solid';
+            }
+        }
+
+        function toggleLiquidState() {
+            activeState.is_liquid = !activeState.is_liquid;
+            DRUMS[currentIndex].is_liquid = activeState.is_liquid;
+            if (activeState.is_liquid && activeState.ph === 'N/A') {
+                activeState.ph = '7.0';
+            }
+            renderLiquidStateUI();
+            renderPhUI();
+        }
+
+        function selectFlashpoint(val) {
+            activeState.fp = val;
+            renderLiquidStateUI();
+            const failChip = document.querySelector('.exception-chip[data-tag="Flash <140F"]');
+            if (val.includes('FAIL')) {
+                activeState.exceptions.add('Flash <140F');
+                if (failChip) failChip.classList.add('active');
+            } else {
+                activeState.exceptions.delete('Flash <140F');
+                if (failChip) failChip.classList.remove('active');
+            }
+            syncExceptionNotes();
+        }
+
+        function selectQuickPh(val) {
+            activeState.ph = val;
+            padFreshFocus = true;
+            renderPhUI();
+
+            // If this jar requires VOC, automatically shift 10-key pad focus to VOC for 2-tap speed!
+            const d = DRUMS[currentIndex];
+            if (d && (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER')) {
+                setPadTarget('voc');
+            }
+        }
+
+        function renderPhUI() {
+            const d = DRUMS[currentIndex];
+            const phMin = d.ph_min !== null && d.ph_min !== undefined ? parseFloat(d.ph_min) : 2.0;
+            const phMax = d.ph_max !== null && d.ph_max !== undefined ? parseFloat(d.ph_max) : 12.5;
+
+            document.getElementById('hood-ph-val').textContent = activeState.ph || '-';
+
+            let isOutOfSpec = false;
+            if (activeState.ph !== 'N/A' && activeState.ph !== '') {
+                const num = parseFloat(activeState.ph);
+                if (!isNaN(num) && (num < phMin || num > phMax)) {
+                    isOutOfSpec = true;
+                }
+            }
+
+            const specBadge = document.getElementById('hood-ph-spec-badge');
+            const dispBox = document.getElementById('display-box-ph');
+            const phChip = document.querySelector('.exception-chip[data-tag="Off-Spec pH"]');
+
+            if (isOutOfSpec) {
+                specBadge.className = 'badge bg-danger text-white fw-bold px-2 py-1';
+                specBadge.innerHTML = `🚨 OUT OF SPEC (Allowed: ${phMin} - ${phMax})`;
+                dispBox.classList.add('invalid-target');
+                activeState.exceptions.add('Off-Spec pH');
+                if (phChip) phChip.classList.add('active');
+            } else {
+                specBadge.className = 'badge bg-success-subtle text-success border border-success-subtle';
+                specBadge.innerHTML = `✅ Allowed: ${phMin} - ${phMax}`;
+                dispBox.classList.remove('invalid-target');
+                activeState.exceptions.delete('Off-Spec pH');
+                if (phChip) phChip.classList.remove('active');
+            }
+
+            document.querySelectorAll('.knuckle-btn-ph').forEach(btn => {
+                const bVal = btn.getAttribute('data-ph');
+                const match = (bVal === 'N/A' && activeState.ph === 'N/A') ||
+                              (bVal !== 'N/A' && parseFloat(bVal) === parseFloat(activeState.ph));
+                btn.classList.toggle('selected', match);
+                btn.classList.toggle('out-of-spec', match && isOutOfSpec);
+            });
+            syncExceptionNotes();
+        }
+
+        function renderVocUI(d) {
+            const vocSec = document.getElementById('hood-voc-section');
+            const vocCollapsed = document.getElementById('hood-voc-collapsed');
+            const vocTitle = document.getElementById('hood-voc-title');
+            const vocBadge = document.getElementById('hood-voc-badge');
+            const vocLabel = document.getElementById('hood-voc-input-label');
+            const cp1Box = document.getElementById('hood-cp1-box');
+
+            if (d.voc_mode === 'GC') {
+                vocSec.style.display = 'block';
+                vocCollapsed.style.display = 'none';
+                vocSec.style.background = '#fef2f2';
+                vocSec.style.borderColor = '#dc2626';
+                vocTitle.innerHTML = '🔬 3. VOC GC Value <span class="text-danger">(New Profile)</span>';
+                vocLabel.textContent = 'VOC GC VALUE (ppm)';
+                cp1Box.style.display = 'block';
+            } else if (d.voc_mode === 'ANALYZER') {
+                vocSec.style.display = 'block';
+                vocCollapsed.style.display = 'none';
+                vocSec.style.background = '#fffbeb';
+                vocSec.style.borderColor = '#f59e0b';
+                vocTitle.innerHTML = '📟 3. VOC Analyzer <span class="text-warning-emphasis">(Recert / 1-in-10)</span>';
+                vocLabel.textContent = 'VOC ANALYZER (ppm)';
+                cp1Box.style.display = 'block';
+            } else {
+                vocSec.style.display = 'none';
+                vocCollapsed.style.display = 'block';
+            }
+
+            updateVocDisplayBadge();
+        }
+
+        function enableUnscheduledVoc() {
+            DRUMS[currentIndex].voc_mode = 'ANALYZER';
+            activeState.voc = '0';
+            renderVocUI(DRUMS[currentIndex]);
+            setPadTarget('voc');
+        }
+
+        function selectQuickVoc(val) {
+            activeState.voc = val;
+            padFreshFocus = true;
+            updateVocDisplayBadge();
+        }
+
+        function updateVocDisplayBadge() {
+            document.getElementById('hood-voc-val').textContent = activeState.voc !== '' ? activeState.voc : '0';
+            const vocBadge = document.getElementById('hood-voc-badge');
+            const num = parseFloat(activeState.voc || '0');
+            if (num > 500) {
+                vocBadge.className = 'badge bg-danger text-white fw-bold';
+                vocBadge.textContent = '🚨 >500 ppm Permit Alert';
+            } else if (num > 50) {
+                vocBadge.className = 'badge bg-warning text-dark fw-bold';
+                vocBadge.textContent = '⚠️ >50 ppm Trigger';
+            } else {
+                vocBadge.className = 'badge bg-success text-white fw-bold';
+                vocBadge.textContent = '✅ ≤50 ppm (Pass)';
+            }
+        }
+
+        function setPadTarget(target) {
+            padTarget = target;
+            padFreshFocus = true;
+            document.getElementById('display-box-ph').classList.toggle('active-target', target === 'ph');
+            document.getElementById('display-box-voc').classList.toggle('active-target', target === 'voc');
+            document.getElementById('pad-target-indicator').textContent = target === 'ph' ? 'Target: pH' : 'Target: VOC';
+        }
+
+        function padPress(key) {
+            let cur = padTarget === 'ph' ? activeState.ph : activeState.voc;
+            if (cur === 'N/A' || padFreshFocus) {
+                cur = '';
+                padFreshFocus = false;
+            }
+
+            if (key === 'CLEAR') {
+                cur = padTarget === 'ph' ? '7.0' : '0';
+                padFreshFocus = true;
+            } else if (key === 'BACK') {
+                cur = cur.slice(0, -1);
+            } else if (key === '.') {
+                if (!cur.includes('.')) cur = (cur === '' ? '0.' : cur + '.');
+            } else {
+                cur = cur + key;
+            }
+
+            if (padTarget === 'ph') {
+                activeState.ph = cur;
+                renderPhUI();
+            } else {
+                activeState.voc = cur;
+                updateVocDisplayBadge();
+            }
+        }
+
+        function toggleExceptionChip(chipEl) {
+            const tag = chipEl.getAttribute('data-tag');
+            if (activeState.exceptions.has(tag)) {
+                activeState.exceptions.delete(tag);
+                chipEl.classList.remove('active');
+            } else {
+                activeState.exceptions.add(tag);
+                chipEl.classList.add('active');
+                if (tag === 'Unexpected Liquid' && !activeState.is_liquid) {
+                    toggleLiquidState();
+                }
+            }
+            syncExceptionNotes();
+        }
+
+        function syncExceptionNotes() {
+            const notesInput = document.getElementById('hood-notes-input');
+            let base = notesInput.value;
+            // Strip known tags first then re-prepend active ones
+            const allTags = ['Unexpected Liquid', 'Off-Spec pH', 'Flash <140F', 'Color/Odor Mismatch', 'Sulfide Positive', 'Cyanide Positive', 'HOLD DRUM'];
+            allTags.forEach(t => {
+                base = base.replace(`[EXCEPTION: ${t}]`, '').trim();
+            });
+            base = base.replace(/^\|+\s*|\s*\|+$/g, '').trim();
+
+            const prefix = Array.from(activeState.exceptions).map(t => `[EXCEPTION: ${t}]`).join(' ');
+            notesInput.value = (prefix + (base ? ' ' + base : '')).trim();
+        }
+
+        function findNextJarIndex(fromIdx) {
+            for (let i = fromIdx + 1; i < DRUMS.length; i++) {
+                if (matchesFilter(DRUMS[i])) return i;
+            }
+            for (let i = 0; i < fromIdx; i++) {
+                if (matchesFilter(DRUMS[i]) && !isDrumDone(DRUMS[i])) return i;
+            }
+            return -1;
+        }
+
+        function prevJar() {
+            for (let i = currentIndex - 1; i >= 0; i--) {
+                if (matchesFilter(DRUMS[i])) {
+                    currentIndex = i;
+                    renderScrubber();
+                    loadJar(currentIndex);
+                    return;
                 }
             }
         }
 
-        // Hands-Free Excel Navigation (Enter or Down Arrow moves down the column)
+        function buildPayload(drumIds) {
+            const d = DRUMS[currentIndex];
+            const notesVal = document.getElementById('hood-notes-input').value.trim();
+            const cp1Val = document.getElementById('hood-cp1-input').value.trim();
+            return {
+                job_id: JOB_ID,
+                drum_db_ids: drumIds,
+                ph_result: activeState.ph === 'N/A' ? null : activeState.ph,
+                flashpoint: activeState.fp,
+                voc_result: (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? activeState.voc : null,
+                voc_mode: d.voc_mode,
+                cp1_number: cp1Val,
+                sulfide: activeState.exceptions.has('Sulfide Positive') ? 'Positive' : 'Negative',
+                cyanide: activeState.exceptions.has('Cyanide Positive') ? 'Yes' : 'No',
+                notes: notesVal,
+                status: 'COMPLETED'
+            };
+        }
+
+        function applyLocalUpdates(drumIds, payload) {
+            drumIds.forEach(id => {
+                const targetDrum = DRUMS.find(x => x.id === id);
+                if (targetDrum) {
+                    targetDrum.status = 'COMPLETED';
+                    targetDrum.ph_result = payload.ph_result !== null ? parseFloat(payload.ph_result) : null;
+                    targetDrum.flashpoint = payload.flashpoint;
+                    targetDrum.voc_result = payload.voc_result !== null && payload.voc_result !== '' ? parseFloat(payload.voc_result) : null;
+                    targetDrum.notes = payload.notes;
+                }
+                // Sync Table Mode inputs as well
+                const phEl = document.getElementById('ph_' + id);
+                const fpEl = document.getElementById('fp_' + id);
+                const vocEl = document.getElementById('voc_' + id);
+                const notesEl = document.getElementById('notes_' + id);
+                if (phEl) phEl.value = payload.ph_result !== null ? payload.ph_result : 'N/A';
+                if (fpEl) fpEl.value = payload.flashpoint || '';
+                if (vocEl && payload.voc_result !== null) vocEl.value = payload.voc_result;
+                if (notesEl) notesEl.value = payload.notes || '';
+            });
+        }
+
+        async function saveCurrentJarAndAdvance() {
+            const d = DRUMS[currentIndex];
+            if (!d) return;
+
+            const payload = buildPayload([d.id]);
+            applyLocalUpdates([d.id], payload);
+
+            fetch('/api/chemist/save_single_drum', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).catch(err => console.error('Save error:', err));
+
+            const nextIdx = findNextJarIndex(currentIndex);
+            renderScrubber();
+            if (nextIdx !== -1 && nextIdx !== currentIndex) {
+                loadJar(nextIdx);
+            } else {
+                // Check if all jars in load are now completed
+                const allDone = DRUMS.every(isDrumDone);
+                if (allDone && confirm("🎉 All " + DRUMS.length + " sample jars in Load " + JOB_ID + " are complete! Return to Drum Lab Queue?")) {
+                    window.location.href = '/chemist/drums';
+                }
+            }
+        }
+
+        async function saveAndApplyToProfileBatch() {
+            const d = DRUMS[currentIndex];
+            if (!d) return;
+
+            const matchingIds = DRUMS
+                .filter(x => x.profile === d.profile && x.voc_mode === d.voc_mode)
+                .map(x => x.id);
+
+            const payload = buildPayload(matchingIds);
+            applyLocalUpdates(matchingIds, payload);
+
+            fetch('/api/chemist/save_single_drum', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).catch(err => console.error('Batch save error:', err));
+
+            const nextIdx = findNextJarIndex(currentIndex);
+            renderScrubber();
+            if (nextIdx !== -1) {
+                loadJar(nextIdx);
+            }
+        }
+
+        async function passAllRemainingFingerprints() {
+            const remainingStd = DRUMS.filter(x => x.voc_mode === 'NONE' && !isDrumDone(x));
+            if (!remainingStd.length) {
+                alert("All Standard Fingerprint jars are already completed!");
+                return;
+            }
+            if (!confirm(`Auto-pass ${remainingStd.length} remaining Standard Fingerprint jars (Solids -> pH N/A, Liquids -> pH 7.0 & FP >140 PASS)?`)) {
+                return;
+            }
+
+            const solidIds = remainingStd.filter(x => !x.is_liquid).map(x => x.id);
+            const liquidIds = remainingStd.filter(x => x.is_liquid).map(x => x.id);
+
+            if (solidIds.length) {
+                const pSol = { job_id: JOB_ID, drum_db_ids: solidIds, ph_result: null, flashpoint: 'N/A - Solid', voc_result: null, notes: '', status: 'COMPLETED' };
+                applyLocalUpdates(solidIds, pSol);
+                await fetch('/api/chemist/save_single_drum', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pSol) });
+            }
+            if (liquidIds.length) {
+                const pLiq = { job_id: JOB_ID, drum_db_ids: liquidIds, ph_result: 7.0, flashpoint: '>140 (PASS)', voc_result: null, notes: '', status: 'COMPLETED' };
+                applyLocalUpdates(liquidIds, pLiq);
+                await fetch('/api/chemist/save_single_drum', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pLiq) });
+            }
+
+            renderScrubber();
+            const nextPending = DRUMS.findIndex(x => !isDrumDone(x));
+            if (nextPending !== -1) {
+                loadJar(nextPending);
+            } else {
+                loadJar(currentIndex);
+            }
+        }
+
+        // Physical Desktop Keyboard Support in Hood Mode
         document.addEventListener('keydown', function(e) {
-            const active = document.activeElement;
-            if (!active || !active.classList.contains('bench-input')) return;
-
-            const isDown = e.key === 'ArrowDown' || e.key === 'Enter';
-            const isUp = e.key === 'ArrowUp';
-
-            if (!isDown && !isUp) return;
-
-            // Determine column type
-            let colClass = '';
-            if (active.classList.contains('col-fp')) colClass = 'col-fp';
-            else if (active.classList.contains('col-ph')) colClass = 'col-ph';
-            else if (active.classList.contains('col-voc')) colClass = 'col-voc';
-            else if (active.classList.contains('col-notes')) colClass = 'col-notes';
-
-            if (!colClass) return;
-
-            e.preventDefault(); // Prevent accidental form submit on Enter
-
-            const inputs = Array.from(document.querySelectorAll('.' + colClass));
-            const currentIndex = inputs.indexOf(active);
-
-            if (isDown && currentIndex < inputs.length - 1) {
-                inputs[currentIndex + 1].focus();
-                if (typeof inputs[currentIndex + 1].select === 'function') {
-                    inputs[currentIndex + 1].select();
+            const hoodVisible = document.getElementById('hood-mode-container').style.display !== 'none';
+            if (!hoodVisible) return;
+            if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    saveCurrentJarAndAdvance();
                 }
-            } else if (isUp && currentIndex > 0) {
-                inputs[currentIndex - 1].focus();
-                if (typeof inputs[currentIndex - 1].select === 'function') {
-                    inputs[currentIndex - 1].select();
-                }
+                return;
+            }
+
+            if (e.key >= '0' && e.key <= '9') {
+                e.preventDefault();
+                padPress(e.key);
+            } else if (e.key === '.') {
+                e.preventDefault();
+                padPress('.');
+            } else if (e.key === 'Backspace') {
+                e.preventDefault();
+                padPress('BACK');
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                saveCurrentJarAndAdvance();
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                const nxt = findNextJarIndex(currentIndex);
+                if (nxt !== -1) { currentIndex = nxt; renderScrubber(); loadJar(currentIndex); }
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                prevJar();
             }
         });
 
-        // Initialize validations on load
         window.addEventListener('DOMContentLoaded', () => {
-            document.querySelectorAll('tr.bench-row').forEach(row => {
-                const drumId = row.id.replace('row-', '');
-                validateRow(drumId);
-            });
-            updateProgress();
+            // Start on first pending jar if available
+            const firstPending = DRUMS.findIndex(x => !isDrumDone(x));
+            currentIndex = firstPending !== -1 ? firstPending : 0;
+            renderScrubber();
+            loadJar(currentIndex);
         });
     </script>
 </body>
