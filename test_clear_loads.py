@@ -150,5 +150,26 @@ class TestClearLoads(unittest.TestCase):
         self.assertIn('clearSelectedChemLoads', html_chem)
         self.assertIn('Show Archived Loads', html_chem)
 
+    def test_05_new_load_drum_sync_not_zero_or_empty(self):
+        # Verify that a newly created load with queued drums never shows 0 Drums or Empty Load
+        with closing(get_db_connection()) as conn:
+            conn.execute("DELETE FROM drum_inventory WHERE job_id = 'TEST_CLEAR_NEW_5'")
+            conn.execute("DELETE FROM drum_lab_queue WHERE job_id = 'TEST_CLEAR_NEW_5'")
+            # Insert 3 queued drums
+            for i in range(1, 4):
+                conn.execute('''
+                    INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, status)
+                    VALUES ('TEST_CLEAR_NEW_5', ?, 'PROF_5', 'MAN_5', 'PENDING')
+                ''', (f'DRUM-NEW-{i}',))
+            conn.commit()
+
+        res = self.client.get('/stu/hub?view=pipeline')
+        self.assertEqual(res.status_code, 200)
+        html = res.data.decode('utf-8')
+        self.assertIn('TEST_CLEAR_NEW_5', html)
+        self.assertIn('3 Drums', html)
+        self.assertNotIn('Empty Load', html)
+        self.assertIn('Pending Lab Analysis', html)
+
 if __name__ == '__main__':
     unittest.main()
