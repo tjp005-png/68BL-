@@ -906,6 +906,24 @@
 
                             </div>
 
+                            <!-- CP-1 / New Profile Analytical Stamp Toggle & Report Shortcut -->
+                            <div class="p-3 rounded-3 mt-3 d-flex justify-content-between align-items-center gap-2" id="card-cp1-toggle-box" style="background: #eff6ff; border: 2px solid #93c5fd;">
+                                <div>
+                                    <div class="small fw-bold text-primary text-uppercase">
+                                        <i class="bi bi-patch-check-fill me-1"></i>New Profile / CP-1
+                                    </div>
+                                    <div class="fw-bold text-dark small" id="card-cp1-status-label">Right Analytical Stamp</div>
+                                </div>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-primary btn-sm fw-bold px-3 py-2 shadow-sm" id="btn-toggle-cp1-stamp" onclick="toggleCp1StampCard()">
+                                        💮 CP-1 Stamp
+                                    </button>
+                                    <button type="button" class="btn btn-outline-dark btn-sm fw-bold px-2 py-2 shadow-sm" id="btn-open-cp1-report-side" onclick="saveAndOpenCp1Report()" title="Open Printable CP-1 Receiving Report">
+                                        📄 Report
+                                    </button>
+                                </div>
+                            </div>
+
                         </div>
 
                         <!-- RIGHT COLUMN: GIANT KNUCKLE-TAPPER CONTROLS -->
@@ -1041,6 +1059,133 @@
 
                                     </div>
 
+                                    <!-- 4. DIGITAL CP-1 ANALYTICAL LAB STAMP (RIGHT STAMP FOR NEW PROFILES) -->
+                                    <div id="hood-cp1-stamp-card" class="p-3 rounded-3 mb-3 shadow-sm" style="display: none; background: #fffdf9; border: 3px solid #1e3a8a; box-shadow: inset 0 0 0 1px #1e3a8a;">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2" style="border-bottom: 2px solid #1e3a8a;">
+                                            <div>
+                                                <span class="badge bg-primary fw-bold me-1">💮 CP-1 LAB STAMP</span>
+                                                <span class="fw-bold text-dark small text-uppercase">Right Analytical Stamp (New Profile)</span>
+                                            </div>
+                                            <button type="button" class="btn btn-sm btn-warning fw-bold text-dark px-3 shadow-sm" onclick="saveAndOpenCp1Report()">
+                                                <i class="bi bi-printer-fill me-1"></i>Save &amp; Open CP-1 Report
+                                            </button>
+                                        </div>
+
+                                        <!-- Row 1: Lab No (Numpad Target) & Desc (Drum ID) -->
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-7">
+                                                <div class="calc-display-box py-2 px-3" id="display-box-cp1" onclick="setPadTarget('cp1')" style="min-height: 54px;">
+                                                    <div>
+                                                        <div class="text-muted fw-bold text-uppercase" style="font-size: 0.7rem;">
+                                                            <i class="bi bi-calculator me-1"></i>Lab No (CP-1 #)
+                                                        </div>
+                                                        <small class="text-secondary" style="font-size: 0.68rem;">Tap &amp; use numpad</small>
+                                                    </div>
+                                                    <span class="fs-4 fw-bold font-monospace text-primary" id="stamp-lab-no-display">------</span>
+                                                </div>
+                                            </div>
+                                            <div class="col-5">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.7rem;">Desc (Drum ID)</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace" id="stamp-drum-id" oninput="syncStampFieldFromInputs()">
+                                            </div>
+                                        </div>
+
+                                        <!-- Row 2: Texture & Color with 1-Tap Quick Chips -->
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-6">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.7rem;">Texture</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold mb-1" id="stamp-texture" placeholder="e.g. Coarse" oninput="syncStampFieldFromInputs()">
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('texture', 'Coarse')">Coarse</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('texture', 'Fine')">Fine</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('texture', 'Soil')">Soil</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('texture', 'Sludge')">Sludge</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('texture', 'Solid')">Solid</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('texture', 'Liquid')">Liquid</button>
+                                                </div>
+                                            </div>
+                                            <div class="col-6">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.7rem;">Color</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold mb-1" id="stamp-color" placeholder="e.g. Gray" oninput="syncStampFieldFromInputs()">
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('color', 'Gray')">Gray</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('color', 'Brown')">Brown</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('color', 'Black')">Black</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('color', 'Tan')">Tan</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('color', 'White')">White</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-bold" style="font-size:0.7rem;" onclick="selectStampChip('color', 'Clear')">Clear</button>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Row 3: pH Mirror + Dilution + Temp & Spec. Gravity (Numpad Target) -->
+                                        <div class="row g-2 mb-2 align-items-center">
+                                            <div class="col-6">
+                                                <div class="p-2 rounded border bg-light">
+                                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                                        <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.68rem;">pH: <strong class="text-dark font-monospace fs-6" id="stamp-ph-mirror">--</strong></span>
+                                                        <div class="btn-group btn-group-sm" role="group">
+                                                            <button type="button" class="btn btn-outline-primary py-0 px-2 fw-bold active" id="btn-dil-110" style="font-size:0.7rem;" onclick="selectStampChip('ph_dilution', '1:10')">1:10</button>
+                                                            <button type="button" class="btn btn-outline-primary py-0 px-2 fw-bold" id="btn-dil-neat" style="font-size:0.7rem;" onclick="selectStampChip('ph_dilution', 'Neat')">Neat</button>
+                                                        </div>
+                                                    </div>
+                                                    <div class="d-flex align-items-center gap-1">
+                                                        <span class="small fw-bold text-muted" style="font-size:0.7rem;">@ Temp:</span>
+                                                        <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center py-0" style="max-width: 65px;" id="stamp-ph-temp" value="20.0" oninput="syncStampFieldFromInputs()">
+                                                        <span class="small fw-bold text-muted" style="font-size:0.7rem;">&deg;C</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-6">
+                                                <div class="calc-display-box py-2 px-3" id="display-box-sg" onclick="setPadTarget('sg')" style="min-height: 54px;">
+                                                    <div>
+                                                        <div class="text-muted fw-bold text-uppercase" style="font-size: 0.7rem;">
+                                                            <i class="bi bi-calculator me-1"></i>Spec. Grav. (g/cc)
+                                                        </div>
+                                                        <small class="text-secondary" style="font-size: 0.68rem;">Tap &amp; use numpad</small>
+                                                    </div>
+                                                    <span class="fs-4 fw-bold font-monospace text-dark" id="stamp-sg-display">0.000</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Row 4: Sulfides, VOC @ MDL, By, Weight -->
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-3">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">T Sulfides (ppm)</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center" id="stamp-t-sulfides" value="-" oninput="syncStampFieldFromInputs()">
+                                            </div>
+                                            <div class="col-3">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">R Sulfides (ppm)</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center" id="stamp-r-sulfides" value="-" oninput="syncStampFieldFromInputs()">
+                                            </div>
+                                            <div class="col-3">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">VOC (ppm @ MDL)</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center" id="stamp-voc-ppm" value="<50" oninput="syncStampFieldFromInputs()">
+                                            </div>
+                                            <div class="col-3">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">By (Initials)</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center" id="stamp-voc-by" value="TP" oninput="syncStampFieldFromInputs()">
+                                            </div>
+                                        </div>
+
+                                        <!-- Row 5: Reviewed By (Defaults to Taylor Pereira), Date, Drum Weight -->
+                                        <div class="row g-2 pt-2 align-items-center" style="border-top: 1px dashed #94a3b8;">
+                                            <div class="col-5">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">Reviewed By</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold text-primary" id="stamp-reviewed-by" value="Taylor Pereira" oninput="syncStampFieldFromInputs()">
+                                            </div>
+                                            <div class="col-4">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">Date</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace" id="stamp-reviewed-date" oninput="syncStampFieldFromInputs()">
+                                            </div>
+                                            <div class="col-3">
+                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">Weight (LBS)</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center" id="stamp-weight-lbs" placeholder="LBS" oninput="syncStampFieldFromInputs()">
+                                            </div>
+                                        </div>
+                                    </div>
+
                                 </div>
 
                                 <!-- BUILT-IN 10-KEY DECIMAL PAD & EXCEPTION CHIPS (RIGHT SIDE OF RIGHT PANEL) -->
@@ -1111,7 +1256,6 @@
 
                                         <div class="d-flex flex-wrap gap-1 mb-2" id="exception-chips-container">
 
-                                            <span class="exception-chip" data-tag="Monolith - No Sample" onclick="toggleMonolith()">🗿 Monolith / No Sample</span>
                                             <span class="exception-chip" data-tag="Monolith - No Sample" onclick="toggleMonolith()">🗿 Monolith / No Sample</span>
                                             <span class="exception-chip" data-tag="Unexpected Liquid" onclick="toggleExceptionChip(this)">💧 Liquid Found</span>
 
@@ -1230,8 +1374,6 @@
                                         <th>VOC Reading (ppm)</th>
 
                                         <th>Notes / Exceptions</th>
-                                        <th class="text-center" style="width: 140px;">Physical Form</th>
-                                        <th class="text-center" style="width: 140px;">Physical Form</th>
                                         <th class="text-center" style="width: 140px;">Physical Form</th>
 
                                     </tr>
@@ -1365,8 +1507,6 @@
 
                                         <th>Notes / Exceptions</th>
                                         <th class="text-center" style="width: 140px;">Physical Form</th>
-                                        <th class="text-center" style="width: 140px;">Physical Form</th>
-                                        <th class="text-center" style="width: 140px;">Physical Form</th>
 
                                     </tr>
 
@@ -1484,8 +1624,6 @@
                                         <th>Flashpoint (Liquids Only)</th>
 
                                         <th>Notes / Exceptions</th>
-                                        <th class="text-center" style="width: 140px;">Physical Form</th>
-                                        <th class="text-center" style="width: 140px;">Physical Form</th>
                                         <th class="text-center" style="width: 140px;">Physical Form</th>
 
                                     </tr>
@@ -1617,6 +1755,16 @@
             d.cached_voc = (d.voc_result !== null && d.voc_result !== undefined && String(d.voc_result) !== '') ? String(d.voc_result) : null;
             d.cached_notes = d.notes || '';
             d.cached_cp1 = d.cp1_number || '';
+            // CP-1 Lab Stamp cache (pre-filled by backend with smart defaults)
+            d.cached_stamp = Object.assign({
+                lab_no: '', drum_id: d.drum_id || '', texture: 'Coarse', color: 'Gray',
+                ph_value: '', ph_dilution: '1:10', ph_temp_c: '20.0', spec_gravity: '',
+                total_sulfides_ppm: '-', reactive_sulfides_ppm: '-', voc_ppm: '<50',
+                voc_by: 'TP', reviewed_by: 'Taylor Pereira', reviewed_date: '', weight_lbs: ''
+            }, d.cp1_stamp || {});
+            if (!d.cached_cp1 && d.cached_stamp.lab_no) d.cached_cp1 = d.cached_stamp.lab_no;
+            // Stamp card auto-shown for New Profile (GC / CP1) jars or if a stamp was already saved
+            d.stamp_active = Boolean(d.voc_mode === 'GC' || (d.cp1_stamp && d.cp1_stamp.id));
         });
 
         // Current working state for the active jar
@@ -1815,6 +1963,11 @@
             if (notesInput) d.cached_notes = notesInput.value.trim();
             const cp1Input = document.getElementById('hood-cp1-input');
             if (cp1Input) d.cached_cp1 = cp1Input.value.trim();
+            if (d.stamp_active) {
+                readStampInputsInto(d);
+                if (d.cached_stamp.lab_no) d.cached_cp1 = d.cached_stamp.lab_no;
+                renderStampDisplays(d);
+            }
 
             // 2. Sync directly to Table Mode inputs
             const phEl = document.getElementById('ph_' + d.id);
@@ -1850,6 +2003,7 @@
                     voc_result: (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? (d.is_monolith ? null : d.cached_voc) : null,
                     voc_mode: d.voc_mode,
                     cp1_number: d.cached_cp1,
+                    cp1_stamp: d.stamp_active ? buildStampPayload(d) : null,
                     sulfide: activeState.exceptions.has('Sulfide Positive') ? 'Positive' : 'Negative',
                     cyanide: activeState.exceptions.has('Cyanide Positive') ? 'Yes' : 'No',
                     notes: d.cached_notes,
@@ -1862,6 +2016,9 @@
                 }).then(r => r.json()).then(res => {
                     if (res && res.success && complete) {
                         d.status = 'COMPLETED';
+                    }
+                    if (res && res.cp1_stamp_id) {
+                        d.cached_stamp.id = res.cp1_stamp_id;
                     }
                 }).catch(err => console.warn('Background auto-save failed:', err));
             }
@@ -2154,6 +2311,7 @@
             renderPhUI();
             renderVocUI(d);
             renderMonolithUI();
+            loadStampIntoCard(d);
             setPadTarget('ph');
 
             // Update Next Jar Button Label
@@ -2329,6 +2487,7 @@
         function updateVocDisplayBadge() {
             const val = activeState.voc !== '' ? activeState.voc : '0';
             document.getElementById('hood-voc-val').textContent = val;
+            syncStampVocFromReading();
             const vocBadge = document.getElementById('hood-voc-badge');
             const num = parseFloat(val);
             if (!isNaN(num) && num > 500) {
@@ -2345,10 +2504,43 @@
             padFreshFocus = true;
             document.getElementById('display-box-ph').classList.toggle('active-target', target === 'ph');
             document.getElementById('display-box-voc').classList.toggle('active-target', target === 'voc');
-            document.getElementById('pad-target-indicator').textContent = target === 'ph' ? 'Target: pH' : 'Target: VOC';
+            const cp1Box = document.getElementById('display-box-cp1');
+            const sgBox = document.getElementById('display-box-sg');
+            if (cp1Box) cp1Box.classList.toggle('active-target', target === 'cp1');
+            if (sgBox) sgBox.classList.toggle('active-target', target === 'sg');
+            const labels = { ph: 'Target: pH', voc: 'Target: VOC', cp1: 'Target: CP-1 Lab #', sg: 'Target: Spec. Grav.' };
+            document.getElementById('pad-target-indicator').textContent = labels[target] || 'Target: pH';
         }
 
         function padPress(key) {
+            // CP-1 Stamp numpad targets (Lab No & Specific Gravity) - independent of monolith state
+            if (padTarget === 'cp1' || padTarget === 'sg') {
+                const d = DRUMS[currentIndex];
+                if (!d) return;
+                const field = padTarget === 'cp1' ? 'lab_no' : 'spec_gravity';
+                let cur = String(d.cached_stamp[field] || '');
+                if (padFreshFocus) { cur = ''; padFreshFocus = false; }
+                if (key === 'CLEAR') {
+                    cur = '';
+                    padFreshFocus = true;
+                } else if (key === 'BACK') {
+                    cur = cur.slice(0, -1);
+                } else if (key === '.') {
+                    if (padTarget === 'sg' && !cur.includes('.')) cur = (cur === '' ? '0.' : cur + '.');
+                } else if (cur.length < (padTarget === 'cp1' ? 10 : 6)) {
+                    cur += key;
+                }
+                d.cached_stamp[field] = cur;
+                if (field === 'lab_no') {
+                    d.cached_cp1 = cur;
+                    const cp1Input = document.getElementById('hood-cp1-input');
+                    if (cp1Input) cp1Input.value = cur;
+                }
+                renderStampDisplays(d);
+                flushCurrentJarToCacheAndSync(true);
+                return;
+            }
+
             if (activeState.is_monolith) {
                 toggleMonolith();
             }
@@ -2425,6 +2617,189 @@
             }
         }
 
+        // =====================================================================
+        //  DIGITAL CP-1 ANALYTICAL LAB STAMP (RIGHT STAMP) — iPad Entry
+        // =====================================================================
+        const STAMP_INPUT_MAP = {
+            drum_id: 'stamp-drum-id',
+            texture: 'stamp-texture',
+            color: 'stamp-color',
+            ph_temp_c: 'stamp-ph-temp',
+            total_sulfides_ppm: 'stamp-t-sulfides',
+            reactive_sulfides_ppm: 'stamp-r-sulfides',
+            voc_ppm: 'stamp-voc-ppm',
+            voc_by: 'stamp-voc-by',
+            reviewed_by: 'stamp-reviewed-by',
+            reviewed_date: 'stamp-reviewed-date',
+            weight_lbs: 'stamp-weight-lbs'
+        };
+
+        function todayMDY() {
+            const t = new Date();
+            const mm = String(t.getMonth() + 1).padStart(2, '0');
+            const dd = String(t.getDate()).padStart(2, '0');
+            const yy = String(t.getFullYear()).slice(-2);
+            return `${mm}-${dd}-${yy}`;
+        }
+
+        function currentPhForStamp() {
+            if (activeState.is_monolith) return 'VISUAL';
+            return (activeState.ph && activeState.ph !== 'N/A') ? activeState.ph : '';
+        }
+
+        function readStampInputsInto(d) {
+            if (!d || !d.cached_stamp) return;
+            Object.entries(STAMP_INPUT_MAP).forEach(([field, elId]) => {
+                const el = document.getElementById(elId);
+                if (el) d.cached_stamp[field] = el.value.trim();
+            });
+            d.cached_stamp.ph_value = currentPhForStamp();
+        }
+
+        function renderStampDisplays(d) {
+            if (!d || !d.cached_stamp) return;
+            const s = d.cached_stamp;
+            const labEl = document.getElementById('stamp-lab-no-display');
+            const sgEl = document.getElementById('stamp-sg-display');
+            const phEl = document.getElementById('stamp-ph-mirror');
+            if (labEl) labEl.textContent = s.lab_no || '------';
+            if (sgEl) sgEl.textContent = s.spec_gravity || '0.000';
+            if (phEl) phEl.textContent = currentPhForStamp() || '--';
+            const isNeat = String(s.ph_dilution || '').toUpperCase() === 'NEAT';
+            const b110 = document.getElementById('btn-dil-110');
+            const bNeat = document.getElementById('btn-dil-neat');
+            if (b110) b110.classList.toggle('active', !isNeat);
+            if (bNeat) bNeat.classList.toggle('active', isNeat);
+            const statusLbl = document.getElementById('card-cp1-status-label');
+            if (statusLbl) {
+                statusLbl.innerHTML = s.lab_no
+                    ? `Lab # <span class="font-monospace text-primary">${s.lab_no}</span>${s.id ? ' <span class="badge bg-success ms-1">Saved</span>' : ''}`
+                    : 'Right Analytical Stamp';
+            }
+        }
+
+        function loadStampIntoCard(d) {
+            const card = document.getElementById('hood-cp1-stamp-card');
+            const toggleBtn = document.getElementById('btn-toggle-cp1-stamp');
+            const legacyCp1Box = document.getElementById('hood-cp1-box');
+            if (!card || !d) return;
+            const s = d.cached_stamp;
+            if (!s.reviewed_date) s.reviewed_date = todayMDY();
+            if (!s.reviewed_by) s.reviewed_by = 'Taylor Pereira';
+            if (!s.drum_id) s.drum_id = d.drum_id || '';
+            Object.entries(STAMP_INPUT_MAP).forEach(([field, elId]) => {
+                const el = document.getElementById(elId);
+                if (el) el.value = (s[field] !== undefined && s[field] !== null) ? s[field] : '';
+            });
+            card.style.display = d.stamp_active ? 'block' : 'none';
+            if (legacyCp1Box) legacyCp1Box.style.display = d.stamp_active ? 'none' : ((d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? 'block' : 'none');
+            if (toggleBtn) {
+                toggleBtn.className = d.stamp_active
+                    ? 'btn btn-primary btn-sm fw-bold px-3 py-2 shadow-sm'
+                    : 'btn btn-outline-primary btn-sm fw-bold px-3 py-2 shadow-sm';
+                toggleBtn.innerHTML = d.stamp_active ? '💮 Stamp: ON' : '💮 CP-1 Stamp';
+            }
+            renderStampDisplays(d);
+        }
+
+        function toggleCp1StampCard() {
+            const d = DRUMS[currentIndex];
+            if (!d) return;
+            flushCurrentJarToCacheAndSync(false);
+            d.stamp_active = !d.stamp_active;
+            if (d.stamp_active && !d.cached_stamp.lab_no && d.cached_cp1) {
+                d.cached_stamp.lab_no = d.cached_cp1;
+            }
+            loadStampIntoCard(d);
+            if (d.stamp_active) {
+                setPadTarget(d.cached_stamp.lab_no ? 'sg' : 'cp1');
+                const card = document.getElementById('hood-cp1-stamp-card');
+                if (card) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 40);
+                flushCurrentJarToCacheAndSync(true);
+            } else {
+                setPadTarget('ph');
+            }
+        }
+
+        function syncStampFieldFromInputs() {
+            const d = DRUMS[currentIndex];
+            if (!d) return;
+            readStampInputsInto(d);
+            if (document.activeElement && document.activeElement.id === 'stamp-voc-ppm') {
+                d.stamp_voc_manual = true;
+            }
+            renderStampDisplays(d);
+            clearTimeout(window.__stampSaveTimer);
+            window.__stampSaveTimer = setTimeout(() => flushCurrentJarToCacheAndSync(true), 600);
+        }
+
+        function selectStampChip(field, value) {
+            const d = DRUMS[currentIndex];
+            if (!d) return;
+            d.cached_stamp[field] = value;
+            const elId = STAMP_INPUT_MAP[field];
+            if (elId) {
+                const el = document.getElementById(elId);
+                if (el) el.value = value;
+            }
+            renderStampDisplays(d);
+            flushCurrentJarToCacheAndSync(true);
+        }
+
+        // Keep stamp VOC (@ MDL) in step with the bench VOC reading unless the chemist typed it manually
+        function syncStampVocFromReading() {
+            const d = DRUMS[currentIndex];
+            if (!d || !d.stamp_active || d.stamp_voc_manual) return;
+            if (d.voc_mode !== 'GC' && d.voc_mode !== 'ANALYZER') return;
+            const num = parseFloat(activeState.voc);
+            const stampVoc = (isNaN(num) || num < 50) ? '<50' : String(Math.round(num));
+            d.cached_stamp.voc_ppm = stampVoc;
+            const el = document.getElementById('stamp-voc-ppm');
+            if (el) el.value = stampVoc;
+        }
+
+        function buildStampPayload(d) {
+            const s = Object.assign({}, d.cached_stamp);
+            s.ph_value = (d === DRUMS[currentIndex]) ? currentPhForStamp() : (s.ph_value || (d.is_monolith ? 'VISUAL' : (d.cached_ph || '')));
+            s.profile_number = d.profile;
+            s.job_id = JOB_ID;
+            s.manifest_number = d.manifest || '';
+            s.final_code = s.final_code || d.waste_code || d.win_code || '';
+            if (d.is_monolith && !s.screening_comments) s.screening_comments = '(V)';
+            return s;
+        }
+
+        async function saveAndOpenCp1Report() {
+            const d = DRUMS[currentIndex];
+            if (!d) return;
+            if (!d.stamp_active) {
+                d.stamp_active = true;
+                loadStampIntoCard(d);
+            }
+            flushCurrentJarToCacheAndSync(false);
+            // Open window synchronously (avoids iPad Safari popup blocking), then point it at the report
+            const win = window.open('about:blank', '_blank');
+            try {
+                const payload = buildStampPayload(d);
+                payload.drum_db_id = d.id;
+                if (d.cached_stamp.id) payload.id = d.cached_stamp.id;
+                const res = await fetch('/api/chemist/save_cp1_stamp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.error || 'Save failed');
+                d.cached_stamp.id = data.stamp_id;
+                renderStampDisplays(d);
+                if (win) win.location.href = data.report_url;
+                else window.location.href = data.report_url;
+            } catch (err) {
+                if (win) win.close();
+                alert('Could not save CP-1 stamp: ' + err.message);
+            }
+        }
+
         function findNextJarIndex(fromIdx) {
             for (let i = fromIdx + 1; i < DRUMS.length; i++) {
                 if (matchesFilter(DRUMS[i])) return i;
@@ -2472,6 +2847,7 @@
                 voc_result: (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? (d.is_monolith ? null : (activeState.voc !== '' ? activeState.voc : null)) : null,
                 voc_mode: d.voc_mode,
                 cp1_number: cp1Val,
+                cp1_stamp: d.stamp_active ? buildStampPayload(d) : null,
                 sulfide: activeState.exceptions.has('Sulfide Positive') ? 'Positive' : 'Negative',
                 cyanide: activeState.exceptions.has('Cyanide Positive') ? 'Yes' : 'No',
                 notes: notesVal,

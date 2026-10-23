@@ -2105,6 +2105,19 @@ def generate_profile_audit_response(profile_number, export_format='html'):
         ''', (profile_clean,)).fetchall()
         drum_rows = [dict(d) for d in drum_rows_raw]
 
+        # CP-1 New Profile Lab Stamp records (digital equivalent of the physical lab stamp)
+        try:
+            cp1_stamps = [dict(r) for r in conn.execute('''
+                SELECT id, lab_no, drum_id, texture, color, ph_value, ph_dilution, ph_temp_c,
+                       spec_gravity, total_sulfides_ppm, reactive_sulfides_ppm, voc_ppm, voc_by,
+                       reviewed_by, reviewed_date
+                FROM cp1_lab_stamps
+                WHERE TRIM(UPPER(profile_number)) = ?
+                ORDER BY id DESC
+            ''', (profile_clean,)).fetchall()]
+        except Exception:
+            cp1_stamps = []
+
     if not p_row and not w_row:
         return "Profile not found in database", 404
 
@@ -2230,6 +2243,19 @@ def generate_profile_audit_response(profile_number, export_format='html'):
             for col in range(1, 7):
                 ws.cell(row=curr_row, column=col).border = thin_border
             curr_row += 1
+
+        if cp1_stamps:
+            curr_row += 1
+            write_section("5. CP-1 NEW PROFILE ANALYTICAL LAB STAMP")
+            for s in cp1_stamps:
+                write_kv("Lab No (CP-1):", s.get('lab_no') or '---', "Desc (Drum ID):", s.get('drum_id') or '---')
+                write_kv("Texture:", s.get('texture') or '---', "Color:", s.get('color') or '---')
+                write_kv("pH:", f"{s.get('ph_value') or '---'} (Dil {s.get('ph_dilution') or '1:10'} @ {s.get('ph_temp_c') or '20.0'} °C)",
+                         "Spec. Grav. (g/cc):", s.get('spec_gravity') or '---')
+                write_kv("T / R Sulfides (ppm):", f"{s.get('total_sulfides_ppm') or '-'} / {s.get('reactive_sulfides_ppm') or '-'}",
+                         "VOC (ppm @ MDL):", f"{s.get('voc_ppm') or '<50'} (By {s.get('voc_by') or '-'})")
+                write_kv("Reviewed By:", s.get('reviewed_by') or '---', "Date:", s.get('reviewed_date') or '---')
+                curr_row += 1
 
         ws.column_dimensions['A'].width = 24
         ws.column_dimensions['B'].width = 35
@@ -2477,6 +2503,48 @@ def generate_profile_audit_response(profile_number, export_format='html'):
         </div>
         {% endif %}
 
+        <!-- 5. CP-1 New Profile Analytical Lab Stamp -->
+        <div class="section-header">5. CP-1 NEW PROFILE ANALYTICAL LAB STAMP</div>
+        {% if cp1_stamps %}
+        <div class="table-responsive">
+            <table class="table table-bordered table-sm table-custom mt-2">
+                <thead>
+                    <tr>
+                        <th>Lab No</th>
+                        <th>Drum ID</th>
+                        <th>Texture / Color</th>
+                        <th>pH (Dil @ Temp)</th>
+                        <th>Spec. Grav.</th>
+                        <th>T / R Sulfides</th>
+                        <th>VOC @ MDL</th>
+                        <th>Reviewed By / Date</th>
+                        <th class="no-print">Report</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in cp1_stamps %}
+                    <tr>
+                        <td class="font-monospace fw-bold">{{ s.lab_no or '---' }}</td>
+                        <td class="font-monospace">{{ s.drum_id or '---' }}</td>
+                        <td>{{ s.texture or '-' }} / {{ s.color or '-' }}</td>
+                        <td>{{ s.ph_value or '-' }} ({{ s.ph_dilution or '1:10' }} @ {{ s.ph_temp_c or '20.0' }} &deg;C)</td>
+                        <td>{{ s.spec_gravity or '-' }} g/cc</td>
+                        <td>{{ s.total_sulfides_ppm or '-' }} / {{ s.reactive_sulfides_ppm or '-' }} ppm</td>
+                        <td>{{ s.voc_ppm or '&lt;50' }} ppm (By {{ s.voc_by or '-' }})</td>
+                        <td>{{ s.reviewed_by or '---' }} &mdash; {{ s.reviewed_date or '---' }}</td>
+                        <td class="no-print"><a class="btn btn-sm btn-outline-primary fw-bold py-0" href="/chemist/cp1_report/{{ s.id }}" target="_blank">📄 Open</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-muted small px-2 py-2">
+            No CP-1 lab stamp on file.
+            <a class="no-print ms-1" href="/profile/{{ profile_num }}/cp1_report" target="_blank">Create CP-1 Stamp Report &rarr;</a>
+        </div>
+        {% endif %}
+
         <div class="border-top pt-3 mt-4 text-center text-muted small">
             <div>Clean Harbors Environmental Services — Buttonwillow Facility Compliance Portal</div>
             <div>This document is generated for regulatory inspection, audit, and waste analysis plan (WAP) compliance review.</div>
@@ -2517,6 +2585,7 @@ def generate_profile_audit_response(profile_number, export_format='html'):
         special_handling=special_handling,
         history_rows=history_rows,
         drum_rows=drum_rows,
+        cp1_stamps=cp1_stamps,
         current_time=current_time_str
     )
 

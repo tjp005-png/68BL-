@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CP-1 Waste Receiving & Analytical Stamp Report — {{ stamp.profile_number }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=JetBrains+Mono:wght@500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #cbd5e1;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #0f172a;
+            margin: 0;
+            padding: 0;
+        }
+        .action-bar {
+            background: #0f172a;
+            color: #fff;
+            padding: 0.75rem 1.5rem;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+        .report-sheet {
+            max-width: 1120px;
+            margin: 1.5rem auto 3rem auto;
+            background: #ffffff;
+            padding: 1.75rem 2rem;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.2);
+            border: 1px solid #94a3b8;
+            position: relative;
+        }
+        .report-title-banner {
+            border-bottom: 3px double #0f172a;
+            padding-bottom: 0.6rem;
+            margin-bottom: 0.85rem;
+        }
+        .meta-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.35rem 1rem;
+            font-size: 0.8rem;
+            border: 1.5px solid #0f172a;
+            padding: 0.65rem 0.85rem;
+            margin-bottom: 0.75rem;
+            background: #f8fafc;
+        }
+        .meta-item {
+            display: flex;
+            align-items: baseline;
+            gap: 0.35rem;
+        }
+        .meta-label {
+            font-weight: 800;
+            color: #334155;
+            white-space: nowrap;
+            text-transform: uppercase;
+            font-size: 0.72rem;
+        }
+        .meta-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            color: #0f172a;
+            border-bottom: 1px dotted #64748b;
+            flex: 1;
+            min-width: 40px;
+        }
+        .wvi-box {
+            border: 1.5px solid #0f172a;
+            margin-bottom: 0.85rem;
+            font-size: 0.78rem;
+        }
+        .wvi-header {
+            background: #1e293b;
+            color: #ffffff;
+            font-weight: 800;
+            text-align: center;
+            padding: 0.25rem 0.5rem;
+            letter-spacing: 0.08em;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+        }
+        .wvi-body {
+            padding: 0.55rem 0.85rem;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.35rem 1rem;
+        }
+        /* 18-Column Drum Screening Table */
+        .screening-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.72rem;
+            margin-bottom: 1.25rem;
+        }
+        .screening-table th {
+            background: #f1f5f9;
+            border: 1.5px solid #0f172a;
+            padding: 0.3rem 0.2rem;
+            text-align: center;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1.1;
+        }
+        .screening-table td {
+            border: 1.5px solid #0f172a;
+            padding: 0.25rem 0.2rem;
+            text-align: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            font-size: 0.78rem;
+            background: #fff;
+        }
+        .screening-input {
+            width: 100%;
+            border: none;
+            background: transparent;
+            text-align: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            font-size: 0.78rem;
+            color: #0f172a;
+            padding: 2px 0;
+        }
+        .screening-input:focus {
+            outline: 2px solid #2563eb;
+            background: #eff6ff;
+        }
+
+        /* Dual Physical Stamp Area */
+        .stamps-row {
+            display: grid;
+            grid-template-columns: 1fr 1.15fr;
+            gap: 1.75rem;
+            align-items: stretch;
+            margin-top: 0.5rem;
+        }
+        .physical-stamp-box {
+            border: 3px solid #1e293b;
+            padding: 0.85rem 1rem;
+            background: #fffdf9;
+            position: relative;
+            box-shadow: inset 0 0 0 1px #475569;
+        }
+        .stamp-right {
+            border-color: #1e3a8a;
+            box-shadow: inset 0 0 0 1px #1e3a8a;
+        }
+        .stamp-badge-corner {
+            position: absolute;
+            top: -11px;
+            left: 12px;
+            background: #ffffff;
+            padding: 0 8px;
+            font-size: 0.68rem;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #1e293b;
+            border: 1px solid #1e293b;
+        }
+        .stamp-right .stamp-badge-corner {
+            color: #1e3a8a;
+            border-color: #1e3a8a;
+        }
+        .stamp-line {
+            display: flex;
+            align-items: baseline;
+            gap: 0.4rem;
+            margin-bottom: 0.45rem;
+            font-size: 0.84rem;
+        }
+        .stamp-line:last-child {
+            margin-bottom: 0;
+        }
+        .stamp-lbl {
+            font-weight: 800;
+            color: #1e293b;
+            white-space: nowrap;
+            font-size: 0.8rem;
+        }
+        .stamp-ink-input {
+            border: none;
+            border-bottom: 1.5px solid #334155;
+            background: transparent;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            font-size: 0.92rem;
+            color: #1d4ed8;
+            padding: 0 0.3rem;
+            min-width: 50px;
+            flex: 1;
+        }
+        .stamp-ink-input:focus {
+            outline: none;
+            background: #eff6ff;
+            border-bottom-color: #2563eb;
+        }
+        .signature-font {
+            font-family: 'Caveat', cursive;
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: #0f172a;
+            letter-spacing: 0.02em;
+        }
+        .chk-box {
+            width: 16px;
+            height: 16px;
+            accent-color: #1e3a8a;
+            cursor: pointer;
+        }
+
+        @media print {
+            @page {
+                size: landscape;
+                margin: 0.35in;
+            }
+            body {
+                background: #fff !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .report-sheet {
+                margin: 0 !important;
+                padding: 0.5rem !important;
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+            }
+            .stamp-ink-input, .screening-input {
+                color: #000 !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top Control Bar (Hidden when Printing) -->
+    <div class="action-bar no-print d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-3">
+            {% if stamp.job_id %}
+            <a href="/chemist/drums/bulk/{{ stamp.job_id }}" class="btn btn-outline-light btn-sm fw-bold">
+                <i class="bi bi-arrow-left me-1"></i>Back to Drum Bench ({{ stamp.job_id }})
+            </a>
+            {% else %}
+            <a href="/waste_acceptance" class="btn btn-outline-light btn-sm fw-bold">
+                <i class="bi bi-arrow-left me-1"></i>Back to Waste Acceptance
+            </a>
+            {% endif %}
+            <div>
+                <span class="badge bg-primary fw-bold me-1">CP-1 LAB STAMP REPORT</span>
+                <span class="fw-bold font-monospace">{{ stamp.profile_number }}</span>
+                {% if stamp.lab_no %}
+                <span class="badge bg-warning text-dark font-monospace ms-1">Lab # {{ stamp.lab_no }}</span>
+                {% endif %}
+            </div>
+            {% if all_profile_stamps and all_profile_stamps|length > 1 %}
+            <select class="form-select form-select-sm bg-dark text-white border-secondary ms-2" style="width: auto;" onchange="if(this.value) window.location.href='/chemist/cp1_report/' + this.value">
+                {% for ps in all_profile_stamps %}
+                <option value="{{ ps.id }}" {% if ps.id == stamp.id %}selected{% endif %}>
+                    Drum {{ ps.drum_id or '#' ~ ps.id }} (Lab: {{ ps.lab_no or 'Pending' }})
+                </option>
+                {% endfor %}
+            </select>
+            {% endif %}
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <span id="save-status-badge" class="badge bg-success d-none"><i class="bi bi-check2-circle me-1"></i>Saved & Synced</span>
+            <button type="button" class="btn btn-success btn-sm fw-bold px-3" onclick="saveReportChanges()">
+                <i class="bi bi-floppy2-fill me-1"></i>Save Report Edits
+            </button>
+            <a href="/chemist/cp1_report/{{ stamp.id }}/excel" class="btn btn-info btn-sm fw-bold text-dark px-3">
+                <i class="bi bi-file-earmark-excel-fill me-1"></i>Export Excel (.xlsx)
+            </a>
+            <a href="/api/profile/{{ stamp.profile_number }}/audit_export" target="_blank" class="btn btn-outline-warning btn-sm fw-bold">
+                <i class="bi bi-shield-check me-1"></i>Full Profile Audit
+            </a>
+            <button type="button" class="btn btn-warning btn-sm fw-bold text-dark px-3" onclick="window.print()">
+                <i class="bi bi-printer-fill me-1"></i>Print / Save PDF
+            </button>
+        </div>
+    </div>
+
+    <!-- Printable Waste Receiving Report Sheet -->
+    <div class="report-sheet" id="cp1-report-sheet">
+        <!-- Title Header -->
+        <div class="report-title-banner d-flex justify-content-between align-items-end">
+            <div>
+                <div class="text-uppercase fw-bold small text-secondary" style="letter-spacing: 0.12em;">Clean Harbors Buttonwillow LLC — Facility Laboratory</div>
+                <h4 class="fw-black mb-0 text-uppercase" style="font-weight: 900; letter-spacing: 0.03em;">Waste Receiving Report &amp; CP-1 Analytical Record</h4>
+            </div>
+            <div class="text-end font-monospace small">
+                <div><strong>Page:</strong> 1 of 1</div>
+                <div><strong>Stamp ID:</strong> #{{ stamp.id }}</div>
+            </div>
+        </div>
+
+        <!-- Receiving & Profile Metadata Block -->
+        <div class="meta-grid">
+            <div class="meta-item">
+                <span class="meta-label">Date Received:</span>
+                <input type="text" class="stamp-ink-input" id="f-date_received" value="{{ stamp.date_received or '' }}">
+            </div>
+            <div class="meta-item">
+                <span class="meta-label">Manifest No.:</span>
+                <input type="text" class="stamp-ink-input" id="f-manifest_number" value="{{ stamp.manifest_number or '' }}">
+            </div>
+            <div class="meta-item">
+                <span class="meta-label">Profile No.:</span>
+                <span class="meta-val">{{ stamp.profile_number }}</span>
+            </div>
+            <div class="meta-item">
+                <span class="meta-label">CP-1 Lab No.:</span>
+                <span class="meta-val text-primary" id="header-lab-no-mirror">{{ stamp.lab_no or 'PENDING' }}</span>
+            </div>
+            <div class="meta-item" style="grid-column: span 2;">
+                <span class="meta-label">Generator:</span>
+                <input type="text" class="stamp-ink-input" id="f-generator_name" value="{{ stamp.generator_name or profile.generator or '' }}">
+            </div>
+            <div class="meta-item" style="grid-column: span 2;">
+                <span class="meta-label">Description:</span>
+                <input type="text" class="stamp-ink-input" id="f-waste_description" value="{{ stamp.waste_description or profile.waste_description or '' }}">
+            </div>
+            <div class="meta-item">
+                <span class="meta-label">Physical Form:</span>
+                <span class="meta-val">{{ wvi.physical_description or profile.physical_appearance or stamp.texture or 'Solid' }}</span>
+            </div>
+            <div class="meta-item">
+                <span class="meta-label">Disposal / WIN:</span>
+                <span class="meta-val">{{ stamp.final_code or profile.win_code or 'LFBG' }}</span>
+            </div>
+            <div class="meta-item">
+                <span class="meta-label">EPA / State Code:</span>
+                <span class="meta-val">{{ profile.federal_waste_code or profile.state_waste_code or wvi.federal_waste_codes or wvi.state_waste_codes or 'Non-RCRA' }}</span>
+            </div>
+            <div class="meta-item">
+                <span class="meta-label">Job / Load ID:</span>
+                <span class="meta-val">{{ stamp.job_id or '-' }}</span>
+            </div>
+        </div>
+
+        <!-- Waste Verification Information (WVI) Reference Box -->
+        <div class="wvi-box">
+            <div class="wvi-header">Waste Verification Information (WVI)</div>
+            <div class="wvi-body">
+                <div class="meta-item"><span class="meta-label">Physical Desc:</span><span class="meta-val">{{ wvi.physical_description or profile.physical_appearance or stamp.texture or '-' }}</span></div>
+                <div class="meta-item"><span class="meta-label">Color:</span><span class="meta-val">{{ wvi.color or profile.color or stamp.color or 'Various' }}</span></div>
+                <div class="meta-item"><span class="meta-label">Odor:</span><span class="meta-val">{{ wvi.odor or 'None / Mild' }}</span></div>
+                <div class="meta-item"><span class="meta-label">Free Liquids:</span><span class="meta-val">{{ wvi.free_liquids or profile.free_liquids or stamp.free_liquids or 'No' }}</span></div>
+                <div class="meta-item"><span class="meta-label">Target pH:</span><span class="meta-val">{% if wvi.ph_min is not none %}{{ wvi.ph_min }} - {{ wvi.ph_max }}{% else %}{{ profile.ph_range or '4 - 10' }}{% endif %}</span></div>
+                <div class="meta-item"><span class="meta-label">Flash Point:</span><span class="meta-val">{{ wvi.flashpoint or '>140 F / N/A' }}</span></div>
+                <div class="meta-item"><span class="meta-label">Total Cyanides:</span><span class="meta-val">{{ wvi.cyanide or profile.cyanide or 'No' }}</span></div>
+                <div class="meta-item"><span class="meta-label">Total Sulfides:</span><span class="meta-val">{{ wvi.sulfides or profile.sulfide or 'No' }}</span></div>
+            </div>
+        </div>
+
+        <!-- 18-Column Drum Screening Row (Matches Clean Harbors Receiving Report Grid) -->
+        <table class="screening-table">
+            <thead>
+                <tr>
+                    <th style="width: 9%;">Drum No.</th>
+                    <th style="width: 6%;">Final<br>Code</th>
+                    <th style="width: 4.5%;">Cont.<br>Size</th>
+                    <th style="width: 4.5%;">Cont.<br>Type</th>
+                    <th style="width: 4.5%;">Chl<br>(+/-)</th>
+                    <th style="width: 4.5%;">BTU</th>
+                    <th style="width: 5.5%;">CC<br>Insp</th>
+                    <th style="width: 4.5%;">CN<br>(+/-)</th>
+                    <th style="width: 4.5%;">Ign<br>(+/-)</th>
+                    <th style="width: 4.5%;">Oxid<br>(+/-)</th>
+                    <th style="width: 5.5%;">PCB<br>(ppm)</th>
+                    <th style="width: 6%;">pH</th>
+                    <th style="width: 4.5%;">Rad<br>(+/-)</th>
+                    <th style="width: 5.5%;">Sulfide<br>(+/-)</th>
+                    <th style="width: 5%;">Voc</th>
+                    <th style="width: 5.5%;">H2O Mix<br>(+/-)</th>
+                    <th style="width: 7%;">Weight<br>(LBS)</th>
+                    <th style="width: 9%;">Comments</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><input type="text" class="screening-input" id="tbl-drum_id" value="{{ stamp.drum_id or '' }}" oninput="document.getElementById('f-drum_id').value = this.value"></td>
+                    <td><input type="text" class="screening-input" id="f-final_code" value="{{ stamp.final_code or 'LFBG' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-cont_size" value="{{ stamp.cont_size or '55' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-cont_type" value="{{ stamp.cont_type or 'DM' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-chlorine_res" value="{{ stamp.chlorine_res or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-btu_res" value="{{ stamp.btu_res or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-cc_insp" value="{{ stamp.cc_insp or 'Pass' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-cyanide_res" value="{{ stamp.cyanide_res or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-ign_res" value="{{ stamp.ign_res or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-oxid_res" value="{{ stamp.oxid_res or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-pcb_ppm" value="{{ stamp.pcb_ppm or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="tbl-ph_value" value="{{ stamp.ph_value or '' }}" oninput="document.getElementById('f-ph_value').value = this.value"></td>
+                    <td><input type="text" class="screening-input" id="f-rad_res" value="{{ stamp.rad_res or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="tbl-sulfide" value="{{ stamp.reactive_sulfides_ppm or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="tbl-voc" value="{% if '<' in (stamp.voc_ppm or '') %}&lt;{% else %}{{ stamp.voc_ppm or '&lt;' }}{% endif %}"></td>
+                    <td><input type="text" class="screening-input" id="f-h2o_mix_res" value="{{ stamp.h2o_mix_res or '-' }}"></td>
+                    <td><input type="text" class="screening-input" id="f-weight_lbs" value="{{ stamp.weight_lbs or '' }}" placeholder="LBS"></td>
+                    <td><input type="text" class="screening-input" id="f-screening_comments" value="{{ stamp.screening_comments or '' }}" placeholder="(V)"></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Side-by-Side Physical Stamps (Left: Chain of Custody | Right: Analytical Lab Stamp) -->
+        <div class="stamps-row">
+            <!-- LEFT STAMP: Chain of Custody & Sample Receipt (Editable on Report) -->
+            <div class="physical-stamp-box">
+                <span class="stamp-badge-corner"><i class="bi bi-arrow-left-right me-1"></i>Sample Chain of Custody Stamp</span>
+
+                <div class="stamp-line mt-1">
+                    <span class="stamp-lbl">Sampled By:</span>
+                    <input type="text" class="stamp-ink-input" id="f-sampled_by" value="{{ stamp.sampled_by or '' }}" placeholder="Sampler">
+                    <span class="stamp-lbl">Date:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 105px;" id="f-sampled_date" value="{{ stamp.sampled_date or stamp.date_received or '' }}">
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl">Relinquished By:</span>
+                    <input type="text" class="stamp-ink-input" id="f-relinquished_by" value="{{ stamp.relinquished_by or '' }}" placeholder="Relinquished">
+                    <span class="stamp-lbl">Date:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 105px;" id="f-relinquished_date" value="{{ stamp.relinquished_date or stamp.date_received or '' }}">
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl">Received By:</span>
+                    <input type="text" class="stamp-ink-input" id="f-received_by" value="{{ stamp.received_by or stamp.voc_by or 'TP' }}" placeholder="Chemist">
+                    <span class="stamp-lbl">Date:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 105px;" id="f-received_date" value="{{ stamp.received_date or stamp.reviewed_date or '' }}">
+                </div>
+
+                <div class="stamp-line pt-1">
+                    <span class="stamp-lbl me-2">Test:</span>
+                    <label class="d-inline-flex align-items-center gap-1 fw-bold small me-3" style="cursor:pointer;">
+                        <input type="checkbox" class="chk-box" id="f-test_cp1" {% if stamp.test_cp1 %}checked{% endif %}> CP1
+                    </label>
+                    <label class="d-inline-flex align-items-center gap-1 fw-bold small me-3" style="cursor:pointer;">
+                        <input type="checkbox" class="chk-box" id="f-test_voc" {% if stamp.test_voc %}checked{% endif %}> VOC
+                    </label>
+                    <label class="d-inline-flex align-items-center gap-1 fw-bold small me-2" style="cursor:pointer;">
+                        <input type="checkbox" class="chk-box" id="f-test_fp" {% if stamp.test_fp %}checked{% endif %}> FP
+                    </label>
+                    <input type="text" class="stamp-ink-input" id="f-test_other" value="{{ stamp.test_other or '' }}" placeholder="Other">
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl me-2">Free Liquids:</span>
+                    <select class="stamp-ink-input" id="f-free_liquids" style="max-width: 110px;">
+                        <option value="NO" {% if (stamp.free_liquids or 'NO')|upper == 'NO' %}selected{% endif %}>NO (Circle)</option>
+                        <option value="YES" {% if (stamp.free_liquids or '')|upper == 'YES' %}selected{% endif %}>YES</option>
+                    </select>
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl">Notes:</span>
+                    <input type="text" class="stamp-ink-input" id="f-custody_notes" value="{{ stamp.custody_notes or '' }}" placeholder="Chain of custody / sample notes...">
+                </div>
+            </div>
+
+            <!-- RIGHT STAMP: Clean Harbors CP-1 Analytical Lab Stamp -->
+            <div class="physical-stamp-box stamp-right">
+                <span class="stamp-badge-corner"><i class="bi bi-patch-check-fill me-1"></i>CP-1 Analytical Lab Stamp</span>
+
+                <div class="stamp-line mt-1">
+                    <span class="stamp-lbl">Lab No:</span>
+                    <input type="text" class="stamp-ink-input" id="f-lab_no" value="{{ stamp.lab_no or '' }}" placeholder="e.g. 134016" oninput="document.getElementById('header-lab-no-mirror').textContent = this.value || 'PENDING'">
+                    <span class="stamp-lbl">Desc:</span>
+                    <input type="text" class="stamp-ink-input" id="f-drum_id" value="{{ stamp.drum_id or '' }}" placeholder="Drum ID" oninput="document.getElementById('tbl-drum_id').value = this.value">
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl">Texture:</span>
+                    <input type="text" class="stamp-ink-input" id="f-texture" value="{{ stamp.texture or 'Coarse' }}">
+                    <span class="stamp-lbl">Color:</span>
+                    <input type="text" class="stamp-ink-input" id="f-color" value="{{ stamp.color or 'Gray' }}">
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl">pH:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 85px;" id="f-ph_value" value="{{ stamp.ph_value or '' }}" oninput="document.getElementById('tbl-ph_value').value = this.value">
+                    <span class="stamp-lbl">Dil</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 70px;" id="f-ph_dilution" value="{{ stamp.ph_dilution or '1:10' }}">
+                    <span class="stamp-lbl">@</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 65px;" id="f-ph_temp_c" value="{{ stamp.ph_temp_c or '20.0' }}">
+                    <span class="stamp-lbl">°C</span>
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl">Spec. Grav.:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 120px;" id="f-spec_gravity" value="{{ stamp.spec_gravity or '' }}" placeholder="0.000">
+                    <span class="stamp-lbl">g/cc</span>
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl">T Sulfides:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 85px;" id="f-total_sulfides_ppm" value="{{ stamp.total_sulfides_ppm or '-' }}">
+                    <span class="stamp-lbl me-2">ppm.</span>
+                    <span class="stamp-lbl">R Sulfides:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 85px;" id="f-reactive_sulfides_ppm" value="{{ stamp.reactive_sulfides_ppm or '-' }}" oninput="document.getElementById('tbl-sulfide').value = this.value">
+                    <span class="stamp-lbl">ppm.</span>
+                </div>
+
+                <div class="stamp-line">
+                    <span class="stamp-lbl">VOC:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 90px;" id="f-voc_ppm" value="{{ stamp.voc_ppm or '<50' }}">
+                    <span class="stamp-lbl me-2">ppm. @ MDL</span>
+                    <span class="stamp-lbl">By:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 75px;" id="f-voc_by" value="{{ stamp.voc_by or 'TP' }}">
+                </div>
+
+                <div class="stamp-line pt-1" style="border-top: 1px dashed #94a3b8;">
+                    <span class="stamp-lbl">Reviewed By:</span>
+                    <input type="text" class="stamp-ink-input signature-font" id="f-reviewed_by" value="{{ stamp.reviewed_by or 'Taylor Pereira' }}">
+                    <span class="stamp-lbl">Date:</span>
+                    <input type="text" class="stamp-ink-input" style="max-width: 105px;" id="f-reviewed_date" value="{{ stamp.reviewed_date or '' }}">
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top text-muted" style="font-size: 0.7rem;">
+            <div>Clean Harbors Buttonwillow Laboratory — Electronic CP-1 Analytical Stamp &amp; Receiving Verification Record</div>
+            <div>Profile: <strong>{{ stamp.profile_number }}</strong> | Last Updated: <span id="last-updated-ts">{{ stamp.updated_at or stamp.created_at or 'Today' }}</span></div>
+        </div>
+    </div>
+
+    <script>
+        async function saveReportChanges() {
+            const fields = [
+                'date_received', 'manifest_number', 'generator_name', 'waste_description',
+                'final_code', 'cont_size', 'cont_type', 'chlorine_res', 'btu_res',
+                'cc_insp', 'cyanide_res', 'ign_res', 'oxid_res', 'pcb_ppm',
+                'rad_res', 'h2o_mix_res', 'weight_lbs', 'screening_comments',
+                'sampled_by', 'sampled_date', 'relinquished_by', 'relinquished_date',
+                'received_by', 'received_date', 'test_other', 'free_liquids', 'custody_notes',
+                'lab_no', 'drum_id', 'texture', 'color', 'ph_value', 'ph_dilution',
+                'ph_temp_c', 'spec_gravity', 'total_sulfides_ppm', 'reactive_sulfides_ppm',
+                'voc_ppm', 'voc_by', 'reviewed_by', 'reviewed_date'
+            ];
+            const payload = {
+                profile_number: {{ stamp.profile_number | tojson }}
+            };
+            fields.forEach(k => {
+                const el = document.getElementById('f-' + k);
+                if (el) payload[k] = el.value;
+            });
+            payload.test_cp1 = document.getElementById('f-test_cp1').checked ? 1 : 0;
+            payload.test_voc = document.getElementById('f-test_voc').checked ? 1 : 0;
+            payload.test_fp = document.getElementById('f-test_fp').checked ? 1 : 0;
+
+            try {
+                const res = await fetch('/api/chemist/cp1_report/{{ stamp.id }}/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    const badge = document.getElementById('save-status-badge');
+                    badge.classList.remove('d-none');
+                    setTimeout(() => badge.classList.add('d-none'), 3000);
+                } else {
+                    alert('Error saving report: ' + (data.error || 'Unknown error'));
+                }
+            } catch (err) {
+                alert('Network error saving CP-1 report: ' + err.message);
+            }
+        }
+    </script>
+</body>
+</html>

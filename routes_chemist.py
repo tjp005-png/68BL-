@@ -575,7 +575,7 @@ def chemist_drums_bulk(job_id):
 
                    p.free_liquids as p_free_liquids, p.physical_appearance as p_physical, p.color as p_color,
 
-                   p.generator as p_generator
+                   p.generator as p_generator, p.lab_number as p_lab_number
 
             FROM drum_lab_queue q
 
@@ -588,6 +588,41 @@ def chemist_drums_bulk(job_id):
             ORDER BY q.id ASC
 
         ''', (job_id,)).fetchall()
+
+        # Pre-fetch existing cp1_lab_stamps and drum_inventory weights for drums in this job
+        stamp_by_drum = {}
+        stamp_by_profile = {}
+        try:
+            stamp_rows = conn.execute('''
+                SELECT * FROM cp1_lab_stamps
+                WHERE job_id = ? OR TRIM(UPPER(profile_number)) IN (
+                    SELECT DISTINCT TRIM(UPPER(profile)) FROM drum_lab_queue WHERE job_id = ?
+                )
+                ORDER BY id DESC
+            ''', (job_id, job_id)).fetchall()
+            for sr in stamp_rows:
+                sdict = dict(sr)
+                did_key = str(sdict.get('drum_id') or '').strip().upper()
+                pkey = str(sdict.get('profile_number') or '').strip().upper()
+                if did_key and did_key not in stamp_by_drum:
+                    stamp_by_drum[did_key] = sdict
+                if pkey and pkey not in stamp_by_profile:
+                    stamp_by_profile[pkey] = sdict
+        except Exception:
+            pass
+
+        inv_weight_by_drum = {}
+        try:
+            inv_rows = conn.execute('''
+                SELECT track_no, weight FROM drum_inventory
+                WHERE TRIM(UPPER(track_no)) IN (
+                    SELECT DISTINCT TRIM(UPPER(drum_id)) FROM drum_lab_queue WHERE job_id = ?
+                )
+            ''', (job_id,)).fetchall()
+            for ir in inv_rows:
+                inv_weight_by_drum[str(ir['track_no'] or '').strip().upper()] = ir['weight']
+        except Exception:
+            pass
 
         all_drums = []
 
@@ -714,6 +749,49 @@ def chemist_drums_bulk(job_id):
                 d['voc_mode'] = 'NONE'
 
                 standard_drums.append(d)
+
+            # Attach CP-1 Lab Stamp data (existing or smart defaults)
+            did_upper = str(d.get('drum_id') or '').strip().upper()
+            existing_stamp = stamp_by_drum.get(did_upper) or stamp_by_profile.get(prof_key)
+            cp1_from_notes = ''
+            m_cp1 = re.search(r'CP1:\s*([^\s|]+)', str(d.get('notes') or ''), re.IGNORECASE)
+            if m_cp1:
+                cp1_from_notes = m_cp1.group(1).strip()
+            default_lab_no = (existing_stamp.get('lab_no') if existing_stamp else '') or cp1_from_notes or str(d.get('p_lab_number') or '').strip()
+            default_wt = (existing_stamp.get('weight_lbs') if existing_stamp else None) or inv_weight_by_drum.get(did_upper) or ''
+            default_ph = (existing_stamp.get('ph_value') if existing_stamp else None)
+            if not default_ph and d.get('ph_result') is not None and float(d.get('ph_result') or 0) > 0:
+                default_ph = f"{float(d['ph_result']):.2f}"
+            elif not default_ph and d.get('is_monolith'):
+                default_ph = 'VISUAL'
+            default_voc = (existing_stamp.get('voc_ppm') if existing_stamp else None)
+            if not default_voc:
+                if d.get('voc_result') is not None and float(d.get('voc_result') or 0) > 50:
+                    default_voc = str(int(float(d['voc_result'])))
+                else:
+                    default_voc = '<50'
+
+            d['cp1_stamp'] = {
+                'id': existing_stamp.get('id') if existing_stamp else None,
+                'lab_no': default_lab_no,
+                'drum_id': (existing_stamp.get('drum_id') if existing_stamp and existing_stamp.get('drum_id') else d.get('drum_id')) or '',
+                'profile_number': prof_key,
+                'texture': (existing_stamp.get('texture') if existing_stamp else None) or d.get('wvi_physical') or d.get('p_physical') or 'Coarse',
+                'color': (existing_stamp.get('color') if existing_stamp else None) or d.get('wvi_color') or d.get('p_color') or 'Gray',
+                'ph_value': default_ph or '',
+                'ph_dilution': (existing_stamp.get('ph_dilution') if existing_stamp else None) or '1:10',
+                'ph_temp_c': (existing_stamp.get('ph_temp_c') if existing_stamp else None) or '20.0',
+                'spec_gravity': (existing_stamp.get('spec_gravity') if existing_stamp else None) or '',
+                'total_sulfides_ppm': (existing_stamp.get('total_sulfides_ppm') if existing_stamp else None) or '-',
+                'reactive_sulfides_ppm': (existing_stamp.get('reactive_sulfides_ppm') if existing_stamp else None) or '-',
+                'voc_ppm': default_voc,
+                'voc_by': (existing_stamp.get('voc_by') if existing_stamp else None) or 'TP',
+                'reviewed_by': (existing_stamp.get('reviewed_by') if existing_stamp else None) or 'Taylor Pereira',
+                'reviewed_date': (existing_stamp.get('reviewed_date') if existing_stamp else None) or date.today().strftime('%m-%d-%y'),
+                'weight_lbs': str(default_wt) if default_wt is not None else '',
+                'final_code': (existing_stamp.get('final_code') if existing_stamp else None) or d.get('waste_code') or d.get('win_code') or '',
+                'screening_comments': (existing_stamp.get('screening_comments') if existing_stamp else None) or ('(V)' if d.get('is_monolith') else '')
+            }
 
             all_drums.append(d)
 
@@ -846,6 +924,10 @@ def api_chemist_save_single_drum():
 
     with closing(get_db_connection()) as conn:
 
+        saved_stamp_id = None
+        saved_stamp_dict = None
+        cp1_stamp_payload = data.get('cp1_stamp') or {}
+
         for d_id in drum_ids:
 
             row = conn.execute('SELECT drum_id, profile, manifest, job_id, tests_required FROM drum_lab_queue WHERE id = ?', (d_id,)).fetchone()
@@ -870,6 +952,23 @@ def api_chemist_save_single_drum():
 
             ''', (status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, d_id))
 
+            # If CP-1 stamp data or cp1_number was provided for this drum, upsert cp1_lab_stamps
+            trig = str(row['tests_required'] or '').upper()
+            if (cp1_stamp_payload or cp1_number or voc_mode == 'GC' or 'CP1' in trig or 'NEW' in trig) and len(drum_ids) == 1:
+                if cp1_stamp_payload or cp1_number:
+                    merged_stamp = dict(cp1_stamp_payload) if isinstance(cp1_stamp_payload, dict) else {}
+                    merged_stamp.setdefault('profile_number', row['profile'])
+                    merged_stamp.setdefault('drum_id', row['drum_id'])
+                    merged_stamp.setdefault('job_id', job_id)
+                    merged_stamp.setdefault('manifest_number', row['manifest'])
+                    if cp1_number and not merged_stamp.get('lab_no'):
+                        merged_stamp['lab_no'] = cp1_number
+                    if not merged_stamp.get('ph_value'):
+                        merged_stamp['ph_value'] = 'VISUAL' if is_monolith else (f"{ph_result:.2f}" if ph_result is not None else '')
+                    if not merged_stamp.get('voc_ppm'):
+                        merged_stamp['voc_ppm'] = '<50' if (voc_result is None or voc_result <= 50) else str(int(voc_result))
+                    saved_stamp_id, saved_stamp_dict = _upsert_cp1_stamp(conn, merged_stamp)
+
             # If VOC was recorded on this drum, sync to audit_log & voc_analyzer_logs
 
             if voc_result is not None and len(drum_ids) == 1:
@@ -883,8 +982,6 @@ def api_chemist_save_single_drum():
                     WHERE drum_id = ?
 
                 ''', (voc_result, row['drum_id']))
-
-                trig = str(row['tests_required'] or '').upper()
 
                 if voc_mode in ('ANALYZER', 'GC') or 'VOC' in trig or 'RECERT' in trig or 'CP1' in trig:
 
@@ -938,7 +1035,11 @@ def api_chemist_save_single_drum():
 
         'completed_count': completed_count,
 
-        'total_count': total_count
+        'total_count': total_count,
+
+        'cp1_stamp_id': saved_stamp_id,
+
+        'cp1_stamp': saved_stamp_dict
 
     })
 
@@ -1579,4 +1680,467 @@ def delete_yellow_entry(log_id):
     socketio.emit('truck_update', {'date': date_received})
 
     return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode))
+
+
+# ==========================================
+#   CP-1 NEW PROFILE LAB STAMP & REPORT
+# ==========================================
+
+def _upsert_cp1_stamp(conn, payload):
+    """Upsert a CP-1 Lab Stamp record and auto-sync Lab Tracking # to Master Profile Registry & Waste Acceptance."""
+    stamp_id = payload.get('id') or payload.get('stamp_id')
+    try:
+        stamp_id = int(stamp_id) if stamp_id not in (None, '', 'null', 'None') else None
+    except (ValueError, TypeError):
+        stamp_id = None
+
+    profile_number = str(payload.get('profile_number') or '').strip().upper()
+    drum_id = str(payload.get('drum_id') or '').strip().upper()
+    lab_no = str(payload.get('lab_no') or '').strip().upper()
+    job_id = str(payload.get('job_id') or '').strip()
+
+    # Enrich missing metadata from profiles / drum_lab_queue / drum_inventory
+    prof_row = None
+    if profile_number:
+        prof_row = conn.execute(
+            'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_number,)
+        ).fetchone()
+    wvi_row = None
+    if profile_number:
+        wvi_row = conn.execute(
+            'SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (profile_number,)
+        ).fetchone()
+    inv_row = None
+    if drum_id:
+        inv_row = conn.execute(
+            'SELECT * FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ? ORDER BY id DESC LIMIT 1', (drum_id,)
+        ).fetchone()
+    q_row = None
+    if drum_id:
+        q_row = conn.execute(
+            'SELECT * FROM drum_lab_queue WHERE TRIM(UPPER(drum_id)) = ? ORDER BY id DESC LIMIT 1', (drum_id,)
+        ).fetchone()
+
+    if not profile_number and q_row and q_row['profile']:
+        profile_number = str(q_row['profile']).strip().upper()
+
+    # Check if an existing stamp matches
+    existing = None
+    if stamp_id:
+        existing = conn.execute('SELECT * FROM cp1_lab_stamps WHERE id = ?', (stamp_id,)).fetchone()
+    if not existing and drum_id and profile_number:
+        existing = conn.execute(
+            'SELECT * FROM cp1_lab_stamps WHERE TRIM(UPPER(drum_id)) = ? AND TRIM(UPPER(profile_number)) = ? ORDER BY id DESC LIMIT 1',
+            (drum_id, profile_number)
+        ).fetchone()
+    if not existing and profile_number and not drum_id:
+        existing = conn.execute(
+            'SELECT * FROM cp1_lab_stamps WHERE TRIM(UPPER(profile_number)) = ? ORDER BY id DESC LIMIT 1',
+            (profile_number,)
+        ).fetchone()
+
+    ex = dict(existing) if existing else {}
+
+    profile_number = profile_number or str(ex.get('profile_number') or '').strip().upper()
+    drum_id = drum_id or str(ex.get('drum_id') or '').strip().upper()
+    job_id = job_id or str(ex.get('job_id') or '').strip()
+    if not lab_no and ex.get('lab_no'):
+        lab_no = str(ex.get('lab_no')).strip().upper()
+
+    def pick(key, default_val=''):
+        val = payload.get(key)
+        if val is not None and str(val).strip() != '':
+            return str(val).strip()
+        if ex.get(key) is not None and str(ex.get(key)).strip() != '':
+            return str(ex.get(key)).strip()
+        return default_val
+
+    today_mdy = date.today().strftime('%m-%d-%y')
+    manifest_number = pick('manifest_number', (q_row['manifest'] if q_row else None) or (inv_row['manifest'] if inv_row else '') or '')
+    generator_name = pick('generator_name', (prof_row['generator'] if prof_row else '') or '')
+    waste_description = pick('waste_description', (prof_row['waste_description'] if prof_row else '') or '')
+    date_received = pick('date_received', (str(inv_row['import_date'])[:10] if inv_row and inv_row['import_date'] else '') or today_mdy)
+
+    texture = pick('texture', (wvi_row['physical_description'] if wvi_row and wvi_row['physical_description'] else None) or (prof_row['physical_appearance'] if prof_row and prof_row['physical_appearance'] else 'Coarse'))
+    color = pick('color', (wvi_row['color'] if wvi_row and wvi_row['color'] else None) or (prof_row['color'] if prof_row and prof_row['color'] else 'Gray'))
+    ph_value = pick('ph_value', (f"{float(q_row['ph_result']):.2f}" if q_row and q_row['ph_result'] else ''))
+    ph_dilution = pick('ph_dilution', '1:10')
+    ph_temp_c = pick('ph_temp_c', '20.0')
+    spec_gravity = pick('spec_gravity', '')
+    total_sulfides_ppm = pick('total_sulfides_ppm', '-')
+    reactive_sulfides_ppm = pick('reactive_sulfides_ppm', '-')
+    voc_ppm = pick('voc_ppm', '<50')
+    voc_by = pick('voc_by', 'TP')
+    reviewed_by = pick('reviewed_by', 'Taylor Pereira')
+    reviewed_date = pick('reviewed_date', today_mdy)
+
+    final_code = pick('final_code', (q_row['waste_code'] if q_row and q_row['waste_code'] else None) or (prof_row['win_code'] if prof_row and prof_row['win_code'] else 'LFBG'))
+    cont_size = pick('cont_size', '55')
+    cont_type = pick('cont_type', 'DM')
+    chlorine_res = pick('chlorine_res', '-')
+    btu_res = pick('btu_res', '-')
+    cc_insp = pick('cc_insp', 'Pass')
+    cyanide_res = pick('cyanide_res', '-')
+    ign_res = pick('ign_res', '-')
+    oxid_res = pick('oxid_res', '-')
+    pcb_ppm = pick('pcb_ppm', '-')
+    rad_res = pick('rad_res', '-')
+    h2o_mix_res = pick('h2o_mix_res', '-')
+    weight_lbs = pick('weight_lbs', str(inv_row['weight']) if inv_row and inv_row['weight'] is not None else '')
+    screening_comments = pick('screening_comments', '')
+
+    sampled_by = pick('sampled_by', '')
+    sampled_date = pick('sampled_date', date_received)
+    relinquished_by = pick('relinquished_by', '')
+    relinquished_date = pick('relinquished_date', date_received)
+    received_by = pick('received_by', voc_by or 'TP')
+    received_date = pick('received_date', today_mdy)
+    test_cp1 = 1 if str(payload.get('test_cp1', ex.get('test_cp1', 1))) not in ('0', 'false', 'False') else 0
+    test_voc = 1 if str(payload.get('test_voc', ex.get('test_voc', 1))) not in ('0', 'false', 'False') else 0
+    test_fp = 1 if str(payload.get('test_fp', ex.get('test_fp', 1))) not in ('0', 'false', 'False') else 0
+    test_other = pick('test_other', '')
+    free_liquids = pick('free_liquids', 'NO')
+    custody_notes = pick('custody_notes', '')
+
+    if not lab_no:
+        lab_no = pick('lab_no', (prof_row['lab_number'] if prof_row and prof_row['lab_number'] else ''))
+
+    if existing:
+        stamp_id = existing['id']
+        conn.execute('''
+            UPDATE cp1_lab_stamps
+            SET profile_number = ?, lab_no = ?, drum_id = ?, job_id = ?, manifest_number = ?,
+                generator_name = ?, waste_description = ?, date_received = ?,
+                texture = ?, color = ?, ph_value = ?, ph_dilution = ?, ph_temp_c = ?,
+                spec_gravity = ?, total_sulfides_ppm = ?, reactive_sulfides_ppm = ?,
+                voc_ppm = ?, voc_by = ?, reviewed_by = ?, reviewed_date = ?,
+                final_code = ?, cont_size = ?, cont_type = ?, chlorine_res = ?, btu_res = ?,
+                cc_insp = ?, cyanide_res = ?, ign_res = ?, oxid_res = ?, pcb_ppm = ?,
+                rad_res = ?, h2o_mix_res = ?, weight_lbs = ?, screening_comments = ?,
+                sampled_by = ?, sampled_date = ?, relinquished_by = ?, relinquished_date = ?,
+                received_by = ?, received_date = ?, test_cp1 = ?, test_voc = ?, test_fp = ?,
+                test_other = ?, free_liquids = ?, custody_notes = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        ''', (
+            profile_number, lab_no, drum_id, job_id or ex.get('job_id') or '', manifest_number,
+            generator_name, waste_description, date_received,
+            texture, color, ph_value, ph_dilution, ph_temp_c,
+            spec_gravity, total_sulfides_ppm, reactive_sulfides_ppm,
+            voc_ppm, voc_by, reviewed_by, reviewed_date,
+            final_code, cont_size, cont_type, chlorine_res, btu_res,
+            cc_insp, cyanide_res, ign_res, oxid_res, pcb_ppm,
+            rad_res, h2o_mix_res, weight_lbs, screening_comments,
+            sampled_by, sampled_date, relinquished_by, relinquished_date,
+            received_by, received_date, test_cp1, test_voc, test_fp,
+            test_other, free_liquids, custody_notes,
+            stamp_id
+        ))
+    else:
+        cur = conn.execute('''
+            INSERT INTO cp1_lab_stamps (
+                profile_number, lab_no, drum_id, job_id, manifest_number,
+                generator_name, waste_description, date_received,
+                texture, color, ph_value, ph_dilution, ph_temp_c,
+                spec_gravity, total_sulfides_ppm, reactive_sulfides_ppm,
+                voc_ppm, voc_by, reviewed_by, reviewed_date,
+                final_code, cont_size, cont_type, chlorine_res, btu_res,
+                cc_insp, cyanide_res, ign_res, oxid_res, pcb_ppm,
+                rad_res, h2o_mix_res, weight_lbs, screening_comments,
+                sampled_by, sampled_date, relinquished_by, relinquished_date,
+                received_by, received_date, test_cp1, test_voc, test_fp,
+                test_other, free_liquids, custody_notes
+            ) VALUES (
+                ?, ?, ?, ?, ?,
+                ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                ?, ?, ?
+            )
+        ''', (
+            profile_number, lab_no, drum_id, job_id, manifest_number,
+            generator_name, waste_description, date_received,
+            texture, color, ph_value, ph_dilution, ph_temp_c,
+            spec_gravity, total_sulfides_ppm, reactive_sulfides_ppm,
+            voc_ppm, voc_by, reviewed_by, reviewed_date,
+            final_code, cont_size, cont_type, chlorine_res, btu_res,
+            cc_insp, cyanide_res, ign_res, oxid_res, pcb_ppm,
+            rad_res, h2o_mix_res, weight_lbs, screening_comments,
+            sampled_by, sampled_date, relinquished_by, relinquished_date,
+            received_by, received_date, test_cp1, test_voc, test_fp,
+            test_other, free_liquids, custody_notes
+        ))
+        stamp_id = cur.lastrowid
+
+    # Auto-Sync Lab No to Master Profile Registry & Waste Acceptance Log
+    if profile_number and lab_no:
+        conn.execute('''
+            UPDATE profiles
+            SET lab_number = ?
+            WHERE TRIM(UPPER(profile_number)) = ?
+        ''', (lab_no, profile_number))
+
+        conn.execute('''
+            UPDATE waste_acceptance_log
+            SET cp1_lab_number = ?,
+                last_updated = CURRENT_TIMESTAMP
+            WHERE TRIM(UPPER(profile_number)) = ?
+        ''', (lab_no, profile_number))
+
+    saved_row = conn.execute('SELECT * FROM cp1_lab_stamps WHERE id = ?', (stamp_id,)).fetchone()
+    return stamp_id, (dict(saved_row) if saved_row else {})
+
+
+@chemist_bp.route('/api/chemist/save_cp1_stamp', methods=['POST'])
+def api_chemist_save_cp1_stamp():
+    data = request.get_json() or {}
+    profile_number = str(data.get('profile_number') or '').strip().upper()
+    drum_id = str(data.get('drum_id') or '').strip().upper()
+    if not profile_number and not drum_id and not data.get('id'):
+        return jsonify({'error': 'Profile Number or Drum ID is required'}), 400
+
+    with closing(get_db_connection()) as conn:
+        stamp_id, stamp_dict = _upsert_cp1_stamp(conn, data)
+        # Also update drum_lab_queue notes if drum_db_id is passed
+        drum_db_id = data.get('drum_db_id')
+        lab_no = stamp_dict.get('lab_no') or ''
+        if drum_db_id and lab_no:
+            q_row = conn.execute('SELECT notes FROM drum_lab_queue WHERE id = ?', (drum_db_id,)).fetchone()
+            if q_row:
+                cur_notes = str(q_row['notes'] or '').strip()
+                if f"CP1: {lab_no}" not in cur_notes.upper():
+                    new_notes = f"CP1: {lab_no} | {cur_notes}".strip(' |')
+                    conn.execute('UPDATE drum_lab_queue SET notes = ? WHERE id = ?', (new_notes, drum_db_id))
+        conn.commit()
+
+    return jsonify({
+        'success': True,
+        'stamp_id': stamp_id,
+        'stamp': stamp_dict,
+        'report_url': url_for('chemist_bp.cp1_stamp_report', stamp_id=stamp_id)
+    })
+
+
+def _build_cp1_report_context(conn, stamp_row):
+    stamp = dict(stamp_row)
+    prof_num = str(stamp.get('profile_number') or '').strip().upper()
+    prof_row = conn.execute(
+        'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (prof_num,)
+    ).fetchone() if prof_num else None
+    wvi_row = conn.execute(
+        'SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (prof_num,)
+    ).fetchone() if prof_num else None
+
+    profile = dict(prof_row) if prof_row else {}
+    wvi = dict(wvi_row) if wvi_row else {}
+
+    # All stamps for this profile so user can switch between drums if multiple exist
+    all_profile_stamps = [
+        dict(r) for r in conn.execute(
+            'SELECT id, drum_id, lab_no, reviewed_date FROM cp1_lab_stamps WHERE TRIM(UPPER(profile_number)) = ? ORDER BY id DESC',
+            (prof_num,)
+        ).fetchall()
+    ] if prof_num else []
+
+    return {
+        'stamp': stamp,
+        'profile': profile,
+        'wvi': wvi,
+        'all_profile_stamps': all_profile_stamps
+    }
+
+
+@chemist_bp.route('/chemist/cp1_report/<int:stamp_id>')
+def cp1_stamp_report(stamp_id):
+    with closing(get_db_connection()) as conn:
+        stamp_row = conn.execute('SELECT * FROM cp1_lab_stamps WHERE id = ?', (stamp_id,)).fetchone()
+        if not stamp_row:
+            return "CP-1 Stamp Report not found", 404
+        ctx = _build_cp1_report_context(conn, stamp_row)
+    return render_template('cp1_stamp_report.html', **ctx)
+
+
+@chemist_bp.route('/profile/<path:profile_number>/cp1_report')
+def profile_cp1_report(profile_number):
+    prof_clean = str(profile_number or '').strip().upper()
+    with closing(get_db_connection()) as conn:
+        stamp_row = conn.execute(
+            'SELECT * FROM cp1_lab_stamps WHERE TRIM(UPPER(profile_number)) = ? ORDER BY id DESC LIMIT 1',
+            (prof_clean,)
+        ).fetchone()
+        if not stamp_row:
+            # Auto-initialize a draft CP-1 stamp from the profile + latest drum in queue
+            q_row = conn.execute(
+                'SELECT * FROM drum_lab_queue WHERE TRIM(UPPER(profile)) = ? ORDER BY id DESC LIMIT 1',
+                (prof_clean,)
+            ).fetchone()
+            seed = {
+                'profile_number': prof_clean,
+                'drum_id': q_row['drum_id'] if q_row else '',
+                'job_id': q_row['job_id'] if q_row else '',
+                'manifest_number': q_row['manifest'] if q_row else ''
+            }
+            stamp_id, _ = _upsert_cp1_stamp(conn, seed)
+            conn.commit()
+            stamp_row = conn.execute('SELECT * FROM cp1_lab_stamps WHERE id = ?', (stamp_id,)).fetchone()
+        ctx = _build_cp1_report_context(conn, stamp_row)
+    return render_template('cp1_stamp_report.html', **ctx)
+
+
+@chemist_bp.route('/api/chemist/cp1_report/<int:stamp_id>/update', methods=['POST'])
+def api_cp1_report_update(stamp_id):
+    data = request.get_json() or {}
+    data['id'] = stamp_id
+    with closing(get_db_connection()) as conn:
+        existing = conn.execute('SELECT id FROM cp1_lab_stamps WHERE id = ?', (stamp_id,)).fetchone()
+        if not existing:
+            return jsonify({'error': 'Stamp not found'}), 404
+        _, updated_stamp = _upsert_cp1_stamp(conn, data)
+        conn.commit()
+    return jsonify({'success': True, 'stamp': updated_stamp})
+
+
+@chemist_bp.route('/chemist/cp1_report/<int:stamp_id>/excel')
+def cp1_report_excel(stamp_id):
+    import io
+    from flask import send_file
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+
+    with closing(get_db_connection()) as conn:
+        stamp_row = conn.execute('SELECT * FROM cp1_lab_stamps WHERE id = ?', (stamp_id,)).fetchone()
+        if not stamp_row:
+            return "CP-1 Stamp not found", 404
+        ctx = _build_cp1_report_context(conn, stamp_row)
+
+    s = ctx['stamp']
+    p = ctx['profile']
+    w = ctx['wvi']
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "CP-1 Receiving Report"
+
+    thin = Side(border_style="thin", color="333333")
+    thick = Side(border_style="medium", color="111111")
+    box_border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    stamp_border = Border(left=thick, right=thick, top=thick, bottom=thick)
+    hdr_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    sub_fill = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="solid")
+    stamp_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    hdr_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    bold_font = Font(name="Calibri", size=10, bold=True)
+    mono_font = Font(name="Consolas", size=10, bold=True, color="0F172A")
+
+    ws.merge_cells("A1:R1")
+    ws["A1"] = f"CLEAN HARBORS BUTTONWILLOW — WASTE RECEIVING & CP-1 ANALYTICAL STAMP REPORT (Profile: {s.get('profile_number')})"
+    ws["A1"].font = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
+    ws["A1"].fill = hdr_fill
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 28
+
+    # Header Metadata
+    meta_rows = [
+        ("Date Received:", s.get('date_received') or '', "Manifest No.:", s.get('manifest_number') or '', "Profile No.:", s.get('profile_number') or '', "CP-1 Lab No.:", s.get('lab_no') or ''),
+        ("Generator:", s.get('generator_name') or p.get('generator') or '', "Description:", s.get('waste_description') or p.get('waste_description') or '', "WIN Code:", s.get('final_code') or p.get('win_code') or '', "Physical Form:", w.get('physical_description') or s.get('texture') or '')
+    ]
+    for r_idx, mrow in enumerate(meta_rows, start=3):
+        for c_offset in range(0, 8, 2):
+            lbl_cell = ws.cell(row=r_idx, column=c_offset*2 + 1, value=mrow[c_offset])
+            val_cell = ws.cell(row=r_idx, column=c_offset*2 + 2, value=mrow[c_offset+1])
+            lbl_cell.font = bold_font
+            lbl_cell.fill = sub_fill
+            val_cell.font = mono_font
+
+    # Drum Screening Table (Row 6-7)
+    headers = [
+        "Drum No.", "Final Code", "Cont. Size", "Cont. Type", "Chl (+/-)", "BTU",
+        "CC Insp", "CN (+/-)", "Ign (+/-)", "Oxid (+/-)", "PCB (ppm)", "pH",
+        "Rad (+/-)", "Sulfide (+/-)", "Voc", "H2O Mix (+/-)", "Weight (LBS)", "Comments"
+    ]
+    values = [
+        s.get('drum_id') or '', s.get('final_code') or '', s.get('cont_size') or '55', s.get('cont_type') or 'DM',
+        s.get('chlorine_res') or '-', s.get('btu_res') or '-', s.get('cc_insp') or 'Pass', s.get('cyanide_res') or '-',
+        s.get('ign_res') or '-', s.get('oxid_res') or '-', s.get('pcb_ppm') or '-', s.get('ph_value') or '',
+        s.get('rad_res') or '-', s.get('reactive_sulfides_ppm') or '-', '<' if '<' in str(s.get('voc_ppm') or '') else (s.get('voc_ppm') or ''),
+        s.get('h2o_mix_res') or '-', s.get('weight_lbs') or '', s.get('screening_comments') or ''
+    ]
+    for col_i, h_text in enumerate(headers, start=1):
+        c_hdr = ws.cell(row=6, column=col_i, value=h_text)
+        c_hdr.font = hdr_font
+        c_hdr.fill = hdr_fill
+        c_hdr.alignment = Alignment(horizontal="center")
+        c_hdr.border = box_border
+
+        c_val = ws.cell(row=7, column=col_i, value=values[col_i-1])
+        c_val.font = mono_font
+        c_val.alignment = Alignment(horizontal="center")
+        c_val.border = box_border
+
+    # Left & Right Stamps (Rows 9-17)
+    ws.merge_cells("A9:G9")
+    ws["A9"] = "CHAIN OF CUSTODY STAMP (LEFT)"
+    ws["A9"].font = hdr_font
+    ws["A9"].fill = hdr_fill
+
+    left_lines = [
+        ("Sampled By:", s.get('sampled_by') or '', "Date:", s.get('sampled_date') or ''),
+        ("Relinquished By:", s.get('relinquished_by') or '', "Date:", s.get('relinquished_date') or ''),
+        ("Received By:", s.get('received_by') or '', "Date:", s.get('received_date') or ''),
+        ("Tests Checked:", f"CP1: {'YES' if s.get('test_cp1') else 'NO'} | VOC: {'YES' if s.get('test_voc') else 'NO'} | FP: {'YES' if s.get('test_fp') else 'NO'}", "Free Liquids:", s.get('free_liquids') or 'NO'),
+        ("Custody Notes:", s.get('custody_notes') or '', "", "")
+    ]
+    for idx_l, ll in enumerate(left_lines, start=10):
+        ws.cell(row=idx_l, column=1, value=ll[0]).font = bold_font
+        ws.cell(row=idx_l, column=2, value=ll[1]).font = mono_font
+        ws.cell(row=idx_l, column=4, value=ll[2]).font = bold_font
+        ws.cell(row=idx_l, column=5, value=ll[3]).font = mono_font
+        for col_c in range(1, 8):
+            ws.cell(row=idx_l, column=col_c).fill = stamp_fill
+            ws.cell(row=idx_l, column=col_c).border = box_border
+
+    ws.merge_cells("I9:P9")
+    ws["I9"] = "CP-1 ANALYTICAL LAB STAMP (RIGHT)"
+    ws["I9"].font = hdr_font
+    ws["I9"].fill = hdr_fill
+
+    right_lines = [
+        ("Lab No:", s.get('lab_no') or '', "Desc (Drum ID):", s.get('drum_id') or ''),
+        ("Texture:", s.get('texture') or '', "Color:", s.get('color') or ''),
+        ("pH:", s.get('ph_value') or '', "Dilution / Temp:", f"Dil {s.get('ph_dilution') or '1:10'} @ {s.get('ph_temp_c') or '20.0'} °C"),
+        ("Spec. Grav.:", f"{s.get('spec_gravity') or ''} g/cc", "", ""),
+        ("T Sulfides:", f"{s.get('total_sulfides_ppm') or '-'} ppm.", "R Sulfides:", f"{s.get('reactive_sulfides_ppm') or '-'} ppm."),
+        ("VOC:", f"{s.get('voc_ppm') or '<50'} ppm. @ MDL", "By:", s.get('voc_by') or 'TP'),
+        ("Reviewed By:", s.get('reviewed_by') or 'Taylor Pereira', "Date:", s.get('reviewed_date') or '')
+    ]
+    for idx_r, rl in enumerate(right_lines, start=10):
+        ws.cell(row=idx_r, column=9, value=rl[0]).font = bold_font
+        ws.cell(row=idx_r, column=10, value=rl[1]).font = mono_font
+        ws.cell(row=idx_r, column=12, value=rl[2]).font = bold_font
+        ws.cell(row=idx_r, column=13, value=rl[3]).font = mono_font
+        for col_c in range(9, 17):
+            ws.cell(row=idx_r, column=col_c).fill = stamp_fill
+            ws.cell(row=idx_r, column=col_c).border = stamp_border
+
+    for col in ws.columns:
+        col_letter = openpyxl.utils.get_column_letter(col[0].column)
+        ws.column_dimensions[col_letter].width = 15
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    filename = f"CP1_Receiving_Report_{s.get('profile_number')}_{s.get('lab_no') or s.get('drum_id') or stamp_id}.xlsx"
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+
 

@@ -504,6 +504,67 @@ def upgrade_db():
         except Exception as te:
             print(f"Warning initializing tonnage budget tables: {te}")
 
+        # 13. CP-1 New Profile Lab Stamp & Receiving Report Records
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cp1_lab_stamps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                profile_number TEXT NOT NULL,
+                lab_no TEXT,
+                drum_id TEXT,
+                job_id TEXT,
+                manifest_number TEXT,
+                generator_name TEXT,
+                waste_description TEXT,
+                date_received TEXT,
+                -- Right Stamp (Lab Analytical Results)
+                texture TEXT,
+                color TEXT,
+                ph_value TEXT,
+                ph_dilution TEXT DEFAULT '1:10',
+                ph_temp_c TEXT DEFAULT '20.0',
+                spec_gravity TEXT,
+                total_sulfides_ppm TEXT DEFAULT '-',
+                reactive_sulfides_ppm TEXT DEFAULT '-',
+                voc_ppm TEXT DEFAULT '<50',
+                voc_by TEXT,
+                reviewed_by TEXT DEFAULT 'Taylor Pereira',
+                reviewed_date TEXT,
+                -- Drum Screening Row Extras
+                final_code TEXT,
+                cont_size TEXT DEFAULT '55',
+                cont_type TEXT DEFAULT 'DM',
+                chlorine_res TEXT DEFAULT '-',
+                btu_res TEXT DEFAULT '-',
+                cc_insp TEXT DEFAULT 'Pass',
+                cyanide_res TEXT DEFAULT '-',
+                ign_res TEXT DEFAULT '-',
+                oxid_res TEXT DEFAULT '-',
+                pcb_ppm TEXT DEFAULT '-',
+                rad_res TEXT DEFAULT '-',
+                h2o_mix_res TEXT DEFAULT '-',
+                weight_lbs TEXT,
+                screening_comments TEXT,
+                -- Left Stamp (Chain of Custody - Editable on Report)
+                sampled_by TEXT,
+                sampled_date TEXT,
+                relinquished_by TEXT,
+                relinquished_date TEXT,
+                received_by TEXT,
+                received_date TEXT,
+                test_cp1 INTEGER DEFAULT 1,
+                test_voc INTEGER DEFAULT 1,
+                test_fp INTEGER DEFAULT 1,
+                test_other TEXT,
+                free_liquids TEXT DEFAULT 'NO',
+                custody_notes TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_cp1_stamps_profile ON cp1_lab_stamps (TRIM(UPPER(profile_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_cp1_stamps_drum ON cp1_lab_stamps (drum_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_cp1_stamps_lab_no ON cp1_lab_stamps (lab_no)")
+
         conn.commit()
 
 print("[DEBUG] 3. Running upgrade_db()...")

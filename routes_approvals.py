@@ -52,6 +52,25 @@ def waste_acceptance_checklist(job_id):
             SELECT * FROM drum_inventory 
             WHERE job_id = ? AND process_type = 'PENDING SAMPLING'
         ''', (job_id,)).fetchall()
+
+        # CP-1 Lab Stamp records for drums/profiles in this load (links to printable CP-1 report)
+        cp1_by_drum, cp1_by_profile = {}, {}
+        try:
+            for sr in conn.execute('''
+                SELECT id, drum_id, profile_number, lab_no FROM cp1_lab_stamps
+                WHERE job_id = ? OR TRIM(UPPER(profile_number)) IN (
+                    SELECT DISTINCT TRIM(UPPER(profile)) FROM drum_lab_queue WHERE job_id = ?
+                )
+                ORDER BY id DESC
+            ''', (job_id, job_id)).fetchall():
+                dk = str(sr['drum_id'] or '').strip().upper()
+                pk = str(sr['profile_number'] or '').strip().upper()
+                if dk and dk not in cp1_by_drum:
+                    cp1_by_drum[dk] = sr
+                if pk and pk not in cp1_by_profile:
+                    cp1_by_profile[pk] = sr
+        except Exception:
+            pass
         
     labs_list = []
     for row in labs:
@@ -107,6 +126,10 @@ def waste_acceptance_checklist(job_id):
             lab['treatment_information'] = lab['p_treatment_recipe']
         if not lab.get('handling_instruction') and lab.get('p_special_handling'):
             lab['handling_instruction'] = lab['p_special_handling']
+
+        stamp_match = cp1_by_drum.get(str(lab.get('drum_id') or '').strip().upper()) or cp1_by_profile.get(str(lab.get('profile') or '').strip().upper())
+        lab['cp1_stamp_id'] = stamp_match['id'] if stamp_match else None
+        lab['cp1_lab_no'] = stamp_match['lab_no'] if stamp_match else None
             
         labs_list.append(lab)
         
