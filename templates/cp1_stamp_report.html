@@ -429,7 +429,7 @@
 
                 <div class="stamp-line">
                     <span class="stamp-lbl">Received By:</span>
-                    <input type="text" class="stamp-ink-input" id="f-received_by" value="{{ stamp.received_by or stamp.voc_by or 'TP' }}" placeholder="Chemist">
+                    <input type="text" class="stamp-ink-input" id="f-received_by" value="{{ stamp.received_by or stamp.voc_by or '' }}" placeholder="Chemist">
                     <span class="stamp-lbl">Date:</span>
                     <input type="text" class="stamp-ink-input" style="max-width: 105px;" id="f-received_date" value="{{ stamp.received_date or stamp.reviewed_date or '' }}">
                 </div>
@@ -510,12 +510,12 @@
                     <input type="text" class="stamp-ink-input" style="max-width: 90px;" id="f-voc_ppm" value="{{ stamp.voc_ppm or '' }}" placeholder="(blank)">
                     <span class="stamp-lbl me-2">ppm. @ MDL</span>
                     <span class="stamp-lbl">By:</span>
-                    <input type="text" class="stamp-ink-input" style="max-width: 75px;" id="f-voc_by" value="{{ stamp.voc_by or 'TP' }}">
+                    <input type="text" class="stamp-ink-input" style="max-width: 75px;" id="f-voc_by" value="{{ stamp.voc_by or '' }}" placeholder="">
                 </div>
 
                 <div class="stamp-line pt-1" style="border-top: 1px dashed #94a3b8;">
                     <span class="stamp-lbl">Reviewed By:</span>
-                    <input type="text" class="stamp-ink-input signature-font" style="max-width: 120px;" id="f-reviewed_by" value="{{ stamp.reviewed_by or 'TP' }}" placeholder="TP">
+                    <input type="text" class="stamp-ink-input signature-font" style="max-width: 120px;" id="f-reviewed_by" value="{{ stamp.reviewed_by or '' }}" placeholder="">
                     <span class="stamp-lbl">Date:</span>
                     <input type="text" class="stamp-ink-input" style="max-width: 105px;" id="f-reviewed_date" value="{{ stamp.reviewed_date or '' }}">
                 </div>

@@ -81,8 +81,8 @@ class TestCP1StampAndReport(unittest.TestCase):
             'total_sulfides_ppm': '-',
             'reactive_sulfides_ppm': '-',
             'voc_ppm': '',  # Left blank per chemist instructions
-            'voc_by': 'TP',
-            'reviewed_by': 'TP',  # Initials per chemist instructions
+            'voc_by': '',  # No default initials per chemist instructions
+            'reviewed_by': '',  # No default initials per chemist instructions
             'reviewed_date': '10-23-26',
             'weight_lbs': '255'
         }
@@ -94,7 +94,8 @@ class TestCP1StampAndReport(unittest.TestCase):
         self.assertTrue(data['success'])
         self.assertIn('stamp_id', data)
         self.assertIn('report_url', data)
-        self.assertEqual(data['stamp']['reviewed_by'], 'TP')
+        self.assertEqual(data['stamp']['reviewed_by'], '')
+        self.assertEqual(data['stamp']['voc_by'], '')
         self.assertEqual(data['stamp']['voc_ppm'], '')
         TestCP1StampAndReport.stamp_id = data['stamp_id']
 
@@ -118,7 +119,7 @@ class TestCP1StampAndReport(unittest.TestCase):
         self.assertIn(self.test_prof, html)
         self.assertIn('134016', html)
         self.assertIn('0.184', html)
-        self.assertIn('TP', html)
+        self.assertIn('id="f-reviewed_by"', html)
 
     def test_04_profile_cp1_report_route(self):
         res = self.client.get(f'/profile/{self.test_prof}/cp1_report')
@@ -228,9 +229,10 @@ class TestCP1StampAndReport(unittest.TestCase):
         # 2. Bench VOC display defaults to blank (rendered as --)
         self.assertIn('id="hood-voc-val" style="min-width: 80px; text-align: right;">--', html)
 
-        # 3. Reviewed by input defaults to TP
-        self.assertIn('id="stamp-reviewed-by"', html)
-        self.assertIn('value="TP"', html)
+        # 3. Reviewed by and By inputs default to blank (no initials)
+        self.assertIn('id="stamp-reviewed-by" value="" placeholder="(blank)"', html)
+        self.assertIn('id="stamp-voc-by" value="" placeholder="(blank)"', html)
+        self.assertNotIn("selectStampChip('reviewed_by'", html)
 
         # 4. Stamp VOC input defaults to blank
         self.assertIn('id="stamp-voc-ppm" value="" placeholder="(blank)"', html)

@@ -2253,8 +2253,8 @@ def generate_profile_audit_response(profile_number, export_format='html'):
                 write_kv("pH:", f"{s.get('ph_value') or '---'} (Dil {s.get('ph_dilution') or '1:10'} @ {s.get('ph_temp_c') or '20.0'} °C)",
                          "Spec. Grav. (g/cc):", s.get('spec_gravity') or '---')
                 write_kv("T / R Sulfides (ppm):", f"{s.get('total_sulfides_ppm') or '-'} / {s.get('reactive_sulfides_ppm') or '-'}",
-                         "VOC (ppm @ MDL):", f"{s.get('voc_ppm') or ''} (By {s.get('voc_by') or 'TP'})" if s.get('voc_ppm') else "(blank)")
-                write_kv("Reviewed By:", s.get('reviewed_by') or 'TP', "Date:", s.get('reviewed_date') or '---')
+                         "VOC (ppm @ MDL):", f"{s.get('voc_ppm') or ''} (By {s.get('voc_by') or ''})" if s.get('voc_ppm') else "(blank)")
+                write_kv("Reviewed By:", s.get('reviewed_by') or '', "Date:", s.get('reviewed_date') or '---')
                 curr_row += 1
 
         ws.column_dimensions['A'].width = 24
@@ -2530,8 +2530,8 @@ def generate_profile_audit_response(profile_number, export_format='html'):
                         <td>{{ s.ph_value or '-' }} ({{ s.ph_dilution or '1:10' }} @ {{ s.ph_temp_c or '20.0' }} &deg;C)</td>
                         <td>{{ s.spec_gravity or '-' }} g/cc</td>
                         <td>{{ s.total_sulfides_ppm or '-' }} / {{ s.reactive_sulfides_ppm or '-' }} ppm</td>
-                        <td>{% if s.voc_ppm %}{{ s.voc_ppm }} ppm (By {{ s.voc_by or 'TP' }}){% else %}<span class="text-muted small">&mdash;</span>{% endif %}</td>
-                        <td>{{ s.reviewed_by or 'TP' }} &mdash; {{ s.reviewed_date or '---' }}</td>
+                        <td>{% if s.voc_ppm %}{{ s.voc_ppm }} ppm{% if s.voc_by %} (By {{ s.voc_by }}){% endif %}{% else %}<span class="text-muted small">&mdash;</span>{% endif %}</td>
+                        <td>{{ s.reviewed_by or '' }}{% if s.reviewed_date %} &mdash; {{ s.reviewed_date }}{% endif %}</td>
                         <td class="no-print"><a class="btn btn-sm btn-outline-primary fw-bold py-0" href="/chemist/cp1_report/{{ s.id }}" target="_blank">📄 Open</a></td>
                     </tr>
                     {% endfor %}

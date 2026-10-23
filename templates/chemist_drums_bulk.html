@@ -1156,22 +1156,15 @@
                                             </div>
                                             <div class="col-3">
                                                 <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">By (Initials)</label>
-                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center" id="stamp-voc-by" value="TP" oninput="syncStampFieldFromInputs()">
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center" id="stamp-voc-by" value="" placeholder="(blank)" oninput="syncStampFieldFromInputs()">
                                             </div>
                                         </div>
 
-                                        <!-- Row 5: Reviewed By (Initials, e.g. TP), Date, Drum Weight -->
+                                        <!-- Row 5: Reviewed By, Date, Drum Weight -->
                                         <div class="row g-2 pt-2 align-items-center" style="border-top: 1px dashed #94a3b8;">
                                             <div class="col-5">
-                                                <div class="d-flex justify-content-between align-items-center">
-                                                    <label class="small fw-bold text-muted text-uppercase d-block mb-1" style="font-size: 0.68rem;">Reviewed By</label>
-                                                    <div class="d-flex gap-1">
-                                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('reviewed_by', 'TP')">TP</button>
-                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('reviewed_by', 'AP')">AP</button>
-                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('reviewed_by', 'JP')">JP</button>
-                                                    </div>
-                                                </div>
-                                                <input type="text" class="form-control form-control-sm fw-bold text-primary font-monospace" id="stamp-reviewed-by" value="TP" placeholder="Initials (e.g. TP)" maxlength="8" oninput="syncStampFieldFromInputs()">
+                                                <label class="small fw-bold text-muted text-uppercase d-block mb-1" style="font-size: 0.68rem;">Reviewed By</label>
+                                                <input type="text" class="form-control form-control-sm fw-bold text-primary font-monospace" id="stamp-reviewed-by" value="" placeholder="(blank)" maxlength="8" oninput="syncStampFieldFromInputs()">
                                             </div>
                                             <div class="col-4">
                                                 <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">Date</label>
@@ -1758,9 +1751,10 @@
                 lab_no: '', drum_id: d.drum_id || '', texture: 'Coarse', color: 'Gray',
                 ph_value: '', ph_dilution: '1:10', ph_temp_c: '20.0', spec_gravity: '',
                 total_sulfides_ppm: '-', reactive_sulfides_ppm: '-', voc_ppm: '',
-                voc_by: 'TP', reviewed_by: 'TP', reviewed_date: '', weight_lbs: ''
+                voc_by: '', reviewed_by: '', reviewed_date: '', weight_lbs: ''
             }, d.cp1_stamp || {});
-            if (d.cached_stamp.reviewed_by === 'Taylor Pereira') d.cached_stamp.reviewed_by = 'TP';
+            if (d.cached_stamp.reviewed_by === 'Taylor Pereira' || d.cached_stamp.reviewed_by === 'TP') d.cached_stamp.reviewed_by = '';
+            if (d.cached_stamp.voc_by === 'Taylor Pereira' || d.cached_stamp.voc_by === 'TP') d.cached_stamp.voc_by = '';
             if (d.cached_stamp.voc_ppm === '<50') d.cached_stamp.voc_ppm = '';
             if (!d.cached_cp1 && d.cached_stamp.lab_no) d.cached_cp1 = d.cached_stamp.lab_no;
             // Stamp card auto-shown for New Profile (GC / CP1) jars or if a stamp was already saved
@@ -2685,7 +2679,10 @@
             if (!card || !d) return;
             const s = d.cached_stamp;
             if (!s.reviewed_date) s.reviewed_date = todayMDY();
-            if (!s.reviewed_by || s.reviewed_by === 'Taylor Pereira') s.reviewed_by = 'TP';
+            if (s.reviewed_by === 'Taylor Pereira' || s.reviewed_by === 'TP') s.reviewed_by = '';
+            if (s.voc_by === 'Taylor Pereira' || s.voc_by === 'TP') s.voc_by = '';
+            if (!s.reviewed_by) s.reviewed_by = '';
+            if (!s.voc_by) s.voc_by = '';
             if (s.voc_ppm === '<50') s.voc_ppm = '';
             if (!s.drum_id) s.drum_id = d.drum_id || '';
             Object.entries(STAMP_INPUT_MAP).forEach(([field, elId]) => {

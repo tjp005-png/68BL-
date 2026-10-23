@@ -771,9 +771,13 @@ def chemist_drums_bulk(job_id):
                 else:
                     default_voc = ''
 
-            reviewed_by_val = (existing_stamp.get('reviewed_by') if existing_stamp else None) or 'TP'
-            if reviewed_by_val == 'Taylor Pereira':
-                reviewed_by_val = 'TP'
+            reviewed_by_val = (existing_stamp.get('reviewed_by') if existing_stamp else None) or ''
+            if reviewed_by_val in ('Taylor Pereira', 'TP'):
+                reviewed_by_val = ''
+
+            voc_by_val = (existing_stamp.get('voc_by') if existing_stamp else None) or ''
+            if voc_by_val in ('Taylor Pereira', 'TP'):
+                voc_by_val = ''
 
             d['cp1_stamp'] = {
                 'id': existing_stamp.get('id') if existing_stamp else None,
@@ -789,7 +793,7 @@ def chemist_drums_bulk(job_id):
                 'total_sulfides_ppm': (existing_stamp.get('total_sulfides_ppm') if existing_stamp else None) or '-',
                 'reactive_sulfides_ppm': (existing_stamp.get('reactive_sulfides_ppm') if existing_stamp else None) or '-',
                 'voc_ppm': default_voc,
-                'voc_by': (existing_stamp.get('voc_by') if existing_stamp else None) or 'TP',
+                'voc_by': voc_by_val,
                 'reviewed_by': reviewed_by_val,
                 'reviewed_date': (existing_stamp.get('reviewed_date') if existing_stamp else None) or date.today().strftime('%m-%d-%y'),
                 'weight_lbs': str(default_wt) if default_wt is not None else '',
@@ -1777,10 +1781,12 @@ def _upsert_cp1_stamp(conn, payload):
     voc_ppm = pick('voc_ppm', '')
     if voc_ppm == '<50':
         voc_ppm = ''
-    voc_by = pick('voc_by', 'TP')
-    reviewed_by = pick('reviewed_by', 'TP')
-    if reviewed_by == 'Taylor Pereira':
-        reviewed_by = 'TP'
+    voc_by = pick('voc_by', '')
+    if voc_by in ('Taylor Pereira', 'TP'):
+        voc_by = ''
+    reviewed_by = pick('reviewed_by', '')
+    if reviewed_by in ('Taylor Pereira', 'TP'):
+        reviewed_by = ''
     reviewed_date = pick('reviewed_date', today_mdy)
 
     final_code = pick('final_code', (q_row['waste_code'] if q_row and q_row['waste_code'] else None) or (prof_row['win_code'] if prof_row and prof_row['win_code'] else 'LFBG'))
@@ -1802,7 +1808,7 @@ def _upsert_cp1_stamp(conn, payload):
     sampled_date = pick('sampled_date', date_received)
     relinquished_by = pick('relinquished_by', '')
     relinquished_date = pick('relinquished_date', date_received)
-    received_by = pick('received_by', voc_by or 'TP')
+    received_by = pick('received_by', voc_by or '')
     received_date = pick('received_date', today_mdy)
     test_cp1 = 1 if str(payload.get('test_cp1', ex.get('test_cp1', 1))) not in ('0', 'false', 'False') else 0
     test_voc = 1 if str(payload.get('test_voc', ex.get('test_voc', 1))) not in ('0', 'false', 'False') else 0
@@ -2125,8 +2131,8 @@ def cp1_report_excel(stamp_id):
         ("pH:", s.get('ph_value') or '', "Dilution / Temp:", f"Dil {s.get('ph_dilution') or '1:10'} @ {s.get('ph_temp_c') or '20.0'} °C"),
         ("Spec. Grav.:", f"{s.get('spec_gravity') or ''} g/cc", "", ""),
         ("T Sulfides:", f"{s.get('total_sulfides_ppm') or '-'} ppm.", "R Sulfides:", f"{s.get('reactive_sulfides_ppm') or '-'} ppm."),
-        ("VOC:", f"{s.get('voc_ppm')} ppm. @ MDL" if s.get('voc_ppm') else "", "By:", s.get('voc_by') or 'TP'),
-        ("Reviewed By:", s.get('reviewed_by') or 'TP', "Date:", s.get('reviewed_date') or '')
+        ("VOC:", f"{s.get('voc_ppm')} ppm. @ MDL" if s.get('voc_ppm') else "", "By:", s.get('voc_by') or ''),
+        ("Reviewed By:", s.get('reviewed_by') or '', "Date:", s.get('reviewed_date') or '')
     ]
     for idx_r, rl in enumerate(right_lines, start=10):
         ws.cell(row=idx_r, column=9, value=rl[0]).font = bold_font

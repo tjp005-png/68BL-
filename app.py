@@ -526,8 +526,8 @@ def upgrade_db():
                 total_sulfides_ppm TEXT DEFAULT '-',
                 reactive_sulfides_ppm TEXT DEFAULT '-',
                 voc_ppm TEXT DEFAULT '',
-                voc_by TEXT,
-                reviewed_by TEXT DEFAULT 'TP',
+                voc_by TEXT DEFAULT '',
+                reviewed_by TEXT DEFAULT '',
                 reviewed_date TEXT,
                 -- Drum Screening Row Extras
                 final_code TEXT,
