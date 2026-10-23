@@ -397,18 +397,22 @@
         /* Built-In 10-Key Calculator Pad (Prevents Safari Keyboard Popup) */
 
         .calc-display-box {
-            height: 68px;
+            min-height: 68px;
+            height: auto;
             border-radius: 12px;
             border: 3px solid #94a3b8;
             background: #f8fafc;
-            padding: 8px 16px;
+            padding: 8px 14px;
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 8px;
             cursor: pointer;
             transition: all 0.15s ease;
             user-select: none;
             touch-action: manipulation;
+            overflow: hidden;
+            box-sizing: border-box;
         }
 
         .calc-display-box.active-target {
@@ -938,13 +942,15 @@
 
                                         <!-- Active pH Display Box (Wired to Large 10-Key Decimal Pad) -->
                                         <div class="calc-display-box active-target" id="display-box-ph" onclick="setPadTarget('ph')">
-                                            <div>
-                                                <div class="text-muted small fw-bold text-uppercase" style="font-size: 0.8rem; font-family: 'Inter', sans-serif;">
+                                            <div class="me-2" style="min-width: 0; flex: 1 1 auto;">
+                                                <div class="text-muted small fw-bold text-uppercase text-truncate" id="ph-display-title" style="font-size: 0.8rem; font-family: 'Inter', sans-serif;">
                                                     <i class="bi bi-calculator me-1"></i>pH Reading (Decimal Pad)
                                                 </div>
-                                                <small class="text-secondary" style="font-size: 0.72rem;">Tested for all samples (solid &amp; liquid)</small>
+                                                <small class="text-secondary text-truncate d-block" id="ph-display-subtitle" style="font-size: 0.72rem;">Tested for all samples (solid &amp; liquid)</small>
                                             </div>
-                                            <span class="fs-1 fw-bold font-monospace text-dark" id="hood-ph-val" style="min-width: 80px; text-align: right;">--</span>
+                                            <div class="d-flex align-items-center justify-content-end" style="flex: 0 0 auto;">
+                                                <span class="fs-1 fw-bold font-monospace text-dark" id="hood-ph-val" style="text-align: right; line-height: 1;">--</span>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -1889,14 +1895,23 @@
 
                 // Visual default
                 if (phValEl) {
-                    phValEl.textContent = 'VISUAL';
-                    phValEl.className = 'fs-1 fw-bold font-monospace text-success';
+                    phValEl.innerHTML = '<span class="badge bg-success text-white fw-bold px-3 py-2 fs-5 shadow-sm" style="letter-spacing: 0.5px; font-family: \'Inter\', -apple-system, sans-serif;"><i class="bi bi-eye-fill me-1"></i>VISUAL</span>';
+                    phValEl.className = 'd-inline-flex align-items-center';
                 }
+                const phTitle = document.getElementById('ph-display-title');
+                const phSub = document.getElementById('ph-display-subtitle');
+                if (phTitle) phTitle.innerHTML = '<i class="bi bi-box-seam me-1 text-purple"></i>Container Verification';
+                if (phSub) phSub.textContent = 'Monolith Core / No Sample (Visual Match)';
+
                 if (specBadge) {
                     specBadge.className = 'badge bg-success text-white fw-bold px-2 py-1';
                     specBadge.innerHTML = '✅ Visual Verification Pass';
                 }
-                if (dispBox) dispBox.classList.remove('invalid-target');
+                if (dispBox) {
+                    dispBox.style.borderColor = '#16a34a';
+                    dispBox.style.background = '#f0fdf4';
+                    dispBox.classList.remove('invalid-target');
+                }
 
                 // Bypassed for monolith
                 if (fpSection) fpSection.style.display = 'none';
@@ -1915,6 +1930,16 @@
                 if (banner) banner.style.display = 'none';
                 if (chip) chip.classList.remove('active');
 
+                const phTitle = document.getElementById('ph-display-title');
+                const phSub = document.getElementById('ph-display-subtitle');
+                if (phTitle) phTitle.innerHTML = '<i class="bi bi-calculator me-1"></i>pH Reading (Decimal Pad)';
+                if (phSub) phSub.textContent = 'Tested for all samples (solid & liquid)';
+
+                if (dispBox) {
+                    dispBox.style.borderColor = '';
+                    dispBox.style.background = '';
+                }
+
                 if (phValEl) phValEl.className = 'fs-1 fw-bold font-monospace text-dark';
                 renderPhUI();
                 renderLiquidStateUI();
@@ -1923,6 +1948,7 @@
         }
 
         function toggleMonolith() {
+            if (!DRUMS || !DRUMS[currentIndex]) return;
             activeState.is_monolith = !activeState.is_monolith;
             DRUMS[currentIndex].is_monolith = activeState.is_monolith;
 
