@@ -60,7 +60,8 @@ class TestChemistDrumEntry(unittest.TestCase):
         self.assertIn('SAVE &amp; NEXT JAR', html)
         self.assertIn('PASS (&gt;140&deg;F)', html)
         self.assertIn('FAIL (&lt;140&deg;F)', html)
-        self.assertIn('N/A (Solid)', html)
+        self.assertIn('pH Reading (Decimal Pad)', html)
+        self.assertIn('Pass: &lt;500 ppm', html)
         self.assertIn('passAllRemainingFingerprints', html)
         
         # Verify 3 tiered headers in Table Overview
@@ -166,6 +167,104 @@ class TestChemistDrumEntry(unittest.TestCase):
             self.assertEqual(d2['ph_result'], 6.8)
             self.assertEqual(d2['flashpoint'], 'N/A - Solid')
             self.assertEqual(d2['status'], 'COMPLETED')
+
+    def test_06_voc_analyzer_threshold_500_ppm_pass(self):
+        with closing(get_db_connection()) as conn:
+            r2 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-002'").fetchone()
+
+        # VOC Analyzer <= 500 ppm is Pass
+        res_pass = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r2['id'],
+            'ph_result': '8.2',
+            'flashpoint': '>140 (PASS)',
+            'voc_result': '490',
+            'voc_mode': 'ANALYZER',
+            'status': 'COMPLETED',
+            'notes': 'VOC Pass Compliance'
+        })
+        self.assertEqual(res_pass.status_code, 200)
+
+        with closing(get_db_connection()) as conn:
+            d2 = conn.execute("SELECT voc_result, status FROM drum_lab_queue WHERE id = ?", (r2['id'],)).fetchone()
+            self.assertEqual(d2['voc_result'], 490.0)
+            self.assertEqual(d2['status'], 'COMPLETED')
+            vlog = conn.execute("SELECT voc_analyzer_value FROM voc_analyzer_logs WHERE profile_number = 'PROF_VOC'").fetchone()
+            self.assertEqual(vlog['voc_analyzer_value'], 490.0)
+
+    def test_07_parameter_workflow_inter_jar_caching_and_all_sample_ph(self):
+        with closing(get_db_connection()) as conn:
+            r1 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-001'").fetchone()
+            r2 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-002'").fetchone()
+            r3 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-003'").fetchone()
+
+        # Step 1: Chemist does Flashpoint pass first across jars (pH not yet entered)
+        # Background auto-save persists partial progress with status 'PENDING SAMPLING'
+        res_fp1 = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r1['id'],
+            'ph_result': None,
+            'flashpoint': '>140 (PASS)',
+            'status': 'PENDING SAMPLING',
+            'notes': ''
+        })
+        self.assertEqual(res_fp1.status_code, 200)
+
+        res_fp2 = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r2['id'],
+            'ph_result': None,
+            'flashpoint': '>140 (PASS)',
+            'status': 'PENDING SAMPLING',
+            'notes': ''
+        })
+        self.assertEqual(res_fp2.status_code, 200)
+
+        # Verify flashpoints are cached in DB while keeping PENDING status
+        with closing(get_db_connection()) as conn:
+            d1_fp = conn.execute("SELECT flashpoint, ph_result, status FROM drum_lab_queue WHERE id = ?", (r1['id'],)).fetchone()
+            d2_fp = conn.execute("SELECT flashpoint, ph_result, status FROM drum_lab_queue WHERE id = ?", (r2['id'],)).fetchone()
+            self.assertEqual(d1_fp['flashpoint'], '>140 (PASS)')
+            self.assertIsNone(d1_fp['ph_result'])
+            self.assertEqual(d1_fp['status'], 'PENDING SAMPLING')
+            self.assertEqual(d2_fp['flashpoint'], '>140 (PASS)')
+            self.assertIsNone(d2_fp['ph_result'])
+            self.assertEqual(d2_fp['status'], 'PENDING SAMPLING')
+
+        # Step 2: Chemist does pH pass next across jars (including SOLID sample r3)
+        # All samples regardless of state receive an actual measured pH via numpad
+        res_ph1 = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r1['id'],
+            'ph_result': '7.8',
+            'flashpoint': '>140 (PASS)',
+            'voc_result': '0.5',
+            'voc_mode': 'GC',
+            'status': 'COMPLETED',
+            'notes': 'Jar 1 Done'
+        })
+        self.assertEqual(res_ph1.status_code, 200)
+
+        res_ph3_solid = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r3['id'],
+            'ph_result': '9.1',
+            'flashpoint': 'N/A - Solid',
+            'status': 'COMPLETED',
+            'notes': 'Solid Sample Measured pH'
+        })
+        self.assertEqual(res_ph3_solid.status_code, 200)
+
+        with closing(get_db_connection()) as conn:
+            d1_fin = conn.execute("SELECT flashpoint, ph_result, status FROM drum_lab_queue WHERE id = ?", (r1['id'],)).fetchone()
+            d3_fin = conn.execute("SELECT flashpoint, ph_result, status FROM drum_lab_queue WHERE id = ?", (r3['id'],)).fetchone()
+            self.assertEqual(d1_fin['ph_result'], 7.8)
+            self.assertEqual(d1_fin['flashpoint'], '>140 (PASS)')
+            self.assertEqual(d1_fin['status'], 'COMPLETED')
+            # Solid sample now has real measured pH from large numpad
+            self.assertEqual(d3_fin['ph_result'], 9.1)
+            self.assertEqual(d3_fin['flashpoint'], 'N/A - Solid')
+            self.assertEqual(d3_fin['status'], 'COMPLETED')
 
 if __name__ == '__main__':
     unittest.main()
