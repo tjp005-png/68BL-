@@ -18,13 +18,7 @@ from database import get_db_connection, sync_profile_from_wvi_file
 
 from shared_state import socketio
 
-
-
-
-
 chemist_bp = Blueprint('chemist_bp', __name__)
-
-
 
 @chemist_bp.route('/chemist')
 
@@ -64,8 +58,6 @@ def chemist_dashboard():
 
         ''').fetchall()
 
-        
-
         pending_list = []
 
         for row in pending_lab_trucks:
@@ -97,8 +89,6 @@ def chemist_dashboard():
                     # Mark in memory so we don't query again during this page load
 
                     truck['is_synced'] = 1
-
-                    
 
             # Check if profile was user modified in Hub: if so, Hub values take priority
 
@@ -210,13 +200,9 @@ def chemist_dashboard():
 
                     truck['flashpoint'] = truck['p_flash_point']
 
-                
-
                 # Resolve color: WVI data takes priority over MASTERPROFILE.
 
                 truck['color'] = truck.get('w_color') or truck.get('p_color') or ''
-
-                
 
                 if truck.get('ph_min') is None and truck.get('ph_max') is None and truck.get('p_ph_range'):
 
@@ -294,11 +280,7 @@ def chemist_dashboard():
 
                     truck['handling_instruction'] = truck['p_special_handling']
 
-                
-
             pending_list.append(truck)
-
-            
 
         pending_drum_loads = conn.execute('''
 
@@ -312,11 +294,7 @@ def chemist_dashboard():
 
         ''').fetchone()[0]
 
-        
-
     return render_template('chemist.html', pending_trucks=pending_list, pending_drum_loads=pending_drum_loads)
-
-
 
 @chemist_bp.route('/update_lab', methods=['POST'])
 
@@ -325,8 +303,6 @@ def update_lab():
     log_id = request.form.get('log_id')
 
     lab_results = request.form.get('lab_results', '')
-
-    
 
     # Extract new fields
 
@@ -342,15 +318,11 @@ def update_lab():
 
     measured_free_liquids = request.form.get('measured_free_liquids', '')
 
-    
-
     # Extract broken-out VOC fields
 
     measured_voc = request.form.get('measured_voc')
 
     voc_pass_fail = request.form.get('voc_pass_fail', 'N/A')
-
-    
 
     # Handle optional float numbers safely
 
@@ -362,8 +334,6 @@ def update_lab():
 
         specific_gravity = None
 
-        
-
     try:
 
         measured_ph = float(measured_ph) if measured_ph else None
@@ -371,8 +341,6 @@ def update_lab():
     except ValueError:
 
         measured_ph = None
-
-
 
     try:
 
@@ -382,15 +350,11 @@ def update_lab():
 
         measured_voc = None
 
-        
-
     with closing(get_db_connection()) as conn:
 
         truck = conn.execute('SELECT date_received FROM truck_logs WHERE id = ?', (log_id,)).fetchone()
 
         received_date = truck['date_received'] if truck else date.today().isoformat()
-
-        
 
         conn.execute('''
 
@@ -430,8 +394,6 @@ def update_lab():
 
     return redirect(url_for('chemist_bp.chemist_dashboard'))
 
-
-
 @chemist_bp.route('/chemist/drums')
 def chemist_drums():
     show_archived = request.args.get('show_archived', '0') == '1'
@@ -456,10 +418,8 @@ def chemist_drums():
             comp = j.get('completed_samples') or 0
             j['percent_complete'] = int(round((comp / tot) * 100)) if tot > 0 else 0
             jobs_list.append(j)
-            
+
     return render_template('chemist_drums.html', jobs=jobs_list, show_archived=show_archived)
-
-
 
 @chemist_bp.route('/api/chemist/check_in_drum', methods=['POST'])
 
@@ -469,13 +429,9 @@ def api_chemist_check_in_drum():
 
     drum_id = data.get('drum_id', '').strip().upper()
 
-    
-
     if not drum_id:
 
         return jsonify({'error': 'Missing Drum ID'}), 400
-
-        
 
     with closing(get_db_connection()) as conn:
 
@@ -489,13 +445,9 @@ def api_chemist_check_in_drum():
 
         ''', (drum_id,)).fetchone()
 
-        
-
         if not drum:
 
             return jsonify({'error': f'Drum {drum_id} not found or already checked in.'}), 404
-
-            
 
         conn.execute('''
 
@@ -509,17 +461,11 @@ def api_chemist_check_in_drum():
 
         conn.commit()
 
-        
-
         # Notify all connected clients that this drum job has been updated.
 
         socketio.emit('drum_update', {'job_id': drum['job_id']})
 
-        
-
     return jsonify({'success': True, 'job_id': drum['job_id']})
-
-
 
 @chemist_bp.route('/chemist/drums/update', methods=['POST'])
 
@@ -528,8 +474,6 @@ def update_drum_lab():
     job_id = request.form.get('job_id')
 
     drum_db_ids = request.form.getlist('drum_db_id')
-
-    
 
     with closing(get_db_connection()) as conn:
 
@@ -547,19 +491,13 @@ def update_drum_lab():
 
             oxidation = request.form.get(f'oxidation_{d_id}', '')
 
-            
-
             try: ph_result = float(request.form.get(f'ph_{d_id}', 0))
 
             except: ph_result = 0.0
 
-                
-
             try: voc_result = float(request.form.get(f'voc_{d_id}', 0))
 
             except: voc_result = 0.0
-
-            
 
             conn.execute('''
 
@@ -573,15 +511,11 @@ def update_drum_lab():
 
             ''', (status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, d_id))
 
-                    
-
         conn.commit()
 
         socketio.emit('drum_update', {'job_id': job_id})
 
     return redirect(url_for('chemist_bp.chemist_drums'))
-
-
 
 @chemist_bp.route('/final_code', methods=['POST'])
 
@@ -597,8 +531,6 @@ def final_code():
 
     voc_val = request.form.get('voc_val')
 
-    
-
     with closing(get_db_connection()) as conn:
 
         voc_num = float(voc_val) if voc_val else 0.0
@@ -613,19 +545,13 @@ def final_code():
 
         ''', (ph_val, voc_val, voc_num, manifest, profile))
 
-        
-
         conn.execute("UPDATE drum_lab_queue SET status = 'FINAL CODED' WHERE id = ?", (lab_id,))
 
         conn.commit()
 
         socketio.emit('drum_update', {'manifest': manifest, 'profile': profile})
 
-        
-
     return redirect(url_for('approvals_bp.waste_acceptance'))
-
-
 
 @chemist_bp.route('/chemist/drums/bulk/<job_id>')
 
@@ -663,8 +589,6 @@ def chemist_drums_bulk(job_id):
 
         ''', (job_id,)).fetchall()
 
-        
-
         all_drums = []
 
         cp1_drums = []
@@ -675,8 +599,6 @@ def chemist_drums_bulk(job_id):
 
         profile_counts = defaultdict(int)
 
-        
-
         for idx, row in enumerate(drums_raw, 1):
 
             d = dict(row)
@@ -685,23 +607,17 @@ def chemist_drums_bulk(job_id):
 
             profile_counts[prof_key] += 1
 
-
-
             # Ensure sample_num fallback
 
             if not d.get('sample_num') or str(d.get('sample_num')).strip() in ('', 'None', '-'):
 
                 d['sample_num'] = f"#{idx}"
 
-            
-
             # Ensure waste_code fallback
 
             if not d.get('waste_code') or str(d.get('waste_code')).strip() in ('', 'None'):
 
                 d['waste_code'] = d.get('win_code') or '-'
-
-                
 
             # Parse pH range if WVI is missing
 
@@ -739,8 +655,6 @@ def chemist_drums_bulk(job_id):
 
                         except: pass
 
-                        
-
             # Parse VOC limit if WVI is missing
 
             if d.get('wvi_voc_ppm') is None and d.get('p_voc_pct') is not None:
@@ -748,8 +662,6 @@ def chemist_drums_bulk(job_id):
                 try: d['wvi_voc_ppm'] = float(d['p_voc_pct'])
 
                 except: pass
-
-
 
             # Determine Liquid vs Solid for Flashpoint rule ("only flashpoint for liquid samples CBPS or if liquid yes")
 
@@ -759,15 +671,21 @@ def chemist_drums_bulk(job_id):
 
             fp_existing = str(d.get('flashpoint') or '').strip().upper()
 
-            if any(c in wc_upper for c in ('CBPS', 'CNOS')) or ('YES' in fl_upper) or ('100%' in fl_upper) or (fp_existing and fp_existing not in ('N/A', 'NONE', '-', 'N/A - SOLID')):
+            notes_upper = str(d.get('notes') or '').upper()
+            tests_upper = str(d.get('tests_required') or '').upper()
+            desc_upper = str(d.get('waste_description') or '').upper()
+            d['is_monolith'] = bool(
+                'MONOLITH' in notes_upper or 'MONOLITH' in tests_upper or
+                'MONO' in tests_upper or 'NO SAMPLE' in notes_upper or
+                'VISUAL' in fp_existing or 'MONOLITH' in desc_upper
+            )
 
-                d['is_liquid'] = True
-
-            else:
-
+            if d['is_monolith']:
                 d['is_liquid'] = False
-
-
+            elif any(c in wc_upper for c in ('CBPS', 'CNOS')) or ('YES' in fl_upper) or ('100%' in fl_upper) or (fp_existing and fp_existing not in ('N/A', 'NONE', '-', 'N/A - SOLID')):
+                d['is_liquid'] = True
+            else:
+                d['is_liquid'] = False
 
             # Determine VOC Instrument Mode: 'GC' (New Profile) vs 'ANALYZER' (Recert / 1-in-10) vs 'NONE'
 
@@ -797,19 +715,13 @@ def chemist_drums_bulk(job_id):
 
                 standard_drums.append(d)
 
-
-
             all_drums.append(d)
-
-                
 
         def sort_key(item):
 
             s = str(item.get('sample_num') or '').replace('#', '').strip()
 
             return int(s) if s.isdigit() else 999999
-
-            
 
         all_drums.sort(key=sort_key)
 
@@ -819,21 +731,15 @@ def chemist_drums_bulk(job_id):
 
         standard_drums.sort(key=sort_key)
 
-
-
         for d in all_drums:
 
             prof_key = str(d.get('profile') or '').strip().upper()
 
             d['profile_batch_count'] = profile_counts.get(prof_key, 1)
 
-        
-
         total_count = len(all_drums)
 
         completed_count = sum(1 for d in all_drums if d.get('status') in ('COMPLETED', 'FINAL CODED') or (d.get('ph_result') is not None and d.get('ph_result') > 0))
-
-        
 
     return render_template(
 
@@ -855,8 +761,6 @@ def chemist_drums_bulk(job_id):
 
     )
 
-
-
 @chemist_bp.route('/api/chemist/save_single_drum', methods=['POST'])
 
 def api_chemist_save_single_drum():
@@ -872,8 +776,6 @@ def api_chemist_save_single_drum():
     if not drum_ids:
 
         return jsonify({'error': 'Missing drum_db_id'}), 400
-
-
 
     ph_raw = data.get('ph_result')
 
@@ -891,8 +793,6 @@ def api_chemist_save_single_drum():
 
             ph_result = None
 
-
-
     voc_raw = data.get('voc_result')
 
     if voc_raw in (None, '', 'N/A', 'NA'):
@@ -908,8 +808,6 @@ def api_chemist_save_single_drum():
         except (ValueError, TypeError):
 
             voc_result = None
-
-
 
     flashpoint = str(data.get('flashpoint') or '').strip()
 
@@ -927,13 +825,24 @@ def api_chemist_save_single_drum():
 
     status = str(data.get('status') or 'COMPLETED').strip().upper()
 
-
+    is_monolith = bool(
+        data.get('is_monolith') or 
+        'MONOLITH' in notes.upper() or 
+        'NO SAMPLE' in notes.upper() or 
+        'VISUAL' in flashpoint.upper() or 
+        str(ph_raw).upper() == 'VISUAL'
+    )
+    if is_monolith:
+        ph_result = None
+        if not flashpoint or flashpoint == 'N/A - Solid':
+            flashpoint = 'N/A - Monolith'
+        status = 'COMPLETED'
+        if 'MONOLITH' not in notes.upper():
+            notes = f"[MONOLITH - NO SAMPLE POSSIBLE] Visual Verification | {notes}".strip(' |')
 
     if cp1_number and f"CP1: {cp1_number}" not in notes.upper():
 
         notes = f"CP1: {cp1_number} | {notes}".strip(' |')
-
-
 
     with closing(get_db_connection()) as conn:
 
@@ -949,8 +858,6 @@ def api_chemist_save_single_drum():
 
                 job_id = row['job_id']
 
-
-
             conn.execute('''
 
                 UPDATE drum_lab_queue
@@ -962,8 +869,6 @@ def api_chemist_save_single_drum():
                 WHERE id = ?
 
             ''', (status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, d_id))
-
-
 
             # If VOC was recorded on this drum, sync to audit_log & voc_analyzer_logs
 
@@ -978,8 +883,6 @@ def api_chemist_save_single_drum():
                     WHERE drum_id = ?
 
                 ''', (voc_result, row['drum_id']))
-
-
 
                 trig = str(row['tests_required'] or '').upper()
 
@@ -1005,11 +908,7 @@ def api_chemist_save_single_drum():
 
                         ''', (prof_clean, cp1_number, voc_result, 'Bench Hood', note_tag))
 
-
-
         conn.commit()
-
-
 
         stats = conn.execute('''
 
@@ -1027,11 +926,7 @@ def api_chemist_save_single_drum():
 
         completed_count = stats['completed'] if stats and stats['completed'] else 0
 
-
-
         socketio.emit('drum_update', {'job_id': job_id, 'drum_ids': drum_ids})
-
-
 
     return jsonify({
 
@@ -1047,8 +942,6 @@ def api_chemist_save_single_drum():
 
     })
 
-
-
 @chemist_bp.route('/chemist/drums/bulk/submit', methods=['POST'])
 
 def chemist_drums_bulk_submit():
@@ -1056,8 +949,6 @@ def chemist_drums_bulk_submit():
     job_id = request.form.get('job_id')
 
     drum_db_ids = request.form.getlist('drum_db_id')
-
-    
 
     saved_count = 0
 
@@ -1077,8 +968,6 @@ def chemist_drums_bulk_submit():
 
             oxidation = request.form.get(f'oxidation_{d_id}', '').strip()
 
-            
-
             ph_raw = request.form.get(f'ph_{d_id}')
 
             if ph_raw in (None, '', 'N/A', 'NA'):
@@ -1090,8 +979,6 @@ def chemist_drums_bulk_submit():
                 try: ph_result = float(ph_raw)
 
                 except: ph_result = None
-
-                
 
             voc_raw = request.form.get(f'voc_{d_id}')
 
@@ -1105,8 +992,6 @@ def chemist_drums_bulk_submit():
 
                 except: voc_result = None
 
-            
-
             # Auto-promote to COMPLETED if lab results are entered and status wasn't explicitly forced to PENDING
 
             if not status or status == 'RECEIVED':
@@ -1118,8 +1003,6 @@ def chemist_drums_bulk_submit():
                 else:
 
                     status = 'PENDING'
-
-            
 
             conn.execute('''
 
@@ -1135,25 +1018,15 @@ def chemist_drums_bulk_submit():
 
             saved_count += 1
 
-                    
-
         conn.commit()
 
         socketio.emit('drum_update', {'job_id': job_id})
-
-        
 
     flash(f"✅ Load {job_id}: Lab results saved successfully for {saved_count} drum samples.", "success")
 
     return redirect(url_for('chemist_bp.chemist_drums'))
 
-
-
-
-
 # --- YELLOW ENTRY LOG ---
-
-
 
 @chemist_bp.route('/yellow_entry')
 
@@ -1164,8 +1037,6 @@ def yellow_entry():
     selected_date = request.args.get('date', date.today().isoformat()).strip()
 
     sort_mode = request.args.get('sort', 'entry').strip()
-
-    
 
     with closing(get_db_connection()) as conn:
 
@@ -1179,11 +1050,7 @@ def yellow_entry():
 
         ''', (selected_date,)).fetchall()
 
-        
-
         logs = [dict(r) for r in logs_raw]
-
-        
 
         # Batch lookup profile details & testing approvals for distinct profile numbers
 
@@ -1215,8 +1082,6 @@ def yellow_entry():
 
                 profile_map[key] = p_dict
 
-
-
             wa_rows = conn.execute(f'''
 
                 SELECT profile_number, status 
@@ -1233,11 +1098,7 @@ def yellow_entry():
 
                 wa_map[key] = wa['status']
 
-
-
         from schedule_utils import calculate_las_tags, evaluate_untested_las
-
-
 
         for log in logs:
 
@@ -1252,8 +1113,6 @@ def yellow_entry():
             log['waste_description'] = p_info.get('waste_description')
 
             log['shipping_container_type'] = p_info.get('shipping_container_type')
-
-
 
             eval_load = {
 
@@ -1279,8 +1138,6 @@ def yellow_entry():
 
             log['las_tags'] = las_tags
 
-
-
             wa_info = wa_map.get(p_key)
 
             is_void = str(log.get('test_status', '')).upper() in ['VOID', 'VOIDED']
@@ -1288,8 +1145,6 @@ def yellow_entry():
             is_untested = evaluate_untested_las(las_tags, p_info, wa_info, measured_voc=log.get('measured_voc'))
 
             log['is_untested_las'] = is_untested and (not is_void)
-
-
 
         if sort_mode in ('ticket', 'ticket_asc'):
 
@@ -1323,8 +1178,6 @@ def yellow_entry():
 
             logs.sort(key=lambda log: str(log.get('manifest_number') or '').upper())
 
-
-
         # Determine facility-wide active 3-digit ticket prefix from the most recent completed truck log
 
         default_ticket_prefix = '543'
@@ -1351,8 +1204,6 @@ def yellow_entry():
 
                 default_ticket_prefix = digits[0]
 
-
-
         # Determine last used grid location to pre-populate entry form
 
         default_grid = ''
@@ -1368,8 +1219,6 @@ def yellow_entry():
                 default_grid = g
 
                 break
-
-
 
         if not default_grid:
 
@@ -1391,8 +1240,6 @@ def yellow_entry():
 
                 default_grid = str(recent_grid['grid_location']).strip()
 
-        
-
     error_msg = request.args.get('error', '').strip()
 
     return render_template('yellow_entry.html', 
@@ -1411,10 +1258,6 @@ def yellow_entry():
 
                            default_grid=default_grid)
 
-
-
-
-
 @chemist_bp.route('/api/check_ticket_duplicate')
 
 def check_ticket_duplicate():
@@ -1426,8 +1269,6 @@ def check_ticket_duplicate():
     if not ticket:
 
         return jsonify({'exists': False})
-
-    
 
     with closing(get_db_connection()) as conn:
 
@@ -1447,8 +1288,6 @@ def check_ticket_duplicate():
 
         ''', (ticket, req_date)).fetchone()
 
-        
-
         if row:
 
             return jsonify({
@@ -1463,17 +1302,11 @@ def check_ticket_duplicate():
 
         return jsonify({'exists': False})
 
-
-
-
-
 @chemist_bp.route('/submit_yellow_entry', methods=['POST'])
 
 def submit_yellow_entry():
 
     from routes_receiving import submit_truck
-
-    
 
     ticket_number = request.form.get('ticket_number', '').strip()
 
@@ -1485,8 +1318,6 @@ def submit_yellow_entry():
 
     sort_mode = request.form.get('sort_mode', 'entry').strip()
 
-    
-
     try:
 
         weight_num = float(weight_val)
@@ -1495,11 +1326,7 @@ def submit_yellow_entry():
 
         weight_num = 0.0
 
-        
-
     gross_lbs = weight_num * 2000.0 if weight_unit == 'TONS' else weight_num
-
-
 
     # Mutate request.form to include receiving log retroactive fields
 
@@ -1519,8 +1346,6 @@ def submit_yellow_entry():
 
     request.form = form_data
 
-    
-
     res = submit_truck()
 
     if isinstance(res, tuple) and res[1] == 400:
@@ -1528,8 +1353,6 @@ def submit_yellow_entry():
         err_msg = res[0]
 
         return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode, error=err_msg))
-
-
 
     # Instant alert check for new Yellow Entry
 
@@ -1546,8 +1369,6 @@ def submit_yellow_entry():
                 p_info = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (prof_num,)).fetchone()
 
                 wa_info = conn.execute('SELECT * FROM waste_acceptance_log WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0', (prof_num,)).fetchone()
-
-
 
                 p_dict = dict(p_info) if p_info else {}
 
@@ -1577,8 +1398,6 @@ def submit_yellow_entry():
 
                 is_untested = evaluate_untested_las(las_tags, p_dict, wa_dict, measured_voc=request.form.get('measured_voc'))
 
-
-
                 if is_untested:
 
                     from email_utils import send_email_alert
@@ -1586,8 +1405,6 @@ def submit_yellow_entry():
                     subj = f"[LAS ALERT] UNTESTED LAS TRUCK RECEIVED - Profile {prof_num} (Ticket #{ticket_number})"
 
                     body = f"""UNTESTED LAS TRUCK RECEIVED AT SCALE
-
-
 
 Ticket #: {ticket_number}
 
@@ -1602,8 +1419,6 @@ WIN Code: {request.form.get('routing_code', p_dict.get('win_code', 'N/A'))}
 Date Received: {date_received}
 
 LAS Tags: {', '.join(las_tags)}
-
-
 
 Note: This truck requires Load Acceptance Sampling / profile recertification / approval verification before processing.
 
@@ -1627,13 +1442,7 @@ Note: This truck requires Load Acceptance Sampling / profile recertification / a
 
         print(f"Error checking instant LAS alert: {alert_err}")
 
-        
-
     return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode))
-
-
-
-
 
 @chemist_bp.route('/edit_yellow_entry/<int:log_id>', methods=['POST'])
 
@@ -1663,11 +1472,7 @@ def edit_yellow_entry(log_id):
 
     sort_mode = request.form.get('sort_mode', 'entry').strip()
 
-    
-
     load_number = ticket_number
-
-    
 
     try:
 
@@ -1677,13 +1482,9 @@ def edit_yellow_entry(log_id):
 
         weight_num = 0.0
 
-        
-
     gross_lbs = weight_num * 2000.0 if weight_unit == 'TONS' else weight_num
 
     net_tons = gross_lbs / 2000.0
-
-        
 
     voc_num = 0.0
 
@@ -1697,8 +1498,6 @@ def edit_yellow_entry(log_id):
 
             voc_num = 0.0
 
-            
-
     sg_num = None
 
     if specific_gravity_val:
@@ -1710,8 +1509,6 @@ def edit_yellow_entry(log_id):
         except ValueError:
 
             sg_num = None
-
-            
 
     with closing(get_db_connection()) as conn:
 
@@ -1735,15 +1532,9 @@ def edit_yellow_entry(log_id):
 
         conn.commit()
 
-        
-
     socketio.emit('truck_update', {'date': date_received})
 
     return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode))
-
-
-
-
 
 @chemist_bp.route('/void_yellow_entry/<int:log_id>', methods=['POST'])
 
@@ -1771,10 +1562,6 @@ def void_yellow_entry(log_id):
 
     return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode))
 
-
-
-
-
 @chemist_bp.route('/delete_yellow_entry/<int:log_id>', methods=['POST'])
 
 def delete_yellow_entry(log_id):
@@ -1792,6 +1579,4 @@ def delete_yellow_entry(log_id):
     socketio.emit('truck_update', {'date': date_received})
 
     return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode))
-
-
 

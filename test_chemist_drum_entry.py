@@ -266,5 +266,47 @@ class TestChemistDrumEntry(unittest.TestCase):
             self.assertEqual(d3_fin['flashpoint'], 'N/A - Solid')
             self.assertEqual(d3_fin['status'], 'COMPLETED')
 
+    def test_08_monolith_no_sample_possible_defaults_to_visual(self):
+        # 1. Verify Monolith UI controls are rendered in bulk chemist bench template
+        res = self.client.get('/chemist/drums/bulk/TEST_JOB_BENCH')
+        self.assertEqual(res.status_code, 200)
+        html = res.data.decode('utf-8')
+        self.assertIn('btn-toggle-monolith', html)
+        self.assertIn('Monolith / No Sample', html)
+        self.assertIn('MONOLITH — NO SAMPLE POSSIBLE', html)
+        self.assertIn('btn-table-monolith', html)
+
+        # 2. Save a drum as Monolith (No Sample Possible -> Defaults to Visual)
+        with closing(get_db_connection()) as conn:
+            r4 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-004'").fetchone()
+
+        res_save = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r4['id'],
+            'is_monolith': True,
+            'ph_result': 'Visual',
+            'flashpoint': 'N/A - Monolith',
+            'voc_result': None,
+            'status': 'COMPLETED',
+            'notes': 'Solid concrete core - no jar sample possible'
+        })
+        self.assertEqual(res_save.status_code, 200)
+        data = res_save.get_json()
+        self.assertTrue(data['success'])
+
+        # 3. Verify in database: ph_result is None (visual verification), flashpoint is 'N/A - Monolith', notes tagged, status COMPLETED
+        with closing(get_db_connection()) as conn:
+            d4 = conn.execute("SELECT * FROM drum_lab_queue WHERE id = ?", (r4['id'],)).fetchone()
+            self.assertIsNone(d4['ph_result'])
+            self.assertEqual(d4['flashpoint'], 'N/A - Monolith')
+            self.assertEqual(d4['status'], 'COMPLETED')
+            self.assertIn('MONOLITH', d4['notes'])
+
+        # 4. Verify bulk page loads this drum as Monolith / Visual
+        res_reload = self.client.get('/chemist/drums/bulk/TEST_JOB_BENCH')
+        self.assertEqual(res_reload.status_code, 200)
+        html_reload = res_reload.data.decode('utf-8')
+        self.assertIn('DRUM-004', html_reload)
+
 if __name__ == '__main__':
     unittest.main()

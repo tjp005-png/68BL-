@@ -26,8 +26,6 @@
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
 
-
-
     <style>
 
         :root {
@@ -37,8 +35,6 @@
             --ch-dark-red: #5a0000;
 
         }
-
-
 
         body {
 
@@ -58,8 +54,6 @@
 
         }
 
-
-
         /* Prevent iOS Safari zoom on any input */
 
         input, select, textarea, .bench-input {
@@ -71,8 +65,6 @@
             -webkit-user-select: text;
 
         }
-
-
 
         /* Jar Scrubber Strip */
 
@@ -97,8 +89,6 @@
             border: 1px solid #cbd5e1;
 
         }
-
-
 
         .jar-pill {
 
@@ -159,6 +149,58 @@
             color: #15803d;
             box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
         }
+
+        .jar-pill.monolith-pill {
+            background: #faf5ff !important;
+            border-color: #9333ea !important;
+            color: #7e22ce !important;
+            box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.25);
+        }
+        .btn-purple {
+            background-color: #9333ea;
+            border-color: #7e22ce;
+            color: #ffffff;
+        }
+        .btn-purple:hover {
+            background-color: #7e22ce;
+            border-color: #6b21a8;
+            color: #ffffff;
+        }
+        .btn-outline-purple {
+            border-color: #9333ea;
+            color: #7e22ce;
+            background-color: transparent;
+        }
+        .btn-outline-purple:hover {
+            background-color: #9333ea;
+            color: #ffffff;
+        }
+        
+        .jar-pill.monolith-pill {
+            background: #faf5ff !important;
+            border-color: #9333ea !important;
+            color: #7e22ce !important;
+            box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.25);
+        }
+        .btn-purple {
+            background-color: #9333ea;
+            border-color: #7e22ce;
+            color: #ffffff;
+        }
+        .btn-purple:hover {
+            background-color: #7e22ce;
+            border-color: #6b21a8;
+            color: #ffffff;
+        }
+        .btn-outline-purple {
+            border-color: #9333ea;
+            color: #7e22ce;
+            background-color: transparent;
+        }
+        .btn-outline-purple:hover {
+            background-color: #9333ea;
+            color: #ffffff;
+        }
         .jar-pill.partial-ph {
             background: #eff6ff;
             border-color: #3b82f6;
@@ -202,8 +244,6 @@
 
         }
 
-
-
         /* Giant Sample Lid Circle (matches red Sharpie circle on sample jar lid) */
 
         .sample-lid-circle {
@@ -235,8 +275,6 @@
             flex-shrink: 0;
 
         }
-
-
 
         /* Giant Knuckle Buttons */
 
@@ -300,8 +338,6 @@
 
         }
 
-
-
         /* Giant Flashpoint Pass / Fail Buttons */
 
         .knuckle-btn-fp {
@@ -358,8 +394,6 @@
 
         }
 
-
-
         /* Built-In 10-Key Calculator Pad (Prevents Safari Keyboard Popup) */
 
         .calc-display-box {
@@ -396,8 +430,6 @@
             color: #b91c1c;
 
         }
-
-
 
         .numpad-grid {
 
@@ -447,8 +479,6 @@
 
         }
 
-
-
         /* Exception Chips */
 
         .exception-chip {
@@ -487,8 +517,6 @@
 
         }
 
-
-
         /* Save & Next Giant Button */
 
         .btn-save-next {
@@ -520,8 +548,6 @@
             transform: scale(0.98);
 
         }
-
-
 
         /* Table View Styles */
 
@@ -585,8 +611,6 @@
 
         .tier-header-standard { background: linear-gradient(90deg, #198754 0%, #146c43 100%); color: #fff; }
 
-
-
         .fixed-bottom-bar {
 
             position: fixed;
@@ -617,11 +641,7 @@
 
 <body>
 
-
-
     <div class="container-fluid mt-2 px-2 px-md-4">
-
-
 
         <!-- Top Header Bar -->
 
@@ -650,8 +670,6 @@
                     </div>
 
                 </div>
-
-
 
                 <!-- Mode Switcher: Hood Knuckle Mode vs Table View -->
 
@@ -685,8 +703,6 @@
 
         </div>
 
-
-
         <!-- ========================================================================= -->
 
         <!-- MODE 1: JAR-BY-JAR "KNUCKLE TAPPER" HOOD MODE (DEFAULT)                   -->
@@ -694,8 +710,6 @@
         <!-- ========================================================================= -->
 
         <div id="hood-mode-container">
-
-
 
             <!-- Filter Bar + Scrubber Strip -->
 
@@ -729,8 +743,6 @@
 
                 </div>
 
-
-
                 <div class="d-flex align-items-center gap-2">
 
                     <span class="text-muted small d-none d-md-inline">
@@ -749,8 +761,6 @@
 
             </div>
 
-
-
             <!-- Horizontal Jar Scrubber Strip -->
 
             <div class="jar-scrubber mb-3 shadow-sm" id="jar-scrubber-strip">
@@ -759,8 +769,6 @@
 
             </div>
 
-
-
             <!-- Main Giant Single-Jar Card -->
 
             <div class="card border-0 shadow" style="border-radius: 16px; overflow: hidden;">
@@ -768,8 +776,6 @@
                 <div class="card-body p-3 p-lg-4">
 
                     <div class="row g-4">
-
-
 
                         <!-- LEFT COLUMN: JAR IDENTITY & EXPECTED SPEC -->
 
@@ -790,8 +796,6 @@
                                 </div>
 
                             </div>
-
-
 
                             <!-- Profile & Waste Code Box -->
 
@@ -829,8 +833,6 @@
 
                             </div>
 
-
-
                             <!-- Liquid vs Solid State Toggle ("only flashpoint for liquid samples CBPS or if liquid yes") -->
 
                             <div class="p-3 rounded-3 mb-3 d-flex justify-content-between align-items-center" id="card-state-box" style="background: #f1f5f9; border: 2px solid #cbd5e1;">
@@ -851,7 +853,18 @@
 
                             </div>
 
-
+                            <!-- Monolith / No Sample Possible (Visual Inspection) -->
+                            <div class="p-3 rounded-3 mb-3 d-flex justify-content-between align-items-center" id="card-monolith-box" style="background: #f8fafc; border: 2px dashed #94a3b8; transition: all 0.2s ease;">
+                                <div>
+                                    <div class="small fw-bold text-muted text-uppercase">
+                                        <i class="bi bi-box-seam me-1"></i>Container Physical Form
+                                    </div>
+                                    <div class="fs-6 fw-bold text-dark" id="card-monolith-label">📦 Standard Sample</div>
+                                </div>
+                                <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2 shadow-sm" id="btn-toggle-monolith" onclick="toggleMonolith()">
+                                    🗿 Monolith / No Sample
+                                </button>
+                            </div>
 
                             <!-- WVI Expected Reference Specs -->
 
@@ -891,21 +904,26 @@
 
                         </div>
 
-
-
                         <!-- RIGHT COLUMN: GIANT KNUCKLE-TAPPER CONTROLS -->
 
                         <div class="col-lg-8">
 
                             <div class="row g-3">
 
-
-
                                 <!-- MAIN CONTROLS (LEFT SIDE OF RIGHT PANEL) -->
 
                                 <div class="col-md-7">
 
-
+                                    <!-- Monolith / No Sample Active Banner (Defaults to Visual) -->
+                                    <div id="monolith-alert-banner" class="alert border-2 rounded-3 mb-3 p-3 shadow-sm" style="display: none; background: #faf5ff; border-color: #9333ea !important; color: #581c87;">
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <div>
+                                                <h6 class="fw-bold mb-1"><i class="bi bi-box-seam me-2 fs-5"></i>🗿 MONOLITH — NO SAMPLE POSSIBLE</h6>
+                                                <div class="small fw-semibold">Bench testing bypassed. Verification defaults to Visual (physical appearance match).</div>
+                                            </div>
+                                            <span class="badge bg-success fs-6 px-3 py-2">✅ Visual Verified</span>
+                                        </div>
+                                    </div>
 
                                     <!-- 1. pH VALUE (REQUIRED FOR ALL SAMPLES - NUMPAD DRIVEN) -->
                                     <div class="p-3 rounded-3 mb-3 bg-white border shadow-sm">
@@ -970,8 +988,6 @@
 
                                     </div>
 
-
-
                                     <!-- 3. VOC SECTION (GC FOR NEW PROFILES, ANALYZER FOR RECERT / 1-IN-10) -->
                                     <div class="p-3 rounded-3 mb-3 border shadow-sm" id="hood-voc-section" style="background: #fffbeb; border-color: #f59e0b !important;">
                                         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -1019,17 +1035,11 @@
 
                                     </div>
 
-
-
                                 </div>
-
-
 
                                 <!-- BUILT-IN 10-KEY DECIMAL PAD & EXCEPTION CHIPS (RIGHT SIDE OF RIGHT PANEL) -->
 
                                 <div class="col-md-5">
-
-
 
                                     <!-- Built-In 10-Key Decimal Pad (Zero iOS Keyboard Popup!) -->
 
@@ -1083,8 +1093,6 @@
 
                                     </div>
 
-
-
                                     <!-- 1-Tap Exception Chips -->
 
                                     <div class="p-3 rounded-3 bg-white border">
@@ -1097,6 +1105,8 @@
 
                                         <div class="d-flex flex-wrap gap-1 mb-2" id="exception-chips-container">
 
+                                            <span class="exception-chip" data-tag="Monolith - No Sample" onclick="toggleMonolith()">🗿 Monolith / No Sample</span>
+                                            <span class="exception-chip" data-tag="Monolith - No Sample" onclick="toggleMonolith()">🗿 Monolith / No Sample</span>
                                             <span class="exception-chip" data-tag="Unexpected Liquid" onclick="toggleExceptionChip(this)">💧 Liquid Found</span>
 
                                             <span class="exception-chip" data-tag="Off-Spec pH" onclick="toggleExceptionChip(this)">🧪 Off-Spec pH</span>
@@ -1117,13 +1127,9 @@
 
                                     </div>
 
-
-
                                 </div>
 
                             </div>
-
-
 
                             <!-- GIANT BOTTOM ACTION BAR INSIDE CARD -->
 
@@ -1157,11 +1163,7 @@
 
             </div>
 
-
-
         </div>
-
-
 
         <!-- ========================================================================= -->
 
@@ -1174,8 +1176,6 @@
             <form action="/chemist/drums/bulk/submit" method="POST" id="bench-form">
 
                 <input type="hidden" name="job_id" value="{{ job_id }}">
-
-
 
                 <!-- TIER 1: NEW PROFILE & RECERTIFICATION -->
 
@@ -1224,6 +1224,9 @@
                                         <th>VOC Reading (ppm)</th>
 
                                         <th>Notes / Exceptions</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
 
                                     </tr>
 
@@ -1287,6 +1290,11 @@
 
                                         </td>
 
+                                                                            <td class="text-center">
+                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
+                                                {% if drum.is_monolith %}🗿 Monolith (Visual){% else %}📦 Sample{% endif %}
+                                            </button>
+                                        </td>
                                     </tr>
 
                                     {% endfor %}
@@ -1302,8 +1310,6 @@
                 </div>
 
                 {% endif %}
-
-
 
                 <!-- TIER 2: 1-IN-10 VOC ANALYZER -->
 
@@ -1352,6 +1358,9 @@
                                         <th>VOC Analyzer (ppm)</th>
 
                                         <th>Notes / Exceptions</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
 
                                     </tr>
 
@@ -1403,6 +1412,11 @@
 
                                         </td>
 
+                                                                            <td class="text-center">
+                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
+                                                {% if drum.is_monolith %}🗿 Monolith (Visual){% else %}📦 Sample{% endif %}
+                                            </button>
+                                        </td>
                                     </tr>
 
                                     {% endfor %}
@@ -1418,8 +1432,6 @@
                 </div>
 
                 {% endif %}
-
-
 
                 <!-- TIER 3: STANDARD FINGERPRINT ONLY -->
 
@@ -1466,6 +1478,9 @@
                                         <th>Flashpoint (Liquids Only)</th>
 
                                         <th>Notes / Exceptions</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
+                                        <th class="text-center" style="width: 140px;">Physical Form</th>
 
                                     </tr>
 
@@ -1523,6 +1538,11 @@
 
                                         </td>
 
+                                                                            <td class="text-center">
+                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
+                                                {% if drum.is_monolith %}🗿 Monolith (Visual){% else %}📦 Sample{% endif %}
+                                            </button>
+                                        </td>
                                     </tr>
 
                                     {% endfor %}
@@ -1538,8 +1558,6 @@
                 </div>
 
                 {% endif %}
-
-
 
                 <!-- Sticky Bottom Bar for Table View -->
 
@@ -1563,17 +1581,11 @@
 
         </div>
 
-
-
     </div>
-
-
 
     <!-- Bootstrap 5 JS -->
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-
 
     <!-- Embedded Drum Dataset for Instant Zero-Latency Jar Stepping -->
 
@@ -1588,8 +1600,14 @@
 
         // Initialize in-memory cache on all drums so jumping between jars keeps results
         DRUMS.forEach(d => {
-            d.cached_ph = (d.ph_result !== null && d.ph_result !== undefined && String(d.ph_result) !== '' && String(d.ph_result) !== 'N/A') ? String(d.ph_result) : null;
-            d.cached_fp = (d.flashpoint && d.flashpoint.trim() !== '') ? d.flashpoint : null;
+            d.is_monolith = Boolean(
+                d.is_monolith || 
+                (d.notes && d.notes.toUpperCase().includes('MONOLITH')) || 
+                (d.tests_required && d.tests_required.toUpperCase().includes('MONOLITH')) || 
+                (d.flashpoint && d.flashpoint.toUpperCase().includes('VISUAL'))
+            );
+            d.cached_ph = (d.ph_result !== null && d.ph_result !== undefined && String(d.ph_result) !== '' && String(d.ph_result) !== 'N/A') ? String(d.ph_result) : (d.is_monolith ? 'Visual' : null);
+            d.cached_fp = (d.flashpoint && d.flashpoint.trim() !== '') ? d.flashpoint : (d.is_monolith ? 'N/A - Monolith' : null);
             d.cached_voc = (d.voc_result !== null && d.voc_result !== undefined && String(d.voc_result) !== '') ? String(d.voc_result) : null;
             d.cached_notes = d.notes || '';
             d.cached_cp1 = d.cp1_number || '';
@@ -1597,6 +1615,7 @@
 
         // Current working state for the active jar
         let activeState = {
+            is_monolith: false,
             ph: '',
             is_liquid: false,
             fp: '',
@@ -1608,8 +1627,10 @@
 
         function isDrumDone(d) {
             if (d.status === 'COMPLETED' || d.status === 'FINAL CODED') return true;
+            // Monolith defaults to Visual verification and is complete
+            if (d.is_monolith) return true;
 
-            // pH is required for ALL samples regardless of state
+            // pH is required for ALL standard samples
             const ph = (d.cached_ph !== undefined && d.cached_ph !== null && d.cached_ph !== '') ? d.cached_ph : (d.ph_result !== null && d.ph_result !== undefined && String(d.ph_result) !== 'N/A' ? String(d.ph_result) : null);
             if (!ph) return false;
 
@@ -1718,8 +1739,10 @@
 
                 const pill = document.createElement('div');
                 let cls = 'jar-pill';
-                if (complete) cls += ' done';
-                else if (partial) {
+                if (complete) {
+                    cls += ' done';
+                    if (d.is_monolith) cls += ' monolith-pill';
+                } else if (partial) {
                     if (d.cached_fp && !d.cached_ph) cls += ' partial-fp';
                     else cls += ' partial-ph';
                 }
@@ -1730,7 +1753,9 @@
                 if (idx === currentIndex) cls += ' active-jar';
 
                 let subLabel = '';
-                if (complete) {
+                if (d.is_monolith) {
+                    subLabel = '🗿 Visual';
+                } else if (complete) {
                     const dispPh = d.cached_ph || d.ph_result;
                     subLabel = '✅ ' + (dispPh ? dispPh : 'Done');
                 } else if (d.cached_fp && !d.cached_ph) {
@@ -1776,6 +1801,7 @@
             if (!d) return;
 
             // 1. Cache working state into in-memory drum object
+            d.is_monolith = Boolean(activeState.is_monolith);
             d.cached_ph = (activeState.ph !== '' && activeState.ph !== 'N/A') ? activeState.ph : null;
             d.cached_fp = activeState.fp || null;
             d.cached_voc = (activeState.voc !== '') ? activeState.voc : null;
@@ -1789,10 +1815,20 @@
             const fpEl = document.getElementById('fp_' + d.id);
             const vocEl = document.getElementById('voc_' + d.id);
             const notesEl = document.getElementById('notes_' + d.id);
+            const btnTblMono = document.getElementById('btn-tbl-mono-' + d.id);
             if (phEl && d.cached_ph !== null) phEl.value = d.cached_ph;
             if (fpEl && d.cached_fp !== null) fpEl.value = d.cached_fp;
             if (vocEl && d.cached_voc !== null) vocEl.value = d.cached_voc;
             if (notesEl && d.cached_notes !== null) notesEl.value = d.cached_notes;
+            if (btnTblMono) {
+                if (d.is_monolith) {
+                    btnTblMono.className = 'btn btn-sm btn-purple fw-bold px-2 py-1 text-white';
+                    btnTblMono.innerHTML = '🗿 Monolith (Visual)';
+                } else {
+                    btnTblMono.className = 'btn btn-sm btn-outline-dark fw-bold px-2 py-1';
+                    btnTblMono.innerHTML = '📦 Sample';
+                }
+            }
 
             // 3. Status check
             const complete = isDrumDone(d);
@@ -1802,9 +1838,10 @@
                 const payload = {
                     job_id: JOB_ID,
                     drum_db_ids: [d.id],
-                    ph_result: d.cached_ph,
-                    flashpoint: d.cached_fp,
-                    voc_result: (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? d.cached_voc : null,
+                    is_monolith: d.is_monolith,
+                    ph_result: d.is_monolith ? 'Visual' : d.cached_ph,
+                    flashpoint: d.is_monolith ? 'N/A - Monolith' : d.cached_fp,
+                    voc_result: (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? (d.is_monolith ? null : d.cached_voc) : null,
                     voc_mode: d.voc_mode,
                     cp1_number: d.cached_cp1,
                     sulfide: activeState.exceptions.has('Sulfide Positive') ? 'Positive' : 'Negative',
@@ -1821,6 +1858,164 @@
                         d.status = 'COMPLETED';
                     }
                 }).catch(err => console.warn('Background auto-save failed:', err));
+            }
+        }
+
+        function renderMonolithUI() {
+            const monoBox = document.getElementById('card-monolith-box');
+            const monoLabel = document.getElementById('card-monolith-label');
+            const btnMono = document.getElementById('btn-toggle-monolith');
+            const banner = document.getElementById('monolith-alert-banner');
+            const chip = document.querySelector('.exception-chip[data-tag="Monolith - No Sample"]');
+            const phValEl = document.getElementById('hood-ph-val');
+            const specBadge = document.getElementById('hood-ph-spec-badge');
+            const dispBox = document.getElementById('display-box-ph');
+            const fpSection = document.getElementById('hood-fp-section');
+            const vocSection = document.getElementById('hood-voc-section');
+
+            if (activeState.is_monolith) {
+                if (monoBox) {
+                    monoBox.style.background = '#faf5ff';
+                    monoBox.style.borderColor = '#9333ea';
+                    monoBox.style.borderStyle = 'solid';
+                }
+                if (monoLabel) monoLabel.innerHTML = '🗿 Monolith (No Sample Possible)';
+                if (btnMono) {
+                    btnMono.className = 'btn btn-purple fw-bold px-3 py-2 text-white shadow-sm';
+                    btnMono.textContent = '🗿 Monolith: YES';
+                }
+                if (banner) banner.style.display = 'block';
+                if (chip) chip.classList.add('active');
+
+                // Visual default
+                if (phValEl) {
+                    phValEl.textContent = 'VISUAL';
+                    phValEl.className = 'fs-1 fw-bold font-monospace text-success';
+                }
+                if (specBadge) {
+                    specBadge.className = 'badge bg-success text-white fw-bold px-2 py-1';
+                    specBadge.innerHTML = '✅ Visual Verification Pass';
+                }
+                if (dispBox) dispBox.classList.remove('invalid-target');
+
+                // Bypassed for monolith
+                if (fpSection) fpSection.style.display = 'none';
+                if (vocSection) vocSection.style.display = 'none';
+            } else {
+                if (monoBox) {
+                    monoBox.style.background = '#f8fafc';
+                    monoBox.style.borderColor = '#94a3b8';
+                    monoBox.style.borderStyle = 'dashed';
+                }
+                if (monoLabel) monoLabel.innerHTML = '📦 Standard Sample';
+                if (btnMono) {
+                    btnMono.className = 'btn btn-outline-dark fw-bold px-3 py-2 shadow-sm';
+                    btnMono.textContent = '🗿 Monolith / No Sample';
+                }
+                if (banner) banner.style.display = 'none';
+                if (chip) chip.classList.remove('active');
+
+                if (phValEl) phValEl.className = 'fs-1 fw-bold font-monospace text-dark';
+                renderPhUI();
+                renderLiquidStateUI();
+                renderVocUI(DRUMS[currentIndex]);
+            }
+        }
+
+        function toggleMonolith() {
+            activeState.is_monolith = !activeState.is_monolith;
+            DRUMS[currentIndex].is_monolith = activeState.is_monolith;
+
+            if (activeState.is_monolith) {
+                activeState.is_liquid = false;
+                activeState.ph = 'Visual';
+                activeState.fp = 'N/A - Monolith';
+                activeState.voc = '';
+                activeState.exceptions.add('Monolith - No Sample');
+            } else {
+                activeState.ph = '';
+                activeState.fp = activeState.is_liquid ? '>140 (PASS)' : 'N/A - Solid';
+                activeState.exceptions.delete('Monolith - No Sample');
+            }
+
+            syncExceptionNotes();
+            renderLiquidStateUI();
+            renderMonolithUI();
+            flushCurrentJarToCacheAndSync(true);
+            renderScrubber();
+
+            const nextIdx = (currentIndex + 1 < DRUMS.length) ? (currentIndex + 1) : findNextJarIndex(0);
+            const btnNext = document.getElementById('btn-save-next-jar');
+            if (btnNext && nextIdx !== -1 && nextIdx !== currentIndex) {
+                btnNext.innerHTML = `<span>✅ SAVE &amp; NEXT (${DRUMS[nextIdx].sample_num})</span> <i class="bi bi-arrow-right-circle-fill fs-3"></i>`;
+            }
+        }
+
+        function toggleTableMonolith(drumId) {
+            const d = DRUMS.find(x => x.id === drumId);
+            if (!d) return;
+
+            d.is_monolith = !d.is_monolith;
+            const btn = document.getElementById('btn-tbl-mono-' + drumId);
+            const phEl = document.getElementById('ph_' + drumId);
+            const fpEl = document.getElementById('fp_' + drumId);
+            const vocEl = document.getElementById('voc_' + drumId);
+            const notesEl = document.getElementById('notes_' + drumId);
+
+            if (d.is_monolith) {
+                d.is_liquid = false;
+                d.cached_ph = 'Visual';
+                d.cached_fp = 'N/A - Monolith';
+                d.cached_voc = null;
+                d.status = 'COMPLETED';
+                if (phEl) phEl.value = 'Visual';
+                if (fpEl) fpEl.value = 'N/A - Monolith';
+                if (vocEl) vocEl.value = '';
+                if (notesEl) {
+                    if (!notesEl.value.includes('MONOLITH')) {
+                        notesEl.value = ('[EXCEPTION: Monolith - No Sample] Visual Verification ' + notesEl.value).trim();
+                    }
+                    d.cached_notes = notesEl.value;
+                }
+                if (btn) {
+                    btn.className = 'btn btn-sm btn-purple fw-bold px-2 py-1 text-white';
+                    btn.innerHTML = '🗿 Monolith (Visual)';
+                }
+            } else {
+                d.cached_ph = null;
+                d.cached_fp = 'N/A - Solid';
+                d.status = 'PENDING';
+                if (phEl) phEl.value = '';
+                if (fpEl) fpEl.value = 'N/A - Solid';
+                if (notesEl) {
+                    notesEl.value = notesEl.value.replace('[EXCEPTION: Monolith - No Sample]', '').replace('Visual Verification', '').trim();
+                    d.cached_notes = notesEl.value;
+                }
+                if (btn) {
+                    btn.className = 'btn btn-sm btn-outline-dark fw-bold px-2 py-1';
+                    btn.innerHTML = '📦 Sample';
+                }
+            }
+
+            const payload = {
+                job_id: JOB_ID,
+                drum_db_ids: [d.id],
+                is_monolith: d.is_monolith,
+                ph_result: d.cached_ph,
+                flashpoint: d.cached_fp,
+                voc_result: d.cached_voc,
+                notes: d.cached_notes,
+                status: d.status
+            };
+            fetch('/api/chemist/save_single_drum', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).catch(err => console.warn('Table monolith save err:', err));
+
+            renderScrubber();
+            if (currentIndex === DRUMS.findIndex(x => x.id === drumId)) {
+                loadJar(currentIndex);
             }
         }
 
@@ -1875,10 +2070,13 @@
             document.getElementById('card-wvi-liq').textContent = `${d.wvi_free_liquids || d.p_free_liquids || 'None'} / ${d.wvi_color || d.p_color || '-'}`;
 
             // Initialize Working State for this Jar from cached or DB values
-            activeState.is_liquid = Boolean(d.is_liquid);
+            activeState.is_monolith = Boolean(d.is_monolith || (d.cached_notes && d.cached_notes.includes('Monolith')) || (d.notes && d.notes.includes('Monolith')));
+            activeState.is_liquid = Boolean(d.is_liquid && !activeState.is_monolith);
 
             // pH: restore cached or DB value, or leave empty for numpad entry (for ALL samples!)
-            if (d.cached_ph !== undefined && d.cached_ph !== null && d.cached_ph !== '') {
+            if (activeState.is_monolith) {
+                activeState.ph = 'Visual';
+            } else if (d.cached_ph !== undefined && d.cached_ph !== null && d.cached_ph !== '') {
                 activeState.ph = String(d.cached_ph);
             } else if (d.ph_result !== null && d.ph_result !== undefined && String(d.ph_result) !== '' && String(d.ph_result) !== 'N/A') {
                 activeState.ph = String(d.ph_result);
@@ -1887,7 +2085,9 @@
             }
 
             // Flashpoint: restore cached or DB value
-            if (d.cached_fp !== undefined && d.cached_fp !== null && d.cached_fp !== '') {
+            if (activeState.is_monolith) {
+                activeState.fp = 'N/A - Monolith';
+            } else if (d.cached_fp !== undefined && d.cached_fp !== null && d.cached_fp !== '') {
                 activeState.fp = String(d.cached_fp);
             } else if (d.flashpoint && d.flashpoint.trim() !== '') {
                 activeState.fp = d.flashpoint;
@@ -1896,7 +2096,9 @@
             }
 
             // VOC: restore cached or DB value
-            if (d.cached_voc !== undefined && d.cached_voc !== null && d.cached_voc !== '') {
+            if (activeState.is_monolith) {
+                activeState.voc = '';
+            } else if (d.cached_voc !== undefined && d.cached_voc !== null && d.cached_voc !== '') {
                 activeState.voc = String(d.cached_voc);
             } else if (d.voc_result !== null && d.voc_result !== undefined && String(d.voc_result) !== '') {
                 activeState.voc = String(d.voc_result);
@@ -1915,6 +2117,9 @@
                     chip.classList.remove('active');
                 }
             });
+            if (activeState.is_monolith) {
+                activeState.exceptions.add('Monolith - No Sample');
+            }
             document.getElementById('hood-notes-input').value = rawNotes;
             document.getElementById('hood-cp1-input').value = d.cached_cp1 || d.cp1_number || '';
 
@@ -1922,6 +2127,7 @@
             renderLiquidStateUI();
             renderPhUI();
             renderVocUI(d);
+            renderMonolithUI();
             setPadTarget('ph');
 
             // Update Next Jar Button Label
@@ -1966,11 +2172,16 @@
                 btnToggle.className = 'btn btn-outline-secondary fw-bold px-3 py-2';
                 btnToggle.textContent = '💧 Liquid: NO';
                 fpSection.style.display = 'none';
-                activeState.fp = 'N/A - Solid';
+                if (!activeState.is_monolith) {
+                    activeState.fp = 'N/A - Solid';
+                }
             }
         }
 
         function toggleLiquidState() {
+            if (activeState.is_monolith) {
+                toggleMonolith();
+            }
             activeState.is_liquid = !activeState.is_liquid;
             DRUMS[currentIndex].is_liquid = activeState.is_liquid;
             renderLiquidStateUI();
@@ -1995,6 +2206,7 @@
         }
 
         function renderPhUI() {
+            if (activeState.is_monolith) return;
             const d = DRUMS[currentIndex];
             const phMin = d.ph_min !== null && d.ph_min !== undefined ? parseFloat(d.ph_min) : 2.0;
             const phMax = d.ph_max !== null && d.ph_max !== undefined ? parseFloat(d.ph_max) : 12.5;
@@ -2004,7 +2216,7 @@
 
             let isOutOfSpec = false;
             let hasValue = false;
-            if (activeState.ph !== '' && activeState.ph !== 'N/A') {
+            if (activeState.ph !== '' && activeState.ph !== 'N/A' && activeState.ph !== 'Visual') {
                 const num = parseFloat(activeState.ph);
                 if (!isNaN(num)) {
                     hasValue = true;
@@ -2041,6 +2253,7 @@
         }
 
         function renderVocUI(d) {
+            if (activeState.is_monolith) return;
             const vocSec = document.getElementById('hood-voc-section');
             const vocCollapsed = document.getElementById('hood-voc-collapsed');
             const vocTitle = document.getElementById('hood-voc-title');
@@ -2110,8 +2323,12 @@
         }
 
         function padPress(key) {
+            if (activeState.is_monolith) {
+                toggleMonolith();
+            }
+
             let cur = padTarget === 'ph' ? activeState.ph : activeState.voc;
-            if (cur === 'N/A' || padFreshFocus) {
+            if (cur === 'N/A' || cur === 'Visual' || padFreshFocus) {
                 cur = '';
                 padFreshFocus = false;
             }
@@ -2144,6 +2361,10 @@
 
         function toggleExceptionChip(chipEl) {
             const tag = chipEl.getAttribute('data-tag');
+            if (tag === 'Monolith - No Sample') {
+                toggleMonolith();
+                return;
+            }
             if (activeState.exceptions.has(tag)) {
                 activeState.exceptions.delete(tag);
                 chipEl.classList.remove('active');
@@ -2162,12 +2383,16 @@
         function syncExceptionNotes() {
             const notesInput = document.getElementById('hood-notes-input');
             let base = notesInput.value;
-            const allTags = ['Unexpected Liquid', 'Off-Spec pH', 'Flash <140F', 'Color/Odor Mismatch', 'Sulfide Positive', 'Cyanide Positive', 'HOLD DRUM'];
+            const allTags = ['Monolith - No Sample', 'Unexpected Liquid', 'Off-Spec pH', 'Flash <140F', 'Color/Odor Mismatch', 'Sulfide Positive', 'Cyanide Positive', 'HOLD DRUM'];
             allTags.forEach(t => {
                 base = base.replace(`[EXCEPTION: ${t}]`, '').trim();
             });
-            base = base.replace(/^\|+\s*|\s*\|+$/g, '').trim();
-            const prefix = Array.from(activeState.exceptions).map(t => `[EXCEPTION: ${t}]`).join(' ');
+            base = base.replace(/\[MONOLITH - NO SAMPLE POSSIBLE\] Visual Verification/g, '').trim();
+            base = base.replace(/^\\|+\\s*|\\s*\\|+$/g, '').trim();
+            let prefix = Array.from(activeState.exceptions).map(t => `[EXCEPTION: ${t}]`).join(' ');
+            if (activeState.is_monolith) {
+                prefix = `[MONOLITH - NO SAMPLE POSSIBLE] Visual Verification ${prefix}`.trim();
+            }
             notesInput.value = (prefix + (base ? ' ' + base : '')).trim();
             if (DRUMS[currentIndex]) {
                 DRUMS[currentIndex].cached_notes = notesInput.value;
@@ -2215,9 +2440,10 @@
             return {
                 job_id: JOB_ID,
                 drum_db_ids: drumIds,
-                ph_result: (activeState.ph === 'N/A' || activeState.ph === '') ? null : activeState.ph,
-                flashpoint: activeState.fp,
-                voc_result: (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? (activeState.voc !== '' ? activeState.voc : null) : null,
+                is_monolith: d.is_monolith,
+                ph_result: d.is_monolith ? 'Visual' : ((activeState.ph === 'N/A' || activeState.ph === '' || activeState.ph === 'Visual') ? null : activeState.ph),
+                flashpoint: d.is_monolith ? 'N/A - Monolith' : activeState.fp,
+                voc_result: (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? (d.is_monolith ? null : (activeState.voc !== '' ? activeState.voc : null)) : null,
                 voc_mode: d.voc_mode,
                 cp1_number: cp1Val,
                 sulfide: activeState.exceptions.has('Sulfide Positive') ? 'Positive' : 'Negative',
@@ -2234,12 +2460,13 @@
                     if (payload.status === 'COMPLETED') {
                         targetDrum.status = 'COMPLETED';
                     }
-                    targetDrum.cached_ph = payload.ph_result !== null ? String(payload.ph_result) : null;
+                    targetDrum.is_monolith = Boolean(payload.is_monolith);
+                    targetDrum.cached_ph = payload.ph_result !== null ? String(payload.ph_result) : (targetDrum.is_monolith ? 'Visual' : null);
                     targetDrum.cached_fp = payload.flashpoint || null;
                     targetDrum.cached_voc = payload.voc_result !== null && payload.voc_result !== '' ? String(payload.voc_result) : null;
                     targetDrum.cached_notes = payload.notes || '';
                     targetDrum.cached_cp1 = payload.cp1_number || '';
-                    targetDrum.ph_result = payload.ph_result !== null ? parseFloat(payload.ph_result) : null;
+                    targetDrum.ph_result = (payload.ph_result !== null && payload.ph_result !== 'Visual') ? parseFloat(payload.ph_result) : null;
                     targetDrum.flashpoint = payload.flashpoint;
                     targetDrum.voc_result = payload.voc_result !== null && payload.voc_result !== '' ? parseFloat(payload.voc_result) : null;
                     targetDrum.notes = payload.notes;
@@ -2249,10 +2476,20 @@
                 const fpEl = document.getElementById('fp_' + id);
                 const vocEl = document.getElementById('voc_' + id);
                 const notesEl = document.getElementById('notes_' + id);
-                if (phEl) phEl.value = payload.ph_result !== null ? payload.ph_result : '';
+                const btnTblMono = document.getElementById('btn-tbl-mono-' + id);
+                if (phEl) phEl.value = (targetDrum && targetDrum.is_monolith) ? 'Visual' : (payload.ph_result !== null ? payload.ph_result : '');
                 if (fpEl) fpEl.value = payload.flashpoint || '';
                 if (vocEl && payload.voc_result !== null) vocEl.value = payload.voc_result;
                 if (notesEl) notesEl.value = payload.notes || '';
+                if (btnTblMono) {
+                    if (payload.is_monolith) {
+                        btnTblMono.className = 'btn btn-sm btn-purple fw-bold px-2 py-1 text-white';
+                        btnTblMono.innerHTML = '🗿 Monolith (Visual)';
+                    } else {
+                        btnTblMono.className = 'btn btn-sm btn-outline-dark fw-bold px-2 py-1';
+                        btnTblMono.innerHTML = '📦 Sample';
+                    }
+                }
             });
         }
 
