@@ -2388,7 +2388,7 @@
                 base = base.replace(`[EXCEPTION: ${t}]`, '').trim();
             });
             base = base.replace(/\[MONOLITH - NO SAMPLE POSSIBLE\] Visual Verification/g, '').trim();
-            base = base.replace(/^\\|+\\s*|\\s*\\|+$/g, '').trim();
+            base = base.replace(/^\|+\s*|\s*\|+$/g, '').trim();
             let prefix = Array.from(activeState.exceptions).map(t => `[EXCEPTION: ${t}]`).join(' ');
             if (activeState.is_monolith) {
                 prefix = `[MONOLITH - NO SAMPLE POSSIBLE] Visual Verification ${prefix}`.trim();
