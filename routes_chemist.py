@@ -765,11 +765,15 @@ def chemist_drums_bulk(job_id):
             elif not default_ph and d.get('is_monolith'):
                 default_ph = 'VISUAL'
             default_voc = (existing_stamp.get('voc_ppm') if existing_stamp else None)
-            if default_voc is None:
-                if d.get('voc_result') is not None and str(d.get('voc_result')).strip() != '':
+            if default_voc is None or default_voc in ('<50', '0'):
+                if d.get('status') == 'COMPLETED' and d.get('voc_result') is not None and str(d.get('voc_result')).strip() != '':
                     default_voc = str(int(float(d['voc_result'])))
                 else:
                     default_voc = ''
+
+            reviewed_by_val = (existing_stamp.get('reviewed_by') if existing_stamp else None) or 'TP'
+            if reviewed_by_val == 'Taylor Pereira':
+                reviewed_by_val = 'TP'
 
             d['cp1_stamp'] = {
                 'id': existing_stamp.get('id') if existing_stamp else None,
@@ -786,7 +790,7 @@ def chemist_drums_bulk(job_id):
                 'reactive_sulfides_ppm': (existing_stamp.get('reactive_sulfides_ppm') if existing_stamp else None) or '-',
                 'voc_ppm': default_voc,
                 'voc_by': (existing_stamp.get('voc_by') if existing_stamp else None) or 'TP',
-                'reviewed_by': (existing_stamp.get('reviewed_by') if existing_stamp else None) or 'TP',
+                'reviewed_by': reviewed_by_val,
                 'reviewed_date': (existing_stamp.get('reviewed_date') if existing_stamp else None) or date.today().strftime('%m-%d-%y'),
                 'weight_lbs': str(default_wt) if default_wt is not None else '',
                 'final_code': (existing_stamp.get('final_code') if existing_stamp else None) or d.get('waste_code') or d.get('win_code') or '',
@@ -1748,9 +1752,10 @@ def _upsert_cp1_stamp(conn, payload):
         lab_no = str(ex.get('lab_no')).strip().upper()
 
     def pick(key, default_val=''):
-        val = payload.get(key)
-        if val is not None and str(val).strip() != '':
-            return str(val).strip()
+        if key in payload:
+            val = payload.get(key)
+            if val is not None:
+                return str(val).strip()
         if ex.get(key) is not None and str(ex.get(key)).strip() != '':
             return str(ex.get(key)).strip()
         return default_val
@@ -1770,8 +1775,12 @@ def _upsert_cp1_stamp(conn, payload):
     total_sulfides_ppm = pick('total_sulfides_ppm', '-')
     reactive_sulfides_ppm = pick('reactive_sulfides_ppm', '-')
     voc_ppm = pick('voc_ppm', '')
+    if voc_ppm == '<50':
+        voc_ppm = ''
     voc_by = pick('voc_by', 'TP')
     reviewed_by = pick('reviewed_by', 'TP')
+    if reviewed_by == 'Taylor Pereira':
+        reviewed_by = 'TP'
     reviewed_date = pick('reviewed_date', today_mdy)
 
     final_code = pick('final_code', (q_row['waste_code'] if q_row and q_row['waste_code'] else None) or (prof_row['win_code'] if prof_row and prof_row['win_code'] else 'LFBG'))
