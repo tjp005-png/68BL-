@@ -765,11 +765,11 @@ def chemist_drums_bulk(job_id):
             elif not default_ph and d.get('is_monolith'):
                 default_ph = 'VISUAL'
             default_voc = (existing_stamp.get('voc_ppm') if existing_stamp else None)
-            if not default_voc:
-                if d.get('voc_result') is not None and float(d.get('voc_result') or 0) > 50:
+            if default_voc is None:
+                if d.get('voc_result') is not None and str(d.get('voc_result')).strip() != '':
                     default_voc = str(int(float(d['voc_result'])))
                 else:
-                    default_voc = '<50'
+                    default_voc = ''
 
             d['cp1_stamp'] = {
                 'id': existing_stamp.get('id') if existing_stamp else None,
@@ -786,7 +786,7 @@ def chemist_drums_bulk(job_id):
                 'reactive_sulfides_ppm': (existing_stamp.get('reactive_sulfides_ppm') if existing_stamp else None) or '-',
                 'voc_ppm': default_voc,
                 'voc_by': (existing_stamp.get('voc_by') if existing_stamp else None) or 'TP',
-                'reviewed_by': (existing_stamp.get('reviewed_by') if existing_stamp else None) or 'Taylor Pereira',
+                'reviewed_by': (existing_stamp.get('reviewed_by') if existing_stamp else None) or 'TP',
                 'reviewed_date': (existing_stamp.get('reviewed_date') if existing_stamp else None) or date.today().strftime('%m-%d-%y'),
                 'weight_lbs': str(default_wt) if default_wt is not None else '',
                 'final_code': (existing_stamp.get('final_code') if existing_stamp else None) or d.get('waste_code') or d.get('win_code') or '',
@@ -965,8 +965,8 @@ def api_chemist_save_single_drum():
                         merged_stamp['lab_no'] = cp1_number
                     if not merged_stamp.get('ph_value'):
                         merged_stamp['ph_value'] = 'VISUAL' if is_monolith else (f"{ph_result:.2f}" if ph_result is not None else '')
-                    if not merged_stamp.get('voc_ppm'):
-                        merged_stamp['voc_ppm'] = '<50' if (voc_result is None or voc_result <= 50) else str(int(voc_result))
+                    if 'voc_ppm' not in merged_stamp:
+                        merged_stamp['voc_ppm'] = str(int(voc_result)) if (voc_result is not None and str(voc_result).strip() != '') else ''
                     saved_stamp_id, saved_stamp_dict = _upsert_cp1_stamp(conn, merged_stamp)
 
             # If VOC was recorded on this drum, sync to audit_log & voc_analyzer_logs
@@ -1769,9 +1769,9 @@ def _upsert_cp1_stamp(conn, payload):
     spec_gravity = pick('spec_gravity', '')
     total_sulfides_ppm = pick('total_sulfides_ppm', '-')
     reactive_sulfides_ppm = pick('reactive_sulfides_ppm', '-')
-    voc_ppm = pick('voc_ppm', '<50')
+    voc_ppm = pick('voc_ppm', '')
     voc_by = pick('voc_by', 'TP')
-    reviewed_by = pick('reviewed_by', 'Taylor Pereira')
+    reviewed_by = pick('reviewed_by', 'TP')
     reviewed_date = pick('reviewed_date', today_mdy)
 
     final_code = pick('final_code', (q_row['waste_code'] if q_row and q_row['waste_code'] else None) or (prof_row['win_code'] if prof_row and prof_row['win_code'] else 'LFBG'))
@@ -2116,8 +2116,8 @@ def cp1_report_excel(stamp_id):
         ("pH:", s.get('ph_value') or '', "Dilution / Temp:", f"Dil {s.get('ph_dilution') or '1:10'} @ {s.get('ph_temp_c') or '20.0'} °C"),
         ("Spec. Grav.:", f"{s.get('spec_gravity') or ''} g/cc", "", ""),
         ("T Sulfides:", f"{s.get('total_sulfides_ppm') or '-'} ppm.", "R Sulfides:", f"{s.get('reactive_sulfides_ppm') or '-'} ppm."),
-        ("VOC:", f"{s.get('voc_ppm') or '<50'} ppm. @ MDL", "By:", s.get('voc_by') or 'TP'),
-        ("Reviewed By:", s.get('reviewed_by') or 'Taylor Pereira', "Date:", s.get('reviewed_date') or '')
+        ("VOC:", f"{s.get('voc_ppm')} ppm. @ MDL" if s.get('voc_ppm') else "", "By:", s.get('voc_by') or 'TP'),
+        ("Reviewed By:", s.get('reviewed_by') or 'TP', "Date:", s.get('reviewed_date') or '')
     ]
     for idx_r, rl in enumerate(right_lines, start=10):
         ws.cell(row=idx_r, column=9, value=rl[0]).font = bold_font

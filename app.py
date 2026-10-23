@@ -525,9 +525,9 @@ def upgrade_db():
                 spec_gravity TEXT,
                 total_sulfides_ppm TEXT DEFAULT '-',
                 reactive_sulfides_ppm TEXT DEFAULT '-',
-                voc_ppm TEXT DEFAULT '<50',
+                voc_ppm TEXT DEFAULT '',
                 voc_by TEXT,
-                reviewed_by TEXT DEFAULT 'Taylor Pereira',
+                reviewed_by TEXT DEFAULT 'TP',
                 reviewed_date TEXT,
                 -- Drum Screening Row Extras
                 final_code TEXT,

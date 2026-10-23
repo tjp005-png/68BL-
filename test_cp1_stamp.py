@@ -80,9 +80,9 @@ class TestCP1StampAndReport(unittest.TestCase):
             'spec_gravity': '0.184',
             'total_sulfides_ppm': '-',
             'reactive_sulfides_ppm': '-',
-            'voc_ppm': '<50',
+            'voc_ppm': '',  # Left blank per chemist instructions
             'voc_by': 'TP',
-            'reviewed_by': 'Taylor Pereira',
+            'reviewed_by': 'TP',  # Initials per chemist instructions
             'reviewed_date': '10-23-26',
             'weight_lbs': '255'
         }
@@ -94,6 +94,8 @@ class TestCP1StampAndReport(unittest.TestCase):
         self.assertTrue(data['success'])
         self.assertIn('stamp_id', data)
         self.assertIn('report_url', data)
+        self.assertEqual(data['stamp']['reviewed_by'], 'TP')
+        self.assertEqual(data['stamp']['voc_ppm'], '')
         TestCP1StampAndReport.stamp_id = data['stamp_id']
 
         # Verify auto-sync to profiles and waste_acceptance_log
@@ -116,7 +118,7 @@ class TestCP1StampAndReport(unittest.TestCase):
         self.assertIn(self.test_prof, html)
         self.assertIn('134016', html)
         self.assertIn('0.184', html)
-        self.assertIn('Taylor Pereira', html)
+        self.assertIn('TP', html)
 
     def test_04_profile_cp1_report_route(self):
         res = self.client.get(f'/profile/{self.test_prof}/cp1_report')

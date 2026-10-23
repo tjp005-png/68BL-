@@ -1023,6 +1023,7 @@
 
                                         <!-- Quick VOC Presets -->
                                         <div class="d-flex flex-wrap gap-2 mb-2">
+                                            <button type="button" class="btn btn-outline-secondary fw-bold px-3 py-2" onclick="selectQuickVoc('')">Blank / None</button>
                                             <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2" onclick="selectQuickVoc('0')">0 ppm (ND)</button>
                                             <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2" onclick="selectQuickVoc('5')">5 ppm</button>
                                             <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2" onclick="selectQuickVoc('15')">15 ppm</button>
@@ -1161,7 +1162,12 @@
                                             </div>
                                             <div class="col-3">
                                                 <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">VOC (ppm @ MDL)</label>
-                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center" id="stamp-voc-ppm" value="<50" oninput="syncStampFieldFromInputs()">
+                                                <input type="text" class="form-control form-control-sm fw-bold font-monospace text-center mb-1" id="stamp-voc-ppm" value="" placeholder="(blank)" oninput="syncStampFieldFromInputs()">
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('voc_ppm', '')">Blank</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('voc_ppm', '<50')">&lt;50</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('voc_ppm', '0')">0</button>
+                                                </div>
                                             </div>
                                             <div class="col-3">
                                                 <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">By (Initials)</label>
@@ -1169,11 +1175,18 @@
                                             </div>
                                         </div>
 
-                                        <!-- Row 5: Reviewed By (Defaults to Taylor Pereira), Date, Drum Weight -->
+                                        <!-- Row 5: Reviewed By (Initials, e.g. TP), Date, Drum Weight -->
                                         <div class="row g-2 pt-2 align-items-center" style="border-top: 1px dashed #94a3b8;">
                                             <div class="col-5">
-                                                <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">Reviewed By</label>
-                                                <input type="text" class="form-control form-control-sm fw-bold text-primary" id="stamp-reviewed-by" value="Taylor Pereira" oninput="syncStampFieldFromInputs()">
+                                                <div class="d-flex justify-content-between align-items-center">
+                                                    <label class="small fw-bold text-muted text-uppercase d-block mb-1" style="font-size: 0.68rem;">Reviewed By</label>
+                                                    <div class="d-flex gap-1">
+                                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('reviewed_by', 'TP')">TP</button>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('reviewed_by', 'AP')">AP</button>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 fw-bold" style="font-size:0.65rem;" onclick="selectStampChip('reviewed_by', 'JP')">JP</button>
+                                                    </div>
+                                                </div>
+                                                <input type="text" class="form-control form-control-sm fw-bold text-primary font-monospace" id="stamp-reviewed-by" value="TP" placeholder="Initials (e.g. TP)" maxlength="8" oninput="syncStampFieldFromInputs()">
                                             </div>
                                             <div class="col-4">
                                                 <label class="small fw-bold text-muted text-uppercase d-block" style="font-size: 0.68rem;">Date</label>
@@ -1759,8 +1772,8 @@
             d.cached_stamp = Object.assign({
                 lab_no: '', drum_id: d.drum_id || '', texture: 'Coarse', color: 'Gray',
                 ph_value: '', ph_dilution: '1:10', ph_temp_c: '20.0', spec_gravity: '',
-                total_sulfides_ppm: '-', reactive_sulfides_ppm: '-', voc_ppm: '<50',
-                voc_by: 'TP', reviewed_by: 'Taylor Pereira', reviewed_date: '', weight_lbs: ''
+                total_sulfides_ppm: '-', reactive_sulfides_ppm: '-', voc_ppm: '',
+                voc_by: 'TP', reviewed_by: 'TP', reviewed_date: '', weight_lbs: ''
             }, d.cp1_stamp || {});
             if (!d.cached_cp1 && d.cached_stamp.lab_no) d.cached_cp1 = d.cached_stamp.lab_no;
             // Stamp card auto-shown for New Profile (GC / CP1) jars or if a stamp was already saved
@@ -1794,12 +1807,7 @@
                 if (!fp) return false;
             }
 
-            // VOC required for GC or Analyzer
-            if (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') {
-                const voc = (d.cached_voc !== undefined && d.cached_voc !== null && d.cached_voc !== '') ? d.cached_voc : (d.voc_result !== null && d.voc_result !== undefined ? String(d.voc_result) : null);
-                if (voc === null || voc === '') return false;
-            }
-
+            // VOC is optional (can be left blank)
             return true;
         }
 
@@ -2286,7 +2294,7 @@
             } else if (d.voc_result !== null && d.voc_result !== undefined && String(d.voc_result) !== '') {
                 activeState.voc = String(d.voc_result);
             } else {
-                activeState.voc = (d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? '0' : '';
+                activeState.voc = '';
             }
 
             activeState.exceptions = new Set();
@@ -2485,10 +2493,15 @@
         }
 
         function updateVocDisplayBadge() {
-            const val = activeState.voc !== '' ? activeState.voc : '0';
-            document.getElementById('hood-voc-val').textContent = val;
+            const val = activeState.voc !== '' ? activeState.voc : '';
+            document.getElementById('hood-voc-val').textContent = val !== '' ? val : '--';
             syncStampVocFromReading();
             const vocBadge = document.getElementById('hood-voc-badge');
+            if (val === '') {
+                vocBadge.className = 'badge bg-secondary-subtle text-secondary border fw-bold px-2 py-1';
+                vocBadge.textContent = 'Optional (Blank)';
+                return;
+            }
             const num = parseFloat(val);
             if (!isNaN(num) && num > 500) {
                 vocBadge.className = 'badge bg-danger text-white fw-bold px-2 py-1';
@@ -2685,7 +2698,7 @@
             if (!card || !d) return;
             const s = d.cached_stamp;
             if (!s.reviewed_date) s.reviewed_date = todayMDY();
-            if (!s.reviewed_by) s.reviewed_by = 'Taylor Pereira';
+            if (!s.reviewed_by) s.reviewed_by = 'TP';
             if (!s.drum_id) s.drum_id = d.drum_id || '';
             Object.entries(STAMP_INPUT_MAP).forEach(([field, elId]) => {
                 const el = document.getElementById(elId);
@@ -2751,8 +2764,14 @@
             const d = DRUMS[currentIndex];
             if (!d || !d.stamp_active || d.stamp_voc_manual) return;
             if (d.voc_mode !== 'GC' && d.voc_mode !== 'ANALYZER') return;
+            if (activeState.voc === '' || activeState.voc === null) {
+                d.cached_stamp.voc_ppm = '';
+                const el = document.getElementById('stamp-voc-ppm');
+                if (el) el.value = '';
+                return;
+            }
             const num = parseFloat(activeState.voc);
-            const stampVoc = (isNaN(num) || num < 50) ? '<50' : String(Math.round(num));
+            const stampVoc = isNaN(num) ? '' : (num < 50 ? '<50' : String(Math.round(num)));
             d.cached_stamp.voc_ppm = stampVoc;
             const el = document.getElementById('stamp-voc-ppm');
             if (el) el.value = stampVoc;

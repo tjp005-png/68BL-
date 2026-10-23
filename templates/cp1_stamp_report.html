@@ -399,7 +399,7 @@
                     <td><input type="text" class="screening-input" id="tbl-ph_value" value="{{ stamp.ph_value or '' }}" oninput="document.getElementById('f-ph_value').value = this.value"></td>
                     <td><input type="text" class="screening-input" id="f-rad_res" value="{{ stamp.rad_res or '-' }}"></td>
                     <td><input type="text" class="screening-input" id="tbl-sulfide" value="{{ stamp.reactive_sulfides_ppm or '-' }}"></td>
-                    <td><input type="text" class="screening-input" id="tbl-voc" value="{% if '<' in (stamp.voc_ppm or '') %}&lt;{% else %}{{ stamp.voc_ppm or '&lt;' }}{% endif %}"></td>
+                    <td><input type="text" class="screening-input" id="tbl-voc" value="{{ stamp.voc_ppm or '' }}"></td>
                     <td><input type="text" class="screening-input" id="f-h2o_mix_res" value="{{ stamp.h2o_mix_res or '-' }}"></td>
                     <td><input type="text" class="screening-input" id="f-weight_lbs" value="{{ stamp.weight_lbs or '' }}" placeholder="LBS"></td>
                     <td><input type="text" class="screening-input" id="f-screening_comments" value="{{ stamp.screening_comments or '' }}" placeholder="(V)"></td>
@@ -507,7 +507,7 @@
 
                 <div class="stamp-line">
                     <span class="stamp-lbl">VOC:</span>
-                    <input type="text" class="stamp-ink-input" style="max-width: 90px;" id="f-voc_ppm" value="{{ stamp.voc_ppm or '<50' }}">
+                    <input type="text" class="stamp-ink-input" style="max-width: 90px;" id="f-voc_ppm" value="{{ stamp.voc_ppm or '' }}" placeholder="(blank)">
                     <span class="stamp-lbl me-2">ppm. @ MDL</span>
                     <span class="stamp-lbl">By:</span>
                     <input type="text" class="stamp-ink-input" style="max-width: 75px;" id="f-voc_by" value="{{ stamp.voc_by or 'TP' }}">
@@ -515,7 +515,7 @@
 
                 <div class="stamp-line pt-1" style="border-top: 1px dashed #94a3b8;">
                     <span class="stamp-lbl">Reviewed By:</span>
-                    <input type="text" class="stamp-ink-input signature-font" id="f-reviewed_by" value="{{ stamp.reviewed_by or 'Taylor Pereira' }}">
+                    <input type="text" class="stamp-ink-input signature-font" style="max-width: 120px;" id="f-reviewed_by" value="{{ stamp.reviewed_by or 'TP' }}" placeholder="TP">
                     <span class="stamp-lbl">Date:</span>
                     <input type="text" class="stamp-ink-input" style="max-width: 105px;" id="f-reviewed_date" value="{{ stamp.reviewed_date or '' }}">
                 </div>
