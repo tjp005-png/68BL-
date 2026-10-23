@@ -216,5 +216,24 @@ class TestCP1StampAndReport(unittest.TestCase):
         self.assertIn(f'/chemist/cp1_report/{self.stamp_id}', html)
         self.assertIn('💮 CP-1 Stamp #134016', html)
 
+    def test_10_voc_defaults_blank_and_preset_buttons_removed(self):
+        res = self.client.get(f'/chemist/drums/bulk/{self.test_job}')
+        self.assertEqual(res.status_code, 200)
+        html = res.data.decode('utf-8')
+
+        # 1. Quick VOC Preset buttons are completely removed from UI
+        self.assertNotIn('Quick VOC Presets', html)
+        self.assertNotIn("selectStampChip('voc_ppm'", html)
+
+        # 2. Bench VOC display defaults to blank (rendered as --)
+        self.assertIn('id="hood-voc-val" style="min-width: 80px; text-align: right;">--', html)
+
+        # 3. Reviewed by input defaults to TP
+        self.assertIn('id="stamp-reviewed-by"', html)
+        self.assertIn('value="TP"', html)
+
+        # 4. Stamp VOC input defaults to blank
+        self.assertIn('id="stamp-voc-ppm" value="" placeholder="(blank)"', html)
+
 if __name__ == '__main__':
     unittest.main()
