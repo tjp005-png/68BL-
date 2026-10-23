@@ -155,11 +155,31 @@ def waste_acceptance_checklist(job_id):
     # Filter out unsampled drums (e.g., asbestos or other low-risk profiles)
     unsampled_drums = [d for d in drums_list if d['track_no'] not in associated_track_nos]
         
+    # Drum Tagging Summary for Secondary Report integration
+    from collections import defaultdict
+    drum_tag_counts = defaultdict(int)
+    final_coded_count = 0
+    total_tag_drums = len(labs_list)
+    for l in labs_list:
+        t = l.get('final_tag_code') or l.get('auto_tag_code') or l.get('tag_code')
+        if t:
+            drum_tag_counts[t] += 1
+        if l.get('coding_status') == 'FINAL CODED':
+            final_coded_count += 1
+            
+    drum_tag_summary = {
+        'total': total_tag_drums,
+        'final_coded': final_coded_count,
+        'is_all_final': (final_coded_count == total_tag_drums and total_tag_drums > 0),
+        'tags': dict(drum_tag_counts)
+    }
+
     return render_template('waste_acceptance.html', 
                            job_id=job_id, 
                            labs=labs_list, 
                            related_drums=drums_list,
-                           unsampled_drums=unsampled_drums)
+                           unsampled_drums=unsampled_drums,
+                           drum_tag_summary=drum_tag_summary)
 
 @approvals_bp.route('/waste_acceptance/mark_coded', methods=['POST'])
 def waste_acceptance_mark_coded():

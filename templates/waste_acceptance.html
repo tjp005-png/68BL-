@@ -98,7 +98,10 @@
                     <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
                     <h2 class="mb-0 fw-bold">📋 WIN ENTRY CHECKLIST - LOAD: {{ job_id }}</h2>
                 </div>
-                <div>
+                <div class="d-flex gap-2">
+                    <a href="/chemist/secondary_report/{{ job_id }}" class="btn btn-warning fw-bold shadow-sm text-dark">
+                        📋 Secondary Tagging Report
+                    </a>
                     <a href="/stu/hub?view=pipeline" class="btn btn-light fw-bold shadow-sm text-dark">⬅️ STU Hub</a>
                 </div>
             </div>
@@ -171,7 +174,7 @@
                                                     <!-- VOC Badge -->
                                                     {% if safe_voc > 50 %}
                                                         <span class="badge bg-danger text-white px-2 py-1">VOC: {{ lab.voc_result }} ppm</span>
-                                                    {% elif lab.voc_result > 0 %}
+                                                    {% elif safe_voc > 0 %}
                                                         <span class="badge bg-warning text-dark px-2 py-1">VOC: {{ lab.voc_result }} ppm</span>
                                                     {% else %}
                                                         <span class="badge bg-secondary text-white px-2 py-1">VOC: 0 ppm</span>
@@ -284,6 +287,42 @@
                         <small class="text-muted text-center d-block mt-2" id="finalize-helper-text">
                             Please check off all completed drum results in WIN to finalize.
                         </small>
+                    </div>
+
+                    <!-- Drum Tagging & Auto-Coding Summary Card -->
+                    <div class="card glass-card p-4 mb-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+                            <h5 class="fw-bold mb-0 text-dark">🏷️ Drum Auto-Coding</h5>
+                            {% if drum_tag_summary and drum_tag_summary.is_all_final %}
+                            <span class="badge bg-success fw-bold px-2 py-1"><i class="bi bi-check-circle-fill me-1"></i>FINAL CODED</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark fw-bold px-2 py-1"><i class="bi bi-pencil-square me-1"></i>DRAFT CODING</span>
+                            {% endif %}
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="text-muted fw-semibold small">Committed Drums:</span>
+                            <span class="fw-bold fs-6 mono text-dark">{{ drum_tag_summary.final_coded if drum_tag_summary else 0 }} / {{ drum_tag_summary.total if drum_tag_summary else labs|length }} Coded</span>
+                        </div>
+
+                        {% if drum_tag_summary and drum_tag_summary.tags %}
+                        <div class="d-flex flex-wrap gap-1 mb-3">
+                            {% for tag, cnt in drum_tag_summary.tags.items() %}
+                            <span class="badge bg-light text-dark border mono fw-bold px-2 py-1" style="font-size: 0.75rem;">
+                                <strong>{{ tag }}</strong>: {{ cnt }}
+                            </span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                        <div class="d-grid gap-2">
+                            <a href="/chemist/secondary_report/{{ job_id }}" class="btn btn-outline-dark fw-bold btn-sm">
+                                📋 Open Secondary Receiving Report
+                            </a>
+                            <a href="/chemist/secondary_report/{{ job_id }}/excel" class="btn btn-outline-success fw-bold btn-sm">
+                                📥 Export WIN Upload Excel
+                            </a>
+                        </div>
                     </div>
 
                     <!-- Unsampled / Special Handling Drums List -->

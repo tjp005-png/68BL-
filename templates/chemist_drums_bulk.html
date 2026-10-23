@@ -695,6 +695,10 @@
 
                     </div>
 
+                    <a href="/chemist/secondary_report/{{ job_id }}" class="btn btn-warning fw-bold text-dark px-3 shadow-sm" title="View & Commit Secondary Drum Tagging Report">
+                        📋 Secondary Tagging Report
+                    </a>
+
                     <a href="/chemist/drums" class="btn btn-light fw-bold text-dark px-3 shadow-sm">
 
                         ⬅️ Queue
@@ -795,7 +799,10 @@
 
                                     <div class="fs-3 fw-black font-monospace text-dark" id="card-drum-id" style="font-weight: 800;">-</div>
 
-                                    <div id="card-tier-badge"></div>
+                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                        <div id="card-tier-badge"></div>
+                                        <div id="card-tag-badge"></div>
+                                    </div>
 
                                 </div>
 
@@ -2009,6 +2016,15 @@
                     if (res && res.cp1_stamp_id) {
                         d.cached_stamp.id = res.cp1_stamp_id;
                     }
+                    if (res && res.tag_evaluation) {
+                        d.tag_eval = res.tag_evaluation;
+                        d.auto_tag_code = res.tag_evaluation.tag_code;
+                        d.auto_process_desc = res.tag_evaluation.process_description;
+                        const tagBadge = document.getElementById('card-tag-badge');
+                        if (tagBadge && d === DRUMS[currentIndex]) {
+                            tagBadge.innerHTML = `<span class="badge bg-dark font-monospace fw-bold" style="font-size:0.8rem; border: 1px solid #cbd5e1;" title="${res.tag_evaluation.process_description || ''}"><i class="bi bi-tag-fill me-1 text-warning"></i>TAG: ${res.tag_evaluation.tag_code || '--'}</span>`;
+                        }
+                    }
                 }).catch(err => console.warn('Background auto-save failed:', err));
             }
         }
@@ -2214,6 +2230,17 @@
                 tierBadge.innerHTML = `<span class="badge bg-warning text-dark">🟡 RECERT / 1-IN-10 — VOC ANALYZER</span>`;
             } else {
                 tierBadge.innerHTML = `<span class="badge bg-success">🟢 STANDARD FINGERPRINT</span>`;
+            }
+
+            const tagBadge = document.getElementById('card-tag-badge');
+            if (tagBadge) {
+                const curTag = d.final_tag_code || d.auto_tag_code || (d.tag_eval ? d.tag_eval.tag_code : '');
+                const curProc = d.final_process_desc || d.auto_process_desc || (d.tag_eval ? d.tag_eval.process_description : '');
+                if (curTag) {
+                    tagBadge.innerHTML = `<span class="badge bg-dark font-monospace fw-bold" style="font-size:0.8rem; border: 1px solid #cbd5e1;" title="${curProc}"><i class="bi bi-tag-fill me-1 text-warning"></i>TAG: ${curTag}</span>`;
+                } else {
+                    tagBadge.innerHTML = '';
+                }
             }
 
             // Batch count indicator

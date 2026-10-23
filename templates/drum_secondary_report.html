@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secondary Drum Receiving & Tagging Report - {{ job_id }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            padding-bottom: 80px;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .header-banner {
+            background: linear-gradient(135deg, #064e3b 0%, #047857 100%);
+            color: #ffffff;
+            border-radius: 12px;
+            padding: 20px 24px;
+            box-shadow: 0 4px 12px rgba(6, 78, 59, 0.15);
+            margin-bottom: 20px;
+        }
+        .card-stat {
+            background: #ffffff;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            padding: 16px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+            transition: all 0.2s ease;
+        }
+        .card-stat:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.06);
+        }
+        .card-stat-title {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+        }
+        .card-stat-val {
+            font-size: 1.85rem;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            line-height: 1.2;
+            margin-top: 4px;
+        }
+        .card-area-acid {
+            border-left: 5px solid #dc2626 !important;
+            background: #fff5f5;
+        }
+        .card-area-landfill {
+            border-left: 5px solid #2563eb !important;
+            background: #f8fafc;
+        }
+        .card-area-stu {
+            border-left: 5px solid #059669 !important;
+            background: #f0fdf4;
+        }
+        .card-area-quarantine {
+            border-left: 5px solid #7c3aed !important;
+            background: #faf5ff;
+        }
+
+        /* Tag Badges */
+        .tag-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            font-size: 0.95rem;
+            padding: 3px 10px;
+            border-radius: 6px;
+            min-width: 44px;
+            text-align: center;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+            border: 1px solid rgba(0,0,0,0.15);
+        }
+        .tag-D { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+        .tag-A { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+        .tag-DX { background: #e0e7ff; color: #3730a3; border-color: #c7d2fe; }
+        .tag-CT { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
+        .tag-S { background: #dcfce7; color: #166534; border-color: #86efac; }
+        .tag-SX { background: #bbf7d0; color: #14532d; border-color: #4ade80; }
+        .tag-T { background: #ffedd5; color: #9a3412; border-color: #fed7aa; }
+        .tag-TL { background: #fed7aa; color: #7c2d12; border-color: #fdba74; }
+        .tag-TA { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+        .tag-TLA { background: #fecaca; color: #7f1d1d; border-color: #f87171; font-weight: 900; }
+        .tag-TF { background: #fef08a; color: #713f12; border-color: #fde047; }
+        .tag-TX, .tag-TLX { background: #fae8ff; color: #86198f; border-color: #f0abfc; }
+        .tag-E, .tag-EX { background: #ccfbf1; color: #115e59; border-color: #5eead4; }
+        .tag-13 { background: #e2e8f0; color: #334155; border-color: #94a3b8; }
+        .tag-H { background: #fee2e2; color: #b91c1c; border-color: #ef4444; }
+        .tag-R { background: #450a0a; color: #ffffff; border-color: #000000; }
+
+        .table-custom {
+            background: #ffffff;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+        .table-custom thead th {
+            background: #1e293b;
+            color: #f8fafc;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 12px 10px;
+            border: none;
+            vertical-align: middle;
+        }
+        .table-custom tbody td {
+            font-size: 0.82rem;
+            padding: 10px 10px;
+            vertical-align: middle;
+            border-top: 1px solid #e2e8f0;
+        }
+        .table-custom tbody tr:hover {
+            background-color: #f8fafc;
+        }
+        .table-custom tbody tr.row-hold {
+            background-color: #fff1f2 !important;
+        }
+        .table-custom tbody tr.row-acid {
+            background-color: #fef2f2 !important;
+        }
+        .table-custom tbody tr.row-warn {
+            background-color: #fffbeb !important;
+        }
+
+        .select-override {
+            font-size: 0.8rem;
+            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+            padding: 3px 6px;
+            border-radius: 6px;
+            border: 1.5px solid #cbd5e1;
+            background: #ffffff;
+            width: 100%;
+        }
+        .select-override.is-overridden {
+            border-color: #d97706 !important;
+            background-color: #fffbeb !important;
+            color: #b45309 !important;
+        }
+        .input-override-reason {
+            font-size: 0.72rem;
+            padding: 2px 6px;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            width: 100%;
+        }
+        .input-override-reason.needs-reason {
+            border-color: #f59e0b !important;
+            background-color: #fef3c7 !important;
+        }
+
+        .action-toolbar {
+            position: sticky;
+            bottom: 20px;
+            z-index: 100;
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(8px);
+            border-radius: 12px;
+            padding: 14px 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+
+        .btn-commit {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            border: none;
+            color: white;
+            font-weight: 700;
+            font-size: 0.95rem;
+            padding: 8px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3);
+            transition: all 0.2s;
+        }
+        .btn-commit:hover {
+            transform: scale(1.02);
+            box-shadow: 0 6px 15px rgba(16, 185, 129, 0.4);
+            color: white;
+        }
+
+        .checkbox-tagged-box {
+            display: none;
+        }
+
+        /* PRINT STYLES */
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                padding: 0 !important;
+                font-size: 9pt !important;
+            }
+            .no-print, .action-toolbar, .btn, .filter-bar {
+                display: none !important;
+            }
+            .header-banner {
+                background: none !important;
+                color: #000000 !important;
+                border: 2px solid #000000 !important;
+                box-shadow: none !important;
+                padding: 8px 12px !important;
+                margin-bottom: 10px !important;
+            }
+            .card-stat {
+                box-shadow: none !important;
+                border: 1px solid #000000 !important;
+                padding: 6px !important;
+                background: none !important;
+            }
+            .card-stat-val {
+                font-size: 1.2rem !important;
+            }
+            .table-custom {
+                box-shadow: none !important;
+                border: 1px solid #000000 !important;
+            }
+            .table-custom thead th {
+                background: #e2e8f0 !important;
+                color: #000000 !important;
+                font-size: 7pt !important;
+                padding: 4px 6px !important;
+                border-bottom: 2px solid #000000 !important;
+            }
+            .table-custom tbody td {
+                font-size: 7.5pt !important;
+                padding: 4px 6px !important;
+                border-top: 1px solid #cbd5e1 !important;
+            }
+            .select-override {
+                display: none !important;
+            }
+            .print-tag-box {
+                display: inline-block !important;
+                font-weight: 800 !important;
+                font-size: 10pt !important;
+                border: 1.5px solid #000000 !important;
+                padding: 2px 6px !important;
+                border-radius: 4px !important;
+            }
+            .checkbox-tagged-box {
+                display: inline-block !important;
+                width: 22px;
+                height: 22px;
+                border: 1.5px solid #000000;
+                border-radius: 3px;
+                vertical-align: middle;
+            }
+            .tag-badge {
+                border: 1px solid #000000 !important;
+                background: none !important;
+                color: #000000 !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid px-4 py-3">
+
+    <!-- Top Header Banner -->
+    <div class="header-banner d-flex justify-content-between align-items-center">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-white text-dark fw-bold px-2 py-1">CLEAN HARBORS BUTTONWILLOW (BL)</span>
+                <span class="badge bg-warning text-dark fw-bold px-2 py-1">PLANT DRUM PICK LIST &amp; TAGGING</span>
+                {% if summary.is_all_final_coded %}
+                <span class="badge bg-success text-white fw-bold px-2 py-1"><i class="bi bi-check-circle-fill me-1"></i>FINAL CODED (COMMITTED)</span>
+                {% else %}
+                <span class="badge bg-light text-dark fw-bold px-2 py-1"><i class="bi bi-pencil-square me-1"></i>DRAFT AUTO-CODING</span>
+                {% endif %}
+            </div>
+            <h3 class="fw-bold mb-0">Drum Receiving &amp; Secondary Tagging Report</h3>
+            <div class="small opacity-90 mt-1">
+                <strong>Job / Load:</strong> <span class="mono">{{ job_id }}</span> &nbsp;|&nbsp;
+                <strong>Manifest:</strong> <span class="mono">{{ manifest or 'Multiple' }}</span> &nbsp;|&nbsp;
+                <strong>Date:</strong> {{ date_str }} &nbsp;|&nbsp;
+                <strong>Total Containers:</strong> {{ drums|length }}
+            </div>
+        </div>
+        <div class="text-end no-print">
+            <a href="/chemist/drums/bulk/{{ job_id }}" class="btn btn-outline-light btn-sm fw-bold me-2">
+                <i class="bi bi-arrow-left me-1"></i>Chemist Workbench
+            </a>
+            <button onclick="window.print()" class="btn btn-light btn-sm fw-bold me-2">
+                <i class="bi bi-printer-fill me-1"></i>Print Yard Sheet
+            </button>
+            <a href="/chemist/secondary_report/{{ job_id }}/excel" class="btn btn-success btn-sm fw-bold">
+                <i class="bi bi-file-earmark-excel-fill me-1"></i>Export WIN Excel
+            </a>
+        </div>
+    </div>
+
+    <!-- Operational Area Summary Cards -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-3 col-sm-6">
+            <div class="card-stat card-area-landfill">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="card-stat-title">Unit 31 Direct Landfill</div>
+                    <span class="badge bg-primary text-white fw-bold">D, A, DX</span>
+                </div>
+                <div class="card-stat-val text-primary">{{ summary.count_landfill }}</div>
+                <div class="small text-muted" style="font-size: 0.72rem;">No treatment required (Direct Landfill)</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="card-stat card-area-acid {% if summary.count_area4 > 0 %}border-danger{% endif %}">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="card-stat-title text-danger">Area 4 Acid Storage (pH &le; 2.0)</div>
+                    <span class="badge bg-danger text-white fw-bold">TLA, TA</span>
+                </div>
+                <div class="card-stat-val text-danger">{{ summary.count_area4 }}</div>
+                <div class="small text-muted" style="font-size: 0.72rem;">Acidic RCRA corrosive &mdash; Store in Form</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="card-stat card-area-stu">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="card-stat-title text-success">STU Treatment / Stabilization</div>
+                    <span class="badge bg-success text-white fw-bold">T, TL, S, SX, TF, TX...</span>
+                </div>
+                <div class="card-stat-val text-success">{{ summary.count_stu }}</div>
+                <div class="small text-muted" style="font-size: 0.72rem;">Stabilization / Solidification / Encap</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="card-stat card-area-quarantine {% if summary.count_quarantine > 0 %}border-purple{% endif %}">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="card-stat-title" style="color: #6b21a8;">Quarantine / Offsite GM</div>
+                    <span class="badge text-white fw-bold" style="background-color: #6b21a8;">H, R, 13</span>
+                </div>
+                <div class="card-stat-val" style="color: #6b21a8;">{{ summary.count_quarantine }}</div>
+                <div class="small text-muted" style="font-size: 0.72rem;">Hold / Reject / Transfer to Grassy Mtn</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tag Code Sticker Count Breakdown Strip -->
+    <div class="card border-0 shadow-sm p-2 mb-3 bg-white no-print">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="small fw-bold text-muted text-uppercase me-2" style="font-size: 0.72rem;">
+                <i class="bi bi-tag-fill me-1"></i>Yard Sticker Counts:
+            </span>
+            {% for code, count in summary.tag_counts.items() %}
+                {% if count > 0 %}
+                <span class="badge bg-light text-dark border mono fw-bold px-2 py-1" style="font-size: 0.8rem;">
+                    <span class="tag-badge tag-{{ code }} py-0 px-1 me-1" style="font-size: 0.72rem; min-width: 28px;">{{ code }}</span> {{ count }}
+                </span>
+                {% endif %}
+            {% endfor %}
+            {% if summary.count_warnings > 0 %}
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning mono fw-bold px-2 py-1 ms-auto">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ summary.count_warnings }} Discrepancy Warnings
+            </span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Filter & Sort Bar (Interactive UI) -->
+    <div class="d-flex justify-content-between align-items-center mb-2 filter-bar no-print">
+        <div class="d-flex align-items-center gap-2">
+            <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.75rem;">Sort:</span>
+            <div class="btn-group btn-group-sm" role="group">
+                <button type="button" class="btn btn-outline-secondary active fw-bold" id="btn-sort-sample" onclick="setSortMode('sample')">Sample # (Line Order)</button>
+                <button type="button" class="btn btn-outline-secondary fw-bold" id="btn-sort-tag" onclick="setSortMode('tag')">Tag Code Group</button>
+                <button type="button" class="btn btn-outline-secondary fw-bold" id="btn-sort-profile" onclick="setSortMode('profile')">Profile / Manifest</button>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.75rem;">Filter:</span>
+            <div class="btn-group btn-group-sm" role="group">
+                <button type="button" class="btn btn-outline-secondary active fw-bold" id="btn-filter-all" onclick="setFilterMode('all')">Show All ({{ drums|length }})</button>
+                <button type="button" class="btn btn-outline-secondary fw-bold" id="btn-filter-warn" onclick="setFilterMode('warn')">Warnings &amp; Holds</button>
+                <button type="button" class="btn btn-outline-secondary fw-bold" id="btn-filter-overridden" onclick="setFilterMode('overridden')">Overridden Only</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Drum Table -->
+    <div class="table-responsive">
+        <table class="table table-custom w-100" id="drum-table">
+            <thead>
+                <tr>
+                    <th style="width: 40px;" class="text-center">#</th>
+                    <th style="width: 110px;">Sample / Drum ID</th>
+                    <th style="width: 140px;">Profile / Manifest</th>
+                    <th style="width: 80px;">WCC / St</th>
+                    <th style="width: 160px;">Lab Screening Results</th>
+                    <th style="width: 110px;" class="text-center">Auto Tag</th>
+                    <th style="width: 160px;">Quick Tag Override</th>
+                    <th style="width: 140px;">WIN Process Description</th>
+                    <th>Yard Storage &amp; Directive</th>
+                    <th style="width: 150px;">Override Reason</th>
+                </tr>
+            </thead>
+            <tbody id="drum-table-body">
+                {% for d in drums %}
+                {% set ev = d.eval %}
+                <tr class="drum-row {% if ev.is_hold %}row-hold{% elif ev.is_acid %}row-acid{% elif ev.has_discrepancy_warning %}row-warn{% endif %}"
+                    data-drum-id="{{ d.drum_id }}"
+                    data-sample-num="{{ d.sample_num or loop.index }}"
+                    data-tag-code="{{ d.final_tag_code or ev.tag_code }}"
+                    data-auto-tag="{{ ev.tag_code }}"
+                    data-profile="{{ d.profile }}"
+                    data-has-warning="{{ '1' if ev.has_discrepancy_warning else '0' }}"
+                    data-is-overridden="{{ '1' if (d.final_tag_code and d.final_tag_code != ev.tag_code) else '0' }}">
+                    
+                    <!-- Print Checkbox / Row # -->
+                    <td class="text-center">
+                        <span class="no-print fw-bold text-muted small">{{ loop.index }}</span>
+                        <div class="checkbox-tagged-box"></div>
+                    </td>
+
+                    <!-- Sample # & Drum ID -->
+                    <td>
+                        <div class="fw-bold mono text-dark">{{ d.sample_num or loop.index }}</div>
+                        <div class="mono small text-primary fw-bold">{{ d.drum_id }}</div>
+                        <div class="text-muted" style="font-size: 0.68rem;">{{ d.container_type or '55DM' }}</div>
+                    </td>
+
+                    <!-- Profile & Manifest -->
+                    <td>
+                        <div class="fw-bold text-truncate" style="max-width: 140px;" title="{{ d.profile }}">{{ d.profile }}</div>
+                        <div class="mono small text-muted text-truncate" style="max-width: 140px;" title="{{ d.manifest }}">{{ d.manifest or '---' }}</div>
+                        <div class="text-secondary text-truncate" style="font-size: 0.68rem;" title="{{ d.p_generator or '' }}">{{ d.p_generator or '' }}</div>
+                    </td>
+
+                    <!-- WCC & State Code -->
+                    <td>
+                        <span class="badge bg-dark mono px-2 py-1">{{ d.waste_code or d.p_win_code or '---' }}</span>
+                        {% if d.state_code %}
+                        <div class="mono text-muted" style="font-size: 0.68rem;">CA: {{ d.state_code }}</div>
+                        {% endif %}
+                    </td>
+
+                    <!-- Lab Results -->
+                    <td>
+                        <div class="d-flex flex-wrap gap-1 align-items-center mb-1">
+                            <span class="badge {% if ev.is_acid %}bg-danger{% elif ev.is_alkaline_corrosive %}bg-warning text-dark{% else %}bg-secondary{% endif %} mono">
+                                pH: {{ d.ph_result if d.ph_result is not none else (d.stamp_ph or 'N/A') }}
+                            </span>
+                            <span class="badge {% if d.has_free_liquids %}bg-info text-dark{% else %}bg-light text-dark border{% endif %} mono" style="font-size: 0.7rem;">
+                                {{ '💧 LIQ' if d.has_free_liquids else '🪨 SOLID' }}
+                            </span>
+                            {% if d.flashpoint %}
+                            <span class="badge {% if '<140' in d.flashpoint %}bg-danger{% else %}bg-light text-dark border{% endif %}" style="font-size: 0.68rem;">
+                                FP: {{ d.flashpoint }}
+                            </span>
+                            {% endif %}
+                        </div>
+                        <div class="small text-muted" style="font-size: 0.68rem;">
+                            VOC: <span class="mono">{{ d.voc_result if d.voc_result is not none else (d.stamp_voc_ppm or '--') }}</span>
+                            {% if d.sulfide and d.sulfide != 'Negative' %} | S: <span class="text-danger fw-bold">{{ d.sulfide }}</span>{% endif %}
+                            {% if d.cyanide and d.cyanide != 'No' %} | CN: <span class="text-danger fw-bold">{{ d.cyanide }}</span>{% endif %}
+                        </div>
+                    </td>
+
+                    <!-- Auto Tag & Rule Trigger -->
+                    <td class="text-center">
+                        <span class="tag-badge tag-{{ ev.tag_code }}">{{ ev.tag_code or '--' }}</span>
+                        <div class="small text-muted mono mt-1" style="font-size: 0.62rem;" title="{{ ev.rule_explanation }}">
+                            {{ ev.rule_id }}
+                        </div>
+                        {% if ev.has_discrepancy_warning %}
+                        {% for w in ev.warnings %}
+                        <div class="badge bg-warning-subtle text-warning-emphasis text-start mt-1 d-block text-truncate" style="font-size: 0.62rem; max-width: 110px;" title="{{ w }}">
+                            {{ w }}
+                        </div>
+                        {% endfor %}
+                        {% endif %}
+                    </td>
+
+                    <!-- Quick Tag Override Dropdown -->
+                    <td>
+                        <select class="select-override {% if d.final_tag_code and d.final_tag_code != ev.tag_code %}is-overridden{% endif %}"
+                                id="override-select-{{ d.drum_id }}"
+                                onchange="onTagOverrideChange('{{ d.drum_id }}', '{{ ev.tag_code }}')">
+                            {% for opt_key, opt_val in override_options.items() %}
+                            <option value="{{ opt_key }}" 
+                                    data-tag="{{ opt_val.tag_code }}" 
+                                    data-proc="{{ opt_val.process_description }}" 
+                                    data-dir="{{ opt_val.storage_directive }}"
+                                    {% if (d.final_tag_code or ev.tag_code) == opt_val.tag_code and (d.final_process_desc or ev.process_description) == opt_val.process_description %}selected{% endif %}>
+                                {{ opt_val.tag_code }} &mdash; {{ opt_val.process_description }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <!-- Print representation -->
+                        <span class="print-tag-box text-center tag-badge tag-{{ d.final_tag_code or ev.tag_code }}" style="display:none;">
+                            {{ d.final_tag_code or ev.tag_code }}
+                        </span>
+                    </td>
+
+                    <!-- WIN Process Description -->
+                    <td>
+                        <input type="text" 
+                               class="form-control form-control-sm mono fw-bold border-0 bg-transparent p-0" 
+                               id="proc-desc-{{ d.drum_id }}" 
+                               value="{{ d.final_process_desc or ev.process_description }}" 
+                               readonly>
+                    </td>
+
+                    <!-- Yard Storage & Directive -->
+                    <td>
+                        <div class="fw-bold {% if ev.is_acid %}text-danger{% elif ev.is_hold %}text-danger{% else %}text-dark{% endif %}" 
+                             id="storage-dir-{{ d.drum_id }}" style="font-size: 0.78rem;">
+                            {{ ev.storage_directive }}
+                        </div>
+                        <div class="text-muted small" style="font-size: 0.68rem;" id="rule-expl-{{ d.drum_id }}">
+                            {{ ev.rule_explanation }}
+                        </div>
+                    </td>
+
+                    <!-- Override Reason -->
+                    <td>
+                        <input type="text" 
+                               class="input-override-reason {% if d.final_tag_code and d.final_tag_code != ev.tag_code and not d.tag_override_reason %}needs-reason{% endif %}" 
+                               id="override-reason-{{ d.drum_id }}" 
+                               placeholder="Chemist reason..."
+                               value="{{ d.tag_override_reason or '' }}" 
+                               oninput="onReasonInput('{{ d.drum_id }}')">
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
+<!-- Sticky Action Toolbar -->
+<div class="action-toolbar d-flex justify-content-between align-items-center text-white no-print fixed-bottom m-3">
+    <div class="d-flex align-items-center gap-3">
+        <span class="fw-bold" style="font-size: 0.95rem;">
+            <i class="bi bi-shield-check text-success me-1"></i>
+            Secondary Tagging Report Actions:
+        </span>
+        <span class="text-white-50 small">
+            Verify assigned drum tags and click commit to finalize for yard staging and WIN upload.
+        </span>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-outline-light btn-sm fw-bold" onclick="resetAllOverrides()">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Reset All Overrides
+        </button>
+        <button type="button" class="btn btn-commit" id="btn-commit-report" onclick="commitFinalCodes()">
+            <i class="bi bi-check-circle-fill me-1"></i>Commit &amp; Apply Final Codes ({{ drums|length }} Drums)
+        </button>
+    </div>
+</div>
+
+<script>
+    const JOB_ID = {{ job_id|tojson }};
+    const OVERRIDE_OPTIONS = {{ override_options|tojson }};
+    let currentFilter = 'all';
+    let currentSort = 'sample';
+
+    function onTagOverrideChange(drumId, autoTag) {
+        const selectEl = document.getElementById(`override-select-${drumId}`);
+        const optKey = selectEl.value;
+        const opt = OVERRIDE_OPTIONS[optKey];
+        if (!opt) return;
+
+        // Update displayed Process Desc & Storage Directive
+        const procInput = document.getElementById(`proc-desc-${drumId}`);
+        if (procInput) procInput.value = opt.process_description;
+        const dirEl = document.getElementById(`storage-dir-${drumId}`);
+        if (dirEl) dirEl.textContent = opt.storage_directive;
+
+        // Check if overridden compared to auto tag
+        const isOverridden = (opt.tag_code !== autoTag);
+        selectEl.classList.toggle('is-overridden', isOverridden);
+
+        const row = selectEl.closest('tr');
+        if (row) {
+            row.setAttribute('data-tag-code', opt.tag_code);
+            row.setAttribute('data-is-overridden', isOverridden ? '1' : '0');
+        }
+
+        const reasonInput = document.getElementById(`override-reason-${drumId}`);
+        if (reasonInput) {
+            if (isOverridden && !reasonInput.value.trim()) {
+                reasonInput.classList.add('needs-reason');
+                reasonInput.value = "Manual recipe/tag selection by chemist";
+            } else if (!isOverridden) {
+                reasonInput.classList.remove('needs-reason');
+            }
+        }
+    }
+
+    function onReasonInput(drumId) {
+        const input = document.getElementById(`override-reason-${drumId}`);
+        if (input && input.value.trim()) {
+            input.classList.remove('needs-reason');
+        }
+    }
+
+    function setFilterMode(mode) {
+        currentFilter = mode;
+        document.getElementById('btn-filter-all').classList.toggle('active', mode === 'all');
+        document.getElementById('btn-filter-warn').classList.toggle('active', mode === 'warn');
+        document.getElementById('btn-filter-overridden').classList.toggle('active', mode === 'overridden');
+
+        const rows = document.querySelectorAll('.drum-row');
+        rows.forEach(r => {
+            if (mode === 'all') {
+                r.style.display = '';
+            } else if (mode === 'warn') {
+                const isWarn = r.getAttribute('data-has-warning') === '1' || r.classList.contains('row-hold');
+                r.style.display = isWarn ? '' : 'none';
+            } else if (mode === 'overridden') {
+                const isOver = r.getAttribute('data-is-overridden') === '1';
+                r.style.display = isOver ? '' : 'none';
+            }
+        });
+    }
+
+    function setSortMode(mode) {
+        currentSort = mode;
+        document.getElementById('btn-sort-sample').classList.toggle('active', mode === 'sample');
+        document.getElementById('btn-sort-tag').classList.toggle('active', mode === 'tag');
+        document.getElementById('btn-sort-profile').classList.toggle('active', mode === 'profile');
+
+        const tbody = document.getElementById('drum-table-body');
+        const rows = Array.from(tbody.querySelectorAll('.drum-row'));
+
+        rows.sort((a, b) => {
+            if (mode === 'sample') {
+                return (parseInt(a.getAttribute('data-sample-num')) || 0) - (parseInt(b.getAttribute('data-sample-num')) || 0);
+            } else if (mode === 'tag') {
+                const tagA = a.getAttribute('data-tag-code') || '';
+                const tagB = b.getAttribute('data-tag-code') || '';
+                return tagA.localeCompare(tagB);
+            } else if (mode === 'profile') {
+                const pA = a.getAttribute('data-profile') || '';
+                const pB = b.getAttribute('data-profile') || '';
+                return pA.localeCompare(pB);
+            }
+            return 0;
+        });
+
+        rows.forEach(r => tbody.appendChild(r));
+    }
+
+    function resetAllOverrides() {
+        if (!confirm("Reset all manual overrides back to rule engine auto-calculated tags?")) return;
+        const rows = document.querySelectorAll('.drum-row');
+        rows.forEach(r => {
+            const drumId = r.getAttribute('data-drum-id');
+            const autoTag = r.getAttribute('data-auto-tag');
+            const selectEl = document.getElementById(`override-select-${drumId}`);
+            if (selectEl) {
+                // Find matching option for autoTag
+                for (let i = 0; i < selectEl.options.length; i++) {
+                    if (selectEl.options[i].getAttribute('data-tag') === autoTag) {
+                        selectEl.selectedIndex = i;
+                        break;
+                    }
+                }
+                onTagOverrideChange(drumId, autoTag);
+            }
+            const reasonInput = document.getElementById(`override-reason-${drumId}`);
+            if (reasonInput) reasonInput.value = '';
+        });
+    }
+
+    async function commitFinalCodes() {
+        const btn = document.getElementById('btn-commit-report');
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status"></span> Committing...`;
+
+        const items = [];
+        const rows = document.querySelectorAll('.drum-row');
+        rows.forEach(r => {
+            const drumId = r.getAttribute('data-drum-id');
+            const selectEl = document.getElementById(`override-select-${drumId}`);
+            const selectedOpt = selectEl.options[selectEl.selectedIndex];
+            const finalTag = selectedOpt.getAttribute('data-tag') || '';
+            const finalProc = selectedOpt.getAttribute('data-proc') || '';
+            const reasonInput = document.getElementById(`override-reason-${drumId}`);
+            const reason = reasonInput ? reasonInput.value.trim() : '';
+
+            items.push({
+                drum_id: drumId,
+                final_tag_code: finalTag,
+                final_process_desc: finalProc,
+                tag_override_reason: reason
+            });
+        });
+
+        try {
+            const res = await fetch(`/chemist/secondary_report/${JOB_ID}/commit`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: items })
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Commit failed');
+
+            alert(`✅ Successfully committed final codes for ${data.committed_count} drums! Status updated to FINAL CODED.`);
+            window.location.reload();
+        } catch (err) {
+            alert(`❌ Error committing final codes: ${err.message}`);
+            btn.disabled = false;
+            btn.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Commit &amp; Apply Final Codes`;
+        }
+    }
+</script>
+
+</body>
+</html>

@@ -1,22 +1,15 @@
 from profile_services import parse_ph_range, get_voc_ppm
-
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify, flash
-
+from flask import Blueprint, render_template, request, redirect, url_for, jsonify, flash, send_file
 from datetime import date
-
 from contextlib import closing
-
 import re
-
 import os
-
+import json
 import pandas as pd
-
 from collections import defaultdict
-
 from database import get_db_connection, sync_profile_from_wvi_file
-
 from shared_state import socketio
+from drum_tagging_rules import evaluate_drum_coding, RECIPE_OVERRIDE_OPTIONS
 
 chemist_bp = Blueprint('chemist_bp', __name__)
 
@@ -801,6 +794,45 @@ def chemist_drums_bulk(job_id):
                 'screening_comments': (existing_stamp.get('screening_comments') if existing_stamp else None) or ('(V)' if d.get('is_monolith') else '')
             }
 
+            # Evaluate Drum Tagging & Auto-Coding for live bench preview
+            prof_obj = {
+                'profile_number': prof_key,
+                'win_code': d.get('win_code'),
+                'generator': d.get('p_generator'),
+                'waste_description': d.get('p_waste_description'),
+                'special_handling': d.get('special_handling'),
+                'treatment_recipe': d.get('treatment_recipe')
+            }
+            wvi_obj = {
+                'profile': prof_key,
+                'state_waste_codes': d.get('state_waste_codes'),
+                'federal_waste_codes': d.get('federal_waste_codes'),
+                'treatment_information': d.get('treatment_information'),
+                'notes_revisions': d.get('notes_revisions'),
+                'handling_instruction': d.get('handling_instruction')
+            }
+            drum_eval_input = {
+                'drum_id': d.get('drum_id'),
+                'wcc': d.get('waste_code') or d.get('win_code') or '',
+                'ph': d.get('ph_result'),
+                'has_free_liquids': bool(d.get('is_liquid')) if d.get('is_liquid') is not None else None,
+                'flashpoint': d.get('flashpoint'),
+                'voc_result': d.get('voc_result'),
+                'sulfide': d.get('sulfide'),
+                'cyanide': d.get('cyanide'),
+                'notes': d.get('notes'),
+                'is_monolith': d.get('is_monolith'),
+                'status': d.get('status')
+            }
+            d['tag_eval'] = evaluate_drum_coding(
+                drum_eval_input,
+                profile=prof_obj,
+                wvi=wvi_obj,
+                cp1_stamp=d['cp1_stamp']
+            )
+            d['effective_tag_code'] = d.get('final_tag_code') or d.get('auto_tag_code') or d['tag_eval']['tag_code']
+            d['effective_process_desc'] = d.get('final_process_desc') or d.get('auto_process_desc') or d['tag_eval']['process_description']
+
             all_drums.append(d)
 
         def sort_key(item):
@@ -935,10 +967,11 @@ def api_chemist_save_single_drum():
         saved_stamp_id = None
         saved_stamp_dict = None
         cp1_stamp_payload = data.get('cp1_stamp') or {}
+        last_tag_eval = None
 
         for d_id in drum_ids:
 
-            row = conn.execute('SELECT drum_id, profile, manifest, job_id, tests_required FROM drum_lab_queue WHERE id = ?', (d_id,)).fetchone()
+            row = conn.execute('SELECT drum_id, profile, manifest, job_id, tests_required, waste_code, final_tag_code, final_process_desc, coding_status FROM drum_lab_queue WHERE id = ?', (d_id,)).fetchone()
 
             if not row:
 
@@ -976,6 +1009,104 @@ def api_chemist_save_single_drum():
                     if 'voc_ppm' not in merged_stamp:
                         merged_stamp['voc_ppm'] = str(int(voc_result)) if (voc_result is not None and str(voc_result).strip() != '') else ''
                     saved_stamp_id, saved_stamp_dict = _upsert_cp1_stamp(conn, merged_stamp)
+
+            # Evaluate Drum Tagging & Auto-Coding
+            prof_clean = str(row['profile'] or '').strip().upper()
+            prof_row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (prof_clean,)).fetchone() if prof_clean else None
+            wvi_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (prof_clean,)).fetchone() if prof_clean else None
+            inv_row = conn.execute('SELECT * FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ? ORDER BY id DESC LIMIT 1', (str(row['drum_id']).strip().upper(),)).fetchone()
+
+            has_free_liq = None
+            if data.get('has_free_liquids') is not None:
+                has_free_liq = bool(data.get('has_free_liquids'))
+            elif 'LIQUID' in flashpoint.upper():
+                has_free_liq = True
+            elif 'SOLID' in flashpoint.upper():
+                has_free_liq = False
+            elif inv_row and 'is_liquid' in inv_row.keys() and inv_row['is_liquid'] is not None:
+                has_free_liq = bool(inv_row['is_liquid'])
+
+            active_stamp = saved_stamp_dict
+            if not active_stamp:
+                s_row = conn.execute('SELECT * FROM cp1_lab_stamps WHERE TRIM(UPPER(drum_id)) = ? ORDER BY id DESC LIMIT 1', (str(row['drum_id']).strip().upper(),)).fetchone()
+                if s_row:
+                    active_stamp = dict(s_row)
+
+            drum_eval_input = {
+                'drum_id': row['drum_id'],
+                'wcc': (inv_row['waste_code'] if inv_row and 'waste_code' in inv_row.keys() and inv_row['waste_code'] else None) or (row['waste_code'] if 'waste_code' in row.keys() and row['waste_code'] else None) or (prof_row['win_code'] if prof_row else ''),
+                'ph': ph_result,
+                'has_free_liquids': has_free_liq,
+                'flashpoint': flashpoint,
+                'voc_result': voc_result,
+                'sulfide': sulfide,
+                'cyanide': cyanide,
+                'notes': notes,
+                'is_monolith': is_monolith,
+                'status': status
+            }
+
+            tag_eval = evaluate_drum_coding(
+                drum_eval_input,
+                profile=dict(prof_row) if prof_row else None,
+                wvi=dict(wvi_row) if wvi_row else None,
+                cp1_stamp=active_stamp
+            )
+            last_tag_eval = tag_eval
+
+            auto_tag = tag_eval.get('tag_code') or ''
+            auto_proc = tag_eval.get('process_description') or ''
+            rule_id = tag_eval.get('rule_id') or ''
+            rule_expl = tag_eval.get('rule_explanation') or ''
+            storage_sugg = tag_eval.get('storage_location_suggested') or ''
+            has_warn = 1 if tag_eval.get('has_discrepancy_warning') else 0
+            warn_json = json.dumps(tag_eval.get('discrepancy_warnings') or [])
+
+            conn.execute('''
+                UPDATE drum_lab_queue
+                SET auto_tag_code = ?,
+                    auto_process_desc = ?,
+                    rule_id_triggered = ?,
+                    rule_explanation = ?,
+                    storage_location_suggested = ?,
+                    has_discrepancy_warning = ?,
+                    discrepancy_warnings_json = ?,
+                    coding_status = CASE WHEN coding_status = 'FINAL CODED' THEN coding_status ELSE 'DRAFT_CODED' END,
+                    tag_code = COALESCE(final_tag_code, ?),
+                    process_description = COALESCE(final_process_desc, ?)
+                WHERE id = ?
+            ''', (auto_tag, auto_proc, rule_id, rule_expl, storage_sugg, has_warn, warn_json, auto_tag, auto_proc, d_id))
+
+            conn.execute('''
+                UPDATE drum_inventory
+                SET auto_tag_code = ?,
+                    auto_process_desc = ?,
+                    rule_id_triggered = ?,
+                    rule_explanation = ?,
+                    storage_location_suggested = ?,
+                    has_discrepancy_warning = ?,
+                    discrepancy_warnings_json = ?,
+                    coding_status = CASE WHEN coding_status = 'FINAL CODED' THEN coding_status ELSE 'DRAFT_CODED' END,
+                    tag_code = COALESCE(final_tag_code, ?),
+                    process_description = COALESCE(final_process_desc, ?)
+                WHERE TRIM(UPPER(track_no)) = ?
+            ''', (auto_tag, auto_proc, rule_id, rule_expl, storage_sugg, has_warn, warn_json, auto_tag, auto_proc, str(row['drum_id']).strip().upper()))
+
+            if saved_stamp_id:
+                conn.execute('''
+                    UPDATE cp1_lab_stamps
+                    SET auto_tag_code = ?,
+                        auto_process_desc = ?,
+                        rule_id_triggered = ?,
+                        rule_explanation = ?,
+                        storage_location_suggested = ?,
+                        has_discrepancy_warning = ?,
+                        discrepancy_warnings_json = ?,
+                        coding_status = CASE WHEN coding_status = 'FINAL CODED' THEN coding_status ELSE 'DRAFT_CODED' END,
+                        tag_code = COALESCE(final_tag_code, ?),
+                        process_description = COALESCE(final_process_desc, ?)
+                    WHERE id = ?
+                ''', (auto_tag, auto_proc, rule_id, rule_expl, storage_sugg, has_warn, warn_json, auto_tag, auto_proc, saved_stamp_id))
 
             # If VOC was recorded on this drum, sync to audit_log & voc_analyzer_logs
 
@@ -1047,7 +1178,9 @@ def api_chemist_save_single_drum():
 
         'cp1_stamp_id': saved_stamp_id,
 
-        'cp1_stamp': saved_stamp_dict
+        'cp1_stamp': saved_stamp_dict,
+
+        'tag_evaluation': last_tag_eval
 
     })
 
@@ -2151,6 +2284,483 @@ def cp1_report_excel(stamp_id):
     wb.save(output)
     output.seek(0)
     filename = f"CP1_Receiving_Report_{s.get('profile_number')}_{s.get('lab_no') or s.get('drum_id') or stamp_id}.xlsx"
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+
+
+# =========================================================================
+# SECONDARY DRUM RECEIVING & AUTO-CODING REPORT ROUTES
+# =========================================================================
+
+@chemist_bp.route('/chemist/secondary_report/<job_id>')
+def chemist_secondary_report(job_id):
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute('''
+            SELECT q.*, 
+                   p.win_code as p_win_code, p.generator as p_generator, p.waste_description as p_waste_description,
+                   p.free_liquids as p_free_liquids, p.ph_range as p_ph_range, p.flash_point as p_flash_point,
+                   p.dot_description as p_dot_description,
+                   w.state_waste_codes as w_state_waste_codes, w.federal_waste_codes as w_federal_waste_codes,
+                   w.treatment_information as w_treatment_info, w.notes_revisions as w_notes_revisions,
+                   w.physical_description as w_physical_description, w.handling_instruction as w_handling_instruction,
+                   w.free_liquids as w_free_liquids, w.generator_name as w_generator_name, w.waste_name as w_waste_name,
+                   s.ph_value as stamp_ph, s.voc_ppm as stamp_voc_ppm, s.cont_size, s.cont_type, s.lab_no, s.final_code as stamp_final_code,
+                   inv.weight as inv_weight, inv.process_type as inv_process_type
+            FROM drum_lab_queue q
+            LEFT JOIN profiles p ON TRIM(UPPER(q.profile)) = TRIM(UPPER(p.profile_number))
+            LEFT JOIN profile_wvi w ON TRIM(UPPER(q.profile)) = TRIM(UPPER(w.profile))
+            LEFT JOIN (
+                SELECT * FROM cp1_lab_stamps 
+                WHERE id IN (
+                    SELECT MAX(id) FROM cp1_lab_stamps GROUP BY TRIM(UPPER(drum_id))
+                )
+            ) s ON TRIM(UPPER(q.drum_id)) = TRIM(UPPER(s.drum_id))
+            LEFT JOIN (
+                SELECT * FROM drum_inventory
+                WHERE id IN (
+                    SELECT MAX(id) FROM drum_inventory GROUP BY TRIM(UPPER(track_no))
+                )
+            ) inv ON TRIM(UPPER(q.drum_id)) = TRIM(UPPER(inv.track_no))
+            WHERE q.job_id = ?
+        ''', (job_id,)).fetchall()
+
+        if not rows:
+            flash(f"No drum records found for Job {job_id}", "warning")
+            return redirect(url_for('chemist_bp.chemist_drums'))
+
+        manifest_first = ''
+        drums = []
+        count_landfill = 0
+        count_area4 = 0
+        count_stu = 0
+        count_quarantine = 0
+        count_warnings = 0
+        tag_counts = defaultdict(int)
+        all_final_coded = True
+
+        for r in rows:
+            d = dict(r)
+            if not manifest_first and d.get('manifest'):
+                manifest_first = d.get('manifest')
+
+            # Container type
+            c_size = d.get('cont_size') or '55'
+            c_type = d.get('cont_type') or 'DM'
+            d['container_type'] = f"{c_size}{c_type}" if c_size and c_type else '55DM'
+
+            # State waste codes
+            d['state_code'] = d.get('w_state_waste_codes') or ''
+
+            # Profile and WVI dicts
+            prof_dict = {
+                'profile_number': d.get('profile'),
+                'win_code': d.get('p_win_code'),
+                'generator': d.get('p_generator'),
+                'waste_description': d.get('p_waste_description'),
+                'free_liquids': d.get('p_free_liquids'),
+                'ph_range': d.get('p_ph_range'),
+                'flash_point': d.get('p_flash_point'),
+                'dot_description': d.get('p_dot_description')
+            }
+            wvi_dict = {
+                'profile': d.get('profile'),
+                'state_waste_codes': d.get('w_state_waste_codes'),
+                'federal_waste_codes': d.get('w_federal_waste_codes'),
+                'treatment_information': d.get('w_treatment_info'),
+                'notes_revisions': d.get('w_notes_revisions'),
+                'physical_description': d.get('w_physical_description'),
+                'handling_instruction': d.get('w_handling_instruction'),
+                'free_liquids': d.get('w_free_liquids'),
+                'generator_name': d.get('w_generator_name'),
+                'waste_name': d.get('w_waste_name')
+            }
+            stamp_dict = {
+                'drum_id': d.get('drum_id'),
+                'ph_value': d.get('stamp_ph'),
+                'voc_ppm': d.get('stamp_voc_ppm'),
+                'final_code': d.get('stamp_final_code'),
+                'lab_no': d.get('lab_no')
+            }
+
+            has_liq = None
+            fp_val = str(d.get('flashpoint') or '').upper()
+            if 'LIQUID' in fp_val:
+                has_liq = True
+            elif 'SOLID' in fp_val:
+                has_liq = False
+
+            drum_eval_input = {
+                'drum_id': d.get('drum_id'),
+                'wcc': d.get('waste_code') or d.get('p_win_code') or d.get('stamp_final_code') or '',
+                'ph': d.get('ph_result'),
+                'has_free_liquids': has_liq,
+                'flashpoint': d.get('flashpoint'),
+                'voc_result': d.get('voc_result'),
+                'sulfide': d.get('sulfide'),
+                'cyanide': d.get('cyanide'),
+                'notes': d.get('notes'),
+                'status': d.get('status')
+            }
+            ev = evaluate_drum_coding(
+                drum_eval_input,
+                profile=prof_dict,
+                wvi=wvi_dict,
+                cp1_stamp=stamp_dict
+            )
+            d['eval'] = ev
+
+            # Effective tag code (final override takes precedence, else auto tag)
+            effective_tag = d.get('final_tag_code') or ev['tag_code']
+            tag_counts[effective_tag] += 1
+
+            if ev.get('has_discrepancy_warning'):
+                count_warnings += 1
+
+            # Operational groups:
+            # UNIT_31_LANDFILL: D, A, DX
+            # AREA_4_ACID: TA, TLA
+            # QUARANTINE / GM: H, R, 13
+            # STU_TREATMENT: S, SX, T, TL, TF, TX, TLX, CT, E, EX, etc.
+            if effective_tag in ('TLA', 'TA'):
+                count_area4 += 1
+            elif effective_tag in ('H', 'R', '13'):
+                count_quarantine += 1
+            elif effective_tag in ('D', 'A', 'DX'):
+                count_landfill += 1
+            else:
+                count_stu += 1
+
+            if d.get('coding_status') != 'FINAL CODED':
+                all_final_coded = False
+
+            drums.append(d)
+
+        def sort_sample(item):
+            s = str(item.get('sample_num') or '').replace('#', '').strip()
+            return int(s) if s.isdigit() else 999999
+        drums.sort(key=sort_sample)
+
+        summary = {
+            'is_all_final_coded': all_final_coded,
+            'count_landfill': count_landfill,
+            'count_area4': count_area4,
+            'count_stu': count_stu,
+            'count_quarantine': count_quarantine,
+            'tag_counts': dict(tag_counts),
+            'count_warnings': count_warnings
+        }
+
+        return render_template(
+            'drum_secondary_report.html',
+            job_id=job_id,
+            manifest=manifest_first,
+            date_str=date.today().strftime('%m/%d/%Y'),
+            summary=summary,
+            drums=drums,
+            override_options=RECIPE_OVERRIDE_OPTIONS
+        )
+
+
+@chemist_bp.route('/chemist/secondary_report/<job_id>/commit', methods=['POST'])
+def chemist_secondary_report_commit(job_id):
+    data = request.get_json() or {}
+    items = data.get('items') or []
+    if not items:
+        return jsonify({'error': 'No drum items provided'}), 400
+
+    now_str = date.today().strftime('%Y-%m-%d %H:%M:%S')
+    committed_count = 0
+
+    with closing(get_db_connection()) as conn:
+        for item in items:
+            drum_id = str(item.get('drum_id') or '').strip().upper()
+            if not drum_id:
+                continue
+
+            final_tag = str(item.get('final_tag_code') or '').strip().upper()
+            final_proc = str(item.get('final_process_desc') or '').strip()
+            reason = str(item.get('tag_override_reason') or '').strip()
+
+            conn.execute('''
+                UPDATE drum_lab_queue
+                SET final_tag_code = ?,
+                    final_process_desc = ?,
+                    tag_code = ?,
+                    process_description = ?,
+                    tag_override_reason = ?,
+                    coding_status = 'FINAL CODED',
+                    tag_committed_by = 'Chemist',
+                    tag_committed_at = ?
+                WHERE TRIM(UPPER(drum_id)) = ? AND job_id = ?
+            ''', (final_tag, final_proc, final_tag, final_proc, reason, now_str, drum_id, job_id))
+
+            conn.execute('''
+                UPDATE drum_inventory
+                SET final_tag_code = ?,
+                    final_process_desc = ?,
+                    tag_code = ?,
+                    process_description = ?,
+                    tag_override_reason = ?,
+                    coding_status = 'FINAL CODED',
+                    status = 'FINAL CODED',
+                    tag_committed_by = 'Chemist',
+                    tag_committed_at = ?
+                WHERE TRIM(UPPER(track_no)) = ?
+            ''', (final_tag, final_proc, final_tag, final_proc, reason, now_str, drum_id))
+
+            conn.execute('''
+                UPDATE cp1_lab_stamps
+                SET final_tag_code = ?,
+                    final_process_desc = ?,
+                    tag_code = ?,
+                    process_description = ?,
+                    tag_override_reason = ?,
+                    coding_status = 'FINAL CODED',
+                    tag_committed_by = 'Chemist',
+                    tag_committed_at = ?
+                WHERE TRIM(UPPER(drum_id)) = ?
+            ''', (final_tag, final_proc, final_tag, final_proc, reason, now_str, drum_id))
+
+            committed_count += 1
+
+        conn.commit()
+        socketio.emit('drum_update', {'job_id': job_id, 'action': 'secondary_report_committed'})
+
+    return jsonify({
+        'success': True,
+        'job_id': job_id,
+        'committed_count': committed_count
+    })
+
+
+@chemist_bp.route('/chemist/secondary_report/<job_id>/excel')
+def chemist_secondary_report_excel(job_id):
+    import io
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute('''
+            SELECT q.*, 
+                   p.win_code as p_win_code, p.generator as p_generator, p.waste_description as p_waste_description,
+                   p.free_liquids as p_free_liquids, p.ph_range as p_ph_range, p.flash_point as p_flash_point,
+                   p.dot_description as p_dot_description,
+                   w.state_waste_codes as w_state_waste_codes, w.federal_waste_codes as w_federal_waste_codes,
+                   w.treatment_information as w_treatment_info, w.notes_revisions as w_notes_revisions,
+                   w.physical_description as w_physical_description, w.handling_instruction as w_handling_instruction,
+                   w.free_liquids as w_free_liquids, w.generator_name as w_generator_name, w.waste_name as w_waste_name,
+                   s.ph_value as stamp_ph, s.voc_ppm as stamp_voc_ppm, s.cont_size, s.cont_type, s.lab_no, s.final_code as stamp_final_code,
+                   inv.weight as inv_weight
+            FROM drum_lab_queue q
+            LEFT JOIN profiles p ON TRIM(UPPER(q.profile)) = TRIM(UPPER(p.profile_number))
+            LEFT JOIN profile_wvi w ON TRIM(UPPER(q.profile)) = TRIM(UPPER(w.profile))
+            LEFT JOIN (
+                SELECT * FROM cp1_lab_stamps 
+                WHERE id IN (
+                    SELECT MAX(id) FROM cp1_lab_stamps GROUP BY TRIM(UPPER(drum_id))
+                )
+            ) s ON TRIM(UPPER(q.drum_id)) = TRIM(UPPER(s.drum_id))
+            LEFT JOIN (
+                SELECT * FROM drum_inventory
+                WHERE id IN (
+                    SELECT MAX(id) FROM drum_inventory GROUP BY TRIM(UPPER(track_no))
+                )
+            ) inv ON TRIM(UPPER(q.drum_id)) = TRIM(UPPER(inv.track_no))
+            WHERE q.job_id = ?
+        ''', (job_id,)).fetchall()
+
+    if not rows:
+        flash(f"No drum records found for Job {job_id}", "warning")
+        return redirect(url_for('chemist_bp.chemist_drums'))
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Secondary Drum Report"
+
+    # Styling definitions
+    title_fill = PatternFill(start_color="064E3B", end_color="064E3B", fill_type="solid")
+    title_font = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
+    sub_font = Font(name="Calibri", size=10, italic=True, color="334155")
+    hdr_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    hdr_font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+    data_font = Font(name="Calibri", size=9)
+    bold_data_font = Font(name="Calibri", size=9, bold=True)
+    mono_font = Font(name="Consolas", size=9)
+    thin_border_side = Side(style='thin', color='CBD5E1')
+    cell_border = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
+
+    # Title Banner (Row 1-2)
+    ws.merge_cells("A1:U1")
+    ws["A1"] = "CLEAN HARBORS BUTTONWILLOW (BL) - DRUM AUTO-CODING & SECONDARY RECEIVING REPORT"
+    ws["A1"].font = title_font
+    ws["A1"].fill = title_fill
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 28
+
+    manifest_val = rows[0]['manifest'] if rows and rows[0]['manifest'] else 'Multiple'
+    ws.merge_cells("A2:U2")
+    ws["A2"] = f"Job / Load ID: {job_id}   |   Manifest: {manifest_val}   |   Date Generated: {date.today().strftime('%m/%d/%Y')}   |   Clean Harbors Buttonwillow Lab Operations"
+    ws["A2"].font = sub_font
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 18
+
+    # Blank Row 3
+    ws.row_dimensions[3].height = 6
+
+    # Headers (Row 4)
+    headers = [
+        "Sample #",
+        "Drum ID",
+        "Manifest #",
+        "Inbound Profile",
+        "Generator Name",
+        "Waste Description",
+        "Container",
+        "WCC Code",
+        "CA State Code",
+        "Lab pH",
+        "Free Liquids",
+        "Flashpoint",
+        "VOC (ppm)",
+        "Sulfide",
+        "Cyanide",
+        "Tag Code",
+        "WIN Process Description",
+        "Storage & Yard Directive",
+        "Rule Triggered",
+        "Override Reason",
+        "Status"
+    ]
+    for col_idx, h_text in enumerate(headers, start=1):
+        cell = ws.cell(row=4, column=col_idx, value=h_text)
+        cell.fill = hdr_fill
+        cell.font = hdr_font
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = cell_border
+    ws.row_dimensions[4].height = 26
+
+    # Data Rows (Row 5+)
+    row_idx = 5
+    for r in rows:
+        d = dict(r)
+
+        prof_dict = {
+            'profile_number': d.get('profile'),
+            'win_code': d.get('p_win_code'),
+            'generator': d.get('p_generator'),
+            'waste_description': d.get('p_waste_description'),
+            'free_liquids': d.get('p_free_liquids'),
+            'ph_range': d.get('p_ph_range'),
+            'flash_point': d.get('p_flash_point'),
+            'dot_description': d.get('p_dot_description')
+        }
+        wvi_dict = {
+            'profile': d.get('profile'),
+            'state_waste_codes': d.get('w_state_waste_codes'),
+            'federal_waste_codes': d.get('w_federal_waste_codes'),
+            'treatment_information': d.get('w_treatment_info'),
+            'notes_revisions': d.get('w_notes_revisions'),
+            'physical_description': d.get('w_physical_description'),
+            'handling_instruction': d.get('w_handling_instruction'),
+            'free_liquids': d.get('w_free_liquids'),
+            'generator_name': d.get('w_generator_name'),
+            'waste_name': d.get('w_waste_name')
+        }
+        stamp_dict = {
+            'drum_id': d.get('drum_id'),
+            'ph_value': d.get('stamp_ph'),
+            'voc_ppm': d.get('stamp_voc_ppm'),
+            'final_code': d.get('stamp_final_code'),
+            'lab_no': d.get('lab_no')
+        }
+
+        has_liq = None
+        fp_val = str(d.get('flashpoint') or '').upper()
+        if 'LIQUID' in fp_val:
+            has_liq = True
+        elif 'SOLID' in fp_val:
+            has_liq = False
+
+        drum_eval_input = {
+            'drum_id': d.get('drum_id'),
+            'wcc': d.get('waste_code') or d.get('p_win_code') or d.get('stamp_final_code') or '',
+            'ph': d.get('ph_result'),
+            'has_free_liquids': has_liq,
+            'flashpoint': d.get('flashpoint'),
+            'voc_result': d.get('voc_result'),
+            'sulfide': d.get('sulfide'),
+            'cyanide': d.get('cyanide'),
+            'notes': d.get('notes'),
+            'status': d.get('status')
+        }
+        ev = evaluate_drum_coding(
+            drum_eval_input,
+            profile=prof_dict,
+            wvi=wvi_dict,
+            cp1_stamp=stamp_dict
+        )
+
+        eff_tag = d.get('final_tag_code') or d.get('auto_tag_code') or ev['tag_code']
+        eff_proc = d.get('final_process_desc') or d.get('auto_process_desc') or ev['process_description']
+        c_size = d.get('cont_size') or '55'
+        c_type = d.get('cont_type') or 'DM'
+        cont_str = f"{c_size}{c_type}"
+
+        row_vals = [
+            d.get('sample_num') or '',
+            d.get('drum_id') or '',
+            d.get('manifest') or '',
+            d.get('profile') or '',
+            d.get('p_generator') or d.get('w_generator_name') or '',
+            d.get('p_waste_description') or d.get('w_waste_name') or '',
+            cont_str,
+            d.get('waste_code') or d.get('p_win_code') or '',
+            d.get('w_state_waste_codes') or '',
+            d.get('ph_result') if d.get('ph_result') is not None else (d.get('stamp_ph') or ''),
+            'YES' if has_liq else ('NO' if has_liq is False else ''),
+            d.get('flashpoint') or '',
+            d.get('voc_result') if d.get('voc_result') is not None else (d.get('stamp_voc_ppm') or ''),
+            d.get('sulfide') or 'Negative',
+            d.get('cyanide') or 'No',
+            eff_tag,
+            eff_proc,
+            ev.get('storage_directive') or '',
+            ev.get('rule_id') or '',
+            d.get('tag_override_reason') or '',
+            d.get('coding_status') or 'DRAFT_CODED'
+        ]
+
+        for col_idx, val in enumerate(row_vals, start=1):
+            cell = ws.cell(row=row_idx, column=col_idx, value=val)
+            cell.border = cell_border
+            if col_idx in (1, 2, 8, 16):
+                cell.font = bold_data_font
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+            elif col_idx in (7, 9, 10, 11, 12, 13, 14, 15, 19, 21):
+                cell.font = data_font
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+            else:
+                cell.font = data_font
+                cell.alignment = Alignment(horizontal="left", vertical="center")
+
+        ws.row_dimensions[row_idx].height = 20
+        row_idx += 1
+
+    # Auto-adjust column widths
+    for col in ws.columns:
+        col_letter = get_column_letter(col[0].column)
+        max_len = max(len(str(c.value or '')) for c in col)
+        ws.column_dimensions[col_letter].width = max(max_len + 3, 11)
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    filename = f"Drum_Tagging_Secondary_Report_{job_id}.xlsx"
     return send_file(
         output,
         as_attachment=True,

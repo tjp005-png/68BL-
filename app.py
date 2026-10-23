@@ -565,6 +565,29 @@ def upgrade_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_cp1_stamps_drum ON cp1_lab_stamps (drum_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_cp1_stamps_lab_no ON cp1_lab_stamps (lab_no)")
 
+        # 14. DRUM AUTO-CODING & SECONDARY RECEIVING REPORT SCHEMA
+        auto_coding_columns = [
+            ('auto_tag_code', 'TEXT'),
+            ('auto_process_desc', 'TEXT'),
+            ('rule_id_triggered', 'TEXT'),
+            ('rule_explanation', 'TEXT'),
+            ('final_tag_code', 'TEXT'),
+            ('final_process_desc', 'TEXT'),
+            ('tag_code', 'TEXT'),
+            ('process_description', 'TEXT'),
+            ('tag_override_reason', 'TEXT'),
+            ('storage_location_suggested', 'TEXT'),
+            ('has_discrepancy_warning', 'INTEGER DEFAULT 0'),
+            ('discrepancy_warnings_json', 'TEXT'),
+            ('coding_status', "TEXT DEFAULT 'PENDING'"),
+            ('tag_committed_by', 'TEXT'),
+            ('tag_committed_at', 'TEXT'),
+        ]
+        for tbl in ('drum_inventory', 'drum_lab_queue', 'cp1_lab_stamps'):
+            for col_name, col_def in auto_coding_columns:
+                if not column_exists(cursor, tbl, col_name):
+                    cursor.execute(f"ALTER TABLE {tbl} ADD COLUMN {col_name} {col_def}")
+
         conn.commit()
 
 print("[DEBUG] 3. Running upgrade_db()...")
