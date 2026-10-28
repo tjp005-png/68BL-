@@ -67,7 +67,7 @@ def calculate_las_tags(load):
     if clean_exp in ['nodate', '', 'blank']:
         if not (prof_status.startswith('A') or 'HISTORICAL' in prof_status or prof_status == 'ACTIVE'):
             is_inactive_status = True
-    elif prof_status in ['S', 'PENDING', 'NEEDS REVIEW', 'INACTIVE', 'NOT APPROVED']:
+    elif prof_status in ['S', 'PENDING', 'NEEDS REVIEW', 'INACTIVE', 'NOT APPROVED'] or 'PENDING' in prof_status:
         is_inactive_status = True
 
     # Standard LAS tag is strictly driven by Master Profile / WA status (handling, asbestos, or inactive status)

@@ -16,6 +16,8 @@ from datetime import datetime, date
 # -------------------------------------------------------------
 
 EFFECTIVE_PROFILE_STATUS_SQL = """CASE 
+    WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
+    WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
     WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
     WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
     WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
@@ -107,7 +109,10 @@ def get_merged_profile_data(conn, profile_number):
     status_val = p_dict.get('status') or 'ACTIVE'
     exp_date = p_dict.get('expiration_date') or ''
 
-    if wa_dict:
+    if is_user_mod and p_dict.get('status') in ['S', 'PENDING', 'NOT APPROVED', 'EXPIRED']:
+        status_val = p_dict.get('status')
+        exp_date = p_dict.get('expiration_date') or exp_date
+    elif wa_dict:
         if wa_dict.get('expiration_date') and str(wa_dict['expiration_date']).strip() and str(wa_dict['expiration_date']).strip() != 'No Date':
             exp_date = str(wa_dict['expiration_date']).strip()
         if wa_dict.get('status') in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE']:

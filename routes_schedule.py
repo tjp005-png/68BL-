@@ -37,16 +37,26 @@ def schedule_portal():
             SELECT ds.*, 
                    COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date, 
                    CASE 
+ 
+                       WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
+ 
+                       WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
+ 
                        WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
+ 
                        WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
+ 
                        WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
+ 
                        ELSE p.status 
+ 
                    END AS profile_status, 
                    p.special_handling,
                    p.voc_percentage AS profile_voc_percentage
             FROM daily_schedule ds
             LEFT JOIN (
-                SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status, special_handling, voc_percentage
+                SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status, special_handling, voc_percentage, is_user_modified
+
                 FROM profiles
                 WHERE rowid IN (SELECT MAX(rowid) FROM profiles GROUP BY TRIM(UPPER(profile_number)))
             ) p ON TRIM(UPPER(ds.profile_number)) = p.norm_prof
@@ -222,16 +232,26 @@ def toggle_pin(schedule_id):
                            ds.voc_level, ds.special_notes,
                            COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date,
                            CASE 
+
+                               WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
+
+                               WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
+
                                WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
+
                                WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
+
                                WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
+
                                ELSE p.status 
+
                            END AS profile_status,
                            p.special_handling,
                            p.voc_percentage AS profile_voc_percentage
                     FROM daily_schedule ds
                     LEFT JOIN (
-                        SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status, special_handling, voc_percentage
+                        SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status, special_handling, voc_percentage, is_user_modified
+
                         FROM profiles
                         WHERE rowid IN (SELECT MAX(rowid) FROM profiles GROUP BY TRIM(UPPER(profile_number)))
                     ) p ON TRIM(UPPER(ds.profile_number)) = p.norm_prof
@@ -483,16 +503,26 @@ def reset_schedule_sort():
                        ds.voc_level, ds.special_notes,
                        COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date, 
                        CASE 
+ 
+                           WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
+ 
+                           WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
+ 
                            WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
+ 
                            WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
+ 
                            WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
+ 
                            ELSE p.status 
+ 
                        END AS profile_status,
                        p.special_handling,
                        p.voc_percentage AS profile_voc_percentage
                 FROM daily_schedule ds
                 LEFT JOIN (
-                    SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status, special_handling, voc_percentage
+                    SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status, special_handling, voc_percentage, is_user_modified
+
                     FROM profiles
                     WHERE rowid IN (SELECT MAX(rowid) FROM profiles GROUP BY TRIM(UPPER(profile_number)))
                 ) p ON TRIM(UPPER(ds.profile_number)) = p.norm_prof
