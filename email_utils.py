@@ -147,7 +147,8 @@ def generate_and_send_las_digest(target_date=None, recipient=None):
                    CASE 
                        WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
                        WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
-                       WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
+                       WHEN w.status IN ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS') THEN 'S'
+                       WHEN w.status IN ('Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
                        WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
                        WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
                        ELSE p.status 
@@ -205,7 +206,7 @@ def generate_and_send_las_digest(target_date=None, recipient=None):
                 'profile_voc_percentage': p_info.get('voc_percentage')
             }
             tags = calculate_las_tags(eval_load)
-            is_approved = (p_info.get('status') == 'ACTIVE') or (wa_map.get(p_key) in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE'])
+            is_approved = (p_info.get('status') == 'ACTIVE') or (wa_map.get(p_key) in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE'])
             if len(tags) > 0 and not is_approved:
                 log['las_tags'] = tags
                 log['generator'] = p_info.get('generator', log.get('generator', ''))

@@ -115,7 +115,9 @@ def get_merged_profile_data(conn, profile_number):
     elif wa_dict:
         if wa_dict.get('expiration_date') and str(wa_dict['expiration_date']).strip() and str(wa_dict['expiration_date']).strip() != 'No Date':
             exp_date = str(wa_dict['expiration_date']).strip()
-        if wa_dict.get('status') in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
+        if wa_dict.get('status') in ['Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
+            status_val = 'S'
+        elif wa_dict.get('status') in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
             status_val = 'ACTIVE'
         elif wa_dict.get('status') in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
             status_val = 'EXPIRED' if wa_dict['status'] == 'Expired' else 'INACTIVE'
@@ -330,12 +332,12 @@ def assign_wap_sample_type(conn, profile_number, received_date, shipping_mode, j
         wa_status = str(wa_entry['status']).strip() if wa_entry else None
 
         # 1. Waste Acceptance Log hold takes highest priority
-        if wa_status in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
+        if wa_status in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected', 'Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
             is_las_profile = True
-        elif wa_status in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
+        elif wa_status in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
             is_las_profile = False
         # 2. Check profile status & expiration date
-        elif prof_status in ['INACTIVE', 'EXPIRED', 'REJECTED', 'PENDING']:
+        elif prof_status in ['INACTIVE', 'EXPIRED', 'REJECTED', 'PENDING', 'S']:
             is_las_profile = True
         elif clean_exp in ['nodate', '', 'blank']:
             if prof_status.startswith('A') or 'HISTORICAL' in prof_status or prof_status == 'ACTIVE':
@@ -599,7 +601,9 @@ def seed_missing_profiles_from_excel(conn, excel_path=None):
         if wa:
             if wa['expiration_date'] and str(wa['expiration_date']).strip() and str(wa['expiration_date']).strip() != 'No Date':
                 exp_date = str(wa['expiration_date']).strip()
-            if wa['status'] in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
+            if wa['status'] in ['Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
+                status_val = 'S'
+            elif wa['status'] in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
                 status_val = 'ACTIVE'
             elif wa['status'] in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
                 status_val = 'EXPIRED' if wa['status'] == 'Expired' else 'INACTIVE'
