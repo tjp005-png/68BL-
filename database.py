@@ -650,12 +650,10 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
 
         # Waste Acceptance Log override check (WA Log always takes precedence over Excel)
         wa_override = conn.execute('''
-            SELECT id, expiration_date, status FROM waste_acceptance_log 
+            SELECT id, expiration_date, status, cp1_lab_number FROM waste_acceptance_log 
             WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0
         ''', (clean_profile,)).fetchone()
         if wa_override:
-            if wa_override['expiration_date'] and str(wa_override['expiration_date']).strip() and str(wa_override['expiration_date']).strip() != 'No Date':
-                exp_date = str(wa_override['expiration_date']).strip()
             if wa_override['status'] in ['Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
                 status_val = 'S'
             elif wa_override['status'] in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
@@ -663,12 +661,32 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
             elif wa_override['status'] in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
                 status_val = 'EXPIRED' if wa_override['status'] == 'Expired' else 'INACTIVE'
 
+        # Expiration date precedence:
+        # 1. Active WA Log explicit expiration date
+        # 2. Existing saved DB profile expiration date (if user-modified in Hub and not force_overwrite_user)
+        # 3. Master Profile Excel expiration date
+        if wa_override and wa_override['expiration_date'] and str(wa_override['expiration_date']).strip() and str(wa_override['expiration_date']).strip() != 'No Date':
+            exp_date = str(wa_override['expiration_date']).strip()
+        elif row and is_user_modified and not force_overwrite_user and row['expiration_date'] and str(row['expiration_date']).strip() and str(row['expiration_date']).strip() != 'No Date':
+            exp_date = str(row['expiration_date']).strip()
+
+        # CP1 Lab Number precedence:
+        # 1. Existing saved DB profile lab_number (if user-modified and not force_overwrite_user, OR if Excel has no lab_number)
+        # 2. Waste Acceptance Log cp1_lab_number (if populated and not force_overwrite_user)
+        # 3. Master Profile Excel LAB #
+        wa_cp1 = str(wa_override['cp1_lab_number']).strip() if (wa_override and 'cp1_lab_number' in wa_override.keys() and wa_override['cp1_lab_number']) else ''
+        if row and is_user_modified and not force_overwrite_user and row['lab_number'] and str(row['lab_number']).strip():
+            lab_number = str(row['lab_number']).strip()
+        elif row and row['lab_number'] and str(row['lab_number']).strip() and not lab_number:
+            lab_number = str(row['lab_number']).strip()
+        elif wa_cp1 and not force_overwrite_user:
+            lab_number = wa_cp1
+
         # If profile was user-modified in the Hub, protect user edits from being overwritten by Excel
         if row and is_user_modified and not force_overwrite_user:
             generator = row['generator'] if (row['generator'] and str(row['generator']).strip() and str(row['generator']).strip().lower() != 'none') else generator
-            if not wa_override:
+            if not (wa_override and wa_override['status'] and str(wa_override['status']).strip()):
                 status_val = row['status'] if (row['status'] and str(row['status']).strip()) else status_val
-                exp_date = row['expiration_date'] if (row['expiration_date'] and str(row['expiration_date']).strip() and str(row['expiration_date']).strip() != 'No Date') else exp_date
             waste_name = row['waste_description'] if (row['waste_description'] and str(row['waste_description']).strip()) else waste_name
             win_code = row['win_code'] if (row['win_code'] and str(row['win_code']).strip()) else win_code
             voc_percentage = row['voc_percentage'] if (row['voc_percentage'] is not None and str(row['voc_percentage']).strip() != '') else voc_percentage

@@ -152,7 +152,7 @@ def get_merged_profile_data(conn, profile_number):
         cyanide_val = w_dict.get('cyanide') or p_dict.get('cyanide') or ''
         free_liq = w_dict.get('free_liquids') or p_dict.get('free_liquids') or ''
         flash_val = w_dict.get('flashpoint') or p_dict.get('flash_point') or ''
-        lab_val = w_dict.get('lab_num') or p_dict.get('lab_number') or ''
+        lab_val = p_dict.get('lab_number') or wa_dict.get('cp1_lab_number') or w_dict.get('lab_num') or ''
         color_val = w_dict.get('w_color') or p_dict.get('color') or ''
         voc_val = p_dict.get('voc_percentage')
         ph_range_val = p_dict.get('ph_range')
@@ -518,8 +518,8 @@ def seed_missing_profiles_from_excel(conn, excel_path=None):
     df = df.drop_duplicates(subset=[prof_col], keep='last')
 
     # Find existing and user-modified profiles
-    existing_rows = conn.execute("SELECT profile_number, is_user_modified FROM profiles").fetchall()
-    existing_map = {str(r['profile_number']).strip().upper(): bool(r['is_user_modified']) for r in existing_rows}
+    existing_rows = conn.execute("SELECT profile_number, is_user_modified, expiration_date, lab_number FROM profiles").fetchall()
+    existing_map = {str(r['profile_number']).strip().upper(): r for r in existing_rows}
 
     # Find active WA log entries
     wa_rows = conn.execute("SELECT profile_number, status, expiration_date FROM waste_acceptance_log WHERE COALESCE(is_archived, 0) = 0").fetchall()
@@ -547,7 +547,7 @@ def seed_missing_profiles_from_excel(conn, excel_path=None):
         if not prof_num:
             continue
 
-        if existing_map.get(prof_num) is True:
+        if existing_map.get(prof_num) and existing_map[prof_num]['is_user_modified']:
             # Hub modified: do not overwrite
             skipped_user_modified += 1
             continue

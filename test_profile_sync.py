@@ -631,5 +631,60 @@ class TestProfileSync(unittest.TestCase):
         html3 = sched_res3.get_data(as_text=True)
         self.assertIn('<span class="badge bg-danger shadow-sm">LAS</span>', html3)
 
+
+    def test_wvi_export_preserves_db_expiration_and_cp1(self):
+        """Verify WVI export and ensure_profile_exists prioritize saved DB expiration_date and CP1 over legacy Excel/WVI"""
+        import io
+        import openpyxl
+
+        mock_data = {
+            'Profile #': ['P-PRESERVE-TEST'],
+            'GENERATOR': ['Excel Gen'],
+            'STATUS': ['ACTIVE'],
+            'EXP DATE': ['2022-05-01'],
+            'WASTE NAME': ['Excel Waste'],
+            'VOC #': ['0.0'],
+            'WIN CODE': ['CBP'],
+            'LAB #': ['LEGACY-EXCEL-LAB']
+        }
+        self.create_mock_excel(mock_data)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        
+        # 1. Insert saved DB entry with user modifications
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (
+                profile_number, generator, status, expiration_date, lab_number, is_user_modified
+            ) VALUES ('P-PRESERVE-TEST', 'Saved DB Gen', 'ACTIVE', '2028-10-31', 'CP1-2028-999', 1)
+        ''')
+        # 2. Insert legacy profile_wvi with ancient date & lab
+        conn.execute('''
+            INSERT OR REPLACE INTO profile_wvi (
+                profile, generator_name, approved_date, expiration_date, lab_num
+            ) VALUES ('P-PRESERVE-TEST', 'Legacy WVI Gen', '01/01/2018', '2019-01-01', 'LEGACY-WVI-LAB')
+        ''')
+        # 3. Insert WA log entry without expiration date
+        conn.execute('''
+            INSERT OR REPLACE INTO waste_acceptance_log (
+                profile_number, status, is_archived
+            ) VALUES ('P-PRESERVE-TEST', 'Approved', 0)
+        ''')
+        conn.commit()
+
+        # Step A: ensure_profile_exists must NOT overwrite saved DB date or CP1 with Excel
+        row = ensure_profile_exists(conn, 'P-PRESERVE-TEST', force_refresh=True)
+        self.assertEqual(row['expiration_date'], '2028-10-31', "ensure_profile_exists must not overwrite saved DB expiration date with Excel")
+        self.assertEqual(row['lab_number'], 'CP1-2028-999', "ensure_profile_exists must not overwrite saved DB lab number with Excel")
+        conn.close()
+
+        # Step B: Export WVI must grab saved DB entry, NOT legacy WVI or MP date
+        wvi_res = self.client.get('/api/profile/P-PRESERVE-TEST/wvi')
+        self.assertEqual(wvi_res.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(wvi_res.data))
+        ws = wb.active
+        self.assertEqual(ws['D5'].value, '10/31/2028', "WVI export must grab saved DB expiration date")
+        self.assertEqual(ws['D6'].value, 'CP1-2028-999', "WVI export must grab saved DB CP1 lab number")
+
 if __name__ == '__main__':
     unittest.main()
