@@ -342,13 +342,15 @@
                                     <span class="text-muted small fw-bold text-nowrap"><span class="me-1">🔍</span>Filter:</span>
                                     <input type="text" id="logFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, reviewer..." style="max-width: 250px;" oninput="applyLogFilters()">
                                     
-                                    <select id="logFilterStatus" class="form-select form-select-sm fw-bold border" style="max-width: 150px;" onchange="applyLogFilters()">
+                                    <select id="logFilterStatus" class="form-select form-select-sm fw-bold border" style="max-width: 195px;" onchange="applyLogFilters()">
                                         <option value="ALL">All Statuses</option>
                                         <option value="Needs Review">Needs Review</option>
                                         <option value="Under Review">Under Review</option>
                                         <option value="Pending Lab">Pending Lab</option>
                                         <option value="Need Info">Need Info</option>
-                                        <option value="Approved">Approved</option>
+                                        <option value="Approved (Pending LAS)">Approved (Pending LAS)</option>
+                                        <option value="Approved">Approved (Active)</option>
+                                        <option value="Approved (All)">Approved (All)</option>
                                         <option value="Rejected">Rejected</option>
                                     </select>
                                 </div>
@@ -2254,8 +2256,22 @@
             const filtered = (window.activeLogData || []).filter(log => {
                 if (!log) return false;
                 // 1. Filter by Status
-                if (statusFilter !== 'ALL' && log.status !== statusFilter) {
-                    return false;
+                if (statusFilter !== 'ALL') {
+                    if (statusFilter === 'Approved (All)') {
+                        if (!log.status || (!log.status.startsWith('Approved') && log.status !== 'Approved')) {
+                            return false;
+                        }
+                    } else if (statusFilter === 'Approved (Pending LAS)') {
+                        if (log.status !== 'Approved (Pending LAS)' && log.status !== 'Approved - Pending LAS' && log.status !== 'Pending LAS') {
+                            return false;
+                        }
+                    } else if (statusFilter === 'Approved') {
+                        if (log.status !== 'Approved' && log.status !== 'Approved (Active)') {
+                            return false;
+                        }
+                    } else if (log.status !== statusFilter) {
+                        return false;
+                    }
                 }
 
                 // 2. Filter by Search Text (Profile #, Generator, or Reviewer/assigned_to)
@@ -2324,7 +2340,8 @@
             tbody.innerHTML = '';
             sortedList.forEach(log => {
                 let statusColor = 'text-dark';
-                if(log.status === 'Approved') statusColor = 'text-success';
+                if(log.status === 'Approved' || log.status === 'Approved (Active)') statusColor = 'text-success';
+                else if(log.status === 'Approved (Pending LAS)' || log.status === 'Approved - Pending LAS' || log.status === 'Pending LAS') statusColor = 'text-warning';
                 else if(log.status === 'Rejected') statusColor = 'text-danger';
                 else if(log.status === 'Pending Lab') statusColor = 'text-warning';
                 else if(log.status === 'Need Info') statusColor = 'text-info';
@@ -2400,7 +2417,8 @@
                                 <option value="Needs Revision" ${log.status==='Needs Revision'?'selected':''}>Needs Revision</option>
                                 <option value="Pending Lab" ${log.status==='Pending Lab'?'selected':''}>Pending Lab</option>
                                 <option value="Need Info" ${log.status==='Need Info'?'selected':''}>Need Info</option>
-                                <option value="Approved" ${log.status==='Approved'?'selected':''}>Approved</option>
+                                <option value="Approved (Pending LAS)" ${(log.status==='Approved (Pending LAS)' || log.status==='Approved - Pending LAS' || log.status==='Pending LAS')?'selected':''}>Approved (Pending LAS)</option>
+                                <option value="Approved" ${(log.status==='Approved' || log.status==='Approved (Active)')?'selected':''}>Approved (Active)</option>
                                 <option value="Rejected" ${log.status==='Rejected'?'selected':''}>Rejected</option>
                             </select>
                         </td>

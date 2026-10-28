@@ -578,11 +578,12 @@ class TestProfileSync(unittest.TestCase):
         self.assertEqual(p['status'], 'S')
         self.assertEqual(p['is_user_modified'], 1)
 
-        # Verify WA log was synced from Approved to Needs Review
+        # Verify WA log was synced from Approved to Approved (Pending LAS)
         w = conn.execute("SELECT * FROM waste_acceptance_log WHERE profile_number = 'P-CNIA-LAS-TEST' AND COALESCE(is_archived, 0) = 0").fetchone()
         self.assertIsNotNone(w)
-        self.assertEqual(w['status'], 'Needs Review', "WA log must be updated from Approved to Needs Review when profile status set to S")
+        self.assertEqual(w['status'], 'Approved (Pending LAS)', "WA log must be updated to Approved (Pending LAS) when profile status set to S")
 
+        wa_log_id = w['id']
         conn.close()
 
         # Verify /schedule page renders LAS badge
@@ -591,6 +592,44 @@ class TestProfileSync(unittest.TestCase):
         html = sched_res.get_data(as_text=True)
         self.assertIn('P-CNIA-LAS-TEST', html)
         self.assertIn('LAS', html)
+
+        # Now test updating WA log to Approved (Active) via /api/waste_acceptance/log/update
+        act_res = self.client.post('/api/waste_acceptance/log/update', json={
+            'id': wa_log_id,
+            'status': 'Approved'
+        })
+        self.assertEqual(act_res.status_code, 200)
+        self.assertTrue(act_res.get_json()['success'])
+
+        conn2 = original_connect(TEST_DB_PATH)
+        conn2.row_factory = sqlite3.Row
+        p2 = conn2.execute("SELECT * FROM profiles WHERE profile_number = 'P-CNIA-LAS-TEST'").fetchone()
+        self.assertEqual(p2['status'], 'ACTIVE')
+        conn2.close()
+
+        # Once Active, CNIA schedule load should no longer show LAS
+        sched_res2 = self.client.get(f'/schedule?date={today_iso}')
+        html2 = sched_res2.get_data(as_text=True)
+        self.assertIn('P-CNIA-LAS-TEST', html2)
+        self.assertNotIn('<span class="badge bg-danger shadow-sm">LAS</span>', html2)
+
+        # Now test setting WA log back to Approved (Pending LAS)
+        pend_res = self.client.post('/api/waste_acceptance/log/update', json={
+            'id': wa_log_id,
+            'status': 'Approved (Pending LAS)'
+        })
+        self.assertEqual(pend_res.status_code, 200)
+        self.assertTrue(pend_res.get_json()['success'])
+
+        conn3 = original_connect(TEST_DB_PATH)
+        conn3.row_factory = sqlite3.Row
+        p3 = conn3.execute("SELECT * FROM profiles WHERE profile_number = 'P-CNIA-LAS-TEST'").fetchone()
+        self.assertEqual(p3['status'], 'S')
+        conn3.close()
+
+        sched_res3 = self.client.get(f'/schedule?date={today_iso}')
+        html3 = sched_res3.get_data(as_text=True)
+        self.assertIn('<span class="badge bg-danger shadow-sm">LAS</span>', html3)
 
 if __name__ == '__main__':
     unittest.main()

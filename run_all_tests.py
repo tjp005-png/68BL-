@@ -874,6 +874,17 @@ class TestPortalCoreSuite(unittest.TestCase):
         prof_synced = conn.execute("SELECT status FROM profiles WHERE profile_number = 'PROF-SYNC-1'").fetchone()
         self.assertEqual(prof_synced['status'], 'ACTIVE', "Approved status in waste_acceptance_log must sync profile status to ACTIVE")
 
+        # Test setting to Approved (Pending LAS) sets profile status to 'S'
+        res_sync_las = self.client.post('/api/waste_acceptance/log/update', json={
+            'id': 8801,
+            'status': 'Approved (Pending LAS)',
+            'profile_number': 'PROF-SYNC-1'
+        })
+        self.assertEqual(res_sync_las.status_code, 200)
+
+        prof_synced_las = conn.execute("SELECT status FROM profiles WHERE profile_number = 'PROF-SYNC-1'").fetchone()
+        self.assertEqual(prof_synced_las['status'], 'S', "Approved (Pending LAS) status in waste_acceptance_log must sync profile status to S")
+
         # --- 5. export_profile_audit lbs calculation & excluding voids ---
         conn.execute('''
             INSERT INTO profiles (profile_number, generator, waste_description, status)

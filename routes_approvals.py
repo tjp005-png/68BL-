@@ -557,9 +557,17 @@ def add_master_profile():
                     last_updated = CURRENT_TIMESTAMP
                 WHERE TRIM(UPPER(profile_number)) = ?
                   AND COALESCE(is_archived, 0) = 0
-                  AND status IN ('Needs Review', 'Expired', 'INACTIVE')
+                  AND status IN ('Needs Review', 'Expired', 'INACTIVE', 'Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS')
             ''', (expiration_date, expiration_date, profile_number))
-        elif status in ('S', 'PENDING', 'NOT APPROVED'):
+        elif status == 'S':
+            conn.execute('''
+                UPDATE waste_acceptance_log
+                SET status = 'Approved (Pending LAS)',
+                    last_updated = CURRENT_TIMESTAMP
+                WHERE TRIM(UPPER(profile_number)) = ?
+                  AND COALESCE(is_archived, 0) = 0
+            ''', (profile_number,))
+        elif status in ('PENDING', 'NOT APPROVED'):
             conn.execute('''
                 UPDATE waste_acceptance_log
                 SET status = 'Needs Review',
@@ -1529,7 +1537,8 @@ def update_waste_acceptance_log():
                     UPDATE profiles 
                     SET expiration_date = CASE WHEN ? IS NOT NULL AND TRIM(?) != '' THEN ? ELSE expiration_date END,
                         status = CASE 
-                            WHEN ? IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE' 
+                            WHEN ? IN ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS') THEN 'S'
+                            WHEN ? IN ('Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE' 
                             WHEN ? = 'Expired' THEN 'EXPIRED'
                             WHEN ? IN ('Needs Review', 'INACTIVE', 'Rejected') THEN 'INACTIVE'
                             ELSE status 
@@ -1538,7 +1547,7 @@ def update_waste_acceptance_log():
                         is_user_modified = 1,
                         last_modified_date = CURRENT_TIMESTAMP
                     WHERE TRIM(UPPER(profile_number)) = ?
-                ''', (expiration_date, expiration_date, expiration_date, status, status, status, excel_mtime, prof_key))
+                ''', (expiration_date, expiration_date, expiration_date, status, status, status, status, excel_mtime, prof_key))
             
             conn.commit()
             

@@ -113,7 +113,7 @@ def evaluate_untested_las(las_tags, p_info, wa_info, measured_voc=None):
 
     # 1. If LAS RECERT is present (expiration date passed or EXPIRED status)
     if 'LAS RECERT' in las_tags:
-        if wa_status in ['Approved', 'Recertified', 'Complete', 'Released']:
+        if wa_status in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released']:
             return False
         return True
 
@@ -125,16 +125,16 @@ def evaluate_untested_las(las_tags, p_info, wa_info, measured_voc=None):
             m_voc = None
         if m_voc is not None and m_voc > 0:
             return False
-        if wa_status in ['Approved', 'Recertified', 'Complete', 'Released']:
+        if wa_status in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released']:
             return False
         return True
 
     # 3. Standard LAS (Pending status, special handling, CNIA)
     if 'LAS' in las_tags:
-        if wa_status in ['Needs Review', 'Expired', 'Rejected', 'INACTIVE']:
+        if wa_status in ['Needs Review', 'Expired', 'Rejected', 'INACTIVE', 'Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
             return True
         p_status = str(p_info.get('status') if isinstance(p_info, dict) else '').strip().upper()
-        if wa_status in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE'] or p_status == 'ACTIVE':
+        if wa_status in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE'] or p_status == 'ACTIVE':
             return False
         return True
 

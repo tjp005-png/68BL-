@@ -656,7 +656,9 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
         if wa_override:
             if wa_override['expiration_date'] and str(wa_override['expiration_date']).strip() and str(wa_override['expiration_date']).strip() != 'No Date':
                 exp_date = str(wa_override['expiration_date']).strip()
-            if wa_override['status'] in ['Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
+            if wa_override['status'] in ['Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
+                status_val = 'S'
+            elif wa_override['status'] in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
                 status_val = 'ACTIVE'
             elif wa_override['status'] in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
                 status_val = 'EXPIRED' if wa_override['status'] == 'Expired' else 'INACTIVE'
