@@ -28,12 +28,12 @@ if not exist "test_database.db" (
 ) else (
     if "%~1"=="--pull" (
         if defined LIVE_DB (
-            echo [1/3] Refreshing sandbox database from live snapshot (--pull flag)...
+            echo [1/3] Refreshing sandbox database from live snapshot [--pull flag]...
             copy /y "%LIVE_DB%" "test_database.db" >nul
             echo       Live snapshot pull complete.
         )
     ) else if "%~1"=="--keep" (
-        echo [1/3] Keeping existing sandbox database (--keep flag).
+        echo [1/3] Keeping existing sandbox database [--keep flag].
     ) else (
         if defined LIVE_DB (
             echo [1/3] Live production database detected:
