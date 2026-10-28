@@ -77,26 +77,31 @@ def format_wvi_notes(text):
 def generate_wvi_excel(profile_number):
     profile_clean = str(profile_number).strip().upper()
     
-    # 1. Fetch data from profiles and profile_wvi tables (with on-demand sync if missing)
+    # 1. Fetch data from profiles, profile_wvi, and waste_acceptance_log tables
     with closing(get_db_connection()) as conn:
         p_row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_clean,)).fetchone()
         w_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (profile_clean,)).fetchone()
+        wa_row = conn.execute('''
+            SELECT id, expiration_date, status, cp1_lab_number 
+            FROM waste_acceptance_log 
+            WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0
+        ''', (profile_clean,)).fetchone()
         if not p_row or not w_row:
             try:
-                from database import ensure_profile_exists, sync_profile_wvi_on_demand
+                from database import ensure_profile_exists, sync_profile_from_wvi_file
                 if not p_row:
                     p_row = ensure_profile_exists(conn, profile_clean)
                 if not w_row:
-                    sync_profile_wvi_on_demand(conn, profile_clean)
+                    sync_profile_from_wvi_file(conn, profile_clean)
                     w_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (profile_clean,)).fetchone()
             except Exception:
                 pass
         
-    if not p_row and not w_row:
+    if not p_row and not w_row and not wa_row:
         return None, None
         
     win_code = str(p_row['win_code'] if (p_row and p_row['win_code']) else '').strip().upper()
-    lab_num_clean = str(w_row['lab_num'] if (w_row and w_row['lab_num']) else (p_row['lab_number'] if (p_row and p_row['lab_number']) else '')).strip().upper()
+    lab_num_clean = str(p_row['lab_number'] if (p_row and p_row['lab_number']) else (wa_row['cp1_lab_number'] if (wa_row and 'cp1_lab_number' in wa_row.keys() and wa_row['cp1_lab_number']) else (w_row['lab_num'] if (w_row and w_row['lab_num']) else ''))).strip().upper()
     is_monolith = "MONOLITH" in lab_num_clean or "MONO" in lab_num_clean
         
     # Helper to parse pH range (like "7.0 to 12.4" or "7.0-12.0")
@@ -177,8 +182,18 @@ def generate_wvi_excel(profile_number):
         ),
         'reactivity_codes': w_row['reactivity_codes'] if (w_row and w_row['reactivity_codes']) else 'NONE',
         'approved_date': w_row['approved_date'] if (w_row and w_row['approved_date']) else '',
-        'expiration_date': (p_row['expiration_date'] if (p_row and p_row['expiration_date']) else (w_row['expiration_date'] if w_row else '')) if is_user_mod else (w_row['expiration_date'] if (w_row and w_row['expiration_date']) else (p_row['expiration_date'] if p_row else '')),
-        'lab_num': (p_row['lab_number'] if (p_row and p_row['lab_number']) else (w_row['lab_num'] if w_row else '')) if is_user_mod else (w_row['lab_num'] if (w_row and w_row['lab_num']) else (p_row['lab_number'] if p_row else '')),
+        'expiration_date': (
+            str(wa_row['expiration_date']).strip() if (wa_row and wa_row['expiration_date'] and str(wa_row['expiration_date']).strip() not in ('', 'No Date'))
+            else (str(p_row['expiration_date']).strip() if (p_row and p_row['expiration_date'] and str(p_row['expiration_date']).strip() not in ('', 'No Date'))
+            else (str(w_row['expiration_date']).strip() if (w_row and w_row['expiration_date'] and str(w_row['expiration_date']).strip() not in ('', 'No Date'))
+            else ''))
+        ),
+        'lab_num': (
+            str(p_row['lab_number']).strip() if (p_row and p_row['lab_number'] and str(p_row['lab_number']).strip())
+            else (str(wa_row['cp1_lab_number']).strip() if (wa_row and 'cp1_lab_number' in wa_row.keys() and wa_row['cp1_lab_number'] and str(wa_row['cp1_lab_number']).strip())
+            else (str(w_row['lab_num']).strip() if (w_row and w_row['lab_num'] and str(w_row['lab_num']).strip())
+            else ''))
+        ),
         'voc_ppm': (get_voc_ppm(p_row['voc_percentage']) if (p_row and p_row['voc_percentage'] is not None) else (w_row['voc_ppm'] if w_row else None)) if is_user_mod else (w_row['voc_ppm'] if (w_row and w_row['voc_ppm'] is not None) else None),
         'treatment_information': (p_row['treatment_recipe'] if (p_row and 'treatment_recipe' in p_row.keys() and p_row['treatment_recipe']) else (w_row['treatment_information'] if w_row else 'Not applicable')) if is_user_mod else (w_row['treatment_information'] if (w_row and w_row['treatment_information']) else 'Not applicable'),
         'notes_revisions': w_row['notes_revisions'] if (w_row and w_row['notes_revisions']) else '',
