@@ -548,7 +548,7 @@ def add_master_profile():
                   dot_description, cyanide, sulfide, free_liquids, lab_number, color, treatment_recipe,
                   shipping_container_type, sample_procedures, verification_procedures,
                   unloading_instructions, special_instructions, excel_mtime))
-        # If profile is saved as ACTIVE, sync any open Waste Acceptance Log entry and active schedule rows
+        # Sync open Waste Acceptance Log entry and active schedule rows
         if status == 'ACTIVE':
             conn.execute('''
                 UPDATE waste_acceptance_log
@@ -559,6 +559,22 @@ def add_master_profile():
                   AND COALESCE(is_archived, 0) = 0
                   AND status IN ('Needs Review', 'Expired', 'INACTIVE')
             ''', (expiration_date, expiration_date, profile_number))
+        elif status in ('S', 'PENDING', 'NOT APPROVED'):
+            conn.execute('''
+                UPDATE waste_acceptance_log
+                SET status = 'Needs Review',
+                    last_updated = CURRENT_TIMESTAMP
+                WHERE TRIM(UPPER(profile_number)) = ?
+                  AND COALESCE(is_archived, 0) = 0
+            ''', (profile_number,))
+        elif status == 'EXPIRED':
+            conn.execute('''
+                UPDATE waste_acceptance_log
+                SET status = 'Expired',
+                    last_updated = CURRENT_TIMESTAMP
+                WHERE TRIM(UPPER(profile_number)) = ?
+                  AND COALESCE(is_archived, 0) = 0
+            ''', (profile_number,))
 
         sched_voc = '0' if (is_cnia_prof or voc_pct == 0.0) else (str(int(round(voc_pct))) if voc_pct is not None else 'TBD')
         conn.execute('''

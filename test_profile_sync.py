@@ -535,5 +535,62 @@ class TestProfileSync(unittest.TestCase):
                 break
         self.assertTrue(found_p1, 'P-REG-1 was not found in exported Excel Data sheet')
 
+
+    def test_pending_las_status_and_wa_sync(self):
+        """Verify profile set to Pending LAS (S) updates WA log to Needs Review and renders LAS tag on CNIA schedule load"""
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        
+        # Setup CNIA profile with prior WA approval
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, expiration_date, voc_percentage, is_user_modified)
+            VALUES ('P-CNIA-LAS-TEST', 'PG&E Test Yard', 'ACTIVE', 'CNIA', '', 0.0, 0)
+        ''')
+        conn.execute('''
+            INSERT OR REPLACE INTO waste_acceptance_log (profile_number, status, is_archived)
+            VALUES ('P-CNIA-LAS-TEST', 'Approved', 0)
+        ''')
+        today_iso = date.today().isoformat()
+        conn.execute('''
+            INSERT OR REPLACE INTO daily_schedule (schedule_date, profile_number, routing_code, generator, voc_level, load_count)
+            VALUES (?, 'P-CNIA-LAS-TEST', 'CNIA', 'PG&E Test Yard', '0', 1)
+        ''', (today_iso,))
+        conn.commit()
+        conn.close()
+
+        # Update profile to Pending LAS (S) via /add_master_profile
+        res = self.client.post('/add_master_profile', data={
+            'profile_number': 'P-CNIA-LAS-TEST',
+            'generator_name': 'PG&E Test Yard',
+            'win_code': 'CNIA',
+            'status': 'S',
+            'voc_percentage': '0',
+            'expiration_date': ''
+        }, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        
+        # Verify profiles table
+        p = conn.execute("SELECT * FROM profiles WHERE profile_number = 'P-CNIA-LAS-TEST'").fetchone()
+        self.assertIsNotNone(p)
+        self.assertEqual(p['status'], 'S')
+        self.assertEqual(p['is_user_modified'], 1)
+
+        # Verify WA log was synced from Approved to Needs Review
+        w = conn.execute("SELECT * FROM waste_acceptance_log WHERE profile_number = 'P-CNIA-LAS-TEST' AND COALESCE(is_archived, 0) = 0").fetchone()
+        self.assertIsNotNone(w)
+        self.assertEqual(w['status'], 'Needs Review', "WA log must be updated from Approved to Needs Review when profile status set to S")
+
+        conn.close()
+
+        # Verify /schedule page renders LAS badge
+        sched_res = self.client.get(f'/schedule?date={today_iso}')
+        self.assertEqual(sched_res.status_code, 200)
+        html = sched_res.get_data(as_text=True)
+        self.assertIn('P-CNIA-LAS-TEST', html)
+        self.assertIn('LAS', html)
+
 if __name__ == '__main__':
     unittest.main()
