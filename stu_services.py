@@ -396,9 +396,9 @@ def _format_bench_sheet_test_tag(voc_trigger):
     if "NEW" in upper or "CP1" in upper or "CP-1" in upper:
         return "<font color=\"#B71C1C\"><b>CP-1 (GC Required)</b></font>"
     elif "RECERT" in upper or "EXPIRED" in upper:
-        return "<font color=\"#B71C1C\"><b>Recert (GC Required)</b></font>"
+        return "<font color=\"#B71C1C\"><b>Recert (VOCA)</b></font>"
     elif "VOC" in upper:
-        return "<font color=\"#0D47A1\"><b>FP / VOC (Analyzer)</b></font>"
+        return "<font color=\"#0D47A1\"><b>FP / VOC (VOCA)</b></font>"
     elif "FINGERPRINT" in upper:
         return "Fingerprint"
     return safe_xml(voc_trigger)
@@ -490,7 +490,7 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
         Paragraph('FP Result', header_style),
         Paragraph('pH Result', header_style),
         Paragraph('Free Liquids<br/><font size="6.5" color="#475569">(Y/N)</font>', header_style),
-        Paragraph('VOC (ppm)<br/><font size="6.5" color="#475569">[CP1: GC | FP: Analyzer]</font>', header_style),
+        Paragraph('VOC (ppm)<br/><font size="6" color="#475569">[CP1: GC | Recert/FP: VOCA]</font>', header_style),
         Paragraph('Treatment', header_style),
         Paragraph('CP-1 Lab #', header_style)
     ]]
@@ -550,8 +550,8 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
             t_style.append(('BOTTOMPADDING', (0, current_row), (-1, current_row), 3))
             current_row += 1
 
-    append_section(cp1_drums, '1. NEW PROFILE & RECERTIFICATION (CP-1 / RECERT VOC TESTS - GC REQUIRED)', colors.HexColor('#991B1B'))
-    append_section(voc_fp_drums, '2. COMPLIANCE FINGERPRINT with VOC TEST (1-in-10 Rule - VOC ANALYZER)', colors.HexColor('#1E3A8A'))
+    append_section(cp1_drums, '1. NEW PROFILE & RECERTIFICATION (CP-1: GC REQUIRED | RECERT: VOCA)', colors.HexColor('#991B1B'))
+    append_section(voc_fp_drums, '2. COMPLIANCE FINGERPRINT with VOC TEST (1-in-10 Rule - VOCA)', colors.HexColor('#1E3A8A'))
     append_section(remaining_drums, '3. STANDARD FINGERPRINT ONLY (No VOC Required)', colors.HexColor('#374151'))
 
     main_table = Table(table_data, colWidths=col_widths, repeatRows=1)

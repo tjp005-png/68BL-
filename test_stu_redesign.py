@@ -838,7 +838,7 @@ class TestSTURedesignFlow(unittest.TestCase):
             self.assertIn('NEW PROFILE & RECERTIFICATION', page1_text)
             self.assertIn('GC REQUIRED', page1_text)
             self.assertIn('COMPLIANCE FINGERPRINT with VOC TEST', page1_text)
-            self.assertIn('VOC ANALYZER', page1_text)
+            self.assertIn('VOCA', page1_text)
 
             t0 = pdf.pages[0].extract_tables()[0]
             header = t0[0]
@@ -852,7 +852,7 @@ class TestSTURedesignFlow(unittest.TestCase):
             self.assertIn('pH Result', header[6])
             self.assertIn('Free Liquids', header[7])
             self.assertIn('VOC (ppm)', header[8])
-            self.assertIn('[CP1: GC | FP: Analyzer]', header[8])
+            self.assertIn('[CP1: GC | Recert/FP: VOCA]', header[8])
             self.assertIn('Treatment', header[9])
             self.assertIn('CP-1 Lab #', header[10])
 
