@@ -503,7 +503,8 @@ def upload_vpi():
     
     return redirect(url_for('stu_bp.stu_hub', view='inventory'))
 
-@stu_bp.route('/clear_stale_drums', methods=['POST'])
+@stu_bp.route('/clear_stale_drums', methods=['GET', 'POST'])
+@stu_bp.route('/stu/clear_stale_drums', methods=['GET', 'POST'])
 def clear_stale_drums():
     with closing(get_db_connection()) as conn:
         latest_date_row = conn.execute("SELECT MAX(import_date) FROM drum_inventory").fetchone()
