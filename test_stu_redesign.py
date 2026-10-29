@@ -773,9 +773,6 @@ class TestSTURedesignFlow(unittest.TestCase):
         self.assertEqual(fail_json['status'], 'success')
         self.assertEqual(fail_json['action'], 'FAIL')
 
-if __name__ == '__main__':
-    unittest.main()
-
     def test_clear_stale_drums(self):
         """Verify POST /clear_stale_drums purges containers from earlier upload dates and keeps only latest snapshot."""
         conn = original_connect(TEST_DB_PATH)
@@ -795,3 +792,6 @@ if __name__ == '__main__':
         self.assertNotIn('OLD-1', tracks)
         self.assertNotIn('OLD-DEL', tracks)
         conn.close()
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, send_file, jsonify, session
+from flask import Blueprint, render_template, request, redirect, url_for, send_file, jsonify, session, flash
 from datetime import date, datetime
 from contextlib import closing
 from io import BytesIO
@@ -511,6 +511,14 @@ def clear_stale_drums():
         if latest_date:
             res = conn.execute("DELETE FROM drum_inventory WHERE import_date != ? OR status = 'DELETED'", (latest_date,))
             conn.commit()
+            total_active = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE status != 'DELETED'").fetchone()[0]
+            session['vpi_import_summary'] = {
+                'total_imported': total_active,
+                'new_drums': 0,
+                'cleared_drums': res.rowcount,
+                'preserved_pipeline': 0,
+                'total_active': total_active
+            }
             flash(f"Successfully cleared {res.rowcount} stale/deleted containers from previous uploads (kept latest {latest_date} inventory).", "success")
         else:
             flash("No inventory records found to clean.", "info")
