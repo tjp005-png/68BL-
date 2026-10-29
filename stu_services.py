@@ -11,7 +11,7 @@ from reportlab.lib.pagesizes import letter, landscape
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Spacer, Paragraph
 from reportlab.lib.units import inch
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from pypdf import PdfWriter, PdfReader
 
 TARGET_ROUTING_CODE = "BL"
@@ -391,27 +391,85 @@ def parse_drum_labels_from_pdf(file_stream):
         print(f"Error parsing PDF: {e}")
         return []
 
+def _format_bench_sheet_test_tag(voc_trigger):
+    upper = str(voc_trigger).upper()
+    if "NEW" in upper or "CP1" in upper or "CP-1" in upper:
+        return "<font color=\"#B71C1C\"><b>CP-1 (GC Required)</b></font>"
+    elif "RECERT" in upper or "EXPIRED" in upper:
+        return "<font color=\"#B71C1C\"><b>Recert (GC Required)</b></font>"
+    elif "VOC" in upper:
+        return "<font color=\"#0D47A1\"><b>FP / VOC (Analyzer)</b></font>"
+    elif "FINGERPRINT" in upper:
+        return "Fingerprint"
+    return safe_xml(voc_trigger)
+
 def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
-    doc = SimpleDocTemplate(output_buffer, pagesize=landscape(letter), topMargin=0.5*inch, bottomMargin=0.5*inch, leftMargin=0.5*inch, rightMargin=0.5*inch)
+    doc = SimpleDocTemplate(
+        output_buffer,
+        pagesize=landscape(letter),
+        topMargin=0.45*inch,
+        bottomMargin=0.35*inch,
+        leftMargin=0.5*inch,
+        rightMargin=0.5*inch
+    )
     story = []
     styles = getSampleStyleSheet()
-    
-    # Lab Sheet correctly ignores Asbestos
-    sampled_drums = [d for d in picklist_data if d['is_sampled'] == "Yes"]
-    if not sampled_drums: return 
 
-    story.append(Spacer(1, 0.2*inch)) 
+    header_style = ParagraphStyle(
+        'SheetHeader',
+        parent=styles['Normal'],
+        fontName='Helvetica-Bold',
+        fontSize=8,
+        leading=9.5,
+        alignment=1, # TA_CENTER
+        textColor=colors.HexColor('#1E293B')
+    )
+
+    cell_style_center = ParagraphStyle(
+        'CellCenter',
+        parent=styles['Normal'],
+        fontName='Helvetica',
+        fontSize=8,
+        leading=9.5,
+        alignment=1,
+        textColor=colors.black
+    )
+
+    cell_style_bold = ParagraphStyle(
+        'CellBold',
+        parent=styles['Normal'],
+        fontName='Helvetica-Bold',
+        fontSize=8,
+        leading=9.5,
+        alignment=1,
+        textColor=colors.black
+    )
+
+    # Lab Sheet correctly ignores Asbestos (is_sampled == "Yes")
+    sampled_drums = [d for d in picklist_data if d.get('is_sampled') == "Yes"]
+    if not sampled_drums:
+        return
+
+    # Chemist signature table
     sig_data = [["Chemist's Name:", "________________________", "Time Testing Start:", "________________", "Time Finished:", "________________"]]
-    sig_table = Table(sig_data, colWidths=[1.3*inch, 2.5*inch, 1.4*inch, 1.8*inch, 1.2*inch, 1.8*inch])
-    sig_table.setStyle(TableStyle([('ALIGN', (0,0), (-1,-1), 'LEFT'), ('VALIGN', (0,0), (-1,-1), 'BOTTOM'), ('FONTNAME', (0,0), (-1,-1), 'Helvetica-Bold'), ('FONTSIZE', (0,0), (-1,-1), 10)]))
+    sig_table = Table(sig_data, colWidths=[1.2*inch, 2.5*inch, 1.4*inch, 1.8*inch, 1.2*inch, 1.9*inch])
+    sig_table.setStyle(TableStyle([
+        ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+        ('VALIGN', (0,0), (-1,-1), 'BOTTOM'),
+        ('FONTNAME', (0,0), (-1,-1), 'Helvetica-Bold'),
+        ('FONTSIZE', (0,0), (-1,-1), 9),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+    ]))
+    story.append(Spacer(1, 0.05*inch))
     story.append(sig_table)
-    story.append(Spacer(1, 0.3*inch))
+    story.append(Spacer(1, 0.10*inch))
 
     # Split drums into groups
     cp1_drums = []
     voc_fp_drums = []
     remaining_drums = []
-    
+
     for row in sampled_drums:
         trig = str(row.get('voc_testing_trigger', '')).upper()
         if "CP1" in trig or "RECERT" in trig or "NEW" in trig:
@@ -421,64 +479,92 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
         else:
             remaining_drums.append(row)
 
-    col_widths = [0.6*inch, 1.0*inch, 1.3*inch, 0.5*inch, 1.4*inch, 0.8*inch, 0.8*inch, 1.2*inch, 0.8*inch, 1.6*inch]
-    cp1_header = ["Sample #", "Drum ID", "Profile", "Code", "Tests Required", "FP Result", "pH Result", "VOC (ppm)", "Treatment", "Notes / CP1 Lab #"]
-    standard_header = ["Sample #", "Drum ID", "Profile", "Code", "Tests Required", "FP Result", "pH Result", "VOC (Pass/Fail)", "Treatment", "Notes"]
+    col_widths = [0.60*inch, 0.90*inch, 1.15*inch, 0.50*inch, 1.45*inch, 0.65*inch, 0.65*inch, 0.75*inch, 1.25*inch, 0.75*inch, 1.35*inch]
 
-    def build_group_table(drums_list, title_text, header_cols):
-        story.append(Paragraph(f"<b>{title_text}</b>", styles['h4']))
-        story.append(Spacer(1, 0.05*inch))
-        
-        table_data = [header_cols]
-        for row in drums_list:
-            voc_trigger = safe_xml(row.get('voc_testing_trigger', ''))
-            disp_profile = safe_xml(row.get('display_profile', row['profile']))
-            coding_notes = safe_xml(row.get('coding_notes', ''))
-            waste_code = safe_xml(row.get('waste_code', ''))
-            
-            if "VOC" in voc_trigger or "RECERT" in voc_trigger or "NEW" in voc_trigger:
-                test_para = Paragraph(f"<font color='red'><b>{voc_trigger}</b></font>", styles['Normal'])
-            else:
-                test_para = Paragraph(f"{voc_trigger}", styles['Normal'])
-                
-            notes_para = Paragraph(f"<i>{coding_notes}</i>", styles['Normal'])
+    table_data = [[
+        Paragraph('Sample #', header_style),
+        Paragraph('Drum ID', header_style),
+        Paragraph('Profile', header_style),
+        Paragraph('Code', header_style),
+        Paragraph('Tests Required', header_style),
+        Paragraph('FP Result', header_style),
+        Paragraph('pH Result', header_style),
+        Paragraph('Free Liquids<br/><font size="6.5" color="#475569">(Y/N)</font>', header_style),
+        Paragraph('VOC (ppm)<br/><font size="6.5" color="#475569">[CP1: GC | FP: Analyzer]</font>', header_style),
+        Paragraph('Treatment', header_style),
+        Paragraph('CP-1 Lab #', header_style)
+    ]]
+
+    t_style = [
+        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#E2E8F0')),
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#64748B')),
+        ('TOPPADDING', (0,0), (-1,0), 3),
+        ('BOTTOMPADDING', (0,0), (-1,0), 3),
+        ('LEFTPADDING', (0,0), (-1,-1), 2),
+        ('RIGHTPADDING', (0,0), (-1,-1), 2),
+    ]
+
+    current_row = 1
+
+    def append_section(drum_list, title_text, bg_color):
+        nonlocal current_row
+        if not drum_list:
+            return
+        divider_cells = [title_text] + [''] * 10
+        table_data.append(divider_cells)
+        t_style.append(('SPAN', (0, current_row), (-1, current_row)))
+        t_style.append(('BACKGROUND', (0, current_row), (-1, current_row), bg_color))
+        t_style.append(('TEXTCOLOR', (0, current_row), (-1, current_row), colors.white))
+        t_style.append(('FONTNAME', (0, current_row), (-1, current_row), 'Helvetica-Bold'))
+        t_style.append(('FONTSIZE', (0, current_row), (-1, current_row), 8.5))
+        t_style.append(('ALIGN', (0, current_row), (-1, current_row), 'LEFT'))
+        t_style.append(('LEFTPADDING', (0, current_row), (-1, current_row), 6))
+        t_style.append(('TOPPADDING', (0, current_row), (-1, current_row), 2.5))
+        t_style.append(('BOTTOMPADDING', (0, current_row), (-1, current_row), 2.5))
+        current_row += 1
+
+        for row in drum_list:
+            s_num = row.get('sample_num', '-')
+            d_id = safe_xml(row.get('drum_id', ''))
+            prof = safe_xml(row.get('display_profile', row.get('profile', '')))
+            code = safe_xml(row.get('waste_code', ''))
+            test_html = _format_bench_sheet_test_tag(row.get('voc_testing_trigger', ''))
+            cp1_val = safe_xml(row.get('cp1_lab_num', ''))
+
             table_data.append([
-                row.get('sample_num', '-'), 
-                row['drum_id'], 
-                disp_profile, 
-                waste_code, 
-                test_para, 
-                "", 
-                "", 
-                "", 
-                "", 
-                notes_para
+                Paragraph(s_num, cell_style_center),
+                Paragraph(d_id, cell_style_bold),
+                Paragraph(prof, cell_style_center),
+                Paragraph(code, cell_style_center),
+                Paragraph(test_html, cell_style_center),
+                '',
+                '',
+                '',
+                '',
+                '',
+                Paragraph(cp1_val, cell_style_center) if cp1_val else ''
             ])
-            
-        t = Table(table_data, colWidths=col_widths, repeatRows=1)
-        t.setStyle(TableStyle([
-            ('TEXTCOLOR', (0,0), (-1,0), colors.black), ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'), ('FONTNAME', (0,0), (-1,0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0,0), (-1,0), 9), ('GRID', (0,0), (-1,-1), 1, colors.black),
-            ('BACKGROUND', (0,0), (-1,0), colors.lightgrey), ('BOTTOMPADDING', (0,0), (-1,-1), 8),
-            ('TOPPADDING', (0,0), (-1,-1), 8),
-        ]))
-        story.append(t)
-        story.append(Spacer(1, 0.25*inch))
+            t_style.append(('TOPPADDING', (0, current_row), (-1, current_row), 3))
+            t_style.append(('BOTTOMPADDING', (0, current_row), (-1, current_row), 3))
+            current_row += 1
 
-    if cp1_drums:
-        build_group_table(cp1_drums, "1. NEW PROFILE & RECERTIFICATION (CP1 / RECERT VOC TESTS REQUIRED)", cp1_header)
-    if voc_fp_drums:
-        build_group_table(voc_fp_drums, "2. COMPLIANCE FINGERPRINT with VOC TEST (1-in-10 Rule)", standard_header)
-    if remaining_drums:
-        build_group_table(remaining_drums, "3. STANDARD FINGERPRINT ONLY (No VOC Required)", standard_header)
+    append_section(cp1_drums, '1. NEW PROFILE & RECERTIFICATION (CP-1 / RECERT VOC TESTS - GC REQUIRED)', colors.HexColor('#991B1B'))
+    append_section(voc_fp_drums, '2. COMPLIANCE FINGERPRINT with VOC TEST (1-in-10 Rule - VOC ANALYZER)', colors.HexColor('#1E3A8A'))
+    append_section(remaining_drums, '3. STANDARD FINGERPRINT ONLY (No VOC Required)', colors.HexColor('#374151'))
+
+    main_table = Table(table_data, colWidths=col_widths, repeatRows=1)
+    main_table.setStyle(TableStyle(t_style))
+    story.append(main_table)
 
     def on_page(canvas, doc):
         canvas.saveState()
-        canvas.setFont("Helvetica-Bold", 16)
-        canvas.drawCentredString(landscape(letter)[0]/2, landscape(letter)[1]-0.5*inch, f"Lab Bench Sheet - {job_name}")
-        canvas.setFont("Helvetica", 10)
-        canvas.drawString(0.5*inch, landscape(letter)[1]-0.5*inch, f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+        canvas.setFont('Helvetica-Bold', 13)
+        canvas.drawCentredString(landscape(letter)[0]/2, landscape(letter)[1]-0.35*inch, f'Lab Bench Sheet - {job_name}')
+        canvas.setFont('Helvetica', 8.5)
+        canvas.drawString(0.5*inch, landscape(letter)[1]-0.35*inch, f'Generated: {datetime.now().strftime("%Y-%m-%d %H:%M")}')
+        canvas.drawRightString(landscape(letter)[0]-0.5*inch, landscape(letter)[1]-0.35*inch, f'Page {canvas._pageNumber}')
         canvas.restoreState()
 
     doc.build(story, onFirstPage=on_page, onLaterPages=on_page)

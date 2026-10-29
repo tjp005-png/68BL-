@@ -793,5 +793,71 @@ class TestSTURedesignFlow(unittest.TestCase):
         self.assertNotIn('OLD-DEL', tracks)
         conn.close()
 
+
+    def test_create_lab_sheet_pdf_redesign(self):
+        """Verify lab bench sheet PDF redesign: compact layout, free liquids col, VOC GC/Analyzer distinction, dedicated CP1 lab col, unified table."""
+        import io
+        import pdfplumber
+        import stu_services
+
+        sample_drums = []
+        for i in range(1, 37):
+            if i in (1, 4, 8):
+                trig = 'EXPIRED PROFILE RECERT / VOC (CP: ________)'
+            elif i in (7, 12, 18, 21):
+                trig = 'NEW PROFILE CP1 / VOC (CP: ________)'
+            elif i == 14:
+                trig = 'FingerPrint'
+            else:
+                trig = 'Fingerprint / VOC Test'
+
+            sample_drums.append({
+                'sample_num': f'#{i}',
+                'drum_id': f'A00X{i:04d}',
+                'profile': f'PROF-{i}',
+                'display_profile': f'PROF-{i}',
+                'waste_code': 'CNO',
+                'voc_testing_trigger': trig,
+                'is_sampled': 'Yes'
+            })
+
+        out = io.BytesIO()
+        stu_services.create_lab_sheet_pdf(out, 'W28602', sample_drums)
+        out.seek(0)
+
+        pdf_bytes = out.getvalue()
+        self.assertGreater(len(pdf_bytes), 1000)
+
+        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+            # 36 drums must easily fit within 2 pages
+            self.assertLessEqual(len(pdf.pages), 2)
+
+            page1_text = pdf.pages[0].extract_text()
+            self.assertIn('Lab Bench Sheet - W28602', page1_text)
+            self.assertIn("Chemist's Name:", page1_text)
+            self.assertIn('NEW PROFILE & RECERTIFICATION', page1_text)
+            self.assertIn('GC REQUIRED', page1_text)
+            self.assertIn('COMPLIANCE FINGERPRINT with VOC TEST', page1_text)
+            self.assertIn('VOC ANALYZER', page1_text)
+
+            t0 = pdf.pages[0].extract_tables()[0]
+            header = t0[0]
+            self.assertEqual(len(header), 11)
+            self.assertIn('Sample #', header[0])
+            self.assertIn('Drum ID', header[1])
+            self.assertIn('Profile', header[2])
+            self.assertIn('Code', header[3])
+            self.assertIn('Tests Required', header[4])
+            self.assertIn('FP Result', header[5])
+            self.assertIn('pH Result', header[6])
+            self.assertIn('Free Liquids', header[7])
+            self.assertIn('VOC (ppm)', header[8])
+            self.assertIn('[CP1: GC | FP: Analyzer]', header[8])
+            self.assertIn('Treatment', header[9])
+            self.assertIn('CP-1 Lab #', header[10])
+
+            for col in header:
+                self.assertNotIn('Notes', str(col))
+
 if __name__ == '__main__':
     unittest.main()
