@@ -353,11 +353,9 @@ class TestSTURedesignFlow(unittest.TestCase):
         self.assertEqual(row_new['status'], 'FINAL CODED')
         self.assertEqual(row_new['last_scan_date'], scan_date_4_days_ago)
 
-        # The pending sampling drum DRUM-PENDING (which was not in CSV, but received recently) should be preserved
+        # By default (preserve_pipeline=False), drums omitted from VPI are cleared out (coding situation not live yet)
         row_pending = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'DRUM-PENDING'").fetchone()
-        self.assertIsNotNone(row_pending)
-        self.assertEqual(row_pending['process_type'], 'PENDING SAMPLING')
-        self.assertEqual(row_pending['status'], 'PLANT RECEIVED')
+        self.assertIsNone(row_pending, "Omitted drum must be cleared out by default")
 
         # Verify that DRUM-HEAVY-BULK was excluded (since weight > 5000 and not put pile)
         row_heavy_bulk = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'DRUM-HEAVY-BULK'").fetchone()
@@ -503,13 +501,15 @@ class TestSTURedesignFlow(unittest.TestCase):
             "DRUM-NEW,direct land haz,450.0,6.5,P-STU-TEST,5.0,DM,Area-51,06/15/2026\n"
         )
         import io
+        # Verify that upload_vpi preserves a MISSING drum when preserve_pipeline='1' is explicitly set
         data_upload = {
-            'vpi_file': (io.BytesIO(csv_data.encode('utf-8')), 'test_vpi.csv')
+            'vpi_file': (io.BytesIO(csv_data.encode('utf-8')), 'test_vpi.csv'),
+            'preserve_pipeline': '1'
         }
         res_upload = self.client.post('/upload_vpi', data=data_upload, content_type='multipart/form-data')
         self.assertEqual(res_upload.status_code, 302)
 
-        # The MISSING drum should still be in the database
+        # The MISSING drum should still be in the database when pipeline preservation is enabled
         conn = original_connect(TEST_DB_PATH)
         row_preserved = conn.execute("SELECT status FROM drum_inventory WHERE track_no = 'DRUM-UPDATE-TEST'").fetchone()
         self.assertIsNotNone(row_preserved)
@@ -775,3 +775,23 @@ class TestSTURedesignFlow(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+    def test_clear_stale_drums(self):
+        """Verify POST /clear_stale_drums purges containers from earlier upload dates and keeps only latest snapshot."""
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status) VALUES ('OLD-1', 'PROF', 'HAZ', 100, 7, 10, 0, 0, '2026-10-20', 'FINAL CODED')")
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status) VALUES ('OLD-DEL', 'PROF', 'HAZ', 100, 7, 10, 0, 0, '2026-10-29', 'DELETED')")
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status) VALUES ('NEW-1', 'PROF', 'HAZ', 100, 7, 10, 0, 0, '2026-10-29', 'FINAL CODED')")
+        conn.commit()
+        conn.close()
+
+        res = self.client.post('/clear_stale_drums')
+        self.assertEqual(res.status_code, 302)
+
+        conn = original_connect(TEST_DB_PATH)
+        rows = conn.execute("SELECT track_no FROM drum_inventory").fetchall()
+        tracks = [r[0] for r in rows]
+        self.assertIn('NEW-1', tracks)
+        self.assertNotIn('OLD-1', tracks)
+        self.assertNotIn('OLD-DEL', tracks)
+        conn.close()

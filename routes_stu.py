@@ -407,8 +407,9 @@ def upload_vpi():
             cleaned_data = list(zip(df['Track No'], df['Inb Prof'], df['Process Type'], df['Weight'], df['pH'], df['Age'], df['voc_ppm'], df['voc_weight'], [date.today().isoformat()]*len(df), statuses, df['location'], df['last_scan_date']))
             conn.executemany("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", cleaned_data)
             
-            # Re-apply preserved statuses and re-insert missing ones (if active in pipeline)
+            # Re-apply preserved statuses for containers present in the uploaded feed
             imported_tracks_upper = {str(t).strip().upper() for t in df['Track No']}
+            preserve_pipeline = request.form.get('preserve_pipeline') == '1'
             
             for track_upper, p in existing_map.items():
                 if track_upper in imported_tracks_upper:
@@ -446,17 +447,17 @@ def upload_vpi():
                         conn.execute("""
                             UPDATE drum_inventory SET status = 'DELETED' WHERE TRIM(UPPER(track_no)) = ?
                         """, (track_upper,))
-                else:
-                    # Drum was NOT in the newly uploaded VPI feed
+                elif preserve_pipeline:
+                    # Drum was NOT in the newly uploaded VPI feed, but user explicitly enabled pipeline preservation
                     job_id = p.get('job_id')
                     status_val = p.get('status')
+                    if status_val == 'DELETED':
+                        continue  # Never resurrect deleted containers
                     is_pending_sampling = str(p.get('process_type', '')).strip().upper() == 'PENDING SAMPLING'
                     is_active_pipeline = bool(is_pending_sampling or (job_id and job_id in active_job_ids))
                     is_flagged_status = status_val in ('MISSING', 'RESAMPLE')
                     
-                    # Only preserve drums that are:
-                    # 1. Part of an active sampling pipeline load (pending lab/WIN coding)
-                    # 2. Explicitly flagged as MISSING or RESAMPLE by operators
+                    # Only preserve drums that are part of an active sampling pipeline load or flagged MISSING/RESAMPLE
                     if is_active_pipeline or is_flagged_status:
                         loc_val = p.get('location')
                         final_status = status_val if status_val is not None else 'PLANT RECEIVED'
@@ -475,15 +476,23 @@ def upload_vpi():
 
             # Store import summary metrics in session for the UI banner
             new_tracks_count = len(imported_tracks_upper - existing_tracks_upper)
-            preserved_count = len([t for t in existing_tracks_upper if t not in imported_tracks_upper and (
-                str(existing_map[t].get('process_type', '')).strip().upper() == 'PENDING SAMPLING' or
-                existing_map[t].get('status') in ('MISSING', 'RESAMPLE') or
-                (existing_map[t].get('job_id') and existing_map[t].get('job_id') in active_job_ids)
-            )])
+            cleared_count = len(existing_tracks_upper - imported_tracks_upper)
+            preserved_count = 0
+            if preserve_pipeline:
+                preserved_count = len([t for t in existing_tracks_upper if t not in imported_tracks_upper and (
+                    existing_map[t].get('status') != 'DELETED' and (
+                        str(existing_map[t].get('process_type', '')).strip().upper() == 'PENDING SAMPLING' or
+                        existing_map[t].get('status') in ('MISSING', 'RESAMPLE') or
+                        (existing_map[t].get('job_id') and existing_map[t].get('job_id') in active_job_ids)
+                    )
+                )])
+                cleared_count = max(0, cleared_count - preserved_count)
+
             total_active = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE status != 'DELETED'").fetchone()[0]
             session['vpi_import_summary'] = {
                 'total_imported': len(df),
                 'new_drums': new_tracks_count,
+                'cleared_drums': cleared_count,
                 'preserved_pipeline': preserved_count,
                 'total_active': total_active
             }
@@ -492,6 +501,19 @@ def upload_vpi():
     except Exception as e: 
         return f"Critical Error processing file: {e}", 500
     
+    return redirect(url_for('stu_bp.stu_hub', view='inventory'))
+
+@stu_bp.route('/clear_stale_drums', methods=['POST'])
+def clear_stale_drums():
+    with closing(get_db_connection()) as conn:
+        latest_date_row = conn.execute("SELECT MAX(import_date) FROM drum_inventory").fetchone()
+        latest_date = latest_date_row[0] if latest_date_row else None
+        if latest_date:
+            res = conn.execute("DELETE FROM drum_inventory WHERE import_date != ? OR status = 'DELETED'", (latest_date,))
+            conn.commit()
+            flash(f"Successfully cleared {res.rowcount} stale/deleted containers from previous uploads (kept latest {latest_date} inventory).", "success")
+        else:
+            flash("No inventory records found to clean.", "info")
     return redirect(url_for('stu_bp.stu_hub', view='inventory'))
 
 @stu_bp.route('/export_stu', methods=['POST'])
