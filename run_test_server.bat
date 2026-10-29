@@ -24,6 +24,7 @@ if not exist "test_database.db" (
     goto do_pull
 ) else (
     echo [1/3] Using existing test database: test_database.db
+    echo       (Run with --pull to refresh from live database)
     goto db_done
 )
 
@@ -50,7 +51,7 @@ for /f "tokens=5" %%a in ('netstat -aon 2^>nul ^| findstr ":5002" ^| findstr "LI
     )
 )
 
-:: Find local IPv4 address for iPad access
+:: Find local IPv4 address
 set "LOCAL_IP="
 for /f "tokens=4" %%a in ('route print 0.0.0.0 2^>nul ^| findstr "\<0.0.0.0\>"') do (
     if not defined LOCAL_IP set "LOCAL_IP=%%a"
@@ -65,9 +66,9 @@ echo       * Local IP:  %LOCAL_IP%
 )
 echo.
 echo [3/3] Starting Test Server:
-echo       * Desktop Access: http://localhost:5002/chemist/drums
+echo       * Desktop Access: http://localhost:5002
 if defined LOCAL_IP (
-echo       * iPad Access:    http://%LOCAL_IP%:5002/chemist/drums
+echo       * Network Access: http://%LOCAL_IP%:5002
 )
 echo.
 echo       Press Ctrl+C in this window to stop the test server.
