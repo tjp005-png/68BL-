@@ -353,11 +353,9 @@ class TestSTURedesignFlow(unittest.TestCase):
         self.assertEqual(row_new['status'], 'FINAL CODED')
         self.assertEqual(row_new['last_scan_date'], scan_date_4_days_ago)
 
-        # The pending sampling drum DRUM-PENDING (which was not in CSV, but received recently) should be preserved
+        # By default (preserve_pipeline=False), drums omitted from VPI are cleared out (coding situation not live yet)
         row_pending = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'DRUM-PENDING'").fetchone()
-        self.assertIsNotNone(row_pending)
-        self.assertEqual(row_pending['process_type'], 'PENDING SAMPLING')
-        self.assertEqual(row_pending['status'], 'PLANT RECEIVED')
+        self.assertIsNone(row_pending, "Omitted drum must be cleared out by default")
 
         # Verify that DRUM-HEAVY-BULK was excluded (since weight > 5000 and not put pile)
         row_heavy_bulk = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'DRUM-HEAVY-BULK'").fetchone()
@@ -503,13 +501,15 @@ class TestSTURedesignFlow(unittest.TestCase):
             "DRUM-NEW,direct land haz,450.0,6.5,P-STU-TEST,5.0,DM,Area-51,06/15/2026\n"
         )
         import io
+        # Verify that upload_vpi preserves a MISSING drum when preserve_pipeline='1' is explicitly set
         data_upload = {
-            'vpi_file': (io.BytesIO(csv_data.encode('utf-8')), 'test_vpi.csv')
+            'vpi_file': (io.BytesIO(csv_data.encode('utf-8')), 'test_vpi.csv'),
+            'preserve_pipeline': '1'
         }
         res_upload = self.client.post('/upload_vpi', data=data_upload, content_type='multipart/form-data')
         self.assertEqual(res_upload.status_code, 302)
 
-        # The MISSING drum should still be in the database
+        # The MISSING drum should still be in the database when pipeline preservation is enabled
         conn = original_connect(TEST_DB_PATH)
         row_preserved = conn.execute("SELECT status FROM drum_inventory WHERE track_no = 'DRUM-UPDATE-TEST'").fetchone()
         self.assertIsNotNone(row_preserved)
@@ -772,6 +772,92 @@ class TestSTURedesignFlow(unittest.TestCase):
         fail_json = fail_res.get_json()
         self.assertEqual(fail_json['status'], 'success')
         self.assertEqual(fail_json['action'], 'FAIL')
+
+    def test_clear_stale_drums(self):
+        """Verify POST /clear_stale_drums purges containers from earlier upload dates and keeps only latest snapshot."""
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status) VALUES ('OLD-1', 'PROF', 'HAZ', 100, 7, 10, 0, 0, '2026-10-20', 'FINAL CODED')")
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status) VALUES ('OLD-DEL', 'PROF', 'HAZ', 100, 7, 10, 0, 0, '2026-10-29', 'DELETED')")
+        conn.execute("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status) VALUES ('NEW-1', 'PROF', 'HAZ', 100, 7, 10, 0, 0, '2026-10-29', 'FINAL CODED')")
+        conn.commit()
+        conn.close()
+
+        res = self.client.post('/clear_stale_drums')
+        self.assertEqual(res.status_code, 302)
+
+        conn = original_connect(TEST_DB_PATH)
+        rows = conn.execute("SELECT track_no FROM drum_inventory").fetchall()
+        tracks = [r[0] for r in rows]
+        self.assertIn('NEW-1', tracks)
+        self.assertNotIn('OLD-1', tracks)
+        self.assertNotIn('OLD-DEL', tracks)
+        conn.close()
+
+
+    def test_create_lab_sheet_pdf_redesign(self):
+        """Verify lab bench sheet PDF redesign: compact layout, free liquids col, VOC GC/Analyzer distinction, dedicated CP1 lab col, unified table."""
+        import io
+        import pdfplumber
+        import stu_services
+
+        sample_drums = []
+        for i in range(1, 37):
+            if i in (1, 4, 8):
+                trig = 'EXPIRED PROFILE RECERT / VOC (CP: ________)'
+            elif i in (7, 12, 18, 21):
+                trig = 'NEW PROFILE CP1 / VOC (CP: ________)'
+            elif i == 14:
+                trig = 'FingerPrint'
+            else:
+                trig = 'Fingerprint / VOC Test'
+
+            sample_drums.append({
+                'sample_num': f'#{i}',
+                'drum_id': f'A00X{i:04d}',
+                'profile': f'PROF-{i}',
+                'display_profile': f'PROF-{i}',
+                'waste_code': 'CNO',
+                'voc_testing_trigger': trig,
+                'is_sampled': 'Yes'
+            })
+
+        out = io.BytesIO()
+        stu_services.create_lab_sheet_pdf(out, 'W28602', sample_drums)
+        out.seek(0)
+
+        pdf_bytes = out.getvalue()
+        self.assertGreater(len(pdf_bytes), 1000)
+
+        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+            # 36 drums must easily fit within 2 pages
+            self.assertLessEqual(len(pdf.pages), 2)
+
+            page1_text = pdf.pages[0].extract_text()
+            self.assertIn('Lab Bench Sheet - W28602', page1_text)
+            self.assertIn("Chemist's Name:", page1_text)
+            self.assertIn('NEW PROFILE & RECERTIFICATION', page1_text)
+            self.assertIn('GC REQUIRED', page1_text)
+            self.assertIn('COMPLIANCE FINGERPRINT with VOC TEST', page1_text)
+            self.assertIn('VOCA', page1_text)
+
+            t0 = pdf.pages[0].extract_tables()[0]
+            header = t0[0]
+            self.assertEqual(len(header), 11)
+            self.assertIn('Sample #', header[0])
+            self.assertIn('Drum ID', header[1])
+            self.assertIn('Profile', header[2])
+            self.assertIn('Code', header[3])
+            self.assertIn('Tests Required', header[4])
+            self.assertIn('FP Result', header[5])
+            self.assertIn('pH Result', header[6])
+            self.assertIn('Free Liquids', header[7])
+            self.assertIn('VOC (ppm)', header[8])
+            self.assertIn('[CP1: GC | Recert/FP: VOCA]', header[8])
+            self.assertIn('Treatment', header[9])
+            self.assertIn('CP-1 Lab #', header[10])
+
+            for col in header:
+                self.assertNotIn('Notes', str(col))
 
 if __name__ == '__main__':
     unittest.main()

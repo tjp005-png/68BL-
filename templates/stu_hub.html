@@ -370,7 +370,12 @@
                         <strong>VPI Import Summary:</strong>
                         <span class="badge bg-dark ms-1">{{ vpi_summary.total_imported }} Total in WIN File</span>
                         <span class="badge bg-primary ms-1">+{{ vpi_summary.new_drums }} New Containers</span>
+                        {% if vpi_summary.cleared_drums %}
+                        <span class="badge bg-secondary ms-1">-{{ vpi_summary.cleared_drums }} Old Containers Cleared</span>
+                        {% endif %}
+                        {% if vpi_summary.preserved_pipeline %}
                         <span class="badge bg-warning text-dark ms-1">{{ vpi_summary.preserved_pipeline }} Active Pipeline Preserved</span>
+                        {% endif %}
                         <span class="badge bg-success ms-1">{{ vpi_summary.total_active }} Total Active in Yard</span>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
@@ -385,6 +390,9 @@
                                 <form action="/upload_vpi" method="POST" enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
                                     <input class="form-control form-control-sm border-secondary" style="max-width: 250px;" type="file" name="vpi_file" accept=".csv, .xlsx, .xls" required>
                                     <button type="submit" class="btn btn-sm text-white fw-bold shadow-sm" style="background-color: #495057;">📁 Upload Daily VPI</button>
+                                </form>
+                                <form action="/clear_stale_drums" method="POST" class="d-inline" onsubmit="return confirm('Clear leftover containers from previous uploads and synchronize strictly to the latest VPI inventory?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold shadow-sm" title="Remove old containers not in latest VPI upload">🧹 Purge Stale Drums</button>
                                 </form>
                                 <a href="/stu/audit_trail" target="_blank" class="btn btn-sm btn-outline-dark fw-bold shadow-sm">📜 Put Pile Audit Trail</a>
                             </div>
