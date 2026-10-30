@@ -87,7 +87,7 @@
 
             /* Omit Scheduled-vs-Received tracking pills & restore compact Loads header on print */
             .sched-recv-pill, .sched-recv-meter { display: none !important; }
-            .schedule-sidebar, .schedule-sidebar-docked, .offcanvas, .btn-crimson, #topCommandBar, #topTelemetryRibbon { display: none !important; }
+            .schedule-sidebar, .schedule-sidebar-docked, .offcanvas, #addScheduleOffcanvas, .btn-crimson, #topCommandBar, #topTelemetryRibbon { display: none !important; }
             .schedule-app-container, .schedule-main { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; display: block !important; }
             .col-loads-header { min-width: 0 !important; width: 65px !important; }
         }
@@ -191,6 +191,33 @@
             justify-content: space-between;
             user-select: none;
         }
+        /* Add Schedule Offcanvas & Pinned Side Panel */
+        #addScheduleOffcanvas {
+            width: 380px !important;
+            background-color: #FFFFFF !important;
+        }
+        #addScheduleOffcanvas.is-pinned {
+            position: static !important;
+            transform: none !important;
+            visibility: visible !important;
+            width: 360px !important;
+            min-width: 360px !important;
+            max-width: 360px !important;
+            flex-shrink: 0 !important;
+            height: auto !important;
+            min-height: 100vh !important;
+            border-left: 1px solid #D1D5DB !important;
+            box-shadow: -2px 0 10px rgba(0,0,0,0.06) !important;
+            z-index: 10 !important;
+            background-color: #FFFFFF !important;
+            transition: none !important;
+        }
+        #addScheduleOffcanvas.is-pinned .offcanvas-header {
+            position: sticky;
+            top: 0;
+            z-index: 15;
+        }
+
         /* Pop-Out Offcanvas Drawer */
         #scheduleNavOffcanvas {
             width: 280px !important;
@@ -519,7 +546,7 @@
                             </button>
 
                             <!-- Primary Crimson CTA: Open Add Schedule Offcanvas -->
-                            <button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1.5 shadow-sm d-flex align-items-center gap-1.5" data-bs-toggle="offcanvas" data-bs-target="#addScheduleOffcanvas" aria-controls="addScheduleOffcanvas">
+                            <button type="button" id="btnOpenScheduleAdd" class="btn btn-crimson btn-sm fw-bold px-3 py-1.5 shadow-sm d-flex align-items-center gap-1.5" onclick="handleAddScheduleBtnClick()" title="Schedule a new inbound load">
                                 <span>+</span> Schedule Load
                             </button>
                         </div>
@@ -1087,183 +1114,85 @@
             </div>
         </div> <!-- End #tonnageBudgetPanel -->
 
-        </main>
-    </div> <!-- End .schedule-app-container -->
+                </main>
 
-    <!-- Add Schedule Offcanvas (Slide-Over Drawer) -->
-    <div class="offcanvas offcanvas-end shadow-lg d-print-none" tabindex="-1" id="addScheduleOffcanvas" aria-labelledby="addScheduleOffcanvasLabel" style="width: 380px;">
-        <div class="offcanvas-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232832 100%); border-bottom: 2px solid #970000;">
-            <div class="d-flex align-items-center gap-2">
-                <span class="fs-5">📋</span>
-                <div>
-                    <h5 class="offcanvas-title fw-bold mb-0" id="addScheduleOffcanvasLabel" style="font-size: 0.95rem;">Schedule Inbound Load</h5>
-                    <small class="text-light opacity-75" style="font-size: 0.72rem;">Clean Harbors 68BL &bull; Scale House</small>
-                </div>
-            </div>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-        </div>
-        <div class="offcanvas-body p-3">
-            <form id="addScheduleForm" action="/add_schedule" method="POST">
-                            
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Select Dates</label>
-                                <input type="text" id="multiDateSelector" name="selected_dates" class="form-control border-secondary fw-bold bg-white" placeholder="Click to select days..." required readonly>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Profile #</label>
-                                <select id="profile_number" name="profile_number" placeholder="Search Master Profiles..." required></select>
-                            </div>
-
-                            <div class="row mb-3">
-                                <div class="col-6">
-                                    <label class="form-label text-muted small fw-bold mb-1">Loads</label>
-                                    <input type="number" class="form-control border-secondary px-2" id="load_count" name="load_count" value="1" min="1" required>
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label text-muted small fw-bold mb-1">VOC</label>
-                                    <input type="text" class="form-control border-secondary px-2 bg-light" id="voc_level" name="voc_level" readonly tabindex="-1">
-                                </div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Generator</label>
-                                <input type="text" class="form-control border-secondary bg-light" id="generator" name="generator" required readonly tabindex="-1">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Requestor</label>
-                                <input type="text" class="form-control border-secondary" name="waste_type">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Sales Order</label>
-                                <input type="text" class="form-control border-secondary" name="sales_order">
-                            </div>
-                            <div class="row mb-3">
-                                <div class="col-6">
-                                    <label class="form-label text-muted small fw-bold mb-1">WIN Code</label>
-                                    <input type="text" class="form-control border-secondary bg-light" id="routing_code" name="routing_code" readonly tabindex="-1">
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label text-muted small fw-bold mb-1">Initials</label>
-                                    <input type="text" class="form-control border-secondary text-uppercase" name="scheduler_initials" required>
-                                </div>
-                            </div>
-                            <div class="mb-4">
-                                <label class="form-label text-muted small fw-bold mb-1">Special Notes / Flags</label>
-                                <textarea class="form-control border-secondary" id="special_notes" name="special_notes" rows="2"></textarea>
-                            </div>
-                            <!-- Live Budget Warning Alert Banner -->
-                            <div id="addScheduleBudgetAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
-                            <button type="submit" class="btn text-white w-100 fw-bold shadow-sm py-2" style="background-color: #3860b2;">Add to Schedule</button>
-                        </form>
-        </div>
-    </div>
-
-
-        <!-- Assign / Edit Profile Bucket Modal -->
-        <div class="modal fade" id="assignBucketModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog">
-                <div class="modal-content shadow border-0">
-                    <div class="modal-header text-white" style="background-color: #00126b;">
-                        <h5 class="modal-title fw-bold">🏷️ Configure Profile Tonnage & Bucket</h5>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                    </div>
-                    <div class="modal-body p-4">
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold text-muted">Profile Number</label>
-                            <input type="text" id="assignModalProfile" class="form-control fw-bold bg-light" readonly>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold text-muted">Customer / Generator Label</label>
-                            <input type="text" id="assignModalCustomer" class="form-control">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold text-muted">Target Budget Group / Pool</label>
-                            <select id="assignModalGroup" class="form-select fw-semibold">
-                                <!-- Populated dynamically -->
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold text-muted">Est. Tons per Scheduled Load</label>
-                            <div class="input-group">
-                                <input type="number" step="0.5" id="assignModalEstTons" class="form-control fw-bold" value="20.0">
-                                <span class="input-group-text">Tons / Load</span>
-                            </div>
-                            <small class="text-muted">Used to estimate future daily tonnage: (Scheduled Loads × Est Tons).</small>
-                        </div>
-                    </div>
-                    <div class="modal-footer bg-light">
-                        <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
-                        <button type="button" class="btn btn-primary fw-bold px-4" onclick="saveProfileBucketAssignment()">Save Changes</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Manual Cell Override Modal -->
-        <div class="modal fade" id="cellOverrideModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-sm">
-                <div class="modal-content shadow border-0">
-                    <div class="modal-header bg-dark text-white py-2">
-                        <h6 class="modal-title fw-bold mb-0">✏️ Set Manual Cell Override</h6>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                    </div>
-                    <div class="modal-body p-3">
-                        <div class="small fw-bold text-muted mb-1" id="overrideModalProfDate"></div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold text-muted">Override Tonnage</label>
-                            <input type="number" step="0.01" id="overrideModalValue" class="form-control form-control-sm fw-bold">
-                            <small class="text-muted">Leave empty to revert to auto-calculated.</small>
-                        </div>
-                        <div class="mb-2">
-                            <label class="form-label small fw-bold text-muted">Notes / Reason</label>
-                            <input type="text" id="overrideModalNotes" class="form-control form-control-sm" placeholder="e.g. Adjusted scale ticket">
-                        </div>
-                    </div>
-                    <div class="modal-footer bg-light py-2">
-                        <button type="button" class="btn btn-xs btn-outline-danger me-auto" onclick="clearCurrentCellOverride()">Revert Auto</button>
-                        <button type="button" class="btn btn-sm btn-primary fw-bold px-3" onclick="saveCurrentCellOverride()">Save</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-    <!-- Master Profile Details Modal -->
-    <div class="modal fade d-print-none" id="masterProfileDetailsModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow">
-                <div class="modal-header text-white" style="background-color: #00126b;">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="fs-4">📑</span>
-                        <div>
-                            <h5 class="modal-title fw-bold mb-0" id="mpmProfileNumber">Profile Details</h5>
-                            <small class="text-white-50" id="mpmGeneratorSubtitle">Generator Name</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body p-4" id="mpmModalBody">
-                    <div class="text-center py-4">
-                        <div class="spinner-border text-primary" role="status"></div>
-                        <p class="text-muted mt-2">Loading profile details...</p>
-                    </div>
-                </div>
-                <div class="modal-footer bg-light d-flex justify-content-between">
+        <!-- 3. ADD SCHEDULE FORM (Slide-Over Drawer or Pinned Side Panel) -->
+        <div class="offcanvas offcanvas-end shadow-lg d-print-none" tabindex="-1" id="addScheduleOffcanvas" aria-labelledby="addScheduleOffcanvasLabel">
+            <div class="offcanvas-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232832 100%); border-bottom: 2px solid #970000;">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fs-5">📋</span>
                     <div>
-                        <a id="mpmApprovalsLink" href="#" target="_blank" class="btn btn-sm btn-outline-dark fw-bold me-1">🔗 Open in Approvals Hub</a>
-                        <a id="mpmWviBtn" href="#" class="btn btn-sm btn-outline-secondary fw-bold">📥 Download WVI</a>
-                    </div>
-                    <div>
-                        <button type="button" class="btn btn-sm btn-secondary fw-bold me-1" data-bs-dismiss="modal">Close</button>
-                        <button type="button" id="mpmScheduleBtn" class="btn btn-sm btn-primary fw-bold">➕ Add to Schedule</button>
+                        <h5 class="offcanvas-title fw-bold mb-0" id="addScheduleOffcanvasLabel" style="font-size: 0.95rem;">Schedule Inbound Load</h5>
+                        <small class="text-light opacity-75" style="font-size: 0.72rem;">Clean Harbors 68BL &bull; Scale House</small>
                     </div>
                 </div>
+                <div class="d-flex align-items-center gap-1.5">
+                    <button type="button" id="btnAddFormPin" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="toggleAddFormPin(true)" title="Pin form to the right side of the screen">
+                        📌 Pin
+                    </button>
+                    <button type="button" id="btnAddFormUnpin" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold d-none" style="font-size: 0.72rem;" onclick="toggleAddFormPin(false)" title="Unpin form back to slide-out drawer">
+                        ✕ Unpin
+                    </button>
+                    <button type="button" id="btnAddFormClose" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="offcanvas-body p-3">
+                <form id="addScheduleForm" action="/add_schedule" method="POST">
+                                
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small fw-bold mb-1">Select Dates</label>
+                                    <input type="text" id="multiDateSelector" name="selected_dates" class="form-control border-secondary fw-bold bg-white" placeholder="Click to select days..." required readonly>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small fw-bold mb-1">Profile #</label>
+                                    <select id="profile_number" name="profile_number" placeholder="Search Master Profiles..." required></select>
+                                </div>
+
+                                <div class="row mb-3">
+                                    <div class="col-6">
+                                        <label class="form-label text-muted small fw-bold mb-1">Loads</label>
+                                        <input type="number" class="form-control border-secondary px-2" id="load_count" name="load_count" value="1" min="1" required>
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label text-muted small fw-bold mb-1">VOC</label>
+                                        <input type="text" class="form-control border-secondary px-2 bg-light" id="voc_level" name="voc_level" readonly tabindex="-1">
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small fw-bold mb-1">Generator</label>
+                                    <input type="text" class="form-control border-secondary bg-light" id="generator" name="generator" required readonly tabindex="-1">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small fw-bold mb-1">Requestor</label>
+                                    <input type="text" class="form-control border-secondary" name="waste_type">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small fw-bold mb-1">Sales Order</label>
+                                    <input type="text" class="form-control border-secondary" name="sales_order">
+                                </div>
+                                <div class="row mb-3">
+                                    <div class="col-6">
+                                        <label class="form-label text-muted small fw-bold mb-1">WIN Code</label>
+                                        <input type="text" class="form-control border-secondary bg-light" id="routing_code" name="routing_code" readonly tabindex="-1">
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label text-muted small fw-bold mb-1">Initials</label>
+                                        <input type="text" class="form-control border-secondary text-uppercase" name="scheduler_initials" required>
+                                    </div>
+                                </div>
+                                <div class="mb-4">
+                                    <label class="form-label text-muted small fw-bold mb-1">Special Notes / Flags</label>
+                                    <textarea class="form-control border-secondary" id="special_notes" name="special_notes" rows="2"></textarea>
+                                </div>
+                                <!-- Live Budget Warning Alert Banner -->
+                                <div id="addScheduleBudgetAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
+                                <button type="submit" class="btn text-white w-100 fw-bold shadow-sm py-2" style="background-color: #3860b2;">Add to Schedule</button>
+                            </form>
             </div>
         </div>
-    </div>
 
-    <div class="modal fade d-print-none" id="editModal" tabindex="-1">
+    </div> <!-- End .schedule-app-container --><div class="modal fade d-print-none" id="editModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header text-white" style="background-color: #00126b;">
@@ -2263,6 +2192,63 @@
         let registryTotalPages = 1;
 
                 // Navigation Drawer & Sidebar Pin Management
+                // Add Load Form Pin Management
+        function toggleAddFormPin(shouldPin) {
+            const offcanvasEl = document.getElementById('addScheduleOffcanvas');
+            const pinBtn = document.getElementById('btnAddFormPin');
+            const unpinBtn = document.getElementById('btnAddFormUnpin');
+            const closeBtn = document.getElementById('btnAddFormClose');
+            if (!offcanvasEl) return;
+
+            if (shouldPin) {
+                const bsOffcanvas = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                if (bsOffcanvas) {
+                    bsOffcanvas.hide();
+                }
+                document.querySelectorAll('.offcanvas-backdrop').forEach(b => b.remove());
+                document.body.style.overflow = '';
+                document.body.classList.remove('modal-open');
+
+                offcanvasEl.classList.add('is-pinned');
+                localStorage.setItem('schedule_add_form_pinned', 'true');
+
+                if (pinBtn) pinBtn.classList.add('d-none');
+                if (unpinBtn) unpinBtn.classList.remove('d-none');
+                if (closeBtn) closeBtn.classList.add('d-none');
+            } else {
+                offcanvasEl.classList.remove('is-pinned');
+                offcanvasEl.classList.remove('show');
+                localStorage.setItem('schedule_add_form_pinned', 'false');
+
+                if (pinBtn) pinBtn.classList.remove('d-none');
+                if (unpinBtn) unpinBtn.classList.add('d-none');
+                if (closeBtn) closeBtn.classList.remove('d-none');
+            }
+        }
+
+        function handleAddScheduleBtnClick() {
+            const offcanvasEl = document.getElementById('addScheduleOffcanvas');
+            if (!offcanvasEl) return;
+
+            if (offcanvasEl.classList.contains('is-pinned')) {
+                offcanvasEl.scrollIntoView({ behavior: 'smooth' });
+                offcanvasEl.style.transition = 'box-shadow 0.3s ease';
+                offcanvasEl.style.boxShadow = '-2px 0 20px rgba(166, 25, 46, 0.4)';
+                setTimeout(() => {
+                    offcanvasEl.style.boxShadow = '';
+                }, 1200);
+
+                if (window.scheduleTomSelect) {
+                    window.scheduleTomSelect.focus();
+                } else {
+                    const dateInput = document.getElementById('multiDateSelector');
+                    if (dateInput) dateInput.focus();
+                }
+            } else {
+                bootstrap.Offcanvas.getOrCreateInstance(offcanvasEl).show();
+            }
+        }
+
         function toggleSidebarPin(shouldPin) {
             const docked = document.getElementById('scheduleDockedSidebar');
             const drawerEl = document.getElementById('scheduleNavOffcanvas');
@@ -2289,12 +2275,17 @@
             }
         }
 
-        // On document ready: check if sidebar was pinned
+        // On document ready: check if sidebar or add form were pinned
         document.addEventListener('DOMContentLoaded', function() {
             const isPinned = localStorage.getItem('schedule_sidebar_pinned') === 'true';
             if (isPinned) {
                 const docked = document.getElementById('scheduleDockedSidebar');
                 if (docked) docked.classList.remove('d-none');
+            }
+
+            const isAddPinned = localStorage.getItem('schedule_add_form_pinned') === 'true';
+            if (isAddPinned) {
+                toggleAddFormPin(true);
             }
         });
 
@@ -2306,6 +2297,16 @@
             const tabBtnSchedule = document.getElementById('tabBtnSchedule');
             const tabBtnReg = document.getElementById('tabBtnMasterRegistry');
             const tabBtnTonnage = document.getElementById('tabBtnTonnageBudget');
+
+            // Manage pinned Add Load panel visibility across views
+            const offcanvasAdd = document.getElementById('addScheduleOffcanvas');
+            if (offcanvasAdd && offcanvasAdd.classList.contains('is-pinned')) {
+                if (view === 'schedule') {
+                    offcanvasAdd.classList.remove('d-none');
+                } else {
+                    offcanvasAdd.classList.add('d-none');
+                }
+            }
 
             // Reset all panels
             if (schedulePanel) schedulePanel.classList.add('d-none');
@@ -2921,9 +2922,9 @@
                 window.scheduleTomSelect.setValue(prof);
             }
 
-            // Open Add Schedule Offcanvas
+            // Open Add Schedule Offcanvas if not pinned
             const offcanvasEl = document.getElementById('addScheduleOffcanvas');
-            if (offcanvasEl) {
+            if (offcanvasEl && !offcanvasEl.classList.contains('is-pinned')) {
                 bootstrap.Offcanvas.getOrCreateInstance(offcanvasEl).show();
             }
             const dateInput = document.getElementById('multiDateSelector');
