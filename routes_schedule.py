@@ -105,7 +105,7 @@ def schedule_portal():
 
     tickets_by_profile = {}
     unit_recv = {'UNIT35': 0, 'UNIT31': 0, 'STU': 0, 'DRUM': 0, 'total': len(received_rows)}
-    unit_tons = {'UNIT35': 0.0, 'UNIT31': 0.0, 'STU': 0.0, 'DRUM': 0.0, 'total': 0.0, 'in_yard': 0}
+    unit_tons = {'UNIT35': 0.0, 'UNIT31': 0.0, 'STU': 0.0, 'DRUM': 0.0, 'SITE': 0.0, 'total': 0.0, 'in_yard': 0}
 
     for r in received_rows:
         p_num = r['norm_prof'] or ''
@@ -155,6 +155,9 @@ def schedule_portal():
 
         unit_recv[bucket] += 1
         unit_tons[bucket] += tons
+        # Unit 31 is liquid (evaporation ponds) and does NOT count toward site solid tonnage
+        if bucket != 'UNIT31':
+            unit_tons['SITE'] += tons
 
         tickets_by_profile.setdefault(p_num, []).append({
             'id': r['id'],
@@ -164,6 +167,7 @@ def schedule_portal():
             'time_in': r['time_in'] or '',
             'time_out': r['time_out'] or '',
             'tons': round(tons, 2),
+            'unit': bucket,
             'cell': r['cell_location'] or '',
             'status': status_upper or 'RECEIVED',
             'in_yard': is_in_yard,
@@ -248,6 +252,12 @@ def schedule_portal():
 
         load['received_count'] = len(row_tickets)
         load['received_tons'] = round(sum(t['tons'] for t in row_tickets), 2)
+        load['tons_u35'] = round(sum(t['tons'] for t in row_tickets if t.get('unit') == 'UNIT35'), 2)
+        load['tons_u31'] = round(sum(t['tons'] for t in row_tickets if t.get('unit') == 'UNIT31'), 2)
+        load['tons_stu'] = round(sum(t['tons'] for t in row_tickets if t.get('unit') == 'STU'), 2)
+        load['tons_drum'] = round(sum(t['tons'] for t in row_tickets if t.get('unit') == 'DRUM'), 2)
+        load['site_tons'] = round(load['tons_u35'] + load['tons_stu'] + load['tons_drum'], 2)
+        load['is_u31_liquid'] = (load_bucket == 'UNIT31') or (load['tons_u31'] > 0 and load['site_tons'] == 0)
         load['in_yard_count'] = sum(1 for t in row_tickets if t['in_yard'])
         load['received_tickets'] = [
             {k: v for k, v in t.items() if k != 'claimed'}
@@ -260,7 +270,10 @@ def schedule_portal():
         {
             'profile_number': p_num,
             'count': len(t_list),
-            'tons': round(sum(t['tons'] for t in t_list), 2)
+            'tons': round(sum(t['tons'] for t in t_list), 2),
+            'unit': t_list[0].get('unit', 'UNIT35') if t_list else 'UNIT35',
+            'site_tons': round(sum(t['tons'] for t in t_list if t.get('unit') != 'UNIT31'), 2),
+            'u31_tons': round(sum(t['tons'] for t in t_list if t.get('unit') == 'UNIT31'), 2),
         }
         for p_num, t_list in tickets_by_profile.items()
         if p_num and p_num not in prof_sched_counts
@@ -304,6 +317,8 @@ def schedule_portal():
         unit35_loads=unit35_loads,
         total_received=unit_recv['total'],
         received_totals=unit_recv,
+        site_received_tons=received_tons_rounded['SITE'],
+        u31_received_tons=received_tons_rounded['UNIT31'],
         total_received_tons=received_tons_rounded['total'],
         received_tons_totals=received_tons_rounded,
         walkin_profiles=walkin_profiles
