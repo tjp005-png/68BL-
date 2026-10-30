@@ -374,7 +374,7 @@
                             <div id="sideNavTabRegistry" class="side-subtab-link cursor-pointer py-1 side-tab-reg" onclick="setSchedulePortalView('registry'); closeNavDrawer();">
                                 Master Profiles (<span id="sideRegistryBadge" class="side-reg-badge">...</span>)
                             </div>
-                            <div id="sideNavTabTonnage" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center py-1 side-tab-tonnage" onclick="setSchedulePortalView('tonnage'); closeNavDrawer();">
+                            <div id="sideNavTabTonnage" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center py-1 side-tab-tonnage d-none" onclick="setSchedulePortalView('tonnage'); closeNavDrawer();">
                                 <span>Unit 35 Budget</span>
                                 <span class="badge" style="background: rgba(52, 211, 153, 0.2); color: #34D399; font-size: 0.65rem;" id="sideTonnageBadge">53k</span>
                             </div>
@@ -509,7 +509,7 @@
 
                 <!-- Unified Workbench Master Header Strip -->
                 <div id="topWorkbenchHeader" class="card shadow-sm border-0 mb-3 bg-white d-print-none overflow-hidden">
-                    <!-- Row 1: Application Navigation, Clean Title, Date Navigator, and Primary Actions -->
+                    <!-- Row 1: Application Navigation, Clean Title, Date Navigator, Centered Unit Filter Tabs, and Primary Actions -->
                     <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <!-- Left Group: Menu + Uncrowded Title + Integrated Date Navigator -->
                         <div class="d-flex align-items-center gap-3 flex-wrap">
@@ -535,16 +535,30 @@
                             </form>
                         </div>
 
+                        <!-- Center Group: Unit Filter Tabs (Recv/Sched) - Centered between Day Selector & Profiles Button -->
+                        <div id="scheduleUnitFilterTabs" class="d-flex align-items-center gap-1 p-1 rounded bg-white border shadow-xs">
+                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm" style="font-size: 0.76rem;">
+                                All <span id="count-total" class="mono-num ms-1">{{ total_received|default(0) }}/{{ total_loads }}</span>
+                            </button>
+                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                                Unit 35 <span id="count-unit35" class="mono-num fw-bold ms-1">0</span>
+                            </button>
+                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                                Unit 31 <span id="count-unit31" class="mono-num fw-bold ms-1">0</span>
+                            </button>
+                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                                STU <span id="count-stu" class="mono-num fw-bold ms-1">0</span>
+                            </button>
+                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                                Drums <span id="count-drum" class="mono-num fw-bold ms-1">0</span>
+                            </button>
+                        </div>
+
                         <!-- Right Group: Sub-Views + Schedule Tools + Primary Crimson CTA -->
                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <div class="btn-group btn-group-sm d-none d-lg-inline-flex" role="group" aria-label="Portal Sub-Views">
-                                <button type="button" onclick="setSchedulePortalView('registry')" class="btn btn-outline-secondary bg-light text-dark fw-semibold px-2 py-1" title="Open Master Profile Database">
-                                    🗂️ Profiles
-                                </button>
-                                <button type="button" onclick="setSchedulePortalView('tonnage')" class="btn btn-outline-secondary bg-light text-dark fw-semibold px-2 py-1" title="Open Unit 35 Tonnage Budget & Cap Space">
-                                    📊 U35 Cap
-                                </button>
-                            </div>
+                            <button type="button" onclick="setSchedulePortalView('registry')" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1 shadow-xs" title="Open Master Profile Database">
+                                🗂️ Profiles
+                            </button>
 
                             <div class="btn-group btn-group-sm" role="group" aria-label="Schedule Actions">
                                 <button type="button" onclick="autoSortSchedule('{{ selected_date }}')" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1" title="Reorder unpinned rows by permit code">
@@ -565,10 +579,11 @@
                         </div>
                     </div>
 
-                    <!-- Row 2: Scale House Loads & Net Tonnage Telemetry, Unit Filter Tabs, and Table Search -->
+                    <!-- Row 2: Scale House Loads, Tonnage, and Site Avg VOC Telemetry + Search & Filter Controls -->
                     <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0;">
-                        <!-- Left: Scale House Received Loads + Net Tonnage Received -->
+                        <!-- Left Group: Scale House Received Loads + Site Tonnage + Unit 31 Liquid + Site Avg VOC -->
                         <div class="d-flex align-items-center gap-3 flex-wrap sched-recv-meter">
+                            <!-- Scale House Loads Progress Meter -->
                             <div class="d-flex align-items-center gap-3">
                                 <div>
                                     <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Scale House Loads</div>
@@ -586,7 +601,7 @@
                                 </div>
                             </div>
 
-                            <!-- Site Tonnage vs Unit 31 Liquid Telemetry -->
+                            <!-- Site Tonnage (Solid Waste / Excl. U31) -->
                             <div class="border-start ps-3" title="Counts toward site solid landfill tonnage (Unit 35 + STU + Drums). Excludes Unit 31 liquid.">
                                 <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Site Tonnage <span class="fw-semibold text-secondary">(Excl. U31)</span></div>
                                 <div class="d-flex align-items-baseline gap-2">
@@ -642,28 +657,9 @@
                             </div>
                         </div>
 
-                        <!-- Center: Compact Clickable Unit Filter Tabs (Recv/Sched) -->
-                        <div class="d-flex align-items-center gap-1 p-1 rounded bg-white border">
-                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm" style="font-size: 0.76rem;">
-                                All <span id="count-total" class="mono-num ms-1">{{ total_received|default(0) }}/{{ total_loads }}</span>
-                            </button>
-                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
-                                Unit 35 <span id="count-unit35" class="mono-num fw-bold ms-1">0</span>
-                            </button>
-                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
-                                Unit 31 <span id="count-unit31" class="mono-num fw-bold ms-1">0</span>
-                            </button>
-                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
-                                STU <span id="count-stu" class="mono-num fw-bold ms-1">0</span>
-                            </button>
-                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
-                                Drums <span id="count-drum" class="mono-num fw-bold ms-1">0</span>
-                            </button>
-                        </div>
-
-                        <!-- Right: Filter Search, Search All, and Clear Pins -->
+                        <!-- Right Group: Filter Search, Search All, and Clear Pins -->
                         <div class="d-flex align-items-center gap-2">
-                            <div class="input-group input-group-sm" style="width: 280px;">
+                            <div class="input-group input-group-sm" style="width: 290px;">
                                 <span class="input-group-text bg-white border-secondary text-muted pe-1">🔍</span>
                                 <input type="text" id="tableSearch" class="form-control border-secondary bg-white border-start-0" placeholder="Filter profile, SO, generator...">
                                 <button type="button" class="btn btn-outline-secondary fw-bold px-3" onclick="openGlobalSearchModal()" title="Search all historical dates across the system">
