@@ -1154,25 +1154,70 @@
         </div>
     </div>
 
-    <div class="modal fade d-print-none" id="scheduleSearchModal" tabindex="-1">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content shadow-lg">
-                <div class="modal-header text-white" style="background-color: #00126b;">
-                    <h5 class="modal-title fw-bold">🌍 Global Search Results</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <!-- Modal: Search All Schedules (Global Search) -->
+    <div class="modal fade d-print-none" id="scheduleSearchModal" tabindex="-1" aria-labelledby="scheduleSearchModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content shadow-lg border-0">
+                <div class="modal-header text-white" style="background-color: #212529; border-bottom: 2px solid #a6192e;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fs-4">🔍</span>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" id="scheduleSearchModalLabel">Search All Schedules</h5>
+                            <small class="text-white-50">Search profile #, sales order, or generator across all schedule dates</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="bg-light">
-                                <tr><th class="ps-3">Date</th><th>Profile</th><th>SO #</th><th>Generator</th><th class="text-center">Loads</th></tr>
+                <div class="p-3 bg-light border-bottom">
+                    <div class="input-group shadow-sm">
+                        <span class="input-group-text bg-white border-secondary text-muted">🔍</span>
+                        <input type="text" id="globalScheduleSearch" class="form-control border-secondary fw-bold" placeholder="Type profile #, sales order (SO), or generator name..." autocomplete="off">
+                        <button type="button" id="globalSearchBtn" class="btn btn-dark fw-bold px-4" onclick="triggerGlobalSearch()">
+                            Search
+                        </button>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-2 px-1">
+                        <small class="text-muted">Press <kbd class="bg-white text-dark border px-1">Enter</kbd> to search</small>
+                        <small id="searchResultStats" class="text-muted fw-bold"></small>
+                    </div>
+                </div>
+                <div class="modal-body p-0" style="min-height: 250px;">
+                    <div id="searchSpinner" class="d-none text-center py-5">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Searching...</span>
+                        </div>
+                        <div class="text-muted mt-2 fw-semibold">Searching across all schedule dates...</div>
+                    </div>
+                    <div class="table-responsive" id="searchResultsContainer">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th class="ps-3" style="width: 125px;">Date</th>
+                                    <th style="width: 140px;">Profile #</th>
+                                    <th style="width: 130px;">SO #</th>
+                                    <th>Generator</th>
+                                    <th class="text-center" style="width: 80px;">Loads</th>
+                                    <th class="text-end pe-3" style="width: 90px;">Action</th>
+                                </tr>
                             </thead>
-                            <tbody id="searchResultsBody" class="bg-white"></tbody>
+                            <tbody id="searchResultsBody" class="bg-white">
+                                <tr>
+                                    <td colspan="6" class="text-center py-5 text-muted">
+                                        <div class="fs-1 mb-2">📋</div>
+                                        <div>Enter a query above to search past and future schedules.</div>
+                                    </td>
+                                </tr>
+                            </tbody>
                         </table>
                     </div>
                 </div>
+                <div class="modal-footer bg-light py-2">
+                    <small class="text-muted me-auto">Click any row or 'View ➔' to open that day's schedule.</small>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
             </div>
         </div>
+    </div>
     </div>
 
     
@@ -1354,13 +1399,27 @@
 
         function openGlobalSearchModal() {
             const modalEl = document.getElementById('scheduleSearchModal');
-            if (modalEl) {
-                bootstrap.Modal.getOrCreateInstance(modalEl).show();
-                setTimeout(() => {
-                    const input = document.getElementById('globalScheduleSearch');
-                    if (input) input.focus();
-                }, 300);
+            if (!modalEl) return;
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+
+            const input = document.getElementById('globalScheduleSearch');
+            const tableSearch = document.getElementById('tableSearch');
+
+            // Pre-populate search if user already entered a filter in the main page toolbar
+            if (tableSearch && tableSearch.value.trim() && input && (!input.value || !input.value.trim())) {
+                input.value = tableSearch.value.trim();
             }
+
+            setTimeout(() => {
+                if (input) {
+                    input.focus();
+                    input.select();
+                    if (input.value.trim()) {
+                        triggerGlobalSearch();
+                    }
+                }
+            }, 300);
         }
 
         let isDragging = false;
@@ -1632,27 +1691,116 @@
             applyCombinedFilters();
         });
 
-        // 5. Global Search
-        const gs = document.getElementById('globalScheduleSearch');
-        if(gs) {
-            gs.addEventListener('keypress', function(e) {
+        // Helper: Escape HTML strings for safety
+        function escapeHtml(text) {
+            if (text === null || text === undefined) return '';
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // 5. Global Search across all historical & future schedule dates
+        function triggerGlobalSearch() {
+            const input = document.getElementById('globalScheduleSearch');
+            const q = input ? input.value.trim() : '';
+            const tbody = document.getElementById('searchResultsBody');
+            const spinner = document.getElementById('searchSpinner');
+            const stats = document.getElementById('searchResultStats');
+
+            if (!q) {
+                if (tbody) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-warning fw-bold">Please enter a search term (profile #, SO, or generator).</td></tr>';
+                }
+                if (stats) stats.innerText = '';
+                return;
+            }
+
+            if (spinner) spinner.classList.remove('d-none');
+            if (tbody) tbody.innerHTML = '';
+            if (stats) stats.innerText = 'Searching...';
+
+            fetch('/api/search_schedule?q=' + encodeURIComponent(q))
+                .then(res => res.json())
+                .then(data => {
+                    if (spinner) spinner.classList.add('d-none');
+                    if (!tbody) return;
+
+                    if (!data || data.length === 0) {
+                        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-muted"><div class="fs-2 mb-2">🔍</div><div>No scheduled loads found matching "<strong class="text-dark">${escapeHtml(q)}</strong>"</div><small class="text-muted">Try searching with a partial profile number or generator name.</small></td></tr>`;
+                        if (stats) stats.innerText = '0 results found';
+                        return;
+                    }
+
+                    if (stats) stats.innerText = `${data.length} result${data.length === 1 ? '' : 's'} found`;
+
+                    tbody.innerHTML = data.map(r => {
+                        const dateStr = escapeHtml(r.schedule_date || '');
+                        const profStr = escapeHtml(r.profile_number || '');
+                        const soStr = escapeHtml(r.sales_order || '-');
+                        const genStr = escapeHtml(r.generator || '-');
+                        const count = r.load_count || 1;
+                        const targetUrl = `/schedule?date=${encodeURIComponent(r.schedule_date)}&highlight=${encodeURIComponent(q)}`;
+
+                        return `
+                            <tr class="clickable-row" style="cursor: pointer;" onclick="window.location.href='${targetUrl}'" title="Click to view schedule on ${dateStr}">
+                                <td class="ps-3"><span class="badge bg-dark font-monospace">${dateStr}</span></td>
+                                <td><span class="fw-bold text-primary font-monospace">${profStr}</span></td>
+                                <td><span class="font-monospace text-secondary">${soStr}</span></td>
+                                <td class="small fw-semibold text-truncate" style="max-width: 250px;">${genStr}</td>
+                                <td class="text-center"><span class="badge bg-secondary rounded-pill">${count}</span></td>
+                                <td class="text-end pe-3"><a href="${targetUrl}" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" onclick="event.stopPropagation()">View ➔</a></td>
+                            </tr>
+                        `;
+                    }).join('');
+                })
+                .catch(err => {
+                    if (spinner) spinner.classList.add('d-none');
+                    if (tbody) {
+                        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger">Error querying schedule search: ${escapeHtml(err.message)}</td></tr>`;
+                    }
+                    if (stats) stats.innerText = 'Search failed';
+                });
+        }
+
+        // Attach Enter key to globalScheduleSearch input
+        const gsInput = document.getElementById('globalScheduleSearch');
+        if (gsInput) {
+            gsInput.addEventListener('keydown', function(e) {
                 if (e.key === 'Enter') {
-                    let q = this.value.trim(); if(!q) return;
-                    fetch('/api/search_schedule?q=' + encodeURIComponent(q))
-                        .then(res => res.json()).then(data => {
-                            let b = document.getElementById('searchResultsBody'); b.innerHTML = '';
-                            if(!data.length) b.innerHTML = '<tr><td colspan="5" class="text-center py-3">No results</td></tr>';
-                            else data.forEach(r => {
-                                let tr = document.createElement('tr'); tr.className = 'clickable-row'; tr.style.cursor = 'pointer';
-                                tr.onclick = () => window.location.href = `/schedule?date=${r.schedule_date}&highlight=${encodeURIComponent(q)}`;
-                                tr.innerHTML = `<td class="ps-3 fw-bold">${r.schedule_date}</td><td>${r.profile_number}</td><td>${r.sales_order || ''}</td><td>${r.generator}</td><td class="text-center">${r.load_count}</td>`;
-                                b.appendChild(tr);
-                            });
-                            new bootstrap.Modal(document.getElementById('scheduleSearchModal')).show();
-                        });
+                    e.preventDefault();
+                    triggerGlobalSearch();
                 }
             });
         }
+
+        // If user hits Enter in page toolbar filter (tableSearch), seamlessly open global search modal
+        const pageTableSearch = document.getElementById('tableSearch');
+        if (pageTableSearch) {
+            pageTableSearch.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    openGlobalSearchModal();
+                }
+            });
+        }
+
+        // Check if page was loaded with ?highlight= URL param (e.g. from Global Search navigation)
+        (function checkUrlHighlight() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const hl = urlParams.get('highlight');
+            if (hl && hl.trim()) {
+                const searchEl = document.getElementById('tableSearch');
+                if (searchEl) {
+                    searchEl.value = hl.trim();
+                    if (typeof applyCombinedFilters === 'function') {
+                        applyCombinedFilters();
+                    }
+                }
+            }
+        })();
 
         // 6. DUPLICATE CHECK INTERCEPTOR & PER-DATE CAPACITY LIMIT INTERCEPTOR
         document.getElementById('addScheduleForm').addEventListener('submit', function(e) {
