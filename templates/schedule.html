@@ -322,6 +322,9 @@
             background-color: #F0F9FF;
             border: 1px solid #E0F2FE;
         }
+        #scheduleUnitFilterTabs .btn {
+            white-space: nowrap !important;
+        }
         .tons-ticket-trigger-u31:hover {
             background-color: #E0F2FE;
             border-color: #7DD3FC;
@@ -529,27 +532,27 @@
                                     <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(-1)" title="Previous Day">◀</button>
                                     <button type="button" class="btn btn-light btn-sm fw-bold px-3 border-end text-dark" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
                                     <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(1)" title="Next Day">▶</button>
-                                    <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 146px; box-shadow: none;">
-                                    <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-3" id="viewDayOfWeekBadge" style="font-size: 0.78rem;"></span>
+                                    <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 154px; box-shadow: none;">
+                                    <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-3 text-nowrap" id="viewDayOfWeekBadge" style="font-size: 0.78rem; min-width: 95px; text-align: center;"></span>
                                 </div>
                             </form>
                         </div>
 
                         <!-- Center Group: Unit Filter Tabs (Recv/Sched) - Centered between Day Selector & Profiles Button -->
-                        <div id="scheduleUnitFilterTabs" class="d-flex align-items-center gap-1 p-1 rounded bg-white border shadow-xs">
-                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm" style="font-size: 0.76rem;">
+                        <div id="scheduleUnitFilterTabs" class="d-flex align-items-center gap-1 p-1 rounded bg-white border shadow-xs text-nowrap">
+                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm text-nowrap" style="font-size: 0.76rem;">
                                 All <span id="count-total" class="mono-num ms-1">{{ total_received|default(0) }}/{{ total_loads }}</span>
                             </button>
-                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.76rem;">
                                 Unit 35 <span id="count-unit35" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.76rem;">
                                 Unit 31 <span id="count-unit31" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.76rem;">
                                 STU <span id="count-stu" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.76rem;">
                                 Drums <span id="count-drum" class="mono-num fw-bold ms-1">0</span>
                             </button>
                         </div>
@@ -659,10 +662,10 @@
 
                         <!-- Right Group: Filter Search, Search All, and Clear Pins -->
                         <div class="d-flex align-items-center gap-2">
-                            <div class="input-group input-group-sm" style="width: 290px;">
-                                <span class="input-group-text bg-white border-secondary text-muted pe-1">🔍</span>
-                                <input type="text" id="tableSearch" class="form-control border-secondary bg-white border-start-0" placeholder="Filter profile, SO, generator...">
-                                <button type="button" class="btn btn-outline-secondary fw-bold px-3" onclick="openGlobalSearchModal()" title="Search all historical dates across the system">
+                            <div class="input-group input-group-sm shadow-xs" style="width: 380px;">
+                                <span class="input-group-text bg-white border-secondary text-muted pe-2">🔍</span>
+                                <input type="text" id="tableSearch" class="form-control border-secondary bg-white border-start-0" placeholder="Filter profile, SO, generator..." style="font-size: 0.82rem;">
+                                <button type="button" class="btn btn-outline-secondary fw-bold px-3 text-nowrap" onclick="openGlobalSearchModal()" title="Search all historical dates across the system">
                                     Search All
                                 </button>
                             </div>
@@ -1666,9 +1669,9 @@
                 const btn = document.getElementById('uBtn' + u);
                 if (btn) {
                     if (u === unit) {
-                        btn.className = 'btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm';
+                        btn.className = 'btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm text-nowrap';
                     } else {
-                        btn.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1';
+                        btn.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap';
                     }
                 }
             });
