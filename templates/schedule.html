@@ -87,7 +87,7 @@
 
             /* Omit Scheduled-vs-Received tracking pills & restore compact Loads header on print */
             .sched-recv-pill, .sched-recv-meter { display: none !important; }
-            .schedule-sidebar, .offcanvas, .btn-crimson, #topCommandBar, #topTelemetryRibbon { display: none !important; }
+            .schedule-sidebar, .schedule-sidebar-docked, .offcanvas, .btn-crimson, #topCommandBar, #topTelemetryRibbon { display: none !important; }
             .schedule-app-container, .schedule-main { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; display: block !important; }
             .col-loads-header { min-width: 0 !important; width: 65px !important; }
         }
@@ -163,13 +163,72 @@
             background-color: #F5F6F8;
             color: #111827;
         }
-        .schedule-sidebar {
-            width: 220px;
+        /* 1. Pop-Out Navigation Drawer & Docked Sidebar */
+        .schedule-app-container {
+            background-color: #F5F6F8;
+            color: #111827;
+            width: 100%;
+            overflow-x: hidden;
+        }
+        .schedule-main {
+            background-color: #F5F6F8;
+            min-width: 0;
+            width: 100%;
+        }
+        /* Docked Sidebar (when pinned to side) */
+        .schedule-sidebar-docked {
+            width: 260px !important;
+            min-width: 260px !important;
+            max-width: 260px !important;
+            flex-shrink: 0 !important;
             background-color: #14171D;
             color: #E5E7EB;
             min-height: 100vh;
-            box-shadow: 2px 0 6px rgba(0,0,0,0.06);
+            box-shadow: 2px 0 8px rgba(0,0,0,0.15);
             z-index: 1020;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            user-select: none;
+        }
+        /* Pop-Out Offcanvas Drawer */
+        #scheduleNavOffcanvas {
+            width: 280px !important;
+            background-color: #14171D !important;
+            color: #E5E7EB !important;
+            border-right: 1px solid #252A35 !important;
+            box-shadow: 5px 0 25px rgba(0,0,0,0.3) !important;
+        }
+        .nav-item-link {
+            transition: background-color 0.15s ease, color 0.15s ease;
+            color: #D1D5DB;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            white-space: nowrap !important;
+        }
+        .nav-item-link:hover {
+            background-color: #1E232D;
+            color: #FFFFFF !important;
+        }
+        .side-subtab-link {
+            color: #9CA3AF;
+            transition: color 0.15s ease, background-color 0.15s ease;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 0.78rem;
+            cursor: pointer;
+            white-space: nowrap !important;
+        }
+        .side-subtab-link:hover {
+            color: #FFFFFF;
+            background-color: rgba(255,255,255,0.08);
+        }
+        .side-subtab-link.active {
+            color: #FFFFFF;
+            font-weight: 700;
+            background-color: rgba(255,255,255,0.14);
         }
         .schedule-main {
             background-color: #F5F6F8;
@@ -235,37 +294,44 @@
     <div class="d-flex min-vh-100 schedule-app-container">
 
         <!-- 1. LEFT SIDEBAR RAIL (Clean Harbors Charcoal + Crimson) -->
-        <aside class="schedule-sidebar d-print-none shrink-0 d-flex flex-column justify-content-between select-none" style="width: 220px; background-color: #14171D; color: #E5E7EB; min-height: 100vh;">
-            <div>
-                <!-- Brand Header -->
-                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2.5">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
-                        <span class="badge" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.7rem;">68BL</span>
+                <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
+        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="scheduleNavOffcanvas" aria-labelledby="scheduleNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
+            <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fs-4">📋</span>
+                    <div>
+                        <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
+                        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
                     </div>
-                    <div class="small mt-0" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
                 </div>
+                <div class="d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
+                        📌 Pin
+                    </button>
+                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                </div>
+            </div>
 
-                <!-- Navigation Rail -->
-                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
-                    <a href="/" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center text-decoration-none" style="color: #9CA3AF;">
-                        Facility Overview
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
+                <nav class="p-2.5 d-flex flex-column gap-1" style="font-size: 0.85rem;">
+                    <a href="/" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🏢</span> <span>Facility Overview</span>
                     </a>
 
                     <!-- Daily Schedule Active Group -->
-                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D;">
-                        <div class="px-2.5 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule')">
-                            <span>Daily Schedule</span>
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule'); closeNavDrawer();">
+                            <span class="d-flex align-items-center gap-2"><span>📅</span> Daily Schedule</span>
                             <span class="badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
                         </div>
-                        <div class="ps-4 pe-2 pb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
-                            <div id="sideNavTabSchedule" class="side-subtab-link active fw-bold cursor-pointer" onclick="setSchedulePortalView('schedule')">
+                        <div class="ps-4 pe-3 pb-2 pt-1 d-flex flex-column gap-1" style="font-size: 0.8rem;">
+                            <div id="sideNavTabSchedule" class="side-subtab-link active fw-bold cursor-pointer py-1 side-tab-sched" onclick="setSchedulePortalView('schedule'); closeNavDrawer();">
                                 &bull; Schedule Board
                             </div>
-                            <div id="sideNavTabRegistry" class="side-subtab-link cursor-pointer" onclick="setSchedulePortalView('registry')">
-                                Master Profiles (<span id="sideRegistryBadge">...</span>)
+                            <div id="sideNavTabRegistry" class="side-subtab-link cursor-pointer py-1 side-tab-reg" onclick="setSchedulePortalView('registry'); closeNavDrawer();">
+                                Master Profiles (<span id="sideRegistryBadge" class="side-reg-badge">...</span>)
                             </div>
-                            <div id="sideNavTabTonnage" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center" onclick="setSchedulePortalView('tonnage')">
+                            <div id="sideNavTabTonnage" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center py-1 side-tab-tonnage" onclick="setSchedulePortalView('tonnage'); closeNavDrawer();">
                                 <span>Unit 35 Budget</span>
                                 <span class="badge" style="background: rgba(52, 211, 153, 0.2); color: #34D399; font-size: 0.65rem;" id="sideTonnageBadge">53k</span>
                             </div>
@@ -273,29 +339,106 @@
                     </div>
 
                     <!-- Other Modules Links -->
-                    <a href="/receiving" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
-                        <span>Truck Receiving</span>
+                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🚚</span> <span>Truck Receiving</span>
                     </a>
-                    <a href="/stu/inventory" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
-                        <span>Drum Processing</span>
+                    <a href="/stu/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🛢️</span> <span>Drum Processing</span>
                     </a>
-                    <a href="/yellow_entry" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
-                        <span>Yellow Entry</span>
+                    <a href="/yellow_entry" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📝</span> <span>Yellow Entry</span>
                     </a>
-                    <a href="/lab/inventory" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
-                        <span>Lab Inventory</span>
+                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🧪</span> <span>Lab Inventory</span>
                     </a>
-                    <a href="/approvals" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
-                        <span>Waste Acceptance</span>
+                    <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>✅</span> <span>Waste Acceptance</span>
+                    </a>
+                </nav>
+
+                <!-- Bottom Utilities & Sandbox Indicator -->
+                <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                    <button id="btnSyncScheduleProfiles" onclick="syncScheduleProfiles()" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 btn-sync-profiles" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
+                        <span>🔄 Sync Profiles</span>
+                        <span id="syncStatusTime" class="small text-muted font-monospace sync-status-time">Live</span>
+                    </button>
+                    {% if is_test_server %}
+                    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
+                        <span class="fw-bold">TEST :5002</span>
+                        <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. OPTIONAL DOCKED SIDEBAR (Visible when user chooses 📌 Pin) -->
+        <aside id="scheduleDockedSidebar" class="schedule-sidebar-docked d-print-none d-none select-none">
+            <div>
+                <!-- Brand Header with Unpin Toggle -->
+                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2.5">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
+                            <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.7rem;">68BL</span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-1.5 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
+                            ✕ Unpin
+                        </button>
+                    </div>
+                    <div class="small mt-0" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
+                </div>
+
+                <!-- Navigation Rail -->
+                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
+                    <a href="/" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center text-decoration-none">
+                        🏢 Facility Overview
+                    </a>
+
+                    <!-- Daily Schedule Active Group -->
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <div class="px-2.5 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule')">
+                            <span>📅 Daily Schedule</span>
+                            <span class="badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
+                        </div>
+                        <div class="ps-4 pe-2 pb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
+                            <div class="side-subtab-link active fw-bold cursor-pointer side-tab-sched" onclick="setSchedulePortalView('schedule')">
+                                &bull; Schedule Board
+                            </div>
+                            <div class="side-subtab-link cursor-pointer side-tab-reg" onclick="setSchedulePortalView('registry')">
+                                Master Profiles (<span class="side-reg-badge">...</span>)
+                            </div>
+                            <div class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center side-tab-tonnage" onclick="setSchedulePortalView('tonnage')">
+                                <span>Unit 35 Budget</span>
+                                <span class="badge" style="background: rgba(52, 211, 153, 0.2); color: #34D399; font-size: 0.65rem;">53k</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Other Modules Links -->
+                    <a href="/receiving" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🚚 Truck Receiving</span>
+                    </a>
+                    <a href="/stu/inventory" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🛢️ Drum Processing</span>
+                    </a>
+                    <a href="/yellow_entry" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📝 Yellow Entry</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🧪 Lab Inventory</span>
+                    </a>
+                    <a href="/approvals" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>✅ Waste Acceptance</span>
                     </a>
                 </nav>
             </div>
 
             <!-- Bottom Utilities & Sandbox Indicator -->
             <div class="p-2.5 border-top d-flex flex-column gap-1.5" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
-                <button id="btnSyncScheduleProfiles" onclick="syncScheduleProfiles()" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
+                <button onclick="syncScheduleProfiles()" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 btn-sync-profiles" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
                     <span>🔄 Sync Profiles</span>
-                    <span id="syncStatusTime" class="small text-muted font-monospace">Live</span>
+                    <span class="small text-muted font-monospace sync-status-time">Live</span>
                 </button>
                 {% if is_test_server %}
                 <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
@@ -324,8 +467,16 @@
                 <!-- Command Strip: Date Picker, Search & Actions -->
                 <div id="topCommandBar" class="card shadow-sm border-0 mb-3 bg-white d-print-none">
                     <div class="card-body p-2.5 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <!-- Date Navigation -->
+                        <!-- Hamburger Navigation + Clean Harbors Brand Chip + Date Navigation -->
                         <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-1.5 px-2.5 py-1.5" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
+                                <span class="fs-6" style="line-height: 1;">☰</span>
+                                <span>Menu</span>
+                            </button>
+                            <div class="d-flex align-items-center gap-1.5 border-end pe-2.5 me-1">
+                                <span class="badge fw-bold" style="background: #970000; color: #FFFFFF; font-size: 0.72rem; letter-spacing: 0.5px;">68BL</span>
+                                <span class="fw-bold text-dark d-none d-md-inline" style="font-size: 0.82rem;">Schedule</span>
+                            </div>
                             <form action="/schedule" method="GET" class="d-flex align-items-center m-0 gap-1.5 flex-wrap" id="dateNavForm">
                                 <div class="btn-group btn-group-sm shadow-sm" role="group">
                                     <button type="button" class="btn btn-outline-dark fw-bold px-2.5" onclick="navScheduleDate(-1)" title="Previous Day">◀</button>
@@ -683,6 +834,9 @@
             <div class="card shadow-sm border-0 mb-4 bg-white">
                 <div class="card-header text-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" style="background-color: #00126b; border-bottom: 3px solid #ffc107;">
                     <div class="fw-bold d-flex align-items-center flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-light fw-bold text-nowrap d-flex align-items-center gap-1 me-2" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
+                            <span class="fs-6" style="line-height: 1;">☰</span> <span>Menu</span>
+                        </button>
                         <span class="fs-5">🗂️</span> Master Profile Database
                         <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: ...</span>
                         <span class="badge bg-success" id="kpiActiveProfiles">Active: ...</span>
@@ -790,6 +944,19 @@
 
         <!-- Panel 3: Unit 35 Tonnage Budget & Cap Space Portal -->
         <div id="tonnageBudgetPanel" class="d-none d-print-none">
+            <div class="card shadow-sm border-0 mb-3 bg-white p-2.5 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-1.5 px-2.5 py-1.5" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
+                        <span class="fs-6" style="line-height: 1;">☰</span>
+                        <span>Menu</span>
+                    </button>
+                    <span class="badge fw-bold" style="background: #970000; color: #FFFFFF; font-size: 0.72rem; letter-spacing: 0.5px;">68BL</span>
+                    <span class="fw-bold text-dark fs-6 mb-0">Unit 35 Tonnage Budget & Cap Space</span>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="setSchedulePortalView('schedule')">
+                    ◀ Return to Schedule Board
+                </button>
+            </div>
             <!-- Top Q4 Executive Ribbon -->
             <div class="row g-3 mb-4">
                 <div class="col-xl-3 col-md-6">
@@ -2046,10 +2213,14 @@
         });
 
         function syncScheduleProfiles() {
+            const btns = document.querySelectorAll('.btn-sync-profiles');
             const btn = document.getElementById('btnSyncScheduleProfiles');
-            const origHtml = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '⏳ Syncing Master Profiles...';
+            const origHtml = btn ? btn.innerHTML : '<span>🔄 Sync Profiles</span><span class="small text-muted font-monospace sync-status-time">Live</span>';
+            
+            btns.forEach(b => {
+                b.disabled = true;
+                b.innerHTML = '⏳ Syncing Master Profiles...';
+            });
             
             const formData = new FormData();
             formData.append('schedule_date', '{{ selected_date }}');
@@ -2060,8 +2231,10 @@
             })
             .then(r => r.json())
             .then(data => {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
+                btns.forEach(b => {
+                    b.disabled = false;
+                    b.innerHTML = origHtml;
+                });
                 const sourceMsg = data.is_live_onedrive ? "Live OneDrive Excel" : "Local Backup Excel";
                 if (data.updated) {
                     alert(`✅ Sync Complete!\n\nSource: ${sourceMsg}\nFile: ${data.excel_path}\n\nUpdated ${data.synced_count} scheduled load(s) for {{ selected_date }} with the latest Master Profile records!`);
@@ -2089,6 +2262,42 @@
         let registryTotalMatches = 0;
         let registryTotalPages = 1;
 
+                // Navigation Drawer & Sidebar Pin Management
+        function toggleSidebarPin(shouldPin) {
+            const docked = document.getElementById('scheduleDockedSidebar');
+            const drawerEl = document.getElementById('scheduleNavOffcanvas');
+            if (drawerEl) {
+                const offcanvas = bootstrap.Offcanvas.getInstance(drawerEl);
+                if (offcanvas) offcanvas.hide();
+            }
+            if (docked) {
+                if (shouldPin) {
+                    docked.classList.remove('d-none');
+                    localStorage.setItem('schedule_sidebar_pinned', 'true');
+                } else {
+                    docked.classList.add('d-none');
+                    localStorage.setItem('schedule_sidebar_pinned', 'false');
+                }
+            }
+        }
+
+        function closeNavDrawer() {
+            const drawerEl = document.getElementById('scheduleNavOffcanvas');
+            if (drawerEl) {
+                const offcanvas = bootstrap.Offcanvas.getInstance(drawerEl);
+                if (offcanvas) offcanvas.hide();
+            }
+        }
+
+        // On document ready: check if sidebar was pinned
+        document.addEventListener('DOMContentLoaded', function() {
+            const isPinned = localStorage.getItem('schedule_sidebar_pinned') === 'true';
+            if (isPinned) {
+                const docked = document.getElementById('scheduleDockedSidebar');
+                if (docked) docked.classList.remove('d-none');
+            }
+        });
+
         function setSchedulePortalView(view, skipPushState = false) {
             currentSchedulePortalView = view;
             const schedulePanel = document.getElementById('dailySchedulePanel');
@@ -2109,6 +2318,20 @@
             if (tabBtnSchedule) tabBtnSchedule.className = defaultBtnClass;
             if (tabBtnReg) tabBtnReg.className = defaultBtnClass;
             if (tabBtnTonnage) tabBtnTonnage.className = defaultBtnClass;
+
+            // Update all sidebar tabs (both pop-out drawer and docked sidebar)
+            document.querySelectorAll('.side-tab-sched').forEach(el => {
+                el.classList.toggle('active', view !== 'registry' && view !== 'tonnage');
+                el.classList.toggle('fw-bold', view !== 'registry' && view !== 'tonnage');
+            });
+            document.querySelectorAll('.side-tab-reg').forEach(el => {
+                el.classList.toggle('active', view === 'registry');
+                el.classList.toggle('fw-bold', view === 'registry');
+            });
+            document.querySelectorAll('.side-tab-tonnage').forEach(el => {
+                el.classList.toggle('active', view === 'tonnage');
+                el.classList.toggle('fw-bold', view === 'tonnage');
+            });
 
             const sideSched = document.getElementById('sideNavTabSchedule');
             const sideReg = document.getElementById('sideNavTabRegistry');
