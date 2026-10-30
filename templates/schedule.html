@@ -579,14 +579,14 @@
                         </div>
                     </div>
 
-                    <!-- Row 2: Scale House Loads, Tonnage, and Site Avg VOC Telemetry + Search & Filter Controls -->
+                    <!-- Row 2: Scheduled Loads, Tonnage, and Site Avg VOC Telemetry + Search & Filter Controls -->
                     <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0;">
-                        <!-- Left Group: Scale House Received Loads + Site Tonnage + Unit 31 Liquid + Site Avg VOC -->
+                        <!-- Left Group: Scheduled Received Loads + Site Tonnage + Unit 31 Liquid + Site Avg VOC -->
                         <div class="d-flex align-items-center gap-3 flex-wrap sched-recv-meter">
-                            <!-- Scale House Loads Progress Meter -->
+                            <!-- Scheduled Loads Progress Meter -->
                             <div class="d-flex align-items-center gap-3">
                                 <div>
-                                    <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Scale House Loads</div>
+                                    <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Scheduled Loads</div>
                                     <div class="d-flex align-items-baseline gap-2">
                                         <span id="count-received-pill" class="mono-num fw-bold fs-6 text-dark">{{ total_received|default(0) }} / {{ total_loads }}</span>
                                         <span id="count-received-pct" class="mono-num small fw-semibold text-success">({% if total_loads > 0 %}{{ (total_received|default(0) / total_loads * 100)|round|int }}{% else %}0{% endif %}%)</span>
@@ -684,7 +684,7 @@
                             <thead class="sticky-top">
                                 <tr>
                                     <th class="d-print-none text-center" style="width: 48px;">Lock</th>
-                                    <th class="text-center col-loads-header" style="min-width: 105px;" title="Scheduled Loads vs Actually Received at Scale House">Loads<span class="d-print-none"> (Sched/Recv)</span></th>
+                                    <th class="text-center col-loads-header" style="min-width: 105px;" title="Scheduled Loads vs Actually Received">Loads<span class="d-print-none"> (Sched/Recv)</span></th>
                                     <th style="width: 130px;">Profile</th>
                                     <th style="min-width: 220px;">Generator</th>
                                     <th class="d-print-none" style="min-width: 130px;">Requestor</th>
@@ -693,7 +693,7 @@
                                     <th style="width: 65px;">VOC</th>
                                     <th class="d-print-none" style="width: 65px;">Init</th>
                                     <th>Notes / Flags</th>
-                                    <th class="d-print-none text-end pe-3" style="width: 134px;" title="Actual Net Tonnage Received at Scale House (Unit 31 liquid rows are marked and excluded from Site Tonnage)">Tons Recv</th>
+                                    <th class="d-print-none text-end pe-3" style="width: 134px;" title="Actual Net Tonnage Received (Unit 31 liquid rows are marked and excluded from Site Tonnage)">Tons Recv</th>
                                 </tr>
                             </thead>
 
@@ -733,7 +733,7 @@
                                             <div class="d-flex align-items-center justify-content-center gap-2">
                                                 <span class="fw-bold fs-5 text-dark lh-1 mono-num">{{ load.load_count }}</span>
                                                 {% set rec = load.received_count|default(0) %}
-                                                <div class="d-print-none sched-recv-meter" style="width: 58px;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
+                                                <div class="d-print-none sched-recv-meter" style="width: 58px;" title="{{ rec }} of {{ load.load_count }} scheduled load(s) received">
                                                     <div class="progress" style="height: 5px; background-color: #E2E8F0;">
                                                         <div class="progress-bar {% if rec >= load.load_count %}bg-success{% elif rec > 0 %}bg-primary{% else %}bg-secondary{% endif %}" 
                                                              role="progressbar" 
@@ -870,7 +870,7 @@
                                             <th style="width: 65px;">VOC</th>
                                             <th class="d-print-none" style="width: 65px;">Init</th>
                                             <th>Notes / Flags</th>
-                                            <th class="d-print-none text-end pe-3" style="width: 134px;" title="Actual Net Tonnage Received at Scale House">Tons Recv</th>
+                                            <th class="d-print-none text-end pe-3" style="width: 134px;" title="Actual Net Tonnage Received">Tons Recv</th>
                                         </tr>
                                     </thead>
                                     <tbody id="blcb-schedule" class="bg-light">
@@ -896,7 +896,7 @@
                                                 <div class="d-flex align-items-center justify-content-center gap-2">
                                                     <span class="fw-bold fs-5 text-dark lh-1 mono-num">{{ load.load_count }}</span>
                                                     {% set rec = load.received_count|default(0) %}
-                                                    <div class="d-print-none sched-recv-meter" style="width: 58px;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
+                                                    <div class="d-print-none sched-recv-meter" style="width: 58px;" title="{{ rec }} of {{ load.load_count }} scheduled load(s) received">
                                                         <div class="progress" style="height: 5px; background-color: #E2E8F0;">
                                                             <div class="progress-bar {% if rec >= load.load_count %}bg-success{% elif rec > 0 %}bg-primary{% else %}bg-secondary{% endif %}" 
                                                                  role="progressbar" 
@@ -961,7 +961,7 @@
                                                 {% if r_cnt > 0 or r_tons > 0 %}
                                                     <div class="d-inline-block text-end px-2 py-1 rounded tons-ticket-trigger"
                                                          onclick="event.stopPropagation(); openScaleTicketsModal(this.closest('tr'));"
-                                                         title="Click to inspect {{ r_cnt }} scale house ticket(s) for {{ load.profile_number }}"
+                                                         title="Click to inspect {{ r_cnt }} received ticket(s) for {{ load.profile_number }}"
                                                          style="cursor: pointer;">
                                                         <div class="mono-num fw-bold text-dark lh-sm" style="font-size: 0.88rem;">
                                                             {{ "%.2f"|format(r_tons) }} <span class="text-muted fw-normal" style="font-size: 0.72rem;">t</span>
@@ -1276,7 +1276,7 @@
                     <span class="fs-5">📋</span>
                     <div>
                         <h5 class="offcanvas-title fw-bold mb-0" id="addScheduleOffcanvasLabel" style="font-size: 0.95rem;">Schedule Inbound Load</h5>
-                        <small class="text-light opacity-75" style="font-size: 0.72rem;">Clean Harbors 68BL &bull; Scale House</small>
+                        <small class="text-light opacity-75" style="font-size: 0.72rem;">Clean Harbors 68BL &bull; Scheduled Inbound</small>
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -1403,7 +1403,7 @@
         </div>
     </div>
 
-            <!-- Modal: Scale House Received Tickets Breakdown -->
+            <!-- Modal: Received Scale Tickets Breakdown -->
     <div class="modal fade d-print-none" id="scaleTicketsModal" tabindex="-1" aria-labelledby="scaleTicketsModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content shadow-lg border-0">
@@ -1411,7 +1411,7 @@
                     <div class="d-flex align-items-center gap-2">
                         <span class="fs-4">⚖️</span>
                         <div>
-                            <h5 class="modal-title fw-bold mb-0" id="scaleTicketsModalLabel">Scale House Received Tickets</h5>
+                            <h5 class="modal-title fw-bold mb-0" id="scaleTicketsModalLabel">Received Scale Tickets</h5>
                             <small class="text-white-50" id="scaleTicketsModalSub">Profile breakdown</small>
                         </div>
                     </div>
