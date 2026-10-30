@@ -41,6 +41,7 @@ app.secret_key = 'clh-secret-session-key-2026'
 app.config['TEMPLATES_AUTO_RELOAD'] = True
 socketio.init_app(app)
 
+import html
 import re
 
 def is_running_test_server():
@@ -53,9 +54,28 @@ def is_running_test_server():
         os.environ.get('FLASK_ENV') == 'development'
     )
 
+def get_active_git_branch():
+    try:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        head_path = os.path.join(base_dir, '.git', 'HEAD')
+        if os.path.exists(head_path):
+            with open(head_path, 'r', encoding='utf-8') as f:
+                head_val = f.read().strip()
+            if head_val.startswith('ref: refs/heads/'):
+                return head_val[len('ref: refs/heads/'):]
+            if head_val:
+                return head_val[:8]
+    except Exception:
+        pass
+    return os.environ.get('GIT_BRANCH', 'unknown')
+
 @app.context_processor
 def inject_server_mode():
-    return {'is_test_server': is_running_test_server()}
+    is_test = is_running_test_server()
+    return {
+        'is_test_server': is_test,
+        'active_git_branch': get_active_git_branch() if is_test else None,
+    }
 
 @app.after_request
 def add_header(response):
@@ -67,12 +87,29 @@ def add_header(response):
         try:
             content = response.get_data(as_text=True)
             if '<body' in content:
+                branch_name = get_active_git_branch()
+                branch_safe = html.escape(branch_name)
+                if branch_name.lower() == 'testing':
+                    branch_badge = (
+                        f'<span title="Active Git branch checked out in workspace" '
+                        f'style="background: #dcfce7; color: #14532d; border: 1px solid #16a34a; '
+                        f'font-weight: 900; font-size: 11px; padding: 2px 10px; border-radius: 4px; letter-spacing: 0.5px;">'
+                        f'🌿 Branch: {branch_safe}</span>'
+                    )
+                else:
+                    branch_badge = (
+                        f'<span title="Workspace is NOT on testing branch! Run run_test_server.bat to switch to testing." '
+                        f'style="background: #fee2e2; color: #991b1b; border: 1px solid #dc2626; '
+                        f'font-weight: 900; font-size: 11px; padding: 2px 10px; border-radius: 4px; letter-spacing: 0.5px;">'
+                        f'⚠️ Branch: {branch_safe} (NOT testing)</span>'
+                    )
                 banner_html = (
                     '<div class="d-print-none" style="background: repeating-linear-gradient(45deg, #b45309, #b45309 12px, #92400e 12px, #92400e 24px); '
                     'color: #ffffff; text-align: center; font-weight: 700; font-size: 13px; padding: 7px 16px; '
                     'position: sticky; top: 0; z-index: 999999; box-shadow: 0 3px 10px rgba(0,0,0,0.35); '
                     'display: flex; align-items: center; justify-content: center; gap: 10px; border-bottom: 2px solid #78350f; flex-wrap: wrap;">'
                     '<span style="background: #fef3c7; color: #92400e; font-weight: 900; font-size: 11px; padding: 2px 10px; border-radius: 4px; letter-spacing: 1px;">TEST SERVER</span>'
+                    + branch_badge +
                     '<span>⚠️ Running on <b>Port 5002</b> &bull; Sandbox Database: <code>test_database.db</code> &bull; Changes will <b>NOT</b> affect Production</span>'
                     '<button type="button" id="btnPullLiveDb" onclick="pullLiveTestDb()" style="background: #fef3c7; color: #78350f; border: 1px solid #d97706; font-size: 11px; font-weight: 800; border-radius: 4px; padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: all 0.2s;" onmouseover="this.style.background=\'#fde68a\'" onmouseout="this.style.background=\'#fef3c7\'">'
                     '🔄 Pull Live DB Data</button>'
@@ -103,7 +140,7 @@ def add_header(response):
                     '</script>'
                 )
                 content = re.sub(r'(<body[^>]*>)', lambda m: m.group(1) + banner_html, content, count=1, flags=re.IGNORECASE)
-                content = re.sub(r'<title>', '<title>[TEST SERVER] ', content, count=1, flags=re.IGNORECASE)
+                content = re.sub(r'<title>', f'<title>[TEST SERVER - {branch_safe}] ', content, count=1, flags=re.IGNORECASE)
                 response.set_data(content)
         except Exception:
             pass
