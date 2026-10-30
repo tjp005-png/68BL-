@@ -86,7 +86,9 @@
             .print-badge { display: inline-block !important; }
 
             /* Omit Scheduled-vs-Received tracking pills & restore compact Loads header on print */
-            .sched-recv-pill { display: none !important; }
+            .sched-recv-pill, .sched-recv-meter { display: none !important; }
+            .schedule-sidebar, .offcanvas, .btn-crimson, #topCommandBar, #topTelemetryRibbon { display: none !important; }
+            .schedule-app-container, .schedule-main { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; display: block !important; }
             .col-loads-header { min-width: 0 !important; width: 65px !important; }
         }
 
@@ -151,326 +153,291 @@
             white-space: nowrap !important;
             vertical-align: middle;
         }
+
+        /* 68BL Industrial Workbench Typography & Layout */
+        .mono-num {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+            font-variant-numeric: tabular-nums !important;
+        }
+        .schedule-app-container {
+            background-color: #F5F6F8;
+            color: #111827;
+        }
+        .schedule-sidebar {
+            width: 220px;
+            background-color: #14171D;
+            color: #E5E7EB;
+            min-height: 100vh;
+            box-shadow: 2px 0 6px rgba(0,0,0,0.06);
+            z-index: 1020;
+        }
+        .schedule-main {
+            background-color: #F5F6F8;
+            min-width: 0;
+        }
+        .nav-item-link {
+            transition: background-color 0.15s ease, color 0.15s ease;
+            color: #D1D5DB;
+            text-decoration: none;
+            padding: 7px 10px;
+            border-radius: 5px;
+            font-size: 0.8rem;
+        }
+        .nav-item-link:hover {
+            background-color: #1E232D;
+            color: #FFFFFF !important;
+        }
+        .side-subtab-link {
+            color: #9CA3AF;
+            transition: color 0.15s ease, background-color 0.15s ease;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.76rem;
+            cursor: pointer;
+        }
+        .side-subtab-link:hover {
+            color: #FFFFFF;
+            background-color: rgba(255,255,255,0.06);
+        }
+        .side-subtab-link.active {
+            color: #FFFFFF;
+            font-weight: 700;
+            background-color: rgba(255,255,255,0.12);
+        }
+        .schedule-table thead th {
+            background-color: #1B202A !important;
+            color: #F8FAFC !important;
+            font-size: 0.76rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            padding: 9px 10px;
+            border-bottom: 2px solid #334155 !important;
+        }
+        .pinned-row > td {
+            background-color: #F8FAFC !important;
+            border-top: 1px solid #CBD5E1;
+        }
+        .pinned-row > td:first-child {
+            border-left: 3px solid #2563EB !important;
+        }
+        .table-warning > td {
+            background-color: #FEF3C7 !important;
+        }
+        .sched-recv-meter .progress {
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.08);
+        }
     </style>
 </head>
-<body class="bg-light">
+<body class="bg-light" style="background-color: #F5F6F8 !important;">
 
-    <div class="container-fluid mt-4 px-5">
-        
-        <div class="card shadow mb-3 d-print-none">
-            <div class="card-header text-white d-flex justify-content-between align-items-center" style="background-color: #970000; border-bottom: 4px solid #5a0000;">
-                <div class="d-flex align-items-center">
-                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
-                    <h2 class="mb-0 fw-bold">🗓️ DAILY SCHEDULING PORTAL</h2>
-                    {% if is_test_server %}
-                    <span class="badge bg-warning text-dark fs-6 fw-bold border border-dark ms-3">TEST SERVER (5002)</span>
-                    {% endif %}
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <button id="btnSyncScheduleProfiles" class="btn btn-warning fw-bold shadow-sm" onclick="syncScheduleProfiles()">
-                        🔄 Sync Master Profiles
-                    </button>
-                    <a href="/" class="btn btn-light fw-bold shadow-sm text-dark me-2">⬅️ Hub</a>
-                    <a href="/receiving" class="btn btn-dark fw-bold shadow-sm">🚚 Truck Receiving</a>
-                </div>
-            </div>
-        </div>
+    <!-- APP WORKBENCH LAYOUT: SIDEBAR + MAIN WORKSPACE -->
+    <div class="d-flex min-vh-100 schedule-app-container">
 
-        <!-- View Switcher (Daily Schedule vs Master Profile) -->
-        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 d-print-none">
-            <div class="btn-group shadow-sm" role="group">
-                <button type="button" id="tabBtnSchedule" class="btn btn-crimson fw-bold px-4 py-2" onclick="setSchedulePortalView('schedule')">
-                    🗓️ Daily Schedule
-                </button>
-                <button type="button" id="tabBtnMasterRegistry" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setSchedulePortalView('registry')">
-                    🗂️ Master Profile (<span id="masterRegistryBadgeCount">...</span>)
-                </button>
-                <button type="button" id="tabBtnTonnageBudget" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setSchedulePortalView('tonnage')">
-                    📊 Unit 35 Tonnage & Budgets (<span id="tonnageCapBadge">53k Cap</span>)
-                </button>
-            </div>
-        </div>
-
-        <!-- Panel 1: Daily Schedule -->
-        <div id="dailySchedulePanel">
-            <div class="row">
-            <div class="col-md-3 border-end pe-4 d-print-none">
-                <div class="card shadow-sm border-0 mb-4 bg-white">
-                    <div class="card-body p-3">
-                        <form id="addScheduleForm" action="/add_schedule" method="POST">
-                            
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Select Dates</label>
-                                <input type="text" id="multiDateSelector" name="selected_dates" class="form-control border-secondary fw-bold bg-white" placeholder="Click to select days..." required readonly>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Profile #</label>
-                                <select id="profile_number" name="profile_number" placeholder="Search Master Profiles..." required></select>
-                            </div>
-
-                            <div class="row mb-3">
-                                <div class="col-6">
-                                    <label class="form-label text-muted small fw-bold mb-1">Loads</label>
-                                    <input type="number" class="form-control border-secondary px-2" id="load_count" name="load_count" value="1" min="1" required>
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label text-muted small fw-bold mb-1">VOC</label>
-                                    <input type="text" class="form-control border-secondary px-2 bg-light" id="voc_level" name="voc_level" readonly tabindex="-1">
-                                </div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Generator</label>
-                                <input type="text" class="form-control border-secondary bg-light" id="generator" name="generator" required readonly tabindex="-1">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Requestor</label>
-                                <input type="text" class="form-control border-secondary" name="waste_type">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label text-muted small fw-bold mb-1">Sales Order</label>
-                                <input type="text" class="form-control border-secondary" name="sales_order">
-                            </div>
-                            <div class="row mb-3">
-                                <div class="col-6">
-                                    <label class="form-label text-muted small fw-bold mb-1">WIN Code</label>
-                                    <input type="text" class="form-control border-secondary bg-light" id="routing_code" name="routing_code" readonly tabindex="-1">
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label text-muted small fw-bold mb-1">Initials</label>
-                                    <input type="text" class="form-control border-secondary text-uppercase" name="scheduler_initials" required>
-                                </div>
-                            </div>
-                            <div class="mb-4">
-                                <label class="form-label text-muted small fw-bold mb-1">Special Notes / Flags</label>
-                                <textarea class="form-control border-secondary" id="special_notes" name="special_notes" rows="2"></textarea>
-                            </div>
-                            <!-- Live Budget Warning Alert Banner -->
-                            <div id="addScheduleBudgetAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
-                            <button type="submit" class="btn text-white w-100 fw-bold shadow-sm py-2" style="background-color: #3860b2;">Add to Schedule</button>
-                        </form>
+        <!-- 1. LEFT SIDEBAR RAIL (Clean Harbors Charcoal + Crimson) -->
+        <aside class="schedule-sidebar d-print-none shrink-0 d-flex flex-column justify-content-between select-none" style="width: 220px; background-color: #14171D; color: #E5E7EB; min-height: 100vh;">
+            <div>
+                <!-- Brand Header -->
+                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2.5">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
+                        <span class="badge" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.7rem;">68BL</span>
                     </div>
+                    <div class="small mt-0" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
                 </div>
+
+                <!-- Navigation Rail -->
+                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
+                    <a href="/" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center text-decoration-none" style="color: #9CA3AF;">
+                        Facility Overview
+                    </a>
+
+                    <!-- Daily Schedule Active Group -->
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D;">
+                        <div class="px-2.5 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule')">
+                            <span>Daily Schedule</span>
+                            <span class="badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
+                        </div>
+                        <div class="ps-4 pe-2 pb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
+                            <div id="sideNavTabSchedule" class="side-subtab-link active fw-bold cursor-pointer" onclick="setSchedulePortalView('schedule')">
+                                &bull; Schedule Board
+                            </div>
+                            <div id="sideNavTabRegistry" class="side-subtab-link cursor-pointer" onclick="setSchedulePortalView('registry')">
+                                Master Profiles (<span id="sideRegistryBadge">...</span>)
+                            </div>
+                            <div id="sideNavTabTonnage" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center" onclick="setSchedulePortalView('tonnage')">
+                                <span>Unit 35 Budget</span>
+                                <span class="badge" style="background: rgba(52, 211, 153, 0.2); color: #34D399; font-size: 0.65rem;" id="sideTonnageBadge">53k</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Other Modules Links -->
+                    <a href="/receiving" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
+                        <span>Truck Receiving</span>
+                    </a>
+                    <a href="/stu/inventory" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
+                        <span>Drum Processing</span>
+                    </a>
+                    <a href="/yellow_entry" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
+                        <span>Yellow Entry</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
+                        <span>Lab Inventory</span>
+                    </a>
+                    <a href="/approvals" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none" style="color: #D1D5DB;">
+                        <span>Waste Acceptance</span>
+                    </a>
+                </nav>
             </div>
 
-            <div class="col-md-9 ps-4">
-                <div class="card shadow-sm border-0 mb-4 bg-white d-print-none">
-                    <div class="card-body p-3">
-                        <!-- Top Row: Date Selection, Global Search, and Breakout Statistics -->
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pb-3 mb-3 border-bottom">
-                            <form action="/schedule" method="GET" class="d-flex align-items-center m-0 gap-2 flex-wrap" id="dateNavForm">
-                                <h5 class="mb-0 fw-bold text-dark me-1">Viewing:</h5>
-                                <div class="btn-group shadow-sm" role="group" aria-label="Date navigation">
-                                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold px-2" onclick="navScheduleDate(-1)" title="Previous Day">◀ Prev</button>
-                                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold px-2" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
-                                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold px-2" onclick="navScheduleDate(1)" title="Next Day">Next ▶</button>
+            <!-- Bottom Utilities & Sandbox Indicator -->
+            <div class="p-2.5 border-top d-flex flex-column gap-1.5" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                <button id="btnSyncScheduleProfiles" onclick="syncScheduleProfiles()" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
+                    <span>🔄 Sync Profiles</span>
+                    <span id="syncStatusTime" class="small text-muted font-monospace">Live</span>
+                </button>
+                {% if is_test_server %}
+                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
+                    <span class="fw-bold">TEST :5002</span>
+                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </aside>
+
+        <!-- 2. MAIN WORKSPACE CANVAS -->
+        <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3">
+
+            <!-- Hidden compatibility elements for existing JavaScript -->
+            <div class="d-none" aria-hidden="true">
+                <button type="button" id="tabBtnSchedule" onclick="setSchedulePortalView('schedule')"></button>
+                <button type="button" id="tabBtnMasterRegistry" onclick="setSchedulePortalView('registry')"></button>
+                <button type="button" id="tabBtnTonnageBudget" onclick="setSchedulePortalView('tonnage')"></button>
+                <span id="masterRegistryBadgeCount">...</span>
+                <span id="tonnageCapBadge">53k Cap</span>
+            </div>
+
+            <!-- Panel 1: Daily Schedule -->
+            <div id="dailySchedulePanel">
+
+                <!-- Command Strip: Date Picker, Search & Actions -->
+                <div id="topCommandBar" class="card shadow-sm border-0 mb-3 bg-white d-print-none">
+                    <div class="card-body p-2.5 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <!-- Date Navigation -->
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <form action="/schedule" method="GET" class="d-flex align-items-center m-0 gap-1.5 flex-wrap" id="dateNavForm">
+                                <div class="btn-group btn-group-sm shadow-sm" role="group">
+                                    <button type="button" class="btn btn-outline-dark fw-bold px-2.5" onclick="navScheduleDate(-1)" title="Previous Day">◀</button>
+                                    <button type="button" class="btn btn-outline-dark fw-bold px-2.5" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
+                                    <button type="button" class="btn btn-outline-dark fw-bold px-2.5" onclick="navScheduleDate(1)" title="Next Day">▶</button>
                                 </div>
-                                <input type="date" class="form-control border-primary fw-bold" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="max-width: 160px;">
+                                <input type="date" class="form-control form-control-sm border-dark fw-bold mono-num" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="max-width: 145px;">
                                 <span class="badge bg-light text-dark border fw-bold px-2 py-1 shadow-sm fs-6" id="viewDayOfWeekBadge"></span>
                             </form>
-                            
-                            <div class="input-group" style="max-width: 400px; flex-grow: 1;">
-                                <span class="input-group-text bg-white border-primary">🌍</span>
-                                <input type="text" id="globalScheduleSearch" class="form-control border-primary shadow-sm fw-bold" placeholder="Global Search...">
-                            </div>
-
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <div class="badge bg-success text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Total Daily Loads Received at Scale House vs Total Scheduled">
-                                    <span class="small fw-semibold text-uppercase">Received:</span> 
-                                    <span id="count-received-pill" class="fw-bold fs-6 ms-1">{{ total_received|default(0) }} / {{ total_loads }}</span>
-                                    <span id="count-received-pct" class="small ms-1 opacity-75">({% if total_loads > 0 %}{{ (total_received|default(0) / total_loads * 100)|round|int }}{% else %}0{% endif %}%)</span>
-                                </div>
-                                <div class="badge bg-primary text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Unit 35 Landfill (CBP, CNIA, CBPR, etc.) - Scheduled vs Received">
-                                    <span class="small fw-semibold text-uppercase">Unit 35:</span> <span id="count-unit35" class="fw-bold fs-6 ms-1">0</span>
-                                </div>
-                                <div class="badge bg-warning text-dark px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Unit 31 (All CNOS and CBPS loads) - Scheduled vs Received">
-                                    <span class="small fw-semibold text-dark text-uppercase">Unit 31:</span> <span id="count-unit31" class="fw-bold fs-6 ms-1">0</span>
-                                </div>
-                                <div class="badge text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default; background-color: #059669;" title="STU Loads (All CCS, CCSF, CCSM loads) - Scheduled vs Received">
-                                    <span class="small fw-semibold text-uppercase">STU:</span> <span id="count-stu" class="fw-bold fs-6 ms-1">0</span>
-                                </div>
-                                <div class="badge bg-info text-dark px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Drum Loads (CHDRUMLOAD / EMDRUMLOAD) - Scheduled vs Received">
-                                    <span class="small fw-semibold text-dark text-uppercase">Drum Loads:</span> <span id="count-drum" class="fw-bold fs-6 ms-1">0</span>
-                                </div>
-                                <div class="badge bg-dark text-white px-3 py-2 shadow-sm rounded-pill" style="cursor: default;" title="Total Scheduled vs Total Received Loads">
-                                    <span class="small fw-semibold text-light text-uppercase">Total:</span> <span id="count-total" class="fw-bold fs-6 ms-1">{{ total_loads }}</span>
-                                </div>
-                            </div>
                         </div>
 
-                        <!-- Bottom Row: Action Buttons Toolbar -->
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <div class="d-flex flex-wrap gap-2">
-                                <form action="/clear_all_pins" method="POST" class="m-0 d-print-none">
-                                    <input type="hidden" name="schedule_date" value="{{ selected_date }}">
-                                    <button type="submit" class="btn btn-outline-danger fw-bold shadow-sm" onclick="return confirm('Are you sure you want to unpin all trucks for today?');">❌ Clear Pins</button>
-                                </form>
+                        <!-- Search & Quick Action Buttons -->
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="input-group input-group-sm" style="width: 220px;">
+                                <span class="input-group-text bg-light border-secondary">🔍</span>
+                                <input type="text" id="tableSearch" class="form-control border-secondary bg-white" placeholder="Filter profile, SO...">
+                            </div>
 
-                                <button onclick="autoSortSchedule('{{ selected_date }}')" class="btn btn-outline-primary fw-bold shadow-sm">🔄 Auto-Sort</button>
-                                <button type="button" onclick="openCopyDayModal()" class="btn btn-outline-primary text-dark fw-bold shadow-sm" style="background-color: #e8f0fe;">📋 Copy / Rollover Day</button>
-                            </div>
-                            
-                            <div class="d-flex gap-2">
-                                <button class="btn btn-outline-secondary fw-bold shadow-sm" onclick="window.print()">🖨️ Print</button>
-                            </div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold shadow-sm" onclick="openGlobalSearchModal()" title="Search across all historical schedule dates">
+                                🌍 Search All
+                            </button>
+
+                            <button type="button" onclick="autoSortSchedule('{{ selected_date }}')" class="btn btn-outline-primary btn-sm fw-bold shadow-sm" title="Reorder unpinned rows by permit code">
+                                🔄 Auto-Sort
+                            </button>
+
+                            <button type="button" onclick="openCopyDayModal()" class="btn btn-outline-primary btn-sm fw-bold shadow-sm text-dark" style="background-color: #e8f0fe;" title="Copy day's schedule to future dates">
+                                📋 Copy Day
+                            </button>
+
+                            <form action="/clear_all_pins" method="POST" class="m-0 d-inline">
+                                <input type="hidden" name="schedule_date" value="{{ selected_date }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold shadow-sm" onclick="return confirm('Are you sure you want to unpin all trucks for today?');" title="Unlock all pinned rows">
+                                    ❌ Clear Pins
+                                </button>
+                            </form>
+
+                            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold shadow-sm" onclick="window.print()">
+                                🖨️ Print
+                            </button>
+
+                            <!-- Primary Crimson CTA: Open Add Schedule Offcanvas -->
+                            <button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1.5 shadow-sm d-flex align-items-center gap-1.5" data-bs-toggle="offcanvas" data-bs-target="#addScheduleOffcanvas" aria-controls="addScheduleOffcanvas">
+                                <span>+</span> Schedule Load
+                            </button>
                         </div>
                     </div>
                 </div>
 
-                <div class="card shadow-sm border-0 mb-4">
-                    
-                    <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center p-3 d-print-none">
-                        <span class="badge bg-light text-dark border shadow-sm px-3 py-2 fs-6">📌 CLICK PIN TO LOCK ROW</span>
-                        <div class="input-group" style="max-width: 300px;">
-                            <span class="input-group-text bg-light border-secondary border-end-0">🔍</span>
-                            <input type="text" id="tableSearch" class="form-control border-secondary border-start-0 bg-light" placeholder="Filter today's loads...">
+                <!-- Structured Scale-House Telemetry & Unit Filter Ribbon -->
+                <div id="topTelemetryRibbon" class="card shadow-sm border-0 mb-3 bg-white d-print-none">
+                    <div class="card-body p-2.5 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <!-- Left: Scale House Received Meter -->
+                        <div class="d-flex align-items-center gap-3">
+                            <div>
+                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.5px;">Scale House Received</div>
+                                <div class="d-flex align-items-baseline gap-1.5">
+                                    <span id="count-received-pill" class="mono-num fw-bold fs-6 text-dark">{{ total_received|default(0) }} / {{ total_loads }}</span>
+                                    <span id="count-received-pct" class="mono-num small fw-semibold text-success">({% if total_loads > 0 %}{{ (total_received|default(0) / total_loads * 100)|round|int }}{% else %}0{% endif %}%)</span>
+                                </div>
+                            </div>
+                            <div style="width: 130px;">
+                                <div class="progress" style="height: 7px; background-color: #E2E8F0;">
+                                    <div id="scaleHouseProgressBar" class="progress-bar bg-success rounded" role="progressbar" 
+                                         style="width: {% if total_loads > 0 %}{{ [((total_received|default(0) / total_loads) * 100)|round|int, 100]|min }}{% else %}0{% endif %}%;">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right: Clickable Unit Filter Tabs -->
+                        <div class="d-flex align-items-center gap-1 p-1 rounded bg-light border">
+                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-2.5 py-1 shadow-sm" style="font-size: 0.78rem;">
+                                All (<span id="count-total">{{ total_loads }}</span>)
+                            </button>
+                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1" style="font-size: 0.78rem;">
+                                Unit 35: <span id="count-unit35" class="mono-num">0</span>
+                            </button>
+                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1" style="font-size: 0.78rem;">
+                                Unit 31: <span id="count-unit31" class="mono-num">0</span>
+                            </button>
+                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1" style="font-size: 0.78rem;">
+                                STU: <span id="count-stu" class="mono-num">0</span>
+                            </button>
+                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1" style="font-size: 0.78rem;">
+                                Drums: <span id="count-drum" class="mono-num">0</span>
+                            </button>
                         </div>
                     </div>
+                </div>
 
+                <!-- Schedule Table Card (Full Horizontal Canvas!) -->
+                <div class="card shadow-sm border-0 mb-4 bg-white overflow-hidden">
                     <div class="table-responsive" style="max-height: 750px; overflow-y: auto;">
-                        <table class="table align-middle mb-0 table-fixed-layout" id="scheduleTable">
-                            <thead class="sticky-top" style="background-color: #00126b; color: white;">
+                        <table class="table align-middle mb-0 table-fixed-layout schedule-table" id="scheduleTable">
+                            <thead class="sticky-top">
                                 <tr>
-                                    <th class="d-print-none" style="width: 45px;"></th>
+                                    <th class="d-print-none text-center" style="width: 48px;">Lock</th>
                                     <th class="text-center col-loads-header" style="min-width: 105px;" title="Scheduled Loads vs Actually Received at Scale House">Loads<span class="d-print-none"> (Sched/Recv)</span></th>
-                                    <th style="width: 120px;">Profile</th>
-                                    <th style="min-width: 200px;">Generator</th>
+                                    <th style="width: 130px;">Profile</th>
+                                    <th style="min-width: 220px;">Generator</th>
                                     <th class="d-print-none" style="min-width: 130px;">Requestor</th>
-                                    <th style="min-width: 100px;">SO #</th>
+                                    <th style="min-width: 110px;">SO #</th>
                                     <th class="d-print-none" style="width: 90px;">WIN</th>
-                                    <th style="width: 60px;">VOC</th>
-                                    <th class="d-print-none" style="width: 60px;">Init</th>
+                                    <th style="width: 65px;">VOC</th>
+                                    <th class="d-print-none" style="width: 65px;">Init</th>
                                     <th>Notes / Flags</th>
                                 </tr>
                             </thead>
-                            <tbody id="sortable-schedule" class="bg-white">
-                                {% for load in daily_loads %}
-                                <tr data-id="{{ load.id }}" 
-                                    data-series="{{ load.series_id or '' }}"
-                                    data-date="{{ load.schedule_date }}"
-                                    data-profile="{{ load.profile_number }}"
-                                    data-generator="{{ load.generator }}"
-                                    data-waste="{{ load.waste_type }}"
-                                    data-sales="{{ load.sales_order }}"
-                                    data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}"
-                                    data-win="{{ load.routing_code }}"
-                                    data-voc="{{ load.voc_level }}"
-                                    data-initials="{{ load.scheduler_initials }}"
-                                    data-notes="{{ load.special_notes }}"
-                                    onclick="if(!event.target.classList.contains('pin-btn') && !event.target.classList.contains('drag-handle')) populateEditModal(this);"
-                                    class="clickable-row border-bottom 
-                                           {% if load.is_pinned == 1 %}pinned-row{% endif %} 
-                                           {% if load.is_unscheduled == 1 %}table-warning{% endif %}
-                                           {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}so-pending-row{% endif %}">
-                                    
-                                    <td class="text-center d-print-none">
-                                        <div class="drag-handle mb-1" title="Drag to reorder">☰</div>
-                                        <div class="pin-btn" onclick="togglePin({{ load.id }}, '{{ load.schedule_date }}', event)" 
-                                             style="cursor: pointer; font-size: 1.1rem; opacity: {{ '1' if load.is_pinned == 1 else '0.2' }}; transition: opacity 0.2s;" 
-                                             title="{{ 'Unlock Row' if load.is_pinned == 1 else 'Lock Row in Place' }}">
-                                            📌
-                                        </div>
-                                    </td>
-                                    
-                                    <td class="text-center py-2" style="vertical-align: middle;">
-                                        <div class="d-flex flex-column align-items-center justify-content-center">
-                                            <span class="fw-bold fs-5 text-dark lh-1">{{ load.load_count }}</span>
-                                            {% set rec = load.received_count|default(0) %}
-                                            {% if rec > 0 %}
-                                                {% if rec >= load.load_count %}
-                                                    <span class="badge bg-success shadow-sm mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
-                                                        ✅ {{ rec }}/{{ load.load_count }} Recv
-                                                    </span>
-                                                {% else %}
-                                                    <span class="badge bg-primary shadow-sm mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received so far">
-                                                        ⏳ {{ rec }}/{{ load.load_count }} Recv
-                                                    </span>
-                                                {% endif %}
-                                            {% else %}
-                                                <span class="badge bg-light text-muted border mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="0 of {{ load.load_count }} load(s) received yet">
-                                                    0/{{ load.load_count }} Recv
-                                                </span>
-                                            {% endif %}
-                                        </div>
-                                    </td>
-                                    <td class="fw-bold text-primary">{{ load.profile_number }}</td>
-                                    <td class="fw-bold wrap-text">
-                                        {{ load.generator }}
-                                        {% if load.waste_type %}
-                                            <div class="print-nested-requestor">{{ load.waste_type }}</div>
-                                        {% endif %}
-                                    </td>
-                                    <td class="text-muted d-print-none">{{ load.waste_type }}</td>
-                                    
-                                    <td class="fw-bold" style="white-space: normal; word-break: normal;">
-                                        {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}
-                                            <span class="badge bg-danger text-white shadow-sm" title="Requires SO Verification at Gate">SOPENDING</span>
-                                        {% else %}
-                                            {{ load.sales_order }}
-                                        {% endif %}
-                                    </td>
-                                    
-                                    <td class="text-muted d-print-none">{{ load.routing_code }}</td>
-                                    
-                                    <td>
-                                        {% if load.voc_level and load.voc_level != 'TBD' and load.voc_level | float >= 50 %}
-                                            <span class="badge bg-danger shadow-sm">{{ load.voc_level }}</span>
-                                        {% else %}
-                                            <span class="text-muted fw-bold">{{ load.voc_level }}</span>
-                                        {% endif %}
-                                    </td>
-                                    
-                                    <td class="text-muted d-print-none">{{ load.scheduler_initials }}</td>
-                                    
-                                    <td>
-                                        <div class="d-flex flex-wrap gap-1 mb-1">
-                                            {% for tag in load.las_tags %}
-                                                <span class="badge bg-danger shadow-sm">{{ tag }}</span>
-                                            {% endfor %}
-                                            
-                                            {# Dynamic layout logic matching specific targeted WIN patterns #}
-                                            {% if 'CNIA' in load.routing_code|upper or 'CNIA' in load.profile_number|upper %}
-                                                <span class="badge bg-secondary text-dark shadow-sm print-badge">CNIA</span>
-                                            {% endif %}
-                                            {% if 'CNOS' in load.routing_code|upper or 'CNOS' in load.profile_number|upper %}
-                                                <span class="badge bg-secondary text-dark shadow-sm print-badge">CNOS</span>
-                                            {% endif %}
-                                            {% if 'CCS' in load.routing_code|upper or 'CCS' in load.profile_number|upper or 'CSS' in load.routing_code|upper or 'CSS' in load.profile_number|upper %}
-                                                <span class="badge bg-secondary text-dark shadow-sm print-badge">CCS</span>
-                                            {% endif %}
-                                            {% if 'CNON' in load.routing_code|upper or 'CNON' in load.profile_number|upper %}
-                                                <span class="badge bg-secondary text-dark shadow-sm print-badge">CNON</span>
-                                            {% endif %}
 
-                                            {% if load.is_unscheduled %}<span class="badge bg-warning text-dark shadow-sm">UNSCHEDULED</span>{% endif %}
-                                        </div>
-                                        {% if load.clean_notes %}<span class="text-muted small fst-italic wrap-text">{{ load.clean_notes }}</span>{% endif %}
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                        
-                        {% if blcb_loads %}
-                        <div class="mt-4 border-top border-dark pt-3 px-3">
-                            <h6 class="fw-bold text-dark mb-2">🔄 Intercompany Transfers (BLCBPNONEB)</h6>
-                            <table class="table align-middle mb-0 table-fixed-layout border-bottom">
-                                <thead class="sticky-top" style="background-color: #00126b; color: white;">
-                                    <tr>
-                                        <th class="d-print-none" style="width: 45px;"></th>
-                                        <th class="text-center" style="width: 65px;">Loads</th>
-                                        <th style="width: 120px;">Profile</th>
-                                        <th style="min-width: 200px;">Generator</th>
-                                        <th class="d-print-none" style="min-width: 130px;">Requestor</th>
-                                        <th style="min-width: 100px;">SO #</th>
-                                        <th class="d-print-none" style="width: 90px;">WIN</th>
-                                        <th style="width: 60px;">VOC</th>
-                                        <th class="d-print-none" style="width: 60px;">Init</th>
-                                        <th>Notes / Flags</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="blcb-schedule" class="bg-light">
-                                    {% for load in blcb_loads %}
+                                <tbody id="sortable-schedule" class="bg-white">
+                                    {% for load in daily_loads %}
                                     <tr data-id="{{ load.id }}" 
                                         data-series="{{ load.series_id or '' }}"
                                         data-date="{{ load.schedule_date }}"
@@ -483,56 +450,77 @@
                                         data-voc="{{ load.voc_level }}"
                                         data-initials="{{ load.scheduler_initials }}"
                                         data-notes="{{ load.special_notes }}"
-                                        onclick="populateEditModal(this);"
-                                        style="cursor: pointer;"
-                                        class="clickable-row border-bottom text-muted">
-                                        <td class="text-center d-print-none"></td>
-                                        <td class="text-center py-2" style="vertical-align: middle;">
-                                            <div class="d-flex flex-column align-items-center justify-content-center">
-                                                <span class="fw-bold fs-5 text-dark lh-1">{{ load.load_count }}</span>
-                                                {% set rec = load.received_count|default(0) %}
-                                                {% if rec > 0 %}
-                                                    <span class="badge bg-success shadow-sm mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
-                                                        ✅ {{ rec }}/{{ load.load_count }} Recv
-                                                    </span>
-                                                {% else %}
-                                                    <span class="badge bg-light text-muted border mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="0 of {{ load.load_count }} load(s) received yet">
-                                                        0/{{ load.load_count }} Recv
-                                                    </span>
-                                                {% endif %}
+                                        data-unit="{% if 'DRUM' in load.profile_number|upper or 'DRUM' in load.routing_code|upper %}DRUM{% elif 'CCS' in load.profile_number|upper or 'CCS' in load.routing_code|upper or 'CSS' in load.profile_number|upper or 'CSS' in load.routing_code|upper %}STU{% elif 'CNOS' in load.profile_number|upper or 'CNOS' in load.routing_code|upper or 'CBPS' in load.profile_number|upper or 'CBPS' in load.routing_code|upper %}U31{% else %}U35{% endif %}"
+                                        onclick="if(!event.target.classList.contains('pin-btn') && !event.target.classList.contains('drag-handle')) populateEditModal(this);"
+                                        class="clickable-row border-bottom 
+                                               {% if load.is_pinned == 1 %}pinned-row{% endif %} 
+                                               {% if load.is_unscheduled == 1 %}table-warning{% endif %}
+                                               {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}so-pending-row{% endif %}">
+                                        
+                                        <td class="text-center d-print-none" style="width: 48px;">
+                                            <div class="d-flex align-items-center justify-content-center gap-1">
+                                                <div class="drag-handle text-muted" title="Drag to reorder" style="cursor: grab;">&#8942;&#8942;</div>
+                                                <div class="pin-btn" onclick="togglePin({{ load.id }}, '{{ load.schedule_date }}', event)" 
+                                                     style="cursor: pointer; font-size: 1rem; opacity: {{ '1' if load.is_pinned == 1 else '0.25' }}; transition: opacity 0.2s;" 
+                                                     title="{{ 'Unlock Row' if load.is_pinned == 1 else 'Lock Row in Place' }}">
+                                                    📌
+                                                </div>
                                             </div>
                                         </td>
-                                        <td class="fw-bold text-dark">{{ load.profile_number }}</td>
+                                        
+                                        <td class="text-center py-2" style="vertical-align: middle;">
+                                            <div class="d-flex align-items-center justify-content-center gap-2">
+                                                <span class="fw-bold fs-5 text-dark lh-1 mono-num">{{ load.load_count }}</span>
+                                                {% set rec = load.received_count|default(0) %}
+                                                <div class="d-print-none sched-recv-meter" style="width: 58px;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
+                                                    <div class="progress" style="height: 5px; background-color: #E2E8F0;">
+                                                        <div class="progress-bar {% if rec >= load.load_count %}bg-success{% elif rec > 0 %}bg-primary{% else %}bg-secondary{% endif %}" 
+                                                             role="progressbar" 
+                                                             style="width: {{ [((rec / load.load_count) * 100)|round|int, 100]|min if load.load_count > 0 else 0 }}%;">
+                                                        </div>
+                                                    </div>
+                                                    <div class="mono-num text-muted" style="font-size: 0.68rem; margin-top: 2px;">
+                                                        <span class="{% if rec >= load.load_count %}text-success fw-bold{% elif rec > 0 %}text-primary fw-bold{% endif %}">{{ rec }}/{{ load.load_count }}</span> recv
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="fw-bold text-primary mono-num">{{ load.profile_number }}</td>
                                         <td class="fw-bold wrap-text">
                                             {{ load.generator }}
                                             {% if load.waste_type %}
                                                 <div class="print-nested-requestor">{{ load.waste_type }}</div>
                                             {% endif %}
                                         </td>
-                                        <td class="wrap-text d-print-none">{{ load.waste_type }}</td>
+                                        <td class="text-muted d-print-none">{{ load.waste_type }}</td>
                                         
-                                        <td style="white-space: normal; word-break: normal;">
+                                        <td class="fw-bold" style="white-space: normal; word-break: normal;">
                                             {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}
                                                 <span class="badge bg-danger text-white shadow-sm" title="Requires SO Verification at Gate">SOPENDING</span>
                                             {% else %}
-                                                {{ load.sales_order }}
+                                                <span class="mono-num">{{ load.sales_order }}</span>
                                             {% endif %}
                                         </td>
                                         
-                                        <td class="fw-bold d-print-none">{{ load.routing_code }}</td>
+                                        <td class="text-muted d-print-none mono-num">{{ load.routing_code }}</td>
                                         
                                         <td>
                                             {% if load.voc_level and load.voc_level != 'TBD' and load.voc_level | float >= 50 %}
-                                                <span class="badge bg-danger shadow-sm">{{ load.voc_level }}</span>
+                                                <span class="badge bg-danger shadow-sm mono-num">{{ load.voc_level }}</span>
                                             {% else %}
-                                                {{ load.voc_level }}
+                                                <span class="text-muted fw-bold mono-num">{{ load.voc_level }}</span>
                                             {% endif %}
                                         </td>
                                         
-                                        <td class="fw-bold d-print-none">{{ load.scheduler_initials }}</td>
+                                        <td class="text-muted d-print-none">{{ load.scheduler_initials }}</td>
                                         
                                         <td>
                                             <div class="d-flex flex-wrap gap-1 mb-1">
+                                                {% for tag in load.las_tags %}
+                                                    <span class="badge bg-danger shadow-sm">{{ tag }}</span>
+                                                {% endfor %}
+                                                
+                                                {# Dynamic layout logic matching specific targeted WIN patterns #}
                                                 {% if 'CNIA' in load.routing_code|upper or 'CNIA' in load.profile_number|upper %}
                                                     <span class="badge bg-secondary text-dark shadow-sm print-badge">CNIA</span>
                                                 {% endif %}
@@ -545,18 +533,129 @@
                                                 {% if 'CNON' in load.routing_code|upper or 'CNON' in load.profile_number|upper %}
                                                     <span class="badge bg-secondary text-dark shadow-sm print-badge">CNON</span>
                                                 {% endif %}
+
+                                                {% if load.is_unscheduled %}<span class="badge bg-warning text-dark shadow-sm">UNSCHEDULED</span>{% endif %}
                                             </div>
-                                            {% if load.clean_notes %}<span class="small fst-italic wrap-text">{{ load.clean_notes }}</span><br>{% endif %}
+                                            {% if load.clean_notes %}<span class="text-muted small fst-italic wrap-text">{{ load.clean_notes }}</span>{% endif %}
                                         </td>
                                     </tr>
                                     {% endfor %}
                                 </tbody>
-                            </table>
+                        </table>
+                    </div>
+                </div>
+
+                        {% if blcb_loads %}
+                        <div class="card shadow-sm border-0 mb-4 bg-white overflow-hidden mt-3">
+                            <div class="card-header bg-light py-2 px-3 fw-bold text-dark border-bottom">
+                                🔄 Intercompany Transfers (BLCBPNONEB)
+                            </div>
+                            <div class="table-responsive" style="max-height: 450px; overflow-y: auto;">
+                                <table class="table align-middle mb-0 table-fixed-layout border-bottom schedule-table">
+                                    <thead class="sticky-top">
+                                        <tr>
+                                            <th class="d-print-none" style="width: 48px;"></th>
+                                            <th class="text-center" style="width: 105px;">Loads</th>
+                                            <th style="width: 130px;">Profile</th>
+                                            <th style="min-width: 220px;">Generator</th>
+                                            <th class="d-print-none" style="min-width: 130px;">Requestor</th>
+                                            <th style="min-width: 110px;">SO #</th>
+                                            <th class="d-print-none" style="width: 90px;">WIN</th>
+                                            <th style="width: 65px;">VOC</th>
+                                            <th class="d-print-none" style="width: 65px;">Init</th>
+                                            <th>Notes / Flags</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="blcb-schedule" class="bg-light">
+                                        {% for load in blcb_loads %}
+                                        <tr data-id="{{ load.id }}" 
+                                            data-series="{{ load.series_id or '' }}"
+                                            data-date="{{ load.schedule_date }}"
+                                            data-profile="{{ load.profile_number }}"
+                                            data-generator="{{ load.generator }}"
+                                            data-waste="{{ load.waste_type }}"
+                                            data-sales="{{ load.sales_order }}"
+                                            data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}"
+                                            data-win="{{ load.routing_code }}"
+                                            data-voc="{{ load.voc_level }}"
+                                            data-initials="{{ load.scheduler_initials }}"
+                                            data-notes="{{ load.special_notes }}"
+                                            data-unit="U35"
+                                            onclick="populateEditModal(this);"
+                                            style="cursor: pointer;"
+                                            class="clickable-row border-bottom text-muted">
+                                            <td class="text-center d-print-none"></td>
+                                            <td class="text-center py-2" style="vertical-align: middle;">
+                                                <div class="d-flex align-items-center justify-content-center gap-2">
+                                                    <span class="fw-bold fs-5 text-dark lh-1 mono-num">{{ load.load_count }}</span>
+                                                    {% set rec = load.received_count|default(0) %}
+                                                    <div class="d-print-none sched-recv-meter" style="width: 58px;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
+                                                        <div class="progress" style="height: 5px; background-color: #E2E8F0;">
+                                                            <div class="progress-bar {% if rec >= load.load_count %}bg-success{% elif rec > 0 %}bg-primary{% else %}bg-secondary{% endif %}" 
+                                                                 role="progressbar" 
+                                                                 style="width: {{ [((rec / load.load_count) * 100)|round|int, 100]|min if load.load_count > 0 else 0 }}%;">
+                                                            </div>
+                                                        </div>
+                                                        <div class="mono-num text-muted" style="font-size: 0.68rem; margin-top: 2px;">
+                                                            <span class="{% if rec >= load.load_count %}text-success fw-bold{% elif rec > 0 %}text-primary fw-bold{% endif %}">{{ rec }}/{{ load.load_count }}</span> recv
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="fw-bold text-dark mono-num">{{ load.profile_number }}</td>
+                                            <td class="fw-bold wrap-text">
+                                                {{ load.generator }}
+                                                {% if load.waste_type %}
+                                                    <div class="print-nested-requestor">{{ load.waste_type }}</div>
+                                                {% endif %}
+                                            </td>
+                                            <td class="wrap-text d-print-none">{{ load.waste_type }}</td>
+                                            
+                                            <td style="white-space: normal; word-break: normal;">
+                                                {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}
+                                                    <span class="badge bg-danger text-white shadow-sm" title="Requires SO Verification at Gate">SOPENDING</span>
+                                                {% else %}
+                                                    <span class="mono-num">{{ load.sales_order }}</span>
+                                                {% endif %}
+                                            </td>
+                                            
+                                            <td class="fw-bold d-print-none mono-num">{{ load.routing_code }}</td>
+                                            
+                                            <td>
+                                                {% if load.voc_level and load.voc_level != 'TBD' and load.voc_level | float >= 50 %}
+                                                    <span class="badge bg-danger shadow-sm mono-num">{{ load.voc_level }}</span>
+                                                {% else %}
+                                                    <span class="mono-num">{{ load.voc_level }}</span>
+                                                {% endif %}
+                                            </td>
+                                            
+                                            <td class="fw-bold d-print-none">{{ load.scheduler_initials }}</td>
+                                            
+                                            <td>
+                                                <div class="d-flex flex-wrap gap-1 mb-1">
+                                                    {% if 'CNIA' in load.routing_code|upper or 'CNIA' in load.profile_number|upper %}
+                                                        <span class="badge bg-secondary text-dark shadow-sm print-badge">CNIA</span>
+                                                    {% endif %}
+                                                    {% if 'CNOS' in load.routing_code|upper or 'CNOS' in load.profile_number|upper %}
+                                                        <span class="badge bg-secondary text-dark shadow-sm print-badge">CNOS</span>
+                                                    {% endif %}
+                                                    {% if 'CCS' in load.routing_code|upper or 'CCS' in load.profile_number|upper or 'CSS' in load.routing_code|upper or 'CSS' in load.profile_number|upper %}
+                                                        <span class="badge bg-secondary text-dark shadow-sm print-badge">CCS</span>
+                                                    {% endif %}
+                                                    {% if 'CNON' in load.routing_code|upper or 'CNON' in load.profile_number|upper %}
+                                                        <span class="badge bg-secondary text-dark shadow-sm print-badge">CNON</span>
+                                                    {% endif %}
+                                                </div>
+                                                {% if load.clean_notes %}<span class="small fst-italic wrap-text">{{ load.clean_notes }}</span><br>{% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                         {% endif %}
-                    </div> 
-                </div> 
-                
+
                 <div class="d-none d-print-block mt-4 shadow-sm" style="font-size: 10pt; border: 2px solid black; padding: 12px; background-color: white; page-break-inside: avoid;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
                         <div>
@@ -577,11 +676,9 @@
                     </div>
                 </div>
 
-            </div>
-        </div>
-        </div> <!-- End #dailySchedulePanel -->
+            </div> <!-- End #dailySchedulePanel -->
 
-        <!-- Panel 2: Master Profile Database -->
+            <!-- Panel 2: Master Profile Database -->
         <div id="masterRegistryPanel" class="d-none d-print-none">
             <div class="card shadow-sm border-0 mb-4 bg-white">
                 <div class="card-header text-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" style="background-color: #00126b; border-bottom: 3px solid #ffc107;">
@@ -822,6 +919,78 @@
                 </div>
             </div>
         </div> <!-- End #tonnageBudgetPanel -->
+
+        </main>
+    </div> <!-- End .schedule-app-container -->
+
+    <!-- Add Schedule Offcanvas (Slide-Over Drawer) -->
+    <div class="offcanvas offcanvas-end shadow-lg d-print-none" tabindex="-1" id="addScheduleOffcanvas" aria-labelledby="addScheduleOffcanvasLabel" style="width: 380px;">
+        <div class="offcanvas-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232832 100%); border-bottom: 2px solid #970000;">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fs-5">📋</span>
+                <div>
+                    <h5 class="offcanvas-title fw-bold mb-0" id="addScheduleOffcanvasLabel" style="font-size: 0.95rem;">Schedule Inbound Load</h5>
+                    <small class="text-light opacity-75" style="font-size: 0.72rem;">Clean Harbors 68BL &bull; Scale House</small>
+                </div>
+            </div>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body p-3">
+            <form id="addScheduleForm" action="/add_schedule" method="POST">
+                            
+                            <div class="mb-3">
+                                <label class="form-label text-muted small fw-bold mb-1">Select Dates</label>
+                                <input type="text" id="multiDateSelector" name="selected_dates" class="form-control border-secondary fw-bold bg-white" placeholder="Click to select days..." required readonly>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label text-muted small fw-bold mb-1">Profile #</label>
+                                <select id="profile_number" name="profile_number" placeholder="Search Master Profiles..." required></select>
+                            </div>
+
+                            <div class="row mb-3">
+                                <div class="col-6">
+                                    <label class="form-label text-muted small fw-bold mb-1">Loads</label>
+                                    <input type="number" class="form-control border-secondary px-2" id="load_count" name="load_count" value="1" min="1" required>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label text-muted small fw-bold mb-1">VOC</label>
+                                    <input type="text" class="form-control border-secondary px-2 bg-light" id="voc_level" name="voc_level" readonly tabindex="-1">
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-muted small fw-bold mb-1">Generator</label>
+                                <input type="text" class="form-control border-secondary bg-light" id="generator" name="generator" required readonly tabindex="-1">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-muted small fw-bold mb-1">Requestor</label>
+                                <input type="text" class="form-control border-secondary" name="waste_type">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-muted small fw-bold mb-1">Sales Order</label>
+                                <input type="text" class="form-control border-secondary" name="sales_order">
+                            </div>
+                            <div class="row mb-3">
+                                <div class="col-6">
+                                    <label class="form-label text-muted small fw-bold mb-1">WIN Code</label>
+                                    <input type="text" class="form-control border-secondary bg-light" id="routing_code" name="routing_code" readonly tabindex="-1">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label text-muted small fw-bold mb-1">Initials</label>
+                                    <input type="text" class="form-control border-secondary text-uppercase" name="scheduler_initials" required>
+                                </div>
+                            </div>
+                            <div class="mb-4">
+                                <label class="form-label text-muted small fw-bold mb-1">Special Notes / Flags</label>
+                                <textarea class="form-control border-secondary" id="special_notes" name="special_notes" rows="2"></textarea>
+                            </div>
+                            <!-- Live Budget Warning Alert Banner -->
+                            <div id="addScheduleBudgetAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
+                            <button type="submit" class="btn text-white w-100 fw-bold shadow-sm py-2" style="background-color: #3860b2;">Add to Schedule</button>
+                        </form>
+        </div>
+    </div>
+
 
         <!-- Assign / Edit Profile Bucket Modal -->
         <div class="modal fade" id="assignBucketModal" tabindex="-1" aria-hidden="true">
@@ -1143,6 +1312,57 @@
 
     
     <script>
+
+        // --- 68BL Workbench Schedule Filters & Drawer Helpers ---
+        let activeUnitFilter = 'ALL';
+        function setUnitFilter(unit) {
+            activeUnitFilter = unit;
+            ['ALL', 'U35', 'U31', 'STU', 'DRUM'].forEach(u => {
+                const btn = document.getElementById('uBtn' + u);
+                if (btn) {
+                    if (u === unit) {
+                        btn.className = 'btn btn-sm btn-dark fw-bold px-2.5 py-1 shadow-sm';
+                    } else {
+                        btn.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1';
+                    }
+                }
+            });
+            applyCombinedFilters();
+        }
+
+        function applyCombinedFilters() {
+            const textFilter = (document.getElementById('tableSearch')?.value || '').toLowerCase();
+            document.querySelectorAll('#sortable-schedule tr.clickable-row, #blcb-schedule tr.clickable-row').forEach(row => {
+                const profile = (row.getAttribute('data-profile') || '').toUpperCase();
+                const win = (row.getAttribute('data-win') || '').toUpperCase();
+
+                let isDrum = profile.includes('DRUM') || win.includes('DRUM');
+                let isSTU = !isDrum && (profile.includes('CCS') || win.includes('CCS') || profile.includes('CSS') || win.includes('CSS'));
+                let isU31 = !isDrum && !isSTU && (profile.includes('CNOS') || win.includes('CNOS') || profile.includes('CBPS') || win.includes('CBPS'));
+                let isU35 = !isDrum && !isSTU && !isU31;
+
+                let unitMatch = true;
+                if (activeUnitFilter === 'U35') unitMatch = isU35;
+                else if (activeUnitFilter === 'U31') unitMatch = isU31;
+                else if (activeUnitFilter === 'STU') unitMatch = isSTU;
+                else if (activeUnitFilter === 'DRUM') unitMatch = isDrum;
+
+                let textMatch = !textFilter || row.innerText.toLowerCase().includes(textFilter);
+                row.style.display = (unitMatch && textMatch) ? '' : 'none';
+            });
+        }
+
+        function openGlobalSearchModal() {
+            const modalEl = document.getElementById('scheduleSearchModal');
+            if (modalEl) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                setTimeout(() => {
+                    const input = document.getElementById('globalScheduleSearch');
+                    if (input) input.focus();
+                }, 300);
+            }
+        }
+
         let isDragging = false;
         let lastDateUpdate = null;
         let lastGlobalUpdate = null;
@@ -1295,6 +1515,11 @@
                 const pct = total > 0 ? Math.round(((recStats.total || 0) / total) * 100) : 0;
                 elRecvPct.innerText = `(${pct}%)`;
             }
+            const recBar = document.getElementById('scaleHouseProgressBar');
+            if (recBar) {
+                const pct = total > 0 ? Math.min(100, Math.round(((recStats.total || 0) / total) * 100)) : 0;
+                recBar.style.width = pct + '%';
+            }
         }
 
         // Run calculation on load
@@ -1404,10 +1629,7 @@
 
         // 4. Table Filter (filters both standard schedule and BLCBPNONEB intercompany rows)
         document.getElementById('tableSearch').addEventListener('keyup', function() {
-            let filter = this.value.toLowerCase();
-            document.querySelectorAll('#sortable-schedule tr.clickable-row, #blcb-schedule tr.clickable-row').forEach(row => {
-                row.style.display = row.innerText.toLowerCase().includes(filter) ? '' : 'none';
-            });
+            applyCombinedFilters();
         });
 
         // 5. Global Search
@@ -1739,6 +1961,22 @@
             if (tabBtnSchedule) tabBtnSchedule.className = defaultBtnClass;
             if (tabBtnReg) tabBtnReg.className = defaultBtnClass;
             if (tabBtnTonnage) tabBtnTonnage.className = defaultBtnClass;
+
+            const sideSched = document.getElementById('sideNavTabSchedule');
+            const sideReg = document.getElementById('sideNavTabRegistry');
+            const sideTonnage = document.getElementById('sideNavTabTonnage');
+            if (sideSched) {
+                sideSched.classList.toggle('active', view !== 'registry' && view !== 'tonnage');
+                sideSched.classList.toggle('fw-bold', view !== 'registry' && view !== 'tonnage');
+            }
+            if (sideReg) {
+                sideReg.classList.toggle('active', view === 'registry');
+                sideReg.classList.toggle('fw-bold', view === 'registry');
+            }
+            if (sideTonnage) {
+                sideTonnage.classList.toggle('active', view === 'tonnage');
+                sideTonnage.classList.toggle('fw-bold', view === 'tonnage');
+            }
 
             if (view === 'registry') {
                 if (regPanel) regPanel.classList.remove('d-none');
@@ -2312,10 +2550,10 @@
                 window.scheduleTomSelect.setValue(prof);
             }
 
-            // Scroll to form and focus date selector
-            const addForm = document.getElementById('addScheduleForm');
-            if (addForm) {
-                addForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            // Open Add Schedule Offcanvas
+            const offcanvasEl = document.getElementById('addScheduleOffcanvas');
+            if (offcanvasEl) {
+                bootstrap.Offcanvas.getOrCreateInstance(offcanvasEl).show();
             }
             const dateInput = document.getElementById('multiDateSelector');
             if (dateInput) {
