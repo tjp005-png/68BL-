@@ -8,6 +8,7 @@ from lab_inventory_services import (
     get_lab_inventory_dashboard_data,
     import_lab_inventory_excel,
     update_inline_item_dates,
+    update_item_stock_policy,
     upsert_lab_item,
     upsert_or_transition_lot,
     verify_zone_count,
@@ -49,6 +50,23 @@ def api_adjust_lab_inventory():
             opened_date=payload.get("opened_date") or "",
             expiration_date=payload.get("expiration_date") or "",
             reason_notes=payload.get("reason_notes") or "",
+        )
+        fresh = get_lab_inventory_dashboard_data()
+        return jsonify({"success": True, "item": updated_item, "kpi": fresh["kpi"]})
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+
+
+@lab_inventory_bp.route("/api/lab/inventory/stock_policy", methods=["POST"])
+def api_update_lab_stock_policy():
+    payload = request.get_json(silent=True) or {}
+    try:
+        item_id = int(payload.get("item_id"))
+        action = payload.get("action") or payload.get("transition") or ""
+        updated_item = update_item_stock_policy(
+            item_id=item_id,
+            action=action,
+            chemist_initials=payload.get("chemist_initials") or "",
         )
         fresh = get_lab_inventory_dashboard_data()
         return jsonify({"success": True, "item": updated_item, "kpi": fresh["kpi"]})

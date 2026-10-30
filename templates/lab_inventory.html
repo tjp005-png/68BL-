@@ -102,6 +102,14 @@
         .zone-pill-alab { background-color: #dbeafe; color: #1e3a8a; font-weight: 800; }
         .zone-pill-fplab { background-color: #fef3c7; color: #78350f; font-weight: 800; }
         .zone-pill-genlab { background-color: #e2e8f0; color: #1e293b; font-weight: 800; }
+        .row-legacy td { opacity: 0.68; background-color: #f8fafc !important; }
+        .status-pill-btn {
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            cursor: pointer;
+        }
 
         .print-only-block { display: none; }
 
@@ -285,17 +293,24 @@
                         <option value="ALL">All Hazard / Types</option>
                     </select>
 
-                    <select id="filterStatus" class="form-select form-select-sm fw-semibold" style="max-width: 205px;" onchange="renderMainTable()">
+                    <select id="filterStatus" class="form-select form-select-sm fw-semibold" style="max-width: 225px;" onchange="renderMainTable()">
                         <option value="ALL">All Stock &amp; Exp States</option>
-                        <option value="OUT_OF_STOCK">🚨 Out of Stock (Qty = 0)</option>
+                        <option value="OUT_OF_STOCK">🚨 True Out of Stock (Order)</option>
                         <option value="REORDER">🛒 Needs Reorder (Out + Below Par)</option>
+                        <option value="IN_USE_SLOW">🧪 Bottle In Use (0 Sealed / Slow-Move)</option>
+                        <option value="LEGACY">🏛️ Legacy / Not Stocked Items</option>
                         <option value="EXP_ALERT">⏳ Expired or Expiring &le;30d</option>
                         <option value="EXPIRED_ONLY">🛑 Expired Only</option>
                         <option value="HAS_EXP">📅 Has Expiration / Lot Set</option>
                         <option value="TRACKS_EXP_MISSING">⚠️ Tracked Reagent Missing Exp Date</option>
                     </select>
 
-                    <div class="input-group input-group-sm" style="max-width: 280px;">
+                    <div class="form-check form-switch mb-0 ms-1" title="Hide retired/legacy 68BL rows from daily view">
+                        <input class="form-check-input" type="checkbox" id="hideLegacyToggle" onchange="renderMainTable()">
+                        <label class="form-check-label small fw-bold text-secondary" for="hideLegacyToggle">Hide Legacy</label>
+                    </div>
+
+                    <div class="input-group input-group-sm" style="max-width: 255px;">
                         <span class="input-group-text bg-white">🔍</span>
                         <input type="text" id="filterSearch" class="form-control fw-semibold" placeholder="Item, catalog #, lot #, shelf..." oninput="renderMainTable()">
                     </div>
@@ -315,7 +330,7 @@
                             <th style="min-width: 260px;">Lab Item &amp; Hazard / Usage</th>
                             <th style="min-width: 155px;">Vendor &amp; Catalog #</th>
                             <th style="min-width: 155px;">Zone &amp; Cabinet</th>
-                            <th style="min-width: 165px;" class="text-center">On Hand / Par</th>
+                            <th style="min-width: 185px;" class="text-center" title="Unopened countable units on shelf (68BL sheet) + click status pill for Slow-Use Bench Bottle or Legacy options">Sealed Stock / Status</th>
                             <th style="min-width: 255px;">Expiration &amp; QA/QC Lots</th>
                             <th style="width: 85px;" class="text-center print-only-col d-none d-print-table-cell">Counted</th>
                             <th style="width: 110px;" class="text-center d-print-none">Actions</th>
@@ -511,6 +526,21 @@
                         <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" id="itemFormTracksExp">
                             <label class="form-check-label small fw-bold" for="itemFormTracksExp">Track Expiration</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-7">
+                        <label class="form-label small fw-bold">Stock &amp; Reorder Policy</label>
+                        <select id="itemFormStockPolicy" class="form-select fw-semibold">
+                            <option value="STANDARD">📦 Standard Par Tracking (Alert when Sealed Qty &lt; Min Par)</option>
+                            <option value="IN_USE_SLOW">🧪 Slow-Use Reagent (0 Sealed OK while Main Bottle is In Use on Bench)</option>
+                            <option value="LEGACY">🏛️ Legacy / Not Stocked (Keep on 68BL Excel Sheet, Never Alert/Reorder)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-5 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="itemFormOpenOnBench">
+                            <label class="form-check-label small fw-bold" for="itemFormOpenOnBench">🧪 Main Bottle Currently Open on Bench</label>
                         </div>
                     </div>
 
@@ -742,8 +772,11 @@
     function renderKpiBanner() {
         document.getElementById('kpiTotalItems').innerText = labKpi.total_items || 0;
         const z = labKpi.zones || {};
+        const extraTags = [];
+        if (labKpi.in_use_slow) extraTags.push(`${labKpi.in_use_slow} bench-open`);
+        if (labKpi.legacy_count) extraTags.push(`${labKpi.legacy_count} legacy`);
         document.getElementById('kpiZonesBreakdown').innerText =
-            `A LAB: ${z['A LAB'] || 0} • FP LAB: ${z['FP LAB'] || 0} • GEN LAB: ${z['GEN LAB'] || 0}`;
+            `A: ${z['A LAB'] || 0} • FP: ${z['FP LAB'] || 0} • GEN: ${z['GEN LAB'] || 0}` + (extraTags.length ? ` (${extraTags.join(', ')})` : '');
         document.getElementById('kpiOutOfStock').innerText = labKpi.out_of_stock || 0;
         document.getElementById('kpiReorderTotal').innerText = labKpi.reorder_total || 0;
         document.getElementById('kpiLowStockOnly').innerText = labKpi.low_stock || 0;
@@ -817,7 +850,80 @@
         document.getElementById('filterHazard').value = 'ALL';
         document.getElementById('filterStatus').value = 'ALL';
         document.getElementById('filterSearch').value = '';
+        if (document.getElementById('hideLegacyToggle')) document.getElementById('hideLegacyToggle').checked = false;
         setZoneFilter('ALL');
+    }
+
+    function renderStockPolicyDropdownHtml(item) {
+        let btnCls = 'btn-light text-secondary border';
+        let label = `Par: ${item.min_par_qty} ${escapeHtml(item.uom)}`;
+        if (item.stock_status === 'OUT_OF_STOCK') {
+            btnCls = 'btn-danger text-white';
+            label = '🚨 OUT OF STOCK';
+        } else if (item.stock_status === 'LOW_STOCK') {
+            btnCls = 'btn-warning text-dark border-dark';
+            label = `⚠️ BELOW PAR (${item.min_par_qty})`;
+        } else if (item.stock_status === 'IN_USE_SLOW') {
+            btnCls = 'btn-info text-dark border-info-subtle';
+            label = '🧪 BOTTLE IN USE (0 Sealed)';
+        } else if (item.stock_status === 'LEGACY') {
+            btnCls = 'btn-secondary text-white';
+            label = '🏛️ LEGACY / NOT STOCKED';
+        } else if (item.stock_status === 'ORDER_AS_NEEDED') {
+            btnCls = 'btn-outline-secondary';
+            label = '📌 ORDER AS NEEDED';
+        } else if (item.has_bench_bottle) {
+            btnCls = 'btn-success-subtle text-success border border-success-subtle';
+            label = `✅ Par: ${item.min_par_qty} • 🧪 Open`;
+        }
+
+        let menuItems = '';
+        if (item.stock_status !== 'IN_USE_SLOW') {
+            menuItems += `<li><button class="dropdown-item small fw-semibold" type="button" onclick="applyStockPolicy(${item.id}, 'SET_IN_USE_SLOW')">🧪 Main Bottle In Use (Slow-Use / 0 Sealed OK)</button></li>`;
+        }
+        if (item.qty_on_hand >= 1) {
+            menuItems += `<li><button class="dropdown-item small fw-semibold" type="button" onclick="applyStockPolicy(${item.id}, 'OPEN_SEALED_TO_BENCH')">🫙 Open 1 Sealed Bottle onto Bench (-1 Sealed)</button></li>`;
+        }
+        if (item.stock_status === 'IN_USE_SLOW' || item.has_bench_bottle) {
+            menuItems += `<li><button class="dropdown-item small fw-semibold text-danger" type="button" onclick="applyStockPolicy(${item.id}, 'BENCH_BOTTLE_EMPTY')">❗ Bench Bottle Finished — Flag for Reorder</button></li>`;
+        }
+        if (item.stock_status !== 'LEGACY') {
+            menuItems += `<li><button class="dropdown-item small fw-semibold text-muted" type="button" onclick="applyStockPolicy(${item.id}, 'SET_LEGACY')">🏛️ Mark as Legacy / Not Stocked (Keep on 68BL Sheet)</button></li>`;
+        }
+        if (item.stock_policy !== 'STANDARD') {
+            menuItems += `<li><hr class="dropdown-divider my-1"></li><li><button class="dropdown-item small fw-semibold" type="button" onclick="applyStockPolicy(${item.id}, 'SET_STANDARD')">🔄 Restore Standard Par Tracking</button></li>`;
+        }
+
+        return `
+            <div class="dropdown mt-1 d-print-none">
+                <button class="btn ${btnCls} dropdown-toggle status-pill-btn shadow-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Click to change stock status (Slow-Use Bench Bottle / Legacy / Standard Par)">
+                    ${label}
+                </button>
+                <ul class="dropdown-menu shadow border-0 py-1" style="font-size: 0.82rem; z-index: 1055;">
+                    ${menuItems}
+                </ul>
+            </div>
+            <div class="d-none d-print-block small">${escapeHtml(label)}</div>
+        `;
+    }
+
+    function applyStockPolicy(itemId, action) {
+        fetch('/api/lab/inventory/stock_policy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                item_id: itemId,
+                action: action,
+                chemist_initials: getActiveInitials()
+            })
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) return alert('Error: ' + d.error);
+            updateItemInMemory(d.item, d.kpi);
+            showLabToast(`${d.item.item_description} → ${d.item.stock_status.replace(/_/g, ' ')}`, 'primary');
+        })
+        .catch(err => alert('Network error: ' + err));
     }
 
     function hazardBadgeHtml(haz) {
@@ -871,15 +977,19 @@
         const cat = document.getElementById('filterCategory').value;
         const haz = document.getElementById('filterHazard').value;
         const st = document.getElementById('filterStatus').value;
+        const hideLegacy = document.getElementById('hideLegacyToggle')?.checked;
         const q = (document.getElementById('filterSearch').value || '').trim().toLowerCase();
 
         return labItems.filter(item => {
+            if (hideLegacy && st !== 'LEGACY' && item.stock_status === 'LEGACY') return false;
             if (activeZoneFilter !== 'ALL' && (item.lab_zone || '').toUpperCase() !== activeZoneFilter) return false;
             if (cat !== 'ALL' && item.category !== cat) return false;
             if (haz !== 'ALL' && item.hazard_class !== haz) return false;
 
             if (st === 'OUT_OF_STOCK' && item.stock_status !== 'OUT_OF_STOCK') return false;
             if (st === 'REORDER' && !['OUT_OF_STOCK', 'LOW_STOCK'].includes(item.stock_status)) return false;
+            if (st === 'IN_USE_SLOW' && item.stock_status !== 'IN_USE_SLOW') return false;
+            if (st === 'LEGACY' && item.stock_status !== 'LEGACY') return false;
             if (st === 'EXP_ALERT' && !['EXPIRED', 'EXPIRING_SOON'].includes(item.exp_status)) return false;
             if (st === 'EXPIRED_ONLY' && item.exp_status !== 'EXPIRED') return false;
             if (st === 'HAS_EXP' && !item.effective_expiration_date && (item.lots || []).length === 0) return false;
@@ -913,18 +1023,13 @@
                 html += `<tr class="cat-divider-row"><td colspan="8">📂 ${escapeHtml(lastCat)}</td></tr>`;
             }
 
-            const rowHighlight = item.exp_status === 'EXPIRED'
-                ? 'table-danger'
-                : (item.stock_status === 'OUT_OF_STOCK' ? 'table-warning' : '');
+            const rowHighlight = item.stock_status === 'LEGACY'
+                ? 'row-legacy'
+                : (item.exp_status === 'EXPIRED'
+                    ? 'table-danger'
+                    : (item.stock_status === 'OUT_OF_STOCK' ? 'table-warning' : ''));
 
-            let stockBadge = '';
-            if (item.stock_status === 'OUT_OF_STOCK') {
-                stockBadge = `<span class="badge bg-danger text-white mt-1" style="font-size: 0.66rem;">OUT OF STOCK</span>`;
-            } else if (item.stock_status === 'LOW_STOCK') {
-                stockBadge = `<span class="badge bg-warning text-dark mt-1" style="font-size: 0.66rem;">BELOW PAR (${item.min_par_qty})</span>`;
-            } else {
-                stockBadge = `<span class="text-muted" style="font-size: 0.7rem;">Par: ${item.min_par_qty} ${escapeHtml(item.uom)}</span>`;
-            }
+            const stockBadge = renderStockPolicyDropdownHtml(item);
 
             const reusedTag = item.reused === 'Y'
                 ? `<span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1" style="font-size: 0.66rem;" title="Reusable Lab Equipment / Tool">♻️ Reused</span>`
@@ -1206,6 +1311,9 @@
                                         ${hazardBadgeHtml(item.hazard_class)}
                                         ${item.catalog_id ? `<span class="catalog-chip">${escapeHtml(item.catalog_id)}</span>` : ''}
                                         <span class="small text-muted">Par: ${item.min_par_qty} ${escapeHtml(item.uom)}</span>
+                                        ${item.stock_status === 'IN_USE_SLOW' ? `<span class="badge bg-info text-dark">🧪 Bottle In Use (0 Sealed OK)</span>` : ''}
+                                        ${item.stock_status === 'LEGACY' ? `<span class="badge bg-secondary">🏛️ Legacy</span>` : ''}
+                                        ${item.stock_status === 'OUT_OF_STOCK' ? `<button type="button" class="btn btn-xs btn-outline-info text-dark fw-bold py-0 px-2" style="font-size:0.72rem;" onclick="applyStockPolicy(${item.id}, 'SET_IN_USE_SLOW')">🧪 Mark Bench Bottle In Use</button><button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:0.72rem;" onclick="applyStockPolicy(${item.id}, 'SET_LEGACY')">🏛️ Legacy</button>` : ''}
                                         ${item.last_counted_at ? `<span class="badge bg-success-subtle text-success border">✓ Verified ${escapeHtml(item.last_counted_at)} ${item.last_counted_by ? '(' + escapeHtml(item.last_counted_by) + ')' : ''}</span>` : ''}
                                     </div>
                                 </div>
@@ -1430,6 +1538,8 @@
             document.getElementById('itemFormOpenDate').value = '';
             document.getElementById('itemFormShelfDays').value = '';
             document.getElementById('itemFormNotes').value = '';
+            document.getElementById('itemFormStockPolicy').value = 'STANDARD';
+            document.getElementById('itemFormOpenOnBench').checked = false;
         } else {
             const it = labItems.find(x => x.id === itemId);
             if (!it) return;
@@ -1452,6 +1562,8 @@
             document.getElementById('itemFormOpenDate').value = it.opened_date || '';
             document.getElementById('itemFormShelfDays').value = it.shelf_life_days_after_open || '';
             document.getElementById('itemFormNotes').value = it.sds_notes || '';
+            document.getElementById('itemFormStockPolicy').value = it.stock_policy || 'STANDARD';
+            document.getElementById('itemFormOpenOnBench').checked = !!it.open_bottle_in_use || !!it.has_bench_bottle;
         }
         bootstrap.Modal.getOrCreateInstance(document.getElementById('labItemModal')).show();
     }
@@ -1476,6 +1588,8 @@
             opened_date: document.getElementById('itemFormOpenDate').value,
             shelf_life_days_after_open: document.getElementById('itemFormShelfDays').value,
             sds_notes: document.getElementById('itemFormNotes').value,
+            stock_policy: document.getElementById('itemFormStockPolicy').value,
+            open_bottle_in_use: document.getElementById('itemFormOpenOnBench').checked,
             chemist_initials: getActiveInitials()
         };
         fetch('/api/lab/inventory/item', {

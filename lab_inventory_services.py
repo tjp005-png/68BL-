@@ -150,6 +150,8 @@ def init_lab_inventory_tables(conn):
             opened_date TEXT DEFAULT '',
             shelf_life_days_after_open INTEGER,
             sds_notes TEXT DEFAULT '',
+            stock_policy TEXT DEFAULT 'STANDARD',
+            open_bottle_in_use INTEGER DEFAULT 0,
             is_active INTEGER DEFAULT 1,
             last_counted_at TEXT DEFAULT '',
             last_counted_by TEXT DEFAULT '',
@@ -193,6 +195,12 @@ def init_lab_inventory_tables(conn):
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+
+    existing_cols = {r[1] for r in cursor.execute("PRAGMA table_info(lab_inventory_items)").fetchall()}
+    if "stock_policy" not in existing_cols:
+        cursor.execute("ALTER TABLE lab_inventory_items ADD COLUMN stock_policy TEXT DEFAULT 'STANDARD'")
+    if "open_bottle_in_use" not in existing_cols:
+        cursor.execute("ALTER TABLE lab_inventory_items ADD COLUMN open_bottle_in_use INTEGER DEFAULT 0")
 
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_lab_inv_zone ON lab_inventory_items (lab_zone)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_lab_inv_cat ON lab_inventory_items (category)")
@@ -280,23 +288,55 @@ def enrich_item_operational_fields(item_dict: dict, lots: list, today_date: date
     out["qty_on_hand"] = int(qty) if qty.is_integer() else round(qty, 2)
     out["min_par_qty"] = int(par) if par.is_integer() else round(par, 2)
 
-    if qty <= 0:
-        out["stock_status"] = "OUT_OF_STOCK"
-    elif par > 0 and qty < par:
-        out["stock_status"] = "LOW_STOCK"
-    else:
-        out["stock_status"] = "IN_STOCK"
-
-    if out["stock_status"] in ("OUT_OF_STOCK", "LOW_STOCK"):
-        needed = max(1.0, par - qty) if par > 0 else 1.0
-        out["suggested_order_qty"] = int(needed) if needed.is_integer() else round(needed, 2)
-    else:
-        out["suggested_order_qty"] = 0
-
     active_lots = [
         dict(l) for l in lots
         if (l.get("status") or "").upper() in ("IN USE", "UNOPENED", "ACTIVE")
     ]
+    in_use_lots = [
+        l for l in active_lots
+        if (l.get("status") or "").upper() in ("IN USE", "ACTIVE")
+    ]
+
+    policy = (out.get("stock_policy") or "STANDARD").strip().upper()
+    if policy not in ("STANDARD", "IN_USE_SLOW", "LEGACY"):
+        policy = "STANDARD"
+    out["stock_policy"] = policy
+
+    open_flag = 1 if int(out.get("open_bottle_in_use") or 0) else 0
+    out["open_bottle_in_use"] = open_flag
+    has_bench_bottle = bool(open_flag) or len(in_use_lots) > 0
+    out["has_bench_bottle"] = has_bench_bottle
+
+    if policy == "LEGACY":
+        out["stock_status"] = "LEGACY"
+        out["suggested_order_qty"] = 0
+    elif policy == "IN_USE_SLOW":
+        if qty > 0:
+            out["stock_status"] = "IN_STOCK"
+            out["suggested_order_qty"] = 0
+        elif has_bench_bottle:
+            out["stock_status"] = "IN_USE_SLOW"
+            out["suggested_order_qty"] = 0
+        else:
+            out["stock_status"] = "OUT_OF_STOCK"
+            needed = max(1.0, par) if par > 0 else 1.0
+            out["suggested_order_qty"] = int(needed) if needed.is_integer() else round(needed, 2)
+    else:
+        # STANDARD par-based policy
+        if par <= 0 and qty <= 0:
+            out["stock_status"] = "IN_USE_SLOW" if has_bench_bottle else "ORDER_AS_NEEDED"
+            out["suggested_order_qty"] = 0
+        elif qty <= 0:
+            out["stock_status"] = "OUT_OF_STOCK"
+            needed = max(1.0, par - qty) if par > 0 else 1.0
+            out["suggested_order_qty"] = int(needed) if needed.is_integer() else round(needed, 2)
+        elif par > 0 and qty < par:
+            out["stock_status"] = "LOW_STOCK"
+            needed = max(1.0, par - qty)
+            out["suggested_order_qty"] = int(needed) if needed.is_integer() else round(needed, 2)
+        else:
+            out["stock_status"] = "IN_STOCK"
+            out["suggested_order_qty"] = 0
     all_lots = [dict(l) for l in lots]
     for l in all_lots:
         ld = _parse_iso_date(l.get("expiration_date"))
@@ -342,7 +382,11 @@ def enrich_item_operational_fields(item_dict: dict, lots: list, today_date: date
         if ld:
             candidate_dates.append(ld)
 
-    if candidate_dates:
+    if policy == "LEGACY":
+        out["effective_expiration_date"] = ""
+        out["days_until_expiration"] = None
+        out["exp_status"] = "NONE"
+    elif candidate_dates:
         eff_exp = min(candidate_dates)
         days_left = (eff_exp - today_d).days
         out["effective_expiration_date"] = eff_exp.isoformat()
@@ -367,7 +411,7 @@ def get_lab_hub_alert_summary(conn) -> dict:
     """Fast summary for the main Operations Hub Laboratory card badge."""
     try:
         items = conn.execute(
-            "SELECT id, qty_on_hand, min_par_qty, expiration_date, opened_date, shelf_life_days_after_open FROM lab_inventory_items WHERE is_active = 1"
+            "SELECT id, qty_on_hand, min_par_qty, stock_policy, open_bottle_in_use, expiration_date, opened_date, shelf_life_days_after_open FROM lab_inventory_items WHERE is_active = 1"
         ).fetchall()
         lots = conn.execute(
             "SELECT item_id, expiration_date, status FROM lab_inventory_lots WHERE UPPER(COALESCE(status, '')) IN ('IN USE', 'UNOPENED', 'ACTIVE')"
@@ -433,6 +477,8 @@ def get_lab_inventory_dashboard_data(conn=None, today_date: date = None) -> dict
             "total_items": 0,
             "out_of_stock": 0,
             "low_stock": 0,
+            "in_use_slow": 0,
+            "legacy_count": 0,
             "reorder_total": 0,
             "expired": 0,
             "expiring_soon": 0,
@@ -459,6 +505,10 @@ def get_lab_inventory_dashboard_data(conn=None, today_date: date = None) -> dict
                 kpi["out_of_stock"] += 1
             elif enriched["stock_status"] == "LOW_STOCK":
                 kpi["low_stock"] += 1
+            elif enriched["stock_status"] == "IN_USE_SLOW":
+                kpi["in_use_slow"] += 1
+            elif enriched["stock_status"] == "LEGACY":
+                kpi["legacy_count"] += 1
 
             if enriched["exp_status"] == "EXPIRED":
                 kpi["expired"] += 1
@@ -701,6 +751,12 @@ def upsert_lab_item(payload: dict, chemist_initials: str = "", conn=None) -> dic
         exp_date = (payload.get("expiration_date") or "").strip()
         open_date = (payload.get("opened_date") or "").strip()
         sds_notes = (payload.get("sds_notes") or "").strip()
+        stock_policy = (payload.get("stock_policy") or "STANDARD").strip().upper()
+        if stock_policy not in ("STANDARD", "IN_USE_SLOW", "LEGACY"):
+            stock_policy = "STANDARD"
+        open_bottle_in_use = 1 if payload.get("open_bottle_in_use") in (1, True, "1", "true", "Y") else 0
+        if stock_policy == "LEGACY":
+            open_bottle_in_use = 0
 
         shelf_days_raw = payload.get("shelf_life_days_after_open")
         shelf_days = None
@@ -724,14 +780,16 @@ def upsert_lab_item(payload: dict, chemist_initials: str = "", conn=None) -> dic
                     raw_catalog_label = ?, qty_on_hand = ?, min_par_qty = ?, uom = ?,
                     lab_zone = ?, cabinet_shelf = ?, usage_freq = ?, hazard_class = ?,
                     tracks_expiration = ?, expiration_date = ?, opened_date = ?,
-                    shelf_life_days_after_open = ?, sds_notes = ?, updated_at = CURRENT_TIMESTAMP
+                    shelf_life_days_after_open = ?, sds_notes = ?,
+                    stock_policy = ?, open_bottle_in_use = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
             ''', (
                 category, desc, reused, vendor_name, catalog_id,
                 raw_label, qty_on_hand, min_par_qty, uom,
                 lab_zone, cabinet_shelf, usage_freq, hazard_class,
                 tracks_exp, exp_date, open_date,
-                shelf_days, sds_notes, item_id
+                shelf_days, sds_notes,
+                stock_policy, open_bottle_in_use, item_id
             ))
             conn.execute('''
                 INSERT INTO lab_inventory_audit_log (
@@ -752,13 +810,15 @@ def upsert_lab_item(payload: dict, chemist_initials: str = "", conn=None) -> dic
                     line_no, category, item_description, reused, vendor_name, catalog_id, raw_catalog_label,
                     qty_on_hand, min_par_qty, uom, unit_price_usd, tax_rate,
                     lab_zone, cabinet_shelf, usage_freq, hazard_class,
-                    tracks_expiration, expiration_date, opened_date, shelf_life_days_after_open, sds_notes
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    tracks_expiration, expiration_date, opened_date, shelf_life_days_after_open, sds_notes,
+                    stock_policy, open_bottle_in_use
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 next_line, category, desc, reused, vendor_name, catalog_id, raw_label,
                 qty_on_hand, min_par_qty, uom, DEFAULT_TAX_RATE,
                 lab_zone, cabinet_shelf, usage_freq, hazard_class,
-                tracks_exp, exp_date, open_date, shelf_days, sds_notes
+                tracks_exp, exp_date, open_date, shelf_days, sds_notes,
+                stock_policy, open_bottle_in_use
             ))
             target_id = cur.lastrowid
             conn.execute('''
@@ -862,7 +922,17 @@ def upsert_or_transition_lot(payload: dict, chemist_initials: str = "", conn=Non
             act_type = "RECEIVED" if payload.get("adjust_parent_stock", False) else "LOT_ADDED"
             reason = f"Logged Lot {new_lot_num} ({new_status})"
 
-        # Re-sync parent item's earliest active lot expiration (or clear if all lots closed and expiration came from closed lot)
+        # Keep open_bottle_in_use synchronized with active IN USE lots
+        in_use_cnt = conn.execute(
+            "SELECT COUNT(*) FROM lab_inventory_lots WHERE item_id = ? AND UPPER(COALESCE(status, '')) IN ('IN USE', 'ACTIVE')",
+            (item_id,),
+        ).fetchone()[0]
+        if in_use_cnt > 0:
+            conn.execute("UPDATE lab_inventory_items SET open_bottle_in_use = 1 WHERE id = ?", (item_id,))
+        elif lot_id and new_status in ("DEPLETED", "EXPIRED_DISPOSED"):
+            conn.execute("UPDATE lab_inventory_items SET open_bottle_in_use = 0 WHERE id = ?", (item_id,))
+
+        # Re-sync parent item's earliest active lot expiration
         active_exps = [
             _parse_iso_date(r["expiration_date"])
             for r in conn.execute(
@@ -892,6 +962,105 @@ def upsert_or_transition_lot(payload: dict, chemist_initials: str = "", conn=Non
         updated_item = conn.execute("SELECT * FROM lab_inventory_items WHERE id = ?", (item_id,)).fetchone()
         lots = conn.execute("SELECT * FROM lab_inventory_lots WHERE item_id = ? ORDER BY id DESC", (item_id,)).fetchall()
         return enrich_item_operational_fields(dict(updated_item), [dict(l) for l in lots], strip_cost=True)
+    finally:
+        if own_conn:
+            conn.close()
+
+
+def update_item_stock_policy(
+    item_id: int,
+    action: str,
+    chemist_initials: str = "",
+    conn=None,
+) -> dict:
+    """
+    1-click row transitions for slow-moving bench bottles & legacy workbook items:
+      - SET_IN_USE_SLOW: stock_policy='IN_USE_SLOW', open_bottle_in_use=1 (0 sealed stock is valid)
+      - OPEN_SEALED_TO_BENCH: decrements sealed qty_on_hand by 1, sets open_bottle_in_use=1 & opened_date=today
+      - BENCH_BOTTLE_EMPTY: sets open_bottle_in_use=0 so 0-sealed item flags OUT_OF_STOCK for reorder
+      - SET_LEGACY: stock_policy='LEGACY', open_bottle_in_use=0 (muted, excluded from alerts/reorders, kept on 68BL sheet)
+      - SET_STANDARD: stock_policy='STANDARD', open_bottle_in_use=0
+    """
+    own_conn = conn is None
+    if own_conn:
+        conn = get_db_connection()
+    try:
+        row = conn.execute("SELECT * FROM lab_inventory_items WHERE id = ?", (item_id,)).fetchone()
+        if not row:
+            raise ValueError(f"Item #{item_id} not found.")
+
+        act = (action or "").strip().upper()
+        initials = (chemist_initials or "").strip().upper()[:12]
+        qty_before = float(row["qty_on_hand"] or 0)
+        qty_after = qty_before
+
+        if act == "SET_IN_USE_SLOW":
+            conn.execute(
+                "UPDATE lab_inventory_items SET stock_policy = 'IN_USE_SLOW', open_bottle_in_use = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (item_id,),
+            )
+            audit_act = "IN_USE_SLOW"
+            reason = "Main bottle in use on bench (Slow-Move — 0 sealed stock OK)"
+        elif act == "OPEN_SEALED_TO_BENCH":
+            qty_after = max(0.0, qty_before - 1.0)
+            today_str = date.today().isoformat()
+            new_policy = row["stock_policy"] if (row["stock_policy"] or "").upper() == "IN_USE_SLOW" else "IN_USE_SLOW"
+            conn.execute(
+                """
+                UPDATE lab_inventory_items
+                SET qty_on_hand = ?, stock_policy = ?, open_bottle_in_use = 1,
+                    opened_date = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (qty_after, new_policy, today_str, item_id),
+            )
+            audit_act = "OPENED_TO_BENCH"
+            reason = f"Opened 1 sealed unit onto bench (Opened {today_str})"
+        elif act == "BENCH_BOTTLE_EMPTY":
+            conn.execute(
+                "UPDATE lab_inventory_items SET open_bottle_in_use = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (item_id,),
+            )
+            conn.execute(
+                "UPDATE lab_inventory_lots SET status = 'DEPLETED', updated_at = CURRENT_TIMESTAMP WHERE item_id = ? AND UPPER(COALESCE(status, '')) IN ('IN USE', 'ACTIVE')",
+                (item_id,),
+            )
+            audit_act = "BENCH_DEPLETED"
+            reason = "Main bench bottle finished — flagged for reorder"
+        elif act == "SET_LEGACY":
+            conn.execute(
+                "UPDATE lab_inventory_items SET stock_policy = 'LEGACY', open_bottle_in_use = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (item_id,),
+            )
+            audit_act = "MARKED_LEGACY"
+            reason = "Marked as Legacy / Not Stocked (kept for 68BL sheet continuity)"
+        elif act == "SET_STANDARD":
+            par_val = float(row["min_par_qty"] or 0)
+            if par_val <= 0:
+                par_val = default_par_for_item(row["usage_freq"], row["reused"])
+            conn.execute(
+                "UPDATE lab_inventory_items SET stock_policy = 'STANDARD', open_bottle_in_use = 0, min_par_qty = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (par_val, item_id),
+            )
+            audit_act = "POLICY_STANDARD"
+            reason = f"Restored Standard Par Reorder tracking (Par: {par_val:g})"
+        else:
+            raise ValueError(f"Unknown stock policy action: {action}")
+
+        conn.execute(
+            """
+            INSERT INTO lab_inventory_audit_log (
+                item_id, item_description, action_type, qty_before, qty_delta, qty_after,
+                chemist_initials, reason_notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (item_id, row["item_description"], audit_act, qty_before, qty_after - qty_before, qty_after, initials, reason),
+        )
+        conn.commit()
+
+        updated_row = conn.execute("SELECT * FROM lab_inventory_items WHERE id = ?", (item_id,)).fetchone()
+        lots = conn.execute("SELECT * FROM lab_inventory_lots WHERE item_id = ? ORDER BY id DESC", (item_id,)).fetchall()
+        return enrich_item_operational_fields(dict(updated_row), [dict(l) for l in lots], strip_cost=True)
     finally:
         if own_conn:
             conn.close()
@@ -1106,12 +1275,13 @@ def export_lab_inventory_excel(conn=None) -> io.BytesIO:
             13: "Usage",
             14: "Cabinet / Shelf",
             15: "Earliest Expiration",
+            16: "Bench / Stock Status",
         }
         for col_idx, text in headers_r6.items():
             c = ws1.cell(6, col_idx, text)
             c.fill = crimson_fill
             c.font = header_font
-            c.alignment = Alignment(horizontal="center" if col_idx not in (2, 6, 14) else "left", vertical="center")
+            c.alignment = Alignment(horizontal="center" if col_idx not in (2, 6, 14, 16) else "left", vertical="center")
 
         ws1.cell(7, 3, "Y/N").font = Font(italic=True, size=9)
         ws1.cell(7, 10, "WITHOUT SALES TAX/PST").font = Font(italic=True, size=9)
@@ -1135,11 +1305,19 @@ def export_lab_inventory_excel(conn=None) -> io.BytesIO:
                 current_cat = item_d["category"]
                 cat_cell = ws1.cell(cur_row, 2, current_cat)
                 cat_cell.font = bold_font
-                for ci in range(1, 16):
+                for ci in range(1, 17):
                     ws1.cell(cur_row, ci).fill = cat_fill
                 cur_row += 1
 
             cat_label = item_d.get("raw_catalog_label") or item_d.get("catalog_id") or ""
+            bench_note = ""
+            if enriched["stock_status"] == "IN_USE_SLOW":
+                bench_note = "Bottle In Use (Slow-Move)"
+            elif enriched["stock_status"] == "LEGACY":
+                bench_note = "Legacy / Not Stocked"
+            elif enriched.get("has_bench_bottle"):
+                bench_note = "Bottle In Use + Sealed Backup"
+
             ws1.cell(cur_row, 1, seq)
             ws1.cell(cur_row, 2, item_d["item_description"])
             ws1.cell(cur_row, 3, item_d.get("reused") or "N")
@@ -1155,8 +1333,9 @@ def export_lab_inventory_excel(conn=None) -> io.BytesIO:
             ws1.cell(cur_row, 13, item_d.get("usage_freq") or "")
             ws1.cell(cur_row, 14, item_d.get("cabinet_shelf") or "")
             ws1.cell(cur_row, 15, enriched.get("effective_expiration_date") or "")
+            ws1.cell(cur_row, 16, bench_note)
 
-            for ci in range(1, 16):
+            for ci in range(1, 17):
                 ws1.cell(cur_row, ci).border = cell_border
 
             seq += 1
@@ -1169,7 +1348,7 @@ def export_lab_inventory_excel(conn=None) -> io.BytesIO:
         tot_cell.font = bold_font
         tot_cell.number_format = "$#,##0.00"
 
-        col_widths_1 = {1: 6, 2: 46, 3: 8, 4: 8, 5: 8, 6: 28, 7: 13, 8: 10, 9: 3, 10: 15, 11: 16, 12: 12, 13: 11, 14: 22, 15: 16}
+        col_widths_1 = {1: 6, 2: 46, 3: 8, 4: 8, 5: 8, 6: 28, 7: 13, 8: 10, 9: 3, 10: 15, 11: 16, 12: 12, 13: 11, 14: 22, 15: 16, 16: 26}
         for ci, w in col_widths_1.items():
             ws1.column_dimensions[get_column_letter(ci)].width = w
 
@@ -1187,6 +1366,8 @@ def export_lab_inventory_excel(conn=None) -> io.BytesIO:
 
         r2 = 2
         for en in enriched_all:
+            if en["stock_status"] == "LEGACY":
+                continue
             if en["lots"]:
                 for lt in en["lots"]:
                     ws2.cell(r2, 1, en.get("line_no") or "")
@@ -1215,7 +1396,7 @@ def export_lab_inventory_excel(conn=None) -> io.BytesIO:
                 ws2.cell(r2, 4, en["lab_zone"])
                 ws2.cell(r2, 5, en.get("cabinet_shelf") or "")
                 ws2.cell(r2, 6, en.get("hazard_class") or "")
-                ws2.cell(r2, 7, "Item-Level")
+                ws2.cell(r2, 7, "Open Bottle (In Use)" if en["stock_status"] == "IN_USE_SLOW" else "Item-Level")
                 ws2.cell(r2, 8, "")
                 ws2.cell(r2, 9, en["qty_on_hand"])
                 ws2.cell(r2, 10, en.get("opened_date") or "")

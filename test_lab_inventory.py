@@ -214,5 +214,103 @@ class TestLabInventoryHub(unittest.TestCase):
         self.assertEqual(hcl["qty_on_hand"], 4)
 
 
+    def test_07_slow_use_bench_bottle_and_legacy_policies(self):
+        dash0 = self.client.get("/api/lab/inventory").get_json()
+        oos_before = dash0["kpi"]["out_of_stock"]
+
+        # 1) Mark #38 Quinhydrone 25g (qty 0) as LEGACY -> no longer OUT_OF_STOCK or on Reorder List
+        quinhydrone = next(i for i in dash0["items"] if i["line_no"] == 38)
+        self.assertEqual(quinhydrone["qty_on_hand"], 0)
+        self.assertEqual(quinhydrone["stock_status"], "OUT_OF_STOCK")
+
+        r_leg = self.client.post("/api/lab/inventory/stock_policy", json={
+            "item_id": quinhydrone["id"],
+            "action": "SET_LEGACY",
+            "chemist_initials": "TP",
+        }).get_json()
+        self.assertTrue(r_leg["success"])
+        self.assertEqual(r_leg["item"]["stock_policy"], "LEGACY")
+        self.assertEqual(r_leg["item"]["stock_status"], "LEGACY")
+        self.assertEqual(r_leg["item"]["suggested_order_qty"], 0)
+        self.assertEqual(r_leg["item"]["exp_status"], "NONE")
+
+        # 2) Mark #42 pH 12 Buffer 20L (qty 0) as IN_USE_SLOW (main bottle open on bench)
+        ph12 = next(i for i in dash0["items"] if i["line_no"] == 42)
+        self.assertEqual(ph12["qty_on_hand"], 0)
+        self.assertEqual(ph12["stock_status"], "OUT_OF_STOCK")
+
+        r_slow = self.client.post("/api/lab/inventory/stock_policy", json={
+            "item_id": ph12["id"],
+            "action": "SET_IN_USE_SLOW",
+            "chemist_initials": "TP",
+        }).get_json()
+        self.assertTrue(r_slow["success"])
+        self.assertEqual(r_slow["item"]["stock_policy"], "IN_USE_SLOW")
+        self.assertEqual(r_slow["item"]["open_bottle_in_use"], 1)
+        self.assertEqual(r_slow["item"]["stock_status"], "IN_USE_SLOW")
+        self.assertEqual(r_slow["item"]["suggested_order_qty"], 0)
+
+        # Expiration dates MUST still be tracked on an IN_USE_SLOW open bench bottle
+        soon_exp = (date.today() + timedelta(days=10)).isoformat()
+        r_exp = self.client.post("/api/lab/inventory/inline_dates", json={
+            "item_id": ph12["id"],
+            "expiration_date": soon_exp,
+            "chemist_initials": "TP",
+        }).get_json()
+        self.assertEqual(r_exp["item"]["stock_status"], "IN_USE_SLOW")
+        self.assertEqual(r_exp["item"]["exp_status"], "EXPIRING_SOON")
+
+        dash1 = self.client.get("/api/lab/inventory").get_json()
+        self.assertEqual(dash1["kpi"]["out_of_stock"], oos_before - 2)
+        self.assertEqual(dash1["kpi"]["legacy_count"], 1)
+        self.assertEqual(dash1["kpi"]["in_use_slow"], 1)
+
+        # Verify Excel export keeps all 54 items on Sheet 1, omits LEGACY on Sheet 2 & 3, and annotates Col P
+        xl_resp = self.client.get("/api/lab/inventory/export_excel")
+        wb = openpyxl.load_workbook(io.BytesIO(xl_resp.data), data_only=False)
+        ws1 = wb["BL Inventory-Other Non-ATC."]
+        ws2 = wb["Lab QA-QC Expirations & Lots"]
+        ws3 = wb["Vendor Reorder List"]
+
+        s1_descs = [ws1.cell(r, 2).value for r in range(8, ws1.max_row + 1) if isinstance(ws1.cell(r, 1).value, int)]
+        self.assertEqual(len(s1_descs), 54)
+        s1_statuses = {ws1.cell(r, 2).value: ws1.cell(r, 16).value for r in range(8, ws1.max_row + 1) if isinstance(ws1.cell(r, 1).value, int)}
+        self.assertEqual(s1_statuses[quinhydrone["item_description"]], "Legacy / Not Stocked")
+        self.assertEqual(s1_statuses[ph12["item_description"]], "Bottle In Use (Slow-Move)")
+
+        s2_descs = [ws2.cell(r, 2).value for r in range(2, ws2.max_row + 1)]
+        self.assertNotIn(quinhydrone["item_description"], s2_descs)
+        self.assertIn(ph12["item_description"], s2_descs)
+
+        s3_descs = [ws3.cell(r, 3).value for r in range(2, ws3.max_row + 1)]
+        self.assertNotIn(quinhydrone["item_description"], s3_descs)
+        self.assertNotIn(ph12["item_description"], s3_descs)
+
+        # 3) When bench bottle is finished (BENCH_BOTTLE_EMPTY), IN_USE_SLOW item automatically flags OUT_OF_STOCK
+        r_empty = self.client.post("/api/lab/inventory/stock_policy", json={
+            "item_id": ph12["id"],
+            "action": "BENCH_BOTTLE_EMPTY",
+            "chemist_initials": "TP",
+        }).get_json()
+        self.assertTrue(r_empty["success"])
+        self.assertEqual(r_empty["item"]["open_bottle_in_use"], 0)
+        self.assertEqual(r_empty["item"]["stock_status"], "OUT_OF_STOCK")
+        self.assertGreaterEqual(r_empty["item"]["suggested_order_qty"], 1)
+
+        # 4) OPEN_SEALED_TO_BENCH on an item with 1 sealed bottle decrements sealed qty to 0 -> IN_USE_SLOW
+        item_qty1 = next(i for i in dash1["items"] if i["line_no"] == 29)  # Sulfide Std 1000 ppm (qty=1)
+        self.assertEqual(item_qty1["qty_on_hand"], 1)
+        r_open = self.client.post("/api/lab/inventory/stock_policy", json={
+            "item_id": item_qty1["id"],
+            "action": "OPEN_SEALED_TO_BENCH",
+            "chemist_initials": "TP",
+        }).get_json()
+        self.assertTrue(r_open["success"])
+        self.assertEqual(r_open["item"]["qty_on_hand"], 0)
+        self.assertEqual(r_open["item"]["open_bottle_in_use"], 1)
+        self.assertEqual(r_open["item"]["stock_status"], "IN_USE_SLOW")
+        self.assertEqual(r_open["item"]["opened_date"], date.today().isoformat())
+
+
 if __name__ == "__main__":
     unittest.main()
