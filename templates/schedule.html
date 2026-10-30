@@ -87,7 +87,7 @@
 
             /* Omit Scheduled-vs-Received tracking pills & restore compact Loads header on print */
             .sched-recv-pill, .sched-recv-meter { display: none !important; }
-            .schedule-sidebar, .schedule-sidebar-docked, .offcanvas, #addScheduleOffcanvas, .btn-crimson, #topCommandBar, #topTelemetryRibbon { display: none !important; }
+            .schedule-sidebar, .schedule-sidebar-docked, .offcanvas, #addScheduleOffcanvas, .btn-crimson, #topCommandBar, #topTelemetryRibbon, #topWorkbenchHeader { display: none !important; }
             .schedule-app-container, .schedule-main { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; display: block !important; }
             .col-loads-header { min-width: 0 !important; width: 65px !important; }
         }
@@ -491,82 +491,67 @@
             <!-- Panel 1: Daily Schedule -->
             <div id="dailySchedulePanel">
 
-                <!-- Command Strip: Date Picker, Search & Actions -->
-                <div id="topCommandBar" class="card shadow-sm border-0 mb-3 bg-white d-print-none">
-                    <div class="card-body p-2.5 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <!-- Hamburger Navigation + Clean Harbors Brand Chip + Date Navigation -->
+                <!-- Unified Workbench Master Header Strip -->
+                <div id="topWorkbenchHeader" class="card shadow-sm border-0 mb-3 bg-white d-print-none overflow-hidden">
+                    <!-- Row 1: Application Navigation, Integrated Date Navigator, and Primary Actions -->
+                    <div id="topCommandBar" class="p-2.5 d-flex flex-wrap align-items-center justify-content-between gap-2.5">
+                        <!-- Left Group: Menu + Brand + Integrated Date Navigator -->
                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-1.5 px-2.5 py-1.5" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
-                                <span class="fs-6" style="line-height: 1;">☰</span>
-                                <span>Menu</span>
+                            <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-1.5 px-2.5 py-1.5" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                                <span class="fs-6 lh-1">☰</span>
+                                <span class="d-none d-sm-inline">Menu</span>
                             </button>
                             <div class="d-flex align-items-center gap-1.5 border-end pe-2.5 me-1">
                                 <span class="badge fw-bold" style="background: #970000; color: #FFFFFF; font-size: 0.72rem; letter-spacing: 0.5px;">68BL</span>
-                                <span class="fw-bold text-dark d-none d-md-inline" style="font-size: 0.82rem;">Schedule</span>
+                                <span class="fw-bold text-dark d-none d-md-inline" style="font-size: 0.85rem;">Schedule</span>
                             </div>
-                            <form action="/schedule" method="GET" class="d-flex align-items-center m-0 gap-1.5 flex-wrap" id="dateNavForm">
-                                <div class="btn-group btn-group-sm shadow-sm" role="group">
-                                    <button type="button" class="btn btn-outline-dark fw-bold px-2.5" onclick="navScheduleDate(-1)" title="Previous Day">◀</button>
-                                    <button type="button" class="btn btn-outline-dark fw-bold px-2.5" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
-                                    <button type="button" class="btn btn-outline-dark fw-bold px-2.5" onclick="navScheduleDate(1)" title="Next Day">▶</button>
+
+                            <!-- Integrated Date Navigator Widget (Zero Crowding) -->
+                            <form action="/schedule" method="GET" class="d-flex align-items-center m-0" id="dateNavForm">
+                                <div class="input-group input-group-sm border rounded bg-white shadow-xs overflow-hidden" style="border-color: #D1D5DB !important;">
+                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(-1)" title="Previous Day (◀)">◀</button>
+                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2.5 border-end text-dark" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
+                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(1)" title="Next Day (▶)">▶</button>
+                                    <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 140px; box-shadow: none;">
+                                    <span class="input-group-text bg-light border-0 border-start fw-bold text-dark font-monospace px-2.5" id="viewDayOfWeekBadge" style="font-size: 0.78rem;"></span>
                                 </div>
-                                <input type="date" class="form-control form-control-sm border-dark fw-bold mono-num" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="max-width: 145px;">
-                                <span class="badge bg-light text-dark border fw-bold px-2 py-1 shadow-sm fs-6" id="viewDayOfWeekBadge"></span>
                             </form>
                         </div>
 
-                        <!-- Search & Quick Action Buttons -->
+                        <!-- Right Group: Action Tools + Primary Crimson CTA -->
                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <div class="input-group input-group-sm" style="width: 220px;">
-                                <span class="input-group-text bg-light border-secondary">🔍</span>
-                                <input type="text" id="tableSearch" class="form-control border-secondary bg-white" placeholder="Filter profile, SO...">
+                            <div class="btn-group btn-group-sm shadow-xs" role="group">
+                                <button type="button" onclick="autoSortSchedule('{{ selected_date }}')" class="btn btn-outline-secondary bg-white text-dark fw-bold px-2.5 py-1.5" title="Reorder unpinned rows by permit code">
+                                    🔄 Auto-Sort
+                                </button>
+                                <button type="button" onclick="openCopyDayModal()" class="btn btn-outline-secondary bg-white text-dark fw-bold px-2.5 py-1.5" title="Copy day's schedule to future dates">
+                                    📋 Copy Day
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-bold px-2.5 py-1.5" onclick="window.print()" title="Print daily schedule">
+                                    🖨️ Print
+                                </button>
                             </div>
 
-                            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold shadow-sm" onclick="openGlobalSearchModal()" title="Search across all historical schedule dates">
-                                🌍 Search All
-                            </button>
-
-                            <button type="button" onclick="autoSortSchedule('{{ selected_date }}')" class="btn btn-outline-primary btn-sm fw-bold shadow-sm" title="Reorder unpinned rows by permit code">
-                                🔄 Auto-Sort
-                            </button>
-
-                            <button type="button" onclick="openCopyDayModal()" class="btn btn-outline-primary btn-sm fw-bold shadow-sm text-dark" style="background-color: #e8f0fe;" title="Copy day's schedule to future dates">
-                                📋 Copy Day
-                            </button>
-
-                            <form action="/clear_all_pins" method="POST" class="m-0 d-inline">
-                                <input type="hidden" name="schedule_date" value="{{ selected_date }}">
-                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold shadow-sm" onclick="return confirm('Are you sure you want to unpin all trucks for today?');" title="Unlock all pinned rows">
-                                    ❌ Clear Pins
-                                </button>
-                            </form>
-
-                            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold shadow-sm" onclick="window.print()">
-                                🖨️ Print
-                            </button>
-
-                            <!-- Primary Crimson CTA: Open Add Schedule Offcanvas -->
+                            <!-- Primary Crimson CTA: Open Add Schedule Offcanvas / Focus Pinned Form -->
                             <button type="button" id="btnOpenScheduleAdd" class="btn btn-crimson btn-sm fw-bold px-3 py-1.5 shadow-sm d-flex align-items-center gap-1.5" onclick="handleAddScheduleBtnClick()" title="Schedule a new inbound load">
-                                <span>+</span> Schedule Load
+                                <span class="fs-6 lh-1">+</span> <span>Schedule Load</span>
                             </button>
                         </div>
                     </div>
-                </div>
 
-                <!-- Structured Scale-House Telemetry & Unit Filter Ribbon -->
-                <div id="topTelemetryRibbon" class="card shadow-sm border-0 mb-3 bg-white d-print-none">
-                    <div class="card-body p-2.5 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <!-- Row 2: Operational Telemetry (Scale House), Unit Filter Tabs, and Table Search Strip -->
+                    <div id="topTelemetryRibbon" class="p-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #FAFAFC; border-top: 1px solid #EAECEF;">
                         <!-- Left: Scale House Received Meter -->
-                        <div class="d-flex align-items-center gap-3">
+                        <div class="d-flex align-items-center gap-2.5 sched-recv-meter">
                             <div>
-                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.5px;">Scale House Received</div>
+                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Scale House Received</div>
                                 <div class="d-flex align-items-baseline gap-1.5">
                                     <span id="count-received-pill" class="mono-num fw-bold fs-6 text-dark">{{ total_received|default(0) }} / {{ total_loads }}</span>
                                     <span id="count-received-pct" class="mono-num small fw-semibold text-success">({% if total_loads > 0 %}{{ (total_received|default(0) / total_loads * 100)|round|int }}{% else %}0{% endif %}%)</span>
                                 </div>
                             </div>
-                            <div style="width: 130px;">
-                                <div class="progress" style="height: 7px; background-color: #E2E8F0;">
+                            <div style="width: 120px;">
+                                <div class="progress" style="height: 6px; background-color: #E2E8F0;">
                                     <div id="scaleHouseProgressBar" class="progress-bar bg-success rounded" role="progressbar" 
                                          style="width: {% if total_loads > 0 %}{{ [((total_received|default(0) / total_loads) * 100)|round|int, 100]|min }}{% else %}0{% endif %}%;">
                                     </div>
@@ -574,23 +559,41 @@
                             </div>
                         </div>
 
-                        <!-- Right: Clickable Unit Filter Tabs -->
-                        <div class="d-flex align-items-center gap-1 p-1 rounded bg-light border">
-                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-2.5 py-1 shadow-sm" style="font-size: 0.78rem;">
+                        <!-- Center: Clickable Unit Filter Tabs -->
+                        <div class="d-flex align-items-center gap-1 p-1 rounded bg-white border shadow-xs">
+                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-2.5 py-0.5 shadow-xs" style="font-size: 0.76rem;">
                                 All (<span id="count-total">{{ total_loads }}</span>)
                             </button>
-                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1" style="font-size: 0.78rem;">
+                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-0.5" style="font-size: 0.76rem;">
                                 Unit 35: <span id="count-unit35" class="mono-num">0</span>
                             </button>
-                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1" style="font-size: 0.78rem;">
+                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-0.5" style="font-size: 0.76rem;">
                                 Unit 31: <span id="count-unit31" class="mono-num">0</span>
                             </button>
-                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1" style="font-size: 0.78rem;">
+                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-0.5" style="font-size: 0.76rem;">
                                 STU: <span id="count-stu" class="mono-num">0</span>
                             </button>
-                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1" style="font-size: 0.78rem;">
+                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-0.5" style="font-size: 0.76rem;">
                                 Drums: <span id="count-drum" class="mono-num">0</span>
                             </button>
+                        </div>
+
+                        <!-- Right: Filter Search, Search All, and Clear Pins -->
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="input-group input-group-sm shadow-xs" style="width: 280px;">
+                                <span class="input-group-text bg-white border-secondary text-muted pe-1">🔍</span>
+                                <input type="text" id="tableSearch" class="form-control border-secondary bg-white border-start-0" placeholder="Filter profile, SO, generator...">
+                                <button type="button" class="btn btn-outline-secondary fw-bold px-2.5" onclick="openGlobalSearchModal()" title="Search all historical dates across the system">
+                                    Search All
+                                </button>
+                            </div>
+
+                            <form action="/clear_all_pins" method="POST" class="m-0 d-inline">
+                                <input type="hidden" name="schedule_date" value="{{ selected_date }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold shadow-xs py-1 px-2.5 text-nowrap" onclick="return confirm('Are you sure you want to unpin all trucks for today?');" title="Unlock all pinned rows">
+                                    ❌ Clear Pins
+                                </button>
+                            </form>
                         </div>
                     </div>
                 </div>
