@@ -28,6 +28,8 @@ import os
 
 print("[DEBUG] 2.8 Importing routes_backups...")
 from routes_backups import backups_bp, start_backup_scheduler
+print("[DEBUG] 2.85 Importing routes_lab_inventory...")
+from routes_lab_inventory import lab_inventory_bp
 print("[DEBUG] 2.9 All imports complete.")
 
 if getattr(sys, 'frozen', False):
@@ -172,6 +174,7 @@ app.register_blueprint(schedule_bp)
 app.register_blueprint(stu_bp)
 app.register_blueprint(approvals_bp)
 app.register_blueprint(backups_bp)
+app.register_blueprint(lab_inventory_bp)
 
 
 # ==========================================
@@ -625,6 +628,13 @@ def upgrade_db():
                 if not column_exists(cursor, tbl, col_name):
                     cursor.execute(f"ALTER TABLE {tbl} ADD COLUMN {col_name} {col_def}")
 
+        # 15. Lab Inventory & Reagent Hub Tables (68BL Lab Items)
+        try:
+            from lab_inventory_services import init_lab_inventory_tables
+            init_lab_inventory_tables(conn)
+        except Exception as lie:
+            print(f"Warning initializing lab inventory tables: {lie}")
+
         conn.commit()
 
 print("[DEBUG] 3. Running upgrade_db()...")
@@ -648,6 +658,9 @@ def portal_hub():
         las_count = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE test_assigned LIKE 'LAS%' AND test_status = 'WEIGHED IN'").fetchone()[0]
         drum_jobs_count = conn.execute("SELECT COUNT(DISTINCT job_id) FROM drum_lab_queue WHERE status != 'FINAL CODED' AND job_id IS NOT NULL").fetchone()[0]
         approvals_total = las_count + drum_jobs_count
+
+        from lab_inventory_services import get_lab_hub_alert_summary
+        lab_inv_alerts = get_lab_hub_alert_summary(conn)
         
     return render_template('index.html', 
                            logistics_count=logistics_count, 
@@ -655,7 +668,8 @@ def portal_hub():
                            lab_total=lab_total, 
                            approvals_total=approvals_total,
                            las_count=las_count,
-                           drum_jobs_count=drum_jobs_count)
+                           drum_jobs_count=drum_jobs_count,
+                           lab_inv_alerts=lab_inv_alerts)
 
 @app.route('/tonnage')
 def tonnage_dashboard():

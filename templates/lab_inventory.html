@@ -1,0 +1,1617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>68BL Lab Inventory &amp; Reagent Hub</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f6f9; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        .lab-header {
+            background: linear-gradient(135deg, #212529 0%, #343a40 65%, #5a0000 100%);
+            color: #ffffff;
+            border-bottom: 4px solid #ffc107;
+        }
+        .kpi-card {
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+            border-radius: 10px;
+            user-select: none;
+        }
+        .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.10) !important; }
+        .kpi-card.active-kpi { outline: 3px solid #212529; box-shadow: 0 6px 18px rgba(0,0,0,0.16) !important; }
+
+        .btn-crimson { background-color: #970000; color: #fff; font-weight: 700; border: none; }
+        .btn-crimson:hover { background-color: #720000; color: #fff; }
+
+        .table-lab th {
+            background-color: #1e293b;
+            color: #f8fafc;
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 10px 10px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            white-space: nowrap;
+        }
+        .cat-divider-row td {
+            background-color: #e2e8f0 !important;
+            color: #0f172a;
+            font-weight: 800;
+            font-size: 0.8rem;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            padding: 6px 12px !important;
+            border-top: 2px solid #cbd5e1;
+        }
+        .lot-drawer-row td {
+            background-color: #f8fafc !important;
+            border-left: 4px solid #0284c7;
+            padding: 12px 16px !important;
+        }
+        .qty-stepper-btn {
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            font-weight: 900;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+        }
+        .bench-stepper-btn {
+            width: 44px;
+            height: 44px;
+            font-size: 1.25rem;
+            font-weight: 900;
+            border-radius: 8px;
+        }
+        .inline-exp-input {
+            font-size: 0.78rem;
+            padding: 2px 6px;
+            height: 28px;
+            max-width: 136px;
+            border-radius: 5px;
+        }
+        .catalog-chip {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.78rem;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            padding: 2px 7px;
+            color: #0f172a;
+        }
+        /* Hazard pill colors */
+        .haz-acid { background-color: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .haz-base { background-color: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
+        .haz-flammable { background-color: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+        .haz-oxidizer { background-color: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+        .haz-standard { background-color: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+        .haz-buffer { background-color: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
+        .haz-titrant { background-color: #cffafe; color: #155e75; border: 1px solid #67e8f9; }
+        .haz-reagent { background-color: #fce7f3; color: #9d174d; border: 1px solid #f9a8d4; }
+        .haz-strip { background-color: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+        .haz-ppe { background-color: #dcfce7; color: #166534; border: 1px solid #86efac; }
+        .haz-equip { background-color: #e2e8f0; color: #1e293b; border: 1px solid #94a3b8; }
+        .haz-default { background-color: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+        .zone-pill-alab { background-color: #dbeafe; color: #1e3a8a; font-weight: 800; }
+        .zone-pill-fplab { background-color: #fef3c7; color: #78350f; font-weight: 800; }
+        .zone-pill-genlab { background-color: #e2e8f0; color: #1e293b; font-weight: 800; }
+
+        .print-only-block { display: none; }
+
+        @media print {
+            @page { size: landscape; margin: 0.4in; }
+            body { background-color: #fff !important; color: #000 !important; font-size: 9pt !important; }
+            .d-print-none, .toast-container { display: none !important; }
+            .print-only-block { display: block !important; }
+            .container-fluid { padding: 0 !important; margin: 0 !important; width: 100% !important; }
+            .card { border: none !important; box-shadow: none !important; }
+            .table-responsive { max-height: none !important; overflow: visible !important; }
+            .table-lab th {
+                background-color: #eee !important;
+                color: #000 !important;
+                border-bottom: 2px solid #000 !important;
+                position: static !important;
+                padding: 4px 6px !important;
+            }
+            .table-lab td {
+                padding: 4px 6px !important;
+                border-bottom: 1px solid #ccc !important;
+                font-size: 8.5pt !important;
+            }
+            .lot-drawer-row { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid px-4 py-3">
+    <!-- Top Header -->
+    <div class="card shadow-sm border-0 mb-3 d-print-none overflow-hidden">
+        <div class="card-body lab-header d-flex flex-wrap justify-content-between align-items-center gap-3 py-3 px-4">
+            <div class="d-flex align-items-center gap-3">
+                <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 46px; background: #fff; padding: 4px; border-radius: 6px;">
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h3 class="mb-0 fw-bold">🧪 LAB INVENTORY &amp; REAGENT HUB</h3>
+                        <span class="badge bg-warning text-dark fw-bold">68BL &bull; LAB ITEMS ONLY</span>
+                    </div>
+                    <div class="small text-light opacity-75">Consumables, Reagents, Buffers, Standards, Expiration QA/QC &amp; Reorder Tracking</div>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <!-- Sticky Active Chemist Initials -->
+                <div class="d-flex align-items-center bg-dark border border-warning rounded px-2 py-1 shadow-sm" title="Saved automatically on this PC/iPad for 1-click stock &amp; count updates">
+                    <span class="small text-warning fw-bold me-2">👨‍🔬 Initials:</span>
+                    <input type="text" id="activeChemistInitials" maxlength="6" placeholder="e.g. TP"
+                           class="form-control form-control-sm text-uppercase fw-bold text-center bg-white text-dark border-0"
+                           style="width: 68px;" oninput="saveActiveInitials(this.value)">
+                </div>
+
+                <button type="button" class="btn btn-warning btn-sm fw-bold shadow-sm px-3 py-2" onclick="openItemModal(null)">
+                    ➕ Add Lab Item
+                </button>
+                <button type="button" class="btn btn-outline-light btn-sm fw-bold px-3 py-2" onclick="openImportModal()">
+                    📤 Import .xlsx
+                </button>
+                <a href="/api/lab/inventory/export_excel" class="btn btn-success btn-sm fw-bold shadow-sm px-3 py-2">
+                    📥 Export 68BL Excel
+                </a>
+                <button type="button" class="btn btn-light btn-sm fw-bold text-dark px-3 py-2" onclick="printCountSheet()">
+                    🖨️ Print Count Sheet
+                </button>
+                <a href="/yellow_entry" class="btn btn-outline-warning btn-sm fw-bold px-3 py-2">🟨 Yellow Entry</a>
+                <a href="/" class="btn btn-outline-light btn-sm fw-bold px-3 py-2">⬅️ Hub</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Print-Only Header -->
+    <div class="print-only-block mb-3">
+        <div class="d-flex justify-content-between align-items-end border-bottom border-dark border-2 pb-2">
+            <div>
+                <h4 class="mb-0 fw-bold">CLEAN HARBORS BUTTONWILLOW (68BL) — LABORATORY PHYSICAL INVENTORY &amp; QA/QC SHEET</h4>
+                <div class="small">Zones: A LAB (Analytical) &bull; FP LAB (Fingerprint) &bull; GEN LAB (General Lab)</div>
+            </div>
+            <div class="text-end small">
+                <div><strong>Printed Date:</strong> <span id="printTimestampLabel"></span></div>
+                <div><strong>Counter Initials:</strong> _____________</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Operational KPI Cards (Clickable Filters - Zero $ Cost Clutter) -->
+    <div class="row g-3 mb-3 d-print-none">
+        <div class="col-6 col-lg-3">
+            <div class="card shadow-sm border-0 border-start border-4 border-dark h-100 kpi-card" id="kpiCardAll" onclick="applyQuickKpiFilter('ALL')">
+                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-muted small fw-bold text-uppercase">Total Lab Items</div>
+                        <div class="fs-3 fw-bold text-dark lh-1 mt-1" id="kpiTotalItems">0</div>
+                        <div class="small text-muted mt-1" id="kpiZonesBreakdown">A LAB &bull; FP LAB &bull; GEN LAB</div>
+                    </div>
+                    <span class="fs-2 opacity-50">🧪</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card shadow-sm border-0 border-start border-4 border-danger h-100 kpi-card" id="kpiCardOut" onclick="applyQuickKpiFilter('OUT_OF_STOCK')">
+                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-danger small fw-bold text-uppercase">Out of Stock (Qty 0)</div>
+                        <div class="fs-3 fw-bold text-danger lh-1 mt-1" id="kpiOutOfStock">0</div>
+                        <div class="small text-muted mt-1">Click to filter zero-qty items</div>
+                    </div>
+                    <span class="fs-2">🚨</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card shadow-sm border-0 border-start border-4 border-warning h-100 kpi-card" id="kpiCardLow" onclick="applyQuickKpiFilter('REORDER')">
+                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-warning-emphasis small fw-bold text-uppercase">Needs Reorder (Out + Low)</div>
+                        <div class="fs-3 fw-bold text-dark lh-1 mt-1"><span id="kpiReorderTotal">0</span> <span class="fs-6 fw-normal text-muted">(<span id="kpiLowStockOnly">0</span> below par)</span></div>
+                        <div class="small text-muted mt-1">Click to filter or view Shopping List</div>
+                    </div>
+                    <span class="fs-2">🛒</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card shadow-sm border-0 border-start border-4 border-primary h-100 kpi-card" id="kpiCardExp" onclick="applyQuickKpiFilter('EXP_ALERT')">
+                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-primary small fw-bold text-uppercase">Expired / Expiring &le;30d</div>
+                        <div class="fs-3 fw-bold text-primary lh-1 mt-1"><span id="kpiExpAlertTotal">0</span> <span class="fs-6 fw-normal text-danger">(<span id="kpiExpiredOnly">0</span> expired)</span></div>
+                        <div class="small text-muted mt-1">QA/QC standards, buffers &amp; reagents</div>
+                    </div>
+                    <span class="fs-2">⏳</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Primary View Switcher -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 d-print-none">
+        <div class="btn-group shadow-sm" role="group">
+            <button type="button" id="tabBtnMain" class="btn btn-dark fw-bold px-3 py-2" onclick="switchLabView('main')">
+                🧪 Inventory &amp; Expirations
+            </button>
+            <button type="button" id="tabBtnBench" class="btn btn-outline-dark bg-white fw-bold px-3 py-2" onclick="switchLabView('bench')">
+                📋 Walk-the-Lab Bench Count
+            </button>
+            <button type="button" id="tabBtnReorder" class="btn btn-outline-dark bg-white fw-bold px-3 py-2" onclick="switchLabView('reorder')">
+                🛒 Vendor Reorder List <span class="badge bg-danger ms-1" id="tabBadgeReorder">0</span>
+            </button>
+            <button type="button" id="tabBtnAudit" class="btn btn-outline-dark bg-white fw-bold px-3 py-2" onclick="switchLabView('audit')">
+                📜 Adjustment &amp; QA/QC Log
+            </button>
+        </div>
+
+        <div class="small text-muted fw-semibold">
+            💡 Tip: Set your <strong>Initials</strong> above once—every <code>+</code> / <code>-</code> tap &amp; expiration date update saves in 1 click.
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: MAIN INVENTORY & EXPIRATIONS GRID                           -->
+    <!-- =================================================================== -->
+    <div id="viewMainPanel">
+        <!-- Filter Bar -->
+        <div class="card shadow-sm border-0 mb-3 d-print-none">
+            <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <!-- Zone Pills -->
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-secondary fw-bold zone-filter-btn" data-zone="ALL" onclick="setZoneFilter('ALL')">All Zones</button>
+                    <button type="button" class="btn btn-outline-secondary fw-bold zone-filter-btn" data-zone="A LAB" onclick="setZoneFilter('A LAB')">🔬 A LAB</button>
+                    <button type="button" class="btn btn-outline-secondary fw-bold zone-filter-btn" data-zone="FP LAB" onclick="setZoneFilter('FP LAB')">🧪 FP LAB</button>
+                    <button type="button" class="btn btn-outline-secondary fw-bold zone-filter-btn" data-zone="GEN LAB" onclick="setZoneFilter('GEN LAB')">⚗️ GEN LAB</button>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 justify-content-end">
+                    <select id="filterCategory" class="form-select form-select-sm fw-semibold" style="max-width: 235px;" onchange="renderMainTable()">
+                        <option value="ALL">All 4 Lab Categories</option>
+                    </select>
+
+                    <select id="filterHazard" class="form-select form-select-sm fw-semibold" style="max-width: 175px;" onchange="renderMainTable()">
+                        <option value="ALL">All Hazard / Types</option>
+                    </select>
+
+                    <select id="filterStatus" class="form-select form-select-sm fw-semibold" style="max-width: 205px;" onchange="renderMainTable()">
+                        <option value="ALL">All Stock &amp; Exp States</option>
+                        <option value="OUT_OF_STOCK">🚨 Out of Stock (Qty = 0)</option>
+                        <option value="REORDER">🛒 Needs Reorder (Out + Below Par)</option>
+                        <option value="EXP_ALERT">⏳ Expired or Expiring &le;30d</option>
+                        <option value="EXPIRED_ONLY">🛑 Expired Only</option>
+                        <option value="HAS_EXP">📅 Has Expiration / Lot Set</option>
+                        <option value="TRACKS_EXP_MISSING">⚠️ Tracked Reagent Missing Exp Date</option>
+                    </select>
+
+                    <div class="input-group input-group-sm" style="max-width: 280px;">
+                        <span class="input-group-text bg-white">🔍</span>
+                        <input type="text" id="filterSearch" class="form-control fw-semibold" placeholder="Item, catalog #, lot #, shelf..." oninput="renderMainTable()">
+                    </div>
+
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="resetAllFilters()">Reset</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Inventory Table -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="table-responsive" style="max-height: calc(100vh - 285px); min-height: 420px;">
+                <table class="table table-hover align-middle mb-0 table-lab" id="labInventoryTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 48px;" class="text-center">#</th>
+                            <th style="min-width: 260px;">Lab Item &amp; Hazard / Usage</th>
+                            <th style="min-width: 155px;">Vendor &amp; Catalog #</th>
+                            <th style="min-width: 155px;">Zone &amp; Cabinet</th>
+                            <th style="min-width: 165px;" class="text-center">On Hand / Par</th>
+                            <th style="min-width: 255px;">Expiration &amp; QA/QC Lots</th>
+                            <th style="width: 85px;" class="text-center print-only-col d-none d-print-table-cell">Counted</th>
+                            <th style="width: 110px;" class="text-center d-print-none">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="labInventoryTbody" class="bg-white"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Print-Only Sign-Off Footer -->
+        <div class="print-only-block mt-4 pt-3 border-top border-dark border-2">
+            <div class="row">
+                <div class="col-4"><strong>Counted By (Print &amp; Sign):</strong> ___________________________</div>
+                <div class="col-4"><strong>Reviewed By (Lab Supv / GM):</strong> ___________________________</div>
+                <div class="col-4"><strong>Date Verified:</strong> ___________________</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: WALK-THE-LAB BENCH COUNT (IPAD / MOBILE OPTIMIZED)          -->
+    <!-- =================================================================== -->
+    <div id="viewBenchPanel" class="d-none d-print-none">
+        <div class="card shadow-sm border-0 mb-3 bg-white">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3 py-3">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <span class="fw-bold text-dark me-1">📍 Walk Zone:</span>
+                    <div class="btn-group" role="group">
+                        <button type="button" class="btn btn-primary fw-bold bench-zone-btn" data-bzone="A LAB" onclick="setBenchZone('A LAB')">🔬 A LAB (Analytical)</button>
+                        <button type="button" class="btn btn-outline-primary fw-bold bench-zone-btn" data-bzone="FP LAB" onclick="setBenchZone('FP LAB')">🧪 FP LAB (Fingerprint)</button>
+                        <button type="button" class="btn btn-outline-primary fw-bold bench-zone-btn" data-bzone="GEN LAB" onclick="setBenchZone('GEN LAB')">⚗️ GEN LAB (General)</button>
+                        <button type="button" class="btn btn-outline-primary fw-bold bench-zone-btn" data-bzone="ALL" onclick="setBenchZone('ALL')">All Zones</button>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <input type="text" id="benchSearchInput" class="form-control form-control-sm fw-semibold" style="width: 220px;" placeholder="Filter cabinet or item..." oninput="renderBenchView()">
+                    <button type="button" class="btn btn-success fw-bold shadow-sm" onclick="verifyActiveBenchZone()">
+                        ✅ Stamp Zone Count Verified
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div id="benchCabinetsContainer"></div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 3: VENDOR REORDER SHOPPING LIST                                -->
+    <!-- =================================================================== -->
+    <div id="viewReorderPanel" class="d-none d-print-none">
+        <div class="card shadow-sm border-0 mb-3 bg-white">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+                <div>
+                    <h5 class="mb-0 fw-bold text-dark">🛒 Suggested Lab Reorder List (Out of Stock &amp; Below Par)</h5>
+                    <div class="small text-muted">Grouped by supplier with catalog numbers ready for Fisher Scientific Quick-Order or PO request.</div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary btn-sm fw-bold shadow-sm px-3 py-2" onclick="copyFisherQuickOrder()">
+                        📋 Copy FisherSci Quick-Order (Cat# + Qty)
+                    </button>
+                    <button type="button" class="btn btn-outline-dark btn-sm fw-bold px-3 py-2" onclick="copyFullOrderSummary()">
+                        📝 Copy Full Reorder Summary
+                    </button>
+                    <a href="/api/lab/inventory/export_excel" class="btn btn-success btn-sm fw-bold px-3 py-2">
+                        📥 Export Excel
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div id="reorderVendorsContainer"></div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 4: ADJUSTMENT & QA/QC AUDIT TRAIL                              -->
+    <!-- =================================================================== -->
+    <div id="viewAuditPanel" class="d-none d-print-none">
+        <div class="card shadow-sm border-0 mb-4 bg-white">
+            <div class="card-header bg-dark text-white d-flex flex-wrap justify-content-between align-items-center py-2 px-3">
+                <div class="fw-bold">📜 Stock Adjustment &amp; QA/QC Expiration Audit Log <span id="auditItemFilterBadge" class="badge bg-warning text-dark ms-2 d-none"></span></div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-warning d-none" id="btnClearAuditFilter" onclick="loadAuditTrail(null)">Show All Items</button>
+                    <button type="button" class="btn btn-sm btn-outline-light fw-bold" onclick="loadAuditTrail(activeAuditItemId)">🔄 Refresh</button>
+                </div>
+            </div>
+            <div class="table-responsive" style="max-height: 620px;">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead class="table-light sticky-top">
+                        <tr>
+                            <th>Timestamp (UTC)</th>
+                            <th>Action</th>
+                            <th>Lab Item</th>
+                            <th class="text-center">Before</th>
+                            <th class="text-center">Change</th>
+                            <th class="text-center">After</th>
+                            <th>Lot # / Exp Date</th>
+                            <th>Chemist</th>
+                            <th>Notes / Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody id="auditLogTbody">
+                        <tr><td colspan="9" class="text-center py-4 text-muted">Loading audit history...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL 1: ADD / EDIT LAB ITEM                                            -->
+<!-- ======================================================================= -->
+<div class="modal fade" id="labItemModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold" id="labItemModalTitle">🧪 Edit Lab Item</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="itemFormId">
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label small fw-bold">Item Description *</label>
+                        <input type="text" id="itemFormDesc" class="form-control fw-bold" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Category *</label>
+                        <select id="itemFormCategory" class="form-select fw-semibold"></select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Supplier / Vendor</label>
+                        <input type="text" id="itemFormVendor" class="form-control" list="vendorSuggestionsList" placeholder="Fisher Scientific">
+                        <datalist id="vendorSuggestionsList">
+                            <option value="Fisher Scientific">
+                            <option value="Webstaurant Store">
+                            <option value="Home Depot">
+                            <option value="Ricca Chemical">
+                            <option value="Hach">
+                        </datalist>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Catalog / Item #</label>
+                        <input type="text" id="itemFormCatalog" class="form-control font-monospace" placeholder="e.g. AC424520025">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Hazard / Storage Type</label>
+                        <select id="itemFormHazard" class="form-select"></select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Lab Zone</label>
+                        <select id="itemFormZone" class="form-select fw-bold">
+                            <option value="A LAB">A LAB (Analytical)</option>
+                            <option value="FP LAB">FP LAB (Fingerprint)</option>
+                            <option value="GEN LAB">GEN LAB (General)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold">Cabinet / Shelf Sub-Location</label>
+                        <input type="text" id="itemFormCabinet" class="form-control" list="cabinetSuggestionsList" placeholder="e.g. Acid Cabinet, Standards Shelf">
+                        <datalist id="cabinetSuggestionsList"></datalist>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">Usage</label>
+                        <select id="itemFormUsage" class="form-select">
+                            <option value="Daily">Daily</option>
+                            <option value="Weekly">Weekly</option>
+                            <option value="Monthly">Monthly</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">Reused?</label>
+                        <select id="itemFormReused" class="form-select">
+                            <option value="N">No (Consumable)</option>
+                            <option value="Y">Yes (Reusable)</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Qty on Hand</label>
+                        <input type="number" step="any" min="0" id="itemFormQty" class="form-control fw-bold">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Min Par Level (Alert &lt; Par)</label>
+                        <input type="number" step="any" min="0" id="itemFormPar" class="form-control fw-bold">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Unit of Measure</label>
+                        <input type="text" id="itemFormUom" class="form-control text-uppercase" placeholder="EA, BX, PK, CS, L">
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="itemFormTracksExp">
+                            <label class="form-check-label small fw-bold" for="itemFormTracksExp">Track Expiration</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Earliest Expiration Date</label>
+                        <input type="date" id="itemFormExpDate" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Current Bottle Date Opened</label>
+                        <input type="date" id="itemFormOpenDate" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Post-Open Shelf Life (Days)</label>
+                        <input type="number" min="0" id="itemFormShelfDays" class="form-control" placeholder="Optional e.g. 90, 180, 365">
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">SDS Link / QA-QC Storage Notes</label>
+                        <textarea id="itemFormNotes" rows="2" class="form-control" placeholder="Optional storage instructions, SDS reference, or ordering notes..."></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-crimson px-4" onclick="saveLabItemModal()">💾 Save Lab Item</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL 2: ADD / RECEIVE BOTTLE OR REAGENT LOT                            -->
+<!-- ======================================================================= -->
+<div class="modal fade" id="labLotModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="labLotModalTitle">📦 Log Reagent Bottle / Lot</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="lotFormItemId">
+                <input type="hidden" id="lotFormLotId">
+                <div class="alert alert-light border py-2 px-3 mb-3 small fw-bold text-dark" id="lotFormItemLabel"></div>
+
+                <div class="row g-3">
+                    <div class="col-md-7">
+                        <label class="form-label small fw-bold">Manufacturer Lot # *</label>
+                        <input type="text" id="lotFormNumber" class="form-control fw-bold font-monospace" placeholder="e.g. 2409118A" required>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold">Bottle / Container Label</label>
+                        <input type="text" id="lotFormLabel" class="form-control" placeholder="e.g. Bottle #1">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Expiration Date</label>
+                        <input type="date" id="lotFormExpDate" class="form-control fw-bold">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Date Opened (blank if sealed)</label>
+                        <input type="date" id="lotFormOpenDate" class="form-control">
+                    </div>
+
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold">Lot Qty (Bottles/Units)</label>
+                        <input type="number" step="any" min="0.1" id="lotFormQty" class="form-control fw-bold" value="1">
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label small fw-bold">Bottle Status</label>
+                        <select id="lotFormStatus" class="form-select fw-semibold">
+                            <option value="IN USE">🧪 IN USE (Opened on Bench)</option>
+                            <option value="UNOPENED">📦 UNOPENED (Sealed Stock)</option>
+                            <option value="DEPLETED">✔️ DEPLETED (Used Up)</option>
+                            <option value="EXPIRED_DISPOSED">🗑️ EXPIRED / DISPOSED</option>
+                        </select>
+                    </div>
+
+                    <div class="col-12" id="lotAdjustStockWrap">
+                        <div class="form-check bg-light border rounded p-2 ps-4">
+                            <input class="form-check-input" type="checkbox" id="lotFormAdjustParent" checked>
+                            <label class="form-check-label small fw-bold" for="lotFormAdjustParent" id="lotFormAdjustLabel">
+                                Also add this Lot Qty (+1) to the item's Total Qty on Hand
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">CoA / Standard Verification Notes</label>
+                        <input type="text" id="lotFormNotes" class="form-control" placeholder="Optional CoA reference or calibration check note">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary fw-bold px-4" onclick="saveLabLotModal()">💾 Save Lot</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL 3: IMPORT 68BL EXCEL WORKBOOK                                     -->
+<!-- ======================================================================= -->
+<div class="modal fade" id="importExcelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold">📤 Import 68BL Inventory Workbook (Lab Items Only)</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">
+                    Upload a Clean Harbors <strong>BL Inventory-Other Non-ATC.</strong> <code>.xlsx</code> workbook. Non-Lab rows (Landfill, STU, Truck Receiving, Safety) are automatically ignored. Existing Lab items will have their quantities refreshed while preserving your par levels, cabinets, lots, and expiration dates.
+                </p>
+                <input type="file" id="importExcelFileInput" accept=".xlsx" class="form-control">
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-crimson px-4" onclick="submitExcelImport()">📤 Import Lab Counts</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Feedback Container -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3 d-print-none" style="z-index: 99999;">
+    <div id="labToast" class="toast align-items-center text-bg-dark border-0 shadow" role="alert">
+        <div class="d-flex">
+            <div class="toast-body fw-semibold" id="labToastMsg">Saved.</div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const INITIAL_PAYLOAD = {{ initial_data | tojson }};
+    let labItems = INITIAL_PAYLOAD.items || [];
+    let labKpi = INITIAL_PAYLOAD.kpi || {};
+    const LAB_CATEGORIES = INITIAL_PAYLOAD.categories || [];
+    const HAZARD_CLASSES = INITIAL_PAYLOAD.hazard_classes || [];
+    let knownCabinets = INITIAL_PAYLOAD.cabinets || [];
+
+    let activeView = 'main';
+    let activeZoneFilter = 'ALL';
+    let activeBenchZone = 'A LAB';
+    let expandedLotRows = new Set();
+    let activeAuditItemId = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // Restore sticky chemist initials
+        const savedInit = localStorage.getItem('labInvInitials') || '';
+        document.getElementById('activeChemistInitials').value = savedInit;
+
+        populateStaticSelects();
+        refreshAllViews();
+    });
+
+    function saveActiveInitials(val) {
+        const clean = (val || '').trim().toUpperCase();
+        localStorage.setItem('labInvInitials', clean);
+    }
+
+    function getActiveInitials() {
+        return (document.getElementById('activeChemistInitials').value || '').trim().toUpperCase();
+    }
+
+    function showLabToast(msg, variant = 'dark') {
+        const el = document.getElementById('labToast');
+        el.className = `toast align-items-center text-bg-${variant} border-0 shadow`;
+        document.getElementById('labToastMsg').innerText = msg;
+        bootstrap.Toast.getOrCreateInstance(el, { delay: 2400 }).show();
+    }
+
+    function escapeHtml(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function populateStaticSelects() {
+        const catSel = document.getElementById('filterCategory');
+        const formCat = document.getElementById('itemFormCategory');
+        LAB_CATEGORIES.forEach(c => {
+            catSel.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`);
+            formCat.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`);
+        });
+
+        const hazSel = document.getElementById('filterHazard');
+        const formHaz = document.getElementById('itemFormHazard');
+        HAZARD_CLASSES.forEach(h => {
+            hazSel.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`);
+            formHaz.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`);
+        });
+
+        refreshCabinetDatalist();
+    }
+
+    function refreshCabinetDatalist() {
+        const dl = document.getElementById('cabinetSuggestionsList');
+        const setC = new Set(knownCabinets);
+        labItems.forEach(i => { if (i.cabinet_shelf) setC.add(i.cabinet_shelf); });
+        dl.innerHTML = Array.from(setC).sort().map(c => `<option value="${escapeHtml(c)}">`).join('');
+    }
+
+    function updateItemInMemory(updatedItem, newKpi) {
+        const idx = labItems.findIndex(x => x.id === updatedItem.id);
+        if (idx >= 0) {
+            labItems[idx] = updatedItem;
+        } else {
+            labItems.push(updatedItem);
+        }
+        if (newKpi) labKpi = newKpi;
+        refreshCabinetDatalist();
+        refreshAllViews();
+    }
+
+    function refreshAllViews() {
+        renderKpiBanner();
+        renderMainTable();
+        if (activeView === 'bench') renderBenchView();
+        if (activeView === 'reorder') renderReorderView();
+    }
+
+    function renderKpiBanner() {
+        document.getElementById('kpiTotalItems').innerText = labKpi.total_items || 0;
+        const z = labKpi.zones || {};
+        document.getElementById('kpiZonesBreakdown').innerText =
+            `A LAB: ${z['A LAB'] || 0} • FP LAB: ${z['FP LAB'] || 0} • GEN LAB: ${z['GEN LAB'] || 0}`;
+        document.getElementById('kpiOutOfStock').innerText = labKpi.out_of_stock || 0;
+        document.getElementById('kpiReorderTotal').innerText = labKpi.reorder_total || 0;
+        document.getElementById('kpiLowStockOnly').innerText = labKpi.low_stock || 0;
+        document.getElementById('kpiExpAlertTotal').innerText = labKpi.exp_attention_total || 0;
+        document.getElementById('kpiExpiredOnly').innerText = labKpi.expired || 0;
+        document.getElementById('tabBadgeReorder').innerText = labKpi.reorder_total || 0;
+
+        // Highlight active KPI card
+        const curStatus = document.getElementById('filterStatus').value;
+        ['kpiCardAll', 'kpiCardOut', 'kpiCardLow', 'kpiCardExp'].forEach(id => {
+            document.getElementById(id).classList.remove('active-kpi');
+        });
+        if (activeView === 'main') {
+            if (curStatus === 'OUT_OF_STOCK') document.getElementById('kpiCardOut').classList.add('active-kpi');
+            else if (curStatus === 'REORDER') document.getElementById('kpiCardLow').classList.add('active-kpi');
+            else if (curStatus === 'EXP_ALERT') document.getElementById('kpiCardExp').classList.add('active-kpi');
+            else if (curStatus === 'ALL' && activeZoneFilter === 'ALL') document.getElementById('kpiCardAll').classList.add('active-kpi');
+        }
+    }
+
+    function switchLabView(viewName) {
+        activeView = viewName;
+        const map = {
+            main: ['viewMainPanel', 'tabBtnMain'],
+            bench: ['viewBenchPanel', 'tabBtnBench'],
+            reorder: ['viewReorderPanel', 'tabBtnReorder'],
+            audit: ['viewAuditPanel', 'tabBtnAudit']
+        };
+        Object.entries(map).forEach(([k, [panelId, btnId]]) => {
+            const p = document.getElementById(panelId);
+            const b = document.getElementById(btnId);
+            if (k === viewName) {
+                p.classList.remove('d-none');
+                b.className = 'btn btn-dark fw-bold px-3 py-2';
+            } else {
+                p.classList.add('d-none');
+                b.className = 'btn btn-outline-dark bg-white fw-bold px-3 py-2';
+            }
+        });
+        renderKpiBanner();
+        if (viewName === 'bench') renderBenchView();
+        if (viewName === 'reorder') renderReorderView();
+        if (viewName === 'audit') loadAuditTrail(activeAuditItemId);
+    }
+
+    function applyQuickKpiFilter(statusCode) {
+        if (activeView !== 'main') switchLabView('main');
+        const sel = document.getElementById('filterStatus');
+        sel.value = (sel.value === statusCode && statusCode !== 'ALL') ? 'ALL' : statusCode;
+        if (statusCode === 'ALL') resetAllFilters();
+        else renderMainTable();
+        renderKpiBanner();
+    }
+
+    function setZoneFilter(zone) {
+        activeZoneFilter = zone;
+        document.querySelectorAll('.zone-filter-btn').forEach(btn => {
+            if (btn.dataset.zone === zone) {
+                btn.className = 'btn btn-secondary fw-bold zone-filter-btn';
+            } else {
+                btn.className = 'btn btn-outline-secondary fw-bold zone-filter-btn';
+            }
+        });
+        renderMainTable();
+        renderKpiBanner();
+    }
+
+    function resetAllFilters() {
+        activeZoneFilter = 'ALL';
+        document.getElementById('filterCategory').value = 'ALL';
+        document.getElementById('filterHazard').value = 'ALL';
+        document.getElementById('filterStatus').value = 'ALL';
+        document.getElementById('filterSearch').value = '';
+        setZoneFilter('ALL');
+    }
+
+    function hazardBadgeHtml(haz) {
+        const h = (haz || 'Consumable').trim();
+        const low = h.toLowerCase();
+        let cls = 'haz-default', icon = '📦';
+        if (low.includes('acid')) { cls = 'haz-acid'; icon = '🧪'; }
+        else if (low.includes('base')) { cls = 'haz-base'; icon = '⚗️'; }
+        else if (low.includes('flammable')) { cls = 'haz-flammable'; icon = '🔥'; }
+        else if (low.includes('oxidizer')) { cls = 'haz-oxidizer'; icon = '⚡'; }
+        else if (low.includes('standard')) { cls = 'haz-standard'; icon = '📏'; }
+        else if (low.includes('buffer')) { cls = 'haz-buffer'; icon = '⚖️'; }
+        else if (low.includes('titrant') || low.includes('indicator')) { cls = 'haz-titrant'; icon = '💧'; }
+        else if (low.includes('reagent')) { cls = 'haz-reagent'; icon = '🧫'; }
+        else if (low.includes('strip') || low.includes('kit')) { cls = 'haz-strip'; icon = '🩹'; }
+        else if (low.includes('ppe') || low.includes('safety')) { cls = 'haz-ppe'; icon = '🧤'; }
+        else if (low.includes('equip')) { cls = 'haz-equip'; icon = '🔌'; }
+        return `<span class="badge ${cls} fw-bold" style="font-size: 0.7rem;">${icon} ${escapeHtml(h)}</span>`;
+    }
+
+    function zoneBadgeHtml(zone) {
+        const z = (zone || 'GEN LAB').toUpperCase();
+        let cls = 'zone-pill-genlab';
+        if (z === 'A LAB') cls = 'zone-pill-alab';
+        else if (z === 'FP LAB') cls = 'zone-pill-fplab';
+        return `<span class="badge ${cls}" style="font-size: 0.73rem;">${escapeHtml(z)}</span>`;
+    }
+
+    function expStatusBadgeHtml(item) {
+        const st = item.exp_status;
+        const d = item.days_until_expiration;
+        if (st === 'EXPIRED') {
+            return `<span class="badge bg-danger text-white fw-bold">🚨 EXPIRED (${Math.abs(d)}d ago)</span>`;
+        }
+        if (st === 'EXPIRING_SOON') {
+            return `<span class="badge bg-warning text-dark border border-dark fw-bold">⚠️ Expires in ${d}d</span>`;
+        }
+        if (st === 'UPCOMING') {
+            return `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle fw-bold">🕒 ${d}d left</span>`;
+        }
+        if (st === 'OK') {
+            return `<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">✅ Valid (${d}d)</span>`;
+        }
+        if (item.tracks_expiration) {
+            return `<span class="badge bg-light text-secondary border" title="Recommended to log expiration date when bottle is received/opened">📅 Set Exp Date</span>`;
+        }
+        return `<span class="text-muted small">—</span>`;
+    }
+
+    function filterItemsList() {
+        const cat = document.getElementById('filterCategory').value;
+        const haz = document.getElementById('filterHazard').value;
+        const st = document.getElementById('filterStatus').value;
+        const q = (document.getElementById('filterSearch').value || '').trim().toLowerCase();
+
+        return labItems.filter(item => {
+            if (activeZoneFilter !== 'ALL' && (item.lab_zone || '').toUpperCase() !== activeZoneFilter) return false;
+            if (cat !== 'ALL' && item.category !== cat) return false;
+            if (haz !== 'ALL' && item.hazard_class !== haz) return false;
+
+            if (st === 'OUT_OF_STOCK' && item.stock_status !== 'OUT_OF_STOCK') return false;
+            if (st === 'REORDER' && !['OUT_OF_STOCK', 'LOW_STOCK'].includes(item.stock_status)) return false;
+            if (st === 'EXP_ALERT' && !['EXPIRED', 'EXPIRING_SOON'].includes(item.exp_status)) return false;
+            if (st === 'EXPIRED_ONLY' && item.exp_status !== 'EXPIRED') return false;
+            if (st === 'HAS_EXP' && !item.effective_expiration_date && (item.lots || []).length === 0) return false;
+            if (st === 'TRACKS_EXP_MISSING' && (!item.tracks_expiration || item.effective_expiration_date)) return false;
+
+            if (q) {
+                const lotMatch = (item.lots || []).some(l => (l.lot_number || '').toLowerCase().includes(q) || (l.bottle_label || '').toLowerCase().includes(q));
+                const hay = [
+                    item.item_description, item.catalog_id, item.vendor_name,
+                    item.lab_zone, item.cabinet_shelf, item.hazard_class, item.sds_notes
+                ].join(' ').toLowerCase();
+                if (!hay.includes(q) && !lotMatch) return false;
+            }
+            return true;
+        });
+    }
+
+    function renderMainTable() {
+        const tbody = document.getElementById('labInventoryTbody');
+        const filtered = filterItemsList();
+        if (!filtered.length) {
+            tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted fw-semibold">No Lab items match your active filters.</td></tr>`;
+            return;
+        }
+
+        let html = '';
+        let lastCat = null;
+        filtered.forEach(item => {
+            if (item.category !== lastCat) {
+                lastCat = item.category;
+                html += `<tr class="cat-divider-row"><td colspan="8">📂 ${escapeHtml(lastCat)}</td></tr>`;
+            }
+
+            const rowHighlight = item.exp_status === 'EXPIRED'
+                ? 'table-danger'
+                : (item.stock_status === 'OUT_OF_STOCK' ? 'table-warning' : '');
+
+            let stockBadge = '';
+            if (item.stock_status === 'OUT_OF_STOCK') {
+                stockBadge = `<span class="badge bg-danger text-white mt-1" style="font-size: 0.66rem;">OUT OF STOCK</span>`;
+            } else if (item.stock_status === 'LOW_STOCK') {
+                stockBadge = `<span class="badge bg-warning text-dark mt-1" style="font-size: 0.66rem;">BELOW PAR (${item.min_par_qty})</span>`;
+            } else {
+                stockBadge = `<span class="text-muted" style="font-size: 0.7rem;">Par: ${item.min_par_qty} ${escapeHtml(item.uom)}</span>`;
+            }
+
+            const reusedTag = item.reused === 'Y'
+                ? `<span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1" style="font-size: 0.66rem;" title="Reusable Lab Equipment / Tool">♻️ Reused</span>`
+                : '';
+
+            const notesLine = item.sds_notes
+                ? `<div class="small text-muted fst-italic mt-1">📝 ${escapeHtml(item.sds_notes)}</div>`
+                : '';
+
+            const catChip = item.catalog_id
+                ? `<div class="d-flex align-items-center gap-1 mt-1">
+                       <span class="catalog-chip">${escapeHtml(item.catalog_id)}</span>
+                       <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none d-print-none" title="Copy Catalog #" onclick="copyText('${escapeHtml(item.catalog_id)}')">📋</button>
+                   </div>`
+                : `<div class="small text-muted">—</div>`;
+
+            const activeLotsCount = item.active_lot_count || 0;
+            const totalLotsCount = (item.lots || []).length;
+            const isExpanded = expandedLotRows.has(item.id);
+            const lotBtnClass = activeLotsCount > 0 ? 'btn-outline-primary fw-bold' : 'btn-outline-secondary';
+
+            const openedLine = item.opened_date
+                ? `<div class="small text-muted mt-1">Opened: <strong>${escapeHtml(item.opened_date)}</strong>${item.post_open_expiration_date ? ` (Shelf exp: ${escapeHtml(item.post_open_expiration_date)})` : ''}</div>`
+                : '';
+
+            const verifiedLine = item.last_counted_at
+                ? `<div class="text-muted" style="font-size: 0.67rem;">✓ ${escapeHtml(item.last_counted_at)}${item.last_counted_by ? ' (' + escapeHtml(item.last_counted_by) + ')' : ''}</div>`
+                : '';
+
+            html += `
+                <tr class="${rowHighlight}" id="lab-row-${item.id}">
+                    <td class="text-center fw-bold text-muted small">${item.line_no || item.id}</td>
+                    <td>
+                        <div class="fw-bold text-dark">${escapeHtml(item.item_description)}</div>
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                            ${hazardBadgeHtml(item.hazard_class)}
+                            <span class="badge bg-light text-dark border" style="font-size: 0.68rem;">${escapeHtml(item.usage_freq || 'Daily')}</span>
+                            ${reusedTag}
+                        </div>
+                        ${notesLine}
+                    </td>
+                    <td>
+                        <div class="small fw-bold text-secondary">${escapeHtml(item.vendor_name || 'Fisher Scientific')}</div>
+                        ${catChip}
+                    </td>
+                    <td>
+                        <div>${zoneBadgeHtml(item.lab_zone)}</div>
+                        <div class="small text-muted fw-semibold mt-1">${item.cabinet_shelf ? '🗄️ ' + escapeHtml(item.cabinet_shelf) : ''}</div>
+                        ${verifiedLine}
+                    </td>
+                    <td class="text-center">
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-outline-danger qty-stepper-btn d-print-none" title="Deduct 1 (Used)" onclick="quickAdjustStock(${item.id}, -1)">&minus;</button>
+                            <span class="fw-bold fs-5 px-2 text-dark" style="min-width: 58px;">${item.qty_on_hand} <small class="fs-6 fw-normal text-muted">${escapeHtml(item.uom)}</small></span>
+                            <button type="button" class="btn btn-outline-success qty-stepper-btn d-print-none" title="Add 1 (Received)" onclick="quickAdjustStock(${item.id}, 1)">+</button>
+                        </div>
+                        <div>${stockBadge}</div>
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            ${expStatusBadgeHtml(item)}
+                            <span class="d-none d-print-inline fw-semibold">${escapeHtml(item.effective_expiration_date || '')}</span>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-1 d-print-none">
+                            <input type="date" class="form-control form-control-sm inline-exp-input"
+                                   value="${escapeHtml(item.effective_expiration_date || item.expiration_date || '')}"
+                                   title="Earliest Expiration Date (auto-saves on change)"
+                                   onchange="saveInlineExpDate(${item.id}, this.value)">
+                            <button type="button" class="btn btn-sm ${lotBtnClass} py-0 px-2" style="height: 28px; font-size: 0.74rem;"
+                                    onclick="toggleLotDrawer(${item.id})" title="View or add individual bottles, Lot #s &amp; Opened Dates">
+                                🧪 Lots (${activeLotsCount}${totalLotsCount > activeLotsCount ? '/' + totalLotsCount : ''}) ${isExpanded ? '▲' : '▼'}
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" style="height: 28px; font-size: 0.74rem;"
+                                    onclick="openLotModal(${item.id}, null)" title="Receive / Log a new bottle with Lot # &amp; Expiration Date">
+                                +Lot
+                            </button>
+                        </div>
+                        ${openedLine}
+                    </td>
+                    <td class="text-center d-none d-print-table-cell">[ &nbsp;&nbsp;&nbsp; ]</td>
+                    <td class="text-center d-print-none">
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-dark" title="Edit item settings, par level, shelf &amp; notes" onclick="openItemModal(${item.id})">✏️</button>
+                            <button type="button" class="btn btn-outline-secondary" title="View item audit history" onclick="openItemAudit(${item.id})">📜</button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+
+            if (isExpanded) {
+                html += renderLotDrawerHtml(item);
+            }
+        });
+
+        tbody.innerHTML = html;
+    }
+
+    function renderLotDrawerHtml(item) {
+        const lots = item.lots || [];
+        let rowsHtml = '';
+        if (!lots.length) {
+            rowsHtml = `<div class="small text-muted py-1">No individual bottles/lots logged yet for <strong>${escapeHtml(item.item_description)}</strong>. Click <strong>+ Receive / Add Bottle Lot</strong> to track Lot #, Opened Date, and CoA expiration per container.</div>`;
+        } else {
+            rowsHtml = `
+                <table class="table table-sm table-bordered bg-white mb-0 small align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Lot #</th>
+                            <th>Bottle / Container</th>
+                            <th class="text-center">Qty</th>
+                            <th>Date Opened</th>
+                            <th>Expiration Date</th>
+                            <th>Status</th>
+                            <th>CoA / Notes</th>
+                            <th class="text-end">Quick Transitions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${lots.map(l => {
+                            const isClosed = ['DEPLETED', 'EXPIRED_DISPOSED'].includes((l.status || '').toUpperCase());
+                            let expPill = '';
+                            if (!isClosed && l.exp_status === 'EXPIRED') expPill = `<span class="badge bg-danger ms-1">EXPIRED</span>`;
+                            else if (!isClosed && l.exp_status === 'EXPIRING_SOON') expPill = `<span class="badge bg-warning text-dark ms-1">${l.days_until_expiration}d</span>`;
+                            return `
+                                <tr class="${isClosed ? 'text-muted opacity-75' : ''}">
+                                    <td class="fw-bold font-monospace">${escapeHtml(l.lot_number)}</td>
+                                    <td>${escapeHtml(l.bottle_label || '—')}</td>
+                                    <td class="text-center fw-bold">${l.qty}</td>
+                                    <td>${escapeHtml(l.opened_date || 'Unopened')}</td>
+                                    <td class="fw-semibold">${escapeHtml(l.expiration_date || '—')} ${expPill}</td>
+                                    <td><span class="badge ${isClosed ? 'bg-secondary' : (l.status === 'IN USE' ? 'bg-primary' : 'bg-info text-dark')}">${escapeHtml(l.status)}</span></td>
+                                    <td>${escapeHtml(l.coa_notes || '')}</td>
+                                    <td class="text-end">
+                                        ${!isClosed && l.status === 'UNOPENED' ? `<button class="btn btn-xs btn-outline-primary py-0 px-2 me-1" onclick="transitionLot(${item.id}, ${l.id}, 'IN USE', false)">Open Today</button>` : ''}
+                                        ${!isClosed ? `<button class="btn btn-xs btn-outline-secondary py-0 px-2 me-1" onclick="transitionLot(${item.id}, ${l.id}, 'DEPLETED', true)" title="Mark bottle empty and deduct from On Hand">Deplete (-${l.qty})</button>` : ''}
+                                        ${!isClosed ? `<button class="btn btn-xs btn-outline-danger py-0 px-2 me-1" onclick="transitionLot(${item.id}, ${l.id}, 'EXPIRED_DISPOSED', true)" title="Dispose expired bottle and deduct from On Hand">Dispose</button>` : ''}
+                                        <button class="btn btn-xs btn-outline-dark py-0 px-2" onclick="openLotModal(${item.id}, ${l.id})">✏️</button>
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        return `
+            <tr class="lot-drawer-row d-print-none">
+                <td colspan="8">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="fw-bold text-primary small">🧪 Multi-Lot / Bottle QA-QC Tracker — ${escapeHtml(item.item_description)}</div>
+                        <button type="button" class="btn btn-sm btn-primary fw-bold py-0 px-2" onclick="openLotModal(${item.id}, null)">+ Receive / Add Bottle Lot</button>
+                    </div>
+                    ${rowsHtml}
+                </td>
+            </tr>
+        `;
+    }
+
+    function toggleLotDrawer(itemId) {
+        if (expandedLotRows.has(itemId)) expandedLotRows.delete(itemId);
+        else expandedLotRows.add(itemId);
+        renderMainTable();
+    }
+
+    // --- 1-Click Stock Adjustments & Inline Dates ---
+    function quickAdjustStock(itemId, delta) {
+        fetch('/api/lab/inventory/adjust', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                item_id: itemId,
+                mode: 'delta',
+                value: delta,
+                chemist_initials: getActiveInitials()
+            })
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) return alert('Error: ' + d.error);
+            updateItemInMemory(d.item, d.kpi);
+            showLabToast(`${d.item.item_description}: ${delta > 0 ? '+' + delta : delta} → ${d.item.qty_on_hand} ${d.item.uom}`);
+        })
+        .catch(err => alert('Network error: ' + err));
+    }
+
+    function setExactBenchCount(itemId, newVal) {
+        const parsed = parseFloat(newVal);
+        if (isNaN(parsed) || parsed < 0) return;
+        fetch('/api/lab/inventory/adjust', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                item_id: itemId,
+                mode: 'set',
+                value: parsed,
+                action_type: 'CYCLE_COUNT',
+                chemist_initials: getActiveInitials(),
+                reason_notes: 'Walk-the-Lab bench count'
+            })
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) return alert('Error: ' + d.error);
+            updateItemInMemory(d.item, d.kpi);
+            showLabToast(`Count saved: ${d.item.item_description} = ${d.item.qty_on_hand} ${d.item.uom}`, 'success');
+        });
+    }
+
+    function saveInlineExpDate(itemId, newDateStr) {
+        fetch('/api/lab/inventory/inline_dates', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                item_id: itemId,
+                expiration_date: newDateStr,
+                chemist_initials: getActiveInitials()
+            })
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) return alert('Error: ' + d.error);
+            updateItemInMemory(d.item, d.kpi);
+            showLabToast(`Expiration updated for ${d.item.item_description}`, 'primary');
+        });
+    }
+
+    // --- VIEW 2: WALK-THE-LAB BENCH COUNT ---
+    function setBenchZone(z) {
+        activeBenchZone = z;
+        document.querySelectorAll('.bench-zone-btn').forEach(b => {
+            b.className = b.dataset.bzone === z
+                ? 'btn btn-primary fw-bold bench-zone-btn'
+                : 'btn btn-outline-primary fw-bold bench-zone-btn';
+        });
+        renderBenchView();
+    }
+
+    function renderBenchView() {
+        const container = document.getElementById('benchCabinetsContainer');
+        const q = (document.getElementById('benchSearchInput').value || '').trim().toLowerCase();
+        const subset = labItems.filter(i => {
+            if (activeBenchZone !== 'ALL' && (i.lab_zone || '').toUpperCase() !== activeBenchZone) return false;
+            if (q) {
+                const hay = `${i.item_description} ${i.cabinet_shelf} ${i.catalog_id}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        if (!subset.length) {
+            container.innerHTML = `<div class="alert alert-light border text-center py-4 text-muted">No items found in this zone.</div>`;
+            return;
+        }
+
+        // Group by Cabinet / Shelf
+        const groups = {};
+        subset.forEach(item => {
+            const key = item.cabinet_shelf ? `${item.lab_zone} — 🗄️ ${item.cabinet_shelf}` : `${item.lab_zone} — General Bench`;
+            if (!groups[key]) groups[key] = [];
+            groups[key].push(item);
+        });
+
+        let html = '';
+        Object.keys(groups).sort().forEach(groupTitle => {
+            const list = groups[groupTitle];
+            html += `
+                <div class="card shadow-sm border-0 mb-3">
+                    <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center py-2 px-3">
+                        <span>${escapeHtml(groupTitle)}</span>
+                        <span class="badge bg-warning text-dark">${list.length} item(s)</span>
+                    </div>
+                    <div class="list-group list-group-flush">
+                        ${list.map(item => `
+                            <div class="list-group-item py-3 px-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                <div style="min-width: 260px; flex: 1;">
+                                    <div class="fw-bold fs-6 text-dark">#${item.line_no || item.id} &bull; ${escapeHtml(item.item_description)}</div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                        ${hazardBadgeHtml(item.hazard_class)}
+                                        ${item.catalog_id ? `<span class="catalog-chip">${escapeHtml(item.catalog_id)}</span>` : ''}
+                                        <span class="small text-muted">Par: ${item.min_par_qty} ${escapeHtml(item.uom)}</span>
+                                        ${item.last_counted_at ? `<span class="badge bg-success-subtle text-success border">✓ Verified ${escapeHtml(item.last_counted_at)} ${item.last_counted_by ? '(' + escapeHtml(item.last_counted_by) + ')' : ''}</span>` : ''}
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="me-2">
+                                        <div class="small text-muted fw-bold mb-1">Earliest Exp</div>
+                                        <input type="date" class="form-control form-control-sm"
+                                               value="${escapeHtml(item.effective_expiration_date || '')}"
+                                               onchange="saveInlineExpDate(${item.id}, this.value)">
+                                    </div>
+
+                                    <button type="button" class="btn btn-outline-danger bench-stepper-btn" onclick="quickAdjustStock(${item.id}, -1)">&minus;</button>
+                                    <div class="text-center">
+                                        <input type="number" step="any" min="0"
+                                               class="form-control form-control-lg fw-bold text-center border-dark"
+                                               style="width: 96px;"
+                                               value="${item.qty_on_hand}"
+                                               onchange="setExactBenchCount(${item.id}, this.value)">
+                                        <div class="small fw-bold text-muted">${escapeHtml(item.uom)}</div>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-success bench-stepper-btn" onclick="quickAdjustStock(${item.id}, 1)">+</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+    function verifyActiveBenchZone() {
+        const initials = getActiveInitials();
+        if (!initials) {
+            document.getElementById('activeChemistInitials').focus();
+            return alert('Please enter your Chemist Initials in the top bar before stamping the zone verified.');
+        }
+        fetch('/api/lab/inventory/verify_zone', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lab_zone: activeBenchZone, chemist_initials: initials })
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) return alert('Error: ' + d.error);
+            labItems = d.items;
+            labKpi = d.kpi;
+            refreshAllViews();
+            showLabToast(`Verified ${d.verified_count} item(s) in ${activeBenchZone} (${initials})`, 'success');
+        });
+    }
+
+    // --- VIEW 3: VENDOR REORDER SHOPPING LIST ---
+    function getReorderItems() {
+        return labItems.filter(i => ['OUT_OF_STOCK', 'LOW_STOCK'].includes(i.stock_status));
+    }
+
+    function renderReorderView() {
+        const container = document.getElementById('reorderVendorsContainer');
+        const list = getReorderItems();
+        if (!list.length) {
+            container.innerHTML = `<div class="alert alert-success fw-bold text-center py-4">✅ All Lab items are currently at or above their Min Par levels!</div>`;
+            return;
+        }
+
+        const byVendor = {};
+        list.forEach(i => {
+            const v = i.vendor_name || 'Fisher Scientific';
+            if (!byVendor[v]) byVendor[v] = [];
+            byVendor[v].push(i);
+        });
+
+        let html = '';
+        Object.keys(byVendor).sort().forEach(vendor => {
+            const vItems = byVendor[vendor];
+            html += `
+                <div class="card shadow-sm border-0 mb-4">
+                    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 px-3">
+                        <span class="fw-bold">🏢 ${escapeHtml(vendor)} (${vItems.length} item${vItems.length > 1 ? 's' : ''})</span>
+                        <button type="button" class="btn btn-sm btn-warning fw-bold" onclick="copyVendorBlock('${escapeHtml(vendor)}')">📋 Copy ${escapeHtml(vendor)} Items</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0 bg-white">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Catalog / Item #</th>
+                                    <th>Item Description</th>
+                                    <th>Zone</th>
+                                    <th>Usage</th>
+                                    <th class="text-center">On Hand</th>
+                                    <th class="text-center">Min Par</th>
+                                    <th class="text-center">Suggested Order</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${vItems.map(i => `
+                                    <tr>
+                                        <td>
+                                            <span class="catalog-chip fw-bold">${escapeHtml(i.catalog_id || 'N/A')}</span>
+                                            ${i.catalog_id ? `<button class="btn btn-link btn-sm p-0 ms-1 text-decoration-none" onclick="copyText('${escapeHtml(i.catalog_id)}')">📋</button>` : ''}
+                                        </td>
+                                        <td class="fw-bold">${escapeHtml(i.item_description)}</td>
+                                        <td>${zoneBadgeHtml(i.lab_zone)}</td>
+                                        <td>${escapeHtml(i.usage_freq)}</td>
+                                        <td class="text-center fw-bold ${i.qty_on_hand <= 0 ? 'text-danger' : ''}">${i.qty_on_hand} ${escapeHtml(i.uom)}</td>
+                                        <td class="text-center">${i.min_par_qty} ${escapeHtml(i.uom)}</td>
+                                        <td class="text-center"><span class="badge bg-primary fs-6">${i.suggested_order_qty} ${escapeHtml(i.uom)}</span></td>
+                                        <td>${i.stock_status === 'OUT_OF_STOCK'
+                                            ? '<span class="badge bg-danger">OUT OF STOCK</span>'
+                                            : '<span class="badge bg-warning text-dark">BELOW PAR</span>'}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+    function copyText(txt) {
+        navigator.clipboard.writeText(txt).then(() => showLabToast(`Copied: ${txt}`));
+    }
+
+    function copyFisherQuickOrder() {
+        const fisher = getReorderItems().filter(i => (i.vendor_name || '').toLowerCase().includes('fisher') && i.catalog_id);
+        if (!fisher.length) return alert('No Fisher Scientific items currently need reordering.');
+        const lines = fisher.map(i => `${i.catalog_id}\t${i.suggested_order_qty}`).join('\n');
+        navigator.clipboard.writeText(lines).then(() => {
+            showLabToast(`Copied ${fisher.length} FisherSci Catalog# + Qty lines to clipboard!`, 'primary');
+        });
+    }
+
+    function copyVendorBlock(vendorName) {
+        const items = getReorderItems().filter(i => (i.vendor_name || 'Fisher Scientific') === vendorName);
+        const lines = items.map(i => `${i.catalog_id || 'NO-CAT#'} | Qty: ${i.suggested_order_qty} ${i.uom} | ${i.item_description} (On Hand: ${i.qty_on_hand})`).join('\n');
+        navigator.clipboard.writeText(`${vendorName} Reorder List (68BL Lab):\n` + lines).then(() => {
+            showLabToast(`Copied ${vendorName} reorder list!`);
+        });
+    }
+
+    function copyFullOrderSummary() {
+        const items = getReorderItems();
+        if (!items.length) return alert('Nothing currently below par.');
+        const lines = items.map(i => `[${i.vendor_name}] Cat# ${i.catalog_id || 'N/A'} — Order ${i.suggested_order_qty} ${i.uom} — ${i.item_description} (On Hand: ${i.qty_on_hand}, Par: ${i.min_par_qty})`).join('\n');
+        navigator.clipboard.writeText(`68BL Buttonwillow Lab Reorder Request (${new Date().toISOString().slice(0,10)}):\n\n` + lines).then(() => {
+            showLabToast(`Copied full reorder summary (${items.length} items)!`, 'success');
+        });
+    }
+
+    // --- VIEW 4: AUDIT TRAIL ---
+    function openItemAudit(itemId) {
+        activeAuditItemId = itemId;
+        switchLabView('audit');
+    }
+
+    function loadAuditTrail(itemId = null) {
+        activeAuditItemId = itemId;
+        const badge = document.getElementById('auditItemFilterBadge');
+        const clearBtn = document.getElementById('btnClearAuditFilter');
+        if (itemId) {
+            const it = labItems.find(x => x.id === itemId);
+            badge.innerText = it ? `Filtered: ${it.item_description}` : `Item #${itemId}`;
+            badge.classList.remove('d-none');
+            clearBtn.classList.remove('d-none');
+        } else {
+            badge.classList.add('d-none');
+            clearBtn.classList.add('d-none');
+        }
+
+        const url = itemId ? `/api/lab/inventory/audit?item_id=${itemId}` : '/api/lab/inventory/audit';
+        fetch(url)
+            .then(r => r.json())
+            .then(d => {
+                const tb = document.getElementById('auditLogTbody');
+                if (!d.logs || !d.logs.length) {
+                    tb.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-muted">No stock adjustments recorded yet.</td></tr>`;
+                    return;
+                }
+                tb.innerHTML = d.logs.map(l => {
+                    const delta = l.qty_delta != null ? (l.qty_delta > 0 ? `+${l.qty_delta}` : `${l.qty_delta}`) : '—';
+                    return `
+                        <tr>
+                            <td class="small text-muted text-nowrap">${escapeHtml(l.created_at || '')}</td>
+                            <td><span class="badge bg-dark">${escapeHtml(l.action_type)}</span></td>
+                            <td class="fw-bold small">${escapeHtml(l.item_description || '')}</td>
+                            <td class="text-center">${l.qty_before != null ? l.qty_before : '—'}</td>
+                            <td class="text-center fw-bold ${l.qty_delta > 0 ? 'text-success' : (l.qty_delta < 0 ? 'text-danger' : '')}">${delta}</td>
+                            <td class="text-center fw-bold">${l.qty_after != null ? l.qty_after : '—'}</td>
+                            <td class="small font-monospace">${escapeHtml([l.lot_number ? 'Lot: ' + l.lot_number : '', l.expiration_date ? 'Exp: ' + l.expiration_date : ''].filter(Boolean).join(' • ') || '—')}</td>
+                            <td><span class="badge bg-warning text-dark">${escapeHtml(l.chemist_initials || '—')}</span></td>
+                            <td class="small text-muted">${escapeHtml(l.reason_notes || '')}</td>
+                        </tr>
+                    `;
+                }).join('');
+            });
+    }
+
+    // --- MODALS: ADD/EDIT ITEM, ADD/TRANSITION LOT, IMPORT EXCEL ---
+    function openItemModal(itemId) {
+        const title = document.getElementById('labItemModalTitle');
+        if (!itemId) {
+            title.innerText = '➕ Add New Lab Inventory Item';
+            document.getElementById('itemFormId').value = '';
+            document.getElementById('itemFormDesc').value = '';
+            document.getElementById('itemFormCategory').value = 'LAB TOOLS & CONSUMABLES';
+            document.getElementById('itemFormVendor').value = 'Fisher Scientific';
+            document.getElementById('itemFormCatalog').value = '';
+            document.getElementById('itemFormHazard').value = 'Consumable';
+            document.getElementById('itemFormZone').value = 'GEN LAB';
+            document.getElementById('itemFormCabinet').value = '';
+            document.getElementById('itemFormUsage').value = 'Daily';
+            document.getElementById('itemFormReused').value = 'N';
+            document.getElementById('itemFormQty').value = 0;
+            document.getElementById('itemFormPar').value = 2;
+            document.getElementById('itemFormUom').value = 'EA';
+            document.getElementById('itemFormTracksExp').checked = true;
+            document.getElementById('itemFormExpDate').value = '';
+            document.getElementById('itemFormOpenDate').value = '';
+            document.getElementById('itemFormShelfDays').value = '';
+            document.getElementById('itemFormNotes').value = '';
+        } else {
+            const it = labItems.find(x => x.id === itemId);
+            if (!it) return;
+            title.innerText = `✏️ Edit Lab Item #${it.line_no || it.id}`;
+            document.getElementById('itemFormId').value = it.id;
+            document.getElementById('itemFormDesc').value = it.item_description || '';
+            document.getElementById('itemFormCategory').value = it.category || 'LAB TOOLS & CONSUMABLES';
+            document.getElementById('itemFormVendor').value = it.vendor_name || 'Fisher Scientific';
+            document.getElementById('itemFormCatalog').value = it.catalog_id || '';
+            document.getElementById('itemFormHazard').value = it.hazard_class || 'Consumable';
+            document.getElementById('itemFormZone').value = it.lab_zone || 'GEN LAB';
+            document.getElementById('itemFormCabinet').value = it.cabinet_shelf || '';
+            document.getElementById('itemFormUsage').value = it.usage_freq || 'Daily';
+            document.getElementById('itemFormReused').value = it.reused || 'N';
+            document.getElementById('itemFormQty').value = it.qty_on_hand;
+            document.getElementById('itemFormPar').value = it.min_par_qty;
+            document.getElementById('itemFormUom').value = it.uom || 'EA';
+            document.getElementById('itemFormTracksExp').checked = !!it.tracks_expiration;
+            document.getElementById('itemFormExpDate').value = it.expiration_date || '';
+            document.getElementById('itemFormOpenDate').value = it.opened_date || '';
+            document.getElementById('itemFormShelfDays').value = it.shelf_life_days_after_open || '';
+            document.getElementById('itemFormNotes').value = it.sds_notes || '';
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('labItemModal')).show();
+    }
+
+    function saveLabItemModal() {
+        const payload = {
+            id: document.getElementById('itemFormId').value || null,
+            item_description: document.getElementById('itemFormDesc').value,
+            category: document.getElementById('itemFormCategory').value,
+            vendor_name: document.getElementById('itemFormVendor').value,
+            catalog_id: document.getElementById('itemFormCatalog').value,
+            hazard_class: document.getElementById('itemFormHazard').value,
+            lab_zone: document.getElementById('itemFormZone').value,
+            cabinet_shelf: document.getElementById('itemFormCabinet').value,
+            usage_freq: document.getElementById('itemFormUsage').value,
+            reused: document.getElementById('itemFormReused').value,
+            qty_on_hand: document.getElementById('itemFormQty').value,
+            min_par_qty: document.getElementById('itemFormPar').value,
+            uom: document.getElementById('itemFormUom').value,
+            tracks_expiration: document.getElementById('itemFormTracksExp').checked,
+            expiration_date: document.getElementById('itemFormExpDate').value,
+            opened_date: document.getElementById('itemFormOpenDate').value,
+            shelf_life_days_after_open: document.getElementById('itemFormShelfDays').value,
+            sds_notes: document.getElementById('itemFormNotes').value,
+            chemist_initials: getActiveInitials()
+        };
+        fetch('/api/lab/inventory/item', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) return alert('Error: ' + d.error);
+            bootstrap.Modal.getInstance(document.getElementById('labItemModal')).hide();
+            labItems = d.items;
+            labKpi = d.kpi;
+            refreshCabinetDatalist();
+            refreshAllViews();
+            showLabToast(`Saved: ${d.item.item_description}`, 'success');
+        });
+    }
+
+    function openLotModal(itemId, lotId = null) {
+        const it = labItems.find(x => x.id === itemId);
+        if (!it) return;
+        document.getElementById('lotFormItemId').value = it.id;
+        document.getElementById('lotFormItemLabel').innerText = `${it.item_description} (${it.lab_zone} • Current On Hand: ${it.qty_on_hand} ${it.uom})`;
+
+        if (!lotId) {
+            document.getElementById('labLotModalTitle').innerText = '📦 Receive / Log Reagent Bottle Lot';
+            document.getElementById('lotFormLotId').value = '';
+            document.getElementById('lotFormNumber').value = '';
+            document.getElementById('lotFormLabel').value = `Bottle #${(it.lots || []).length + 1}`;
+            document.getElementById('lotFormExpDate').value = '';
+            document.getElementById('lotFormOpenDate').value = new Date().toISOString().slice(0, 10);
+            document.getElementById('lotFormQty').value = 1;
+            document.getElementById('lotFormStatus').value = 'IN USE';
+            document.getElementById('lotFormNotes').value = '';
+            document.getElementById('lotAdjustStockWrap').classList.remove('d-none');
+            document.getElementById('lotFormAdjustParent').checked = true;
+            document.getElementById('lotFormAdjustLabel').innerText = `Also add this Lot Qty to Total Qty on Hand (${it.uom})`;
+        } else {
+            const lt = (it.lots || []).find(l => l.id === lotId);
+            if (!lt) return;
+            document.getElementById('labLotModalTitle').innerText = `✏️ Edit Lot ${lt.lot_number}`;
+            document.getElementById('lotFormLotId').value = lt.id;
+            document.getElementById('lotFormNumber').value = lt.lot_number || '';
+            document.getElementById('lotFormLabel').value = lt.bottle_label || '';
+            document.getElementById('lotFormExpDate').value = lt.expiration_date || '';
+            document.getElementById('lotFormOpenDate').value = lt.opened_date || '';
+            document.getElementById('lotFormQty').value = lt.qty || 1;
+            document.getElementById('lotFormStatus').value = lt.status || 'IN USE';
+            document.getElementById('lotFormNotes').value = lt.coa_notes || '';
+            document.getElementById('lotAdjustStockWrap').classList.add('d-none');
+            document.getElementById('lotFormAdjustParent').checked = false;
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('labLotModal')).show();
+    }
+
+    function saveLabLotModal() {
+        const itemId = parseInt(document.getElementById('lotFormItemId').value, 10);
+        const lotIdVal = document.getElementById('lotFormLotId').value;
+        const payload = {
+            item_id: itemId,
+            lot_id: lotIdVal ? parseInt(lotIdVal, 10) : null,
+            lot_number: document.getElementById('lotFormNumber').value,
+            bottle_label: document.getElementById('lotFormLabel').value,
+            expiration_date: document.getElementById('lotFormExpDate').value,
+            opened_date: document.getElementById('lotFormOpenDate').value,
+            qty: parseFloat(document.getElementById('lotFormQty').value || '1'),
+            status: document.getElementById('lotFormStatus').value,
+            coa_notes: document.getElementById('lotFormNotes').value,
+            adjust_parent_stock: !lotIdVal && document.getElementById('lotFormAdjustParent').checked,
+            chemist_initials: getActiveInitials()
+        };
+        fetch('/api/lab/inventory/lot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) return alert('Error: ' + d.error);
+            bootstrap.Modal.getInstance(document.getElementById('labLotModal')).hide();
+            expandedLotRows.add(itemId);
+            updateItemInMemory(d.item, d.kpi);
+            showLabToast(`Saved Lot ${payload.lot_number} for ${d.item.item_description}`, 'primary');
+        });
+    }
+
+    function transitionLot(itemId, lotId, newStatus, adjustStock) {
+        fetch('/api/lab/inventory/lot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                item_id: itemId,
+                lot_id: lotId,
+                status: newStatus,
+                adjust_parent_stock: adjustStock,
+                chemist_initials: getActiveInitials()
+            })
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) return alert('Error: ' + d.error);
+            updateItemInMemory(d.item, d.kpi);
+            showLabToast(`Lot status → ${newStatus}`, 'dark');
+        });
+    }
+
+    function openImportModal() {
+        document.getElementById('importExcelFileInput').value = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('importExcelModal')).show();
+    }
+
+    function submitExcelImport() {
+        const fileInput = document.getElementById('importExcelFileInput');
+        if (!fileInput.files.length) return alert('Please select an .xlsx file first.');
+        const fd = new FormData();
+        fd.append('file', fileInput.files[0]);
+        fd.append('chemist_initials', getActiveInitials());
+
+        fetch('/api/lab/inventory/import_excel', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(d => {
+                if (!d.success) return alert('Import error: ' + d.error);
+                bootstrap.Modal.getInstance(document.getElementById('importExcelModal')).hide();
+                labItems = d.items;
+                labKpi = d.kpi;
+                refreshAllViews();
+                showLabToast(`Excel Imported: ${d.updated} updated, ${d.added} new Lab items!`, 'success');
+            });
+    }
+
+    function printCountSheet() {
+        if (activeView !== 'main') switchLabView('main');
+        document.getElementById('printTimestampLabel').innerText = new Date().toLocaleString();
+        window.print();
+    }
+</script>
+</body>
+</html>
