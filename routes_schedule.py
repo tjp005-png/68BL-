@@ -75,60 +75,136 @@ def schedule_portal():
             ORDER BY ds.order_index ASC, ds.id ASC
         ''', (selected_date,)).fetchall()
         
-        # Fetch received loads from truck_logs for selected_date
+        # Fetch received loads & net tonnage from truck_logs for selected_date
         received_rows = conn.execute('''
-            SELECT TRIM(UPPER(t.profile_number)) as norm_prof,
+            SELECT t.id,
+                   TRIM(UPPER(t.profile_number)) as norm_prof,
+                   TRIM(UPPER(COALESCE(t.sales_order, ''))) as norm_so,
+                   t.manifest_number,
+                   t.load_number,
+                   t.truck_id,
+                   t.time_in,
+                   t.time_out,
+                   t.gross_weight,
+                   t.exit_weight,
+                   t.net_weight,
+                   t.test_status,
                    t.cell_location,
                    p.win_code,
                    t.container_type
             FROM truck_logs t
-            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
+            LEFT JOIN (
+                SELECT TRIM(UPPER(profile_number)) AS norm_prof, win_code
+                FROM profiles
+                WHERE rowid IN (SELECT MAX(rowid) FROM profiles GROUP BY TRIM(UPPER(profile_number)))
+            ) p ON TRIM(UPPER(t.profile_number)) = p.norm_prof
             WHERE t.date_received = ?
               AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+            ORDER BY t.id ASC
         ''', (selected_date,)).fetchall()
 
-    received_by_profile = {}
+    tickets_by_profile = {}
     unit_recv = {'UNIT35': 0, 'UNIT31': 0, 'STU': 0, 'DRUM': 0, 'total': len(received_rows)}
-    
+    unit_tons = {'UNIT35': 0.0, 'UNIT31': 0.0, 'STU': 0.0, 'DRUM': 0.0, 'total': 0.0, 'in_yard': 0}
+
     for r in received_rows:
         p_num = r['norm_prof'] or ''
-        received_by_profile[p_num] = received_by_profile.get(p_num, 0) + 1
-        
+        try:
+            net_val = float(r['net_weight'] or 0.0)
+        except (ValueError, TypeError):
+            net_val = 0.0
+        try:
+            gross_val = float(r['gross_weight'] or 0.0)
+        except (ValueError, TypeError):
+            gross_val = 0.0
+        try:
+            exit_val = float(r['exit_weight'] or 0.0)
+        except (ValueError, TypeError):
+            exit_val = 0.0
+
+        if net_val > 500:
+            tons = net_val / 2000.0
+        elif net_val > 0:
+            tons = net_val
+        elif exit_val > 0 and gross_val > exit_val:
+            tons = (gross_val - exit_val) / 2000.0
+        else:
+            tons = 0.0
+
+        status_upper = str(r['test_status'] or '').strip().upper()
+        is_in_yard = (status_upper == 'WEIGHED IN') or (
+            tons <= 0 and gross_val > 0 and exit_val <= 0 and status_upper not in ('COMPLETED',)
+        )
+        if is_in_yard:
+            unit_tons['in_yard'] += 1
+
+        unit_tons['total'] += tons
+
         win_str = str(r['win_code'] or '').strip().upper()
         cell_str = str(r['cell_location'] or '').strip().upper()
         c_type = str(r['container_type'] or '').strip().upper()
-        
-        if 'DRUM' in p_num or 'DRUM' in win_str or c_type == 'DRUM':
-            unit_recv['DRUM'] += 1
-        elif 'CCS' in p_num or 'CCS' in win_str or 'CSS' in p_num or 'CSS' in win_str or cell_str.startswith('STU') or cell_str.startswith('34') or cell_str in ['CCS', 'CCSF', 'CCSM']:
-            unit_recv['STU'] += 1
-        elif any(c in p_num or c in win_str for c in ('CNOS', 'CBPS')) or cell_str.startswith('31'):
-            unit_recv['UNIT31'] += 1
-        else:
-            unit_recv['UNIT35'] += 1
 
+        if 'DRUM' in p_num or 'DRUM' in win_str or c_type == 'DRUM':
+            bucket = 'DRUM'
+        elif 'CCS' in p_num or 'CCS' in win_str or 'CSS' in p_num or 'CSS' in win_str or cell_str.startswith('STU') or cell_str.startswith('34') or cell_str in ['CCS', 'CCSF', 'CCSM']:
+            bucket = 'STU'
+        elif any(c in p_num or c in win_str for c in ('CNOS', 'CBPS')) or cell_str.startswith('31'):
+            bucket = 'UNIT31'
+        else:
+            bucket = 'UNIT35'
+
+        unit_recv[bucket] += 1
+        unit_tons[bucket] += tons
+
+        tickets_by_profile.setdefault(p_num, []).append({
+            'id': r['id'],
+            'manifest': r['manifest_number'] or '',
+            'load_num': r['load_number'] or '',
+            'truck_id': r['truck_id'] or '',
+            'time_in': r['time_in'] or '',
+            'time_out': r['time_out'] or '',
+            'tons': round(tons, 2),
+            'cell': r['cell_location'] or '',
+            'status': status_upper or 'RECEIVED',
+            'in_yard': is_in_yard,
+            'so': r['norm_so'] or '',
+            'claimed': False
+        })
+
+    # Pre-count schedule occurrences per profile so duplicate profile rows on the same day
+    # match by Sales Order first and never double-count tonnage.
+    prof_sched_counts = {}
+    sched_so_by_prof = {}
+    for row in daily_loads_raw:
+        np = str(row['profile_number'] or '').strip().upper()
+        nso = str(row['sales_order'] or '').strip().upper()
+        prof_sched_counts[np] = prof_sched_counts.get(np, 0) + 1
+        if nso:
+            sched_so_by_prof.setdefault(np, set()).add(nso)
+
+    seen_first_prof_row = set()
     daily_loads = []
-    total_loads = 0 
+    total_loads = 0
     unit35_loads = 0
-    
+
     for row in daily_loads_raw:
         load = dict(row)
-        
+
         # Accumulate load count totals in memory to avoid a separate COUNT query.
-        try: 
+        try:
             count = int(load.get('load_count') or 1)
-        except: 
+        except Exception:
             count = 1
-            
+
         total_loads += count
-        
+
         # Classify load into DRUM, STU, UNIT31, or UNIT35
         prof_str = str(load.get('profile_number', '')).upper()
         win_str = str(load.get('routing_code', '')).upper()
         load_bucket = classify_schedule_load(load)
         if load_bucket == 'UNIT35':
             unit35_loads += count
-        
+
         # Resolve VOC level: use the schedule entry value if present, otherwise fall back to profile voc_percentage.
         voc_val = str(load.get('voc_level', '')).strip().upper()
         p_voc = load.get('profile_voc_percentage')
@@ -150,25 +226,61 @@ def schedule_portal():
         load['is_las'] = len(load['las_tags']) > 0
         load['clean_notes'] = clean_display_notes(load.get('special_notes'))
         norm_p = str(load.get('profile_number', '')).strip().upper()
-        load['received_count'] = received_by_profile.get(norm_p, 0)
-        
+        norm_so = str(load.get('sales_order', '')).strip().upper()
+
+        all_prof_tickets = tickets_by_profile.get(norm_p, [])
+        if prof_sched_counts.get(norm_p, 0) <= 1:
+            row_tickets = all_prof_tickets
+        else:
+            known_sos = sched_so_by_prof.get(norm_p, set())
+            is_first_for_prof = norm_p not in seen_first_prof_row
+            seen_first_prof_row.add(norm_p)
+            row_tickets = []
+            for t in all_prof_tickets:
+                if t['claimed']:
+                    continue
+                if norm_so and t['so'] == norm_so:
+                    t['claimed'] = True
+                    row_tickets.append(t)
+                elif is_first_for_prof and (not t['so'] or t['so'] not in known_sos):
+                    t['claimed'] = True
+                    row_tickets.append(t)
+
+        load['received_count'] = len(row_tickets)
+        load['received_tons'] = round(sum(t['tons'] for t in row_tickets), 2)
+        load['in_yard_count'] = sum(1 for t in row_tickets if t['in_yard'])
+        load['received_tickets'] = [
+            {k: v for k, v in t.items() if k != 'claimed'}
+            for t in row_tickets
+        ]
+
         daily_loads.append(load)
+
+    walkin_profiles = [
+        {
+            'profile_number': p_num,
+            'count': len(t_list),
+            'tons': round(sum(t['tons'] for t in t_list), 2)
+        }
+        for p_num, t_list in tickets_by_profile.items()
+        if p_num and p_num not in prof_sched_counts
+    ]
 
     standard_loads = []
     blcb_loads = []
-    
+
     for load in daily_loads:
         try: load['order_index'] = int(load.get('order_index') or 0)
-        except: load['order_index'] = 0
-            
+        except Exception: load['order_index'] = 0
+
         try: load['id'] = int(load.get('id') or 0)
-        except: load['id'] = 0
-        
+        except Exception: load['id'] = 0
+
         try: load['load_count'] = int(load.get('load_count') or 1)
-        except: load['load_count'] = 1
+        except Exception: load['load_count'] = 1
 
         try: load['is_pinned'] = int(load.get('is_pinned') or 0)
-        except: load['is_pinned'] = 0
+        except Exception: load['is_pinned'] = 0
 
         if str(load['profile_number']).strip().upper() == 'BLCBPNONEB':
             blcb_loads.append(load)
@@ -178,6 +290,11 @@ def schedule_portal():
     # Sort standard loads while keeping Pinned (is_pinned == 1) rows locked in their exact slot index
     standard_loads = sort_standard_schedule_loads(standard_loads, force_auto_sort_unpinned=False)
 
+    received_tons_rounded = {
+        k: (round(v, 2) if isinstance(v, float) else v)
+        for k, v in unit_tons.items()
+    }
+
     return render_template(
         'schedule.html',
         daily_loads=standard_loads,
@@ -186,7 +303,10 @@ def schedule_portal():
         total_loads=total_loads,
         unit35_loads=unit35_loads,
         total_received=unit_recv['total'],
-        received_totals=unit_recv
+        received_totals=unit_recv,
+        total_received_tons=received_tons_rounded['total'],
+        received_tons_totals=received_tons_rounded,
+        walkin_profiles=walkin_profiles
     )
 
 

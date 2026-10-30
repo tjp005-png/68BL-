@@ -310,6 +310,14 @@
         .table-warning > td {
             background-color: #FEF3C7 !important;
         }
+        .tons-ticket-trigger {
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+            border: 1px solid transparent;
+        }
+        .tons-ticket-trigger:hover {
+            background-color: #EFF6FF;
+            border-color: #BFDBFE;
+        }
         .sched-recv-meter .progress {
             box-shadow: inset 0 1px 2px rgba(0,0,0,0.08);
         }
@@ -340,7 +348,7 @@
             </div>
 
             <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
-                <nav class="p-2.5 d-flex flex-column gap-1" style="font-size: 0.85rem;">
+                <nav class="p-3 d-flex flex-column gap-1" style="font-size: 0.85rem;">
                     <a href="/" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>🏢</span> <span>Facility Overview</span>
                     </a>
@@ -403,13 +411,13 @@
         <aside id="scheduleDockedSidebar" class="schedule-sidebar-docked d-print-none d-none select-none">
             <div>
                 <!-- Brand Header with Unpin Toggle -->
-                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2.5">
+                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2">
                     <div class="d-flex align-items-center justify-content-between">
                         <div>
                             <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
                             <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.7rem;">68BL</span>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-1.5 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
+                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
                             ✕ Unpin
                         </button>
                     </div>
@@ -418,13 +426,13 @@
 
                 <!-- Navigation Rail -->
                 <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
-                    <a href="/" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center text-decoration-none">
+                    <a href="/" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         🏢 Facility Overview
                     </a>
 
                     <!-- Daily Schedule Active Group -->
                     <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <div class="px-2.5 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule')">
+                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule')">
                             <span>📅 Daily Schedule</span>
                             <span class="badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
                         </div>
@@ -443,26 +451,26 @@
                     </div>
 
                     <!-- Other Modules Links -->
-                    <a href="/receiving" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>🚚 Truck Receiving</span>
                     </a>
-                    <a href="/stu/inventory" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/stu/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>🛢️ Drum Processing</span>
                     </a>
-                    <a href="/yellow_entry" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/yellow_entry" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>📝 Yellow Entry</span>
                     </a>
-                    <a href="/lab/inventory" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>🧪 Lab Inventory</span>
                     </a>
-                    <a href="/approvals" class="nav-item-link px-2.5 py-1.5 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>✅ Waste Acceptance</span>
                     </a>
                 </nav>
             </div>
 
             <!-- Bottom Utilities & Sandbox Indicator -->
-            <div class="p-2.5 border-top d-flex flex-column gap-1.5" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+            <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
                 <button onclick="syncScheduleProfiles()" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 btn-sync-profiles" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
                     <span>🔄 Sync Profiles</span>
                     <span class="small text-muted font-monospace sync-status-time">Live</span>
@@ -493,104 +501,138 @@
 
                 <!-- Unified Workbench Master Header Strip -->
                 <div id="topWorkbenchHeader" class="card shadow-sm border-0 mb-3 bg-white d-print-none overflow-hidden">
-                    <!-- Row 1: Application Navigation, Integrated Date Navigator, and Primary Actions -->
-                    <div id="topCommandBar" class="p-2.5 d-flex flex-wrap align-items-center justify-content-between gap-2.5">
-                        <!-- Left Group: Menu + Brand + Integrated Date Navigator -->
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-1.5 px-2.5 py-1.5" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                    <!-- Row 1: Application Navigation, Clean Title, Date Navigator, and Primary Actions -->
+                    <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <!-- Left Group: Menu + Uncrowded Title + Integrated Date Navigator -->
+                        <div class="d-flex align-items-center gap-3 flex-wrap">
+                            <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Clean Harbors Navigation Menu">
                                 <span class="fs-6 lh-1">☰</span>
                                 <span class="d-none d-sm-inline">Menu</span>
                             </button>
-                            <div class="d-flex align-items-center gap-1.5 border-end pe-2.5 me-1">
-                                <span class="badge fw-bold" style="background: #970000; color: #FFFFFF; font-size: 0.72rem; letter-spacing: 0.5px;">68BL</span>
-                                <span class="fw-bold text-dark d-none d-md-inline" style="font-size: 0.85rem;">Schedule</span>
+
+                            <div class="d-flex align-items-baseline gap-2 border-end pe-3">
+                                <span class="fw-bold text-dark" style="font-size: 0.96rem; letter-spacing: -0.01em;">Daily Schedule</span>
+                                <span class="text-muted font-monospace fw-semibold d-none d-xl-inline" style="font-size: 0.74rem;">68BL</span>
                             </div>
 
-                            <!-- Integrated Date Navigator Widget (Zero Crowding) -->
+                            <!-- Integrated Date Navigator Widget -->
                             <form action="/schedule" method="GET" class="d-flex align-items-center m-0" id="dateNavForm">
-                                <div class="input-group input-group-sm border rounded bg-white shadow-xs overflow-hidden" style="border-color: #D1D5DB !important;">
-                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(-1)" title="Previous Day (◀)">◀</button>
-                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2.5 border-end text-dark" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
-                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(1)" title="Next Day (▶)">▶</button>
-                                    <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 140px; box-shadow: none;">
-                                    <span class="input-group-text bg-light border-0 border-start fw-bold text-dark font-monospace px-2.5" id="viewDayOfWeekBadge" style="font-size: 0.78rem;"></span>
+                                <div class="input-group input-group-sm border rounded bg-white shadow-sm overflow-hidden" style="border-color: #CBD5E1 !important;">
+                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(-1)" title="Previous Day">◀</button>
+                                    <button type="button" class="btn btn-light btn-sm fw-bold px-3 border-end text-dark" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
+                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(1)" title="Next Day">▶</button>
+                                    <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 146px; box-shadow: none;">
+                                    <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-3" id="viewDayOfWeekBadge" style="font-size: 0.78rem;"></span>
                                 </div>
                             </form>
                         </div>
 
-                        <!-- Right Group: Action Tools + Primary Crimson CTA -->
+                        <!-- Right Group: Sub-Views + Schedule Tools + Primary Crimson CTA -->
                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <div class="btn-group btn-group-sm shadow-xs" role="group">
-                                <button type="button" onclick="autoSortSchedule('{{ selected_date }}')" class="btn btn-outline-secondary bg-white text-dark fw-bold px-2.5 py-1.5" title="Reorder unpinned rows by permit code">
+                            <div class="btn-group btn-group-sm d-none d-lg-inline-flex" role="group" aria-label="Portal Sub-Views">
+                                <button type="button" onclick="setSchedulePortalView('registry')" class="btn btn-outline-secondary bg-light text-dark fw-semibold px-2 py-1" title="Open Master Profile Database">
+                                    🗂️ Profiles
+                                </button>
+                                <button type="button" onclick="setSchedulePortalView('tonnage')" class="btn btn-outline-secondary bg-light text-dark fw-semibold px-2 py-1" title="Open Unit 35 Tonnage Budget & Cap Space">
+                                    📊 U35 Cap
+                                </button>
+                            </div>
+
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Schedule Actions">
+                                <button type="button" onclick="autoSortSchedule('{{ selected_date }}')" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1" title="Reorder unpinned rows by permit code">
                                     🔄 Auto-Sort
                                 </button>
-                                <button type="button" onclick="openCopyDayModal()" class="btn btn-outline-secondary bg-white text-dark fw-bold px-2.5 py-1.5" title="Copy day's schedule to future dates">
+                                <button type="button" onclick="openCopyDayModal()" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1" title="Copy day's schedule to future dates">
                                     📋 Copy Day
                                 </button>
-                                <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-bold px-2.5 py-1.5" onclick="window.print()" title="Print daily schedule">
+                                <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1" onclick="window.print()" title="Print daily schedule">
                                     🖨️ Print
                                 </button>
                             </div>
 
                             <!-- Primary Crimson CTA: Open Add Schedule Offcanvas / Focus Pinned Form -->
-                            <button type="button" id="btnOpenScheduleAdd" class="btn btn-crimson btn-sm fw-bold px-3 py-1.5 shadow-sm d-flex align-items-center gap-1.5" onclick="handleAddScheduleBtnClick()" title="Schedule a new inbound load">
+                            <button type="button" id="btnOpenScheduleAdd" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm d-flex align-items-center gap-2" onclick="handleAddScheduleBtnClick()" title="Schedule a new inbound load">
                                 <span class="fs-6 lh-1">+</span> <span>Schedule Load</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Row 2: Operational Telemetry (Scale House), Unit Filter Tabs, and Table Search Strip -->
-                    <div id="topTelemetryRibbon" class="p-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #FAFAFC; border-top: 1px solid #EAECEF;">
-                        <!-- Left: Scale House Received Meter -->
-                        <div class="d-flex align-items-center gap-2.5 sched-recv-meter">
-                            <div>
-                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Scale House Received</div>
-                                <div class="d-flex align-items-baseline gap-1.5">
-                                    <span id="count-received-pill" class="mono-num fw-bold fs-6 text-dark">{{ total_received|default(0) }} / {{ total_loads }}</span>
-                                    <span id="count-received-pct" class="mono-num small fw-semibold text-success">({% if total_loads > 0 %}{{ (total_received|default(0) / total_loads * 100)|round|int }}{% else %}0{% endif %}%)</span>
+                    <!-- Row 2: Scale House Loads & Net Tonnage Telemetry, Unit Filter Tabs, and Table Search -->
+                    <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0;">
+                        <!-- Left: Scale House Received Loads + Net Tonnage Received -->
+                        <div class="d-flex align-items-center gap-3 flex-wrap sched-recv-meter">
+                            <div class="d-flex align-items-center gap-3">
+                                <div>
+                                    <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Scale House Loads</div>
+                                    <div class="d-flex align-items-baseline gap-2">
+                                        <span id="count-received-pill" class="mono-num fw-bold fs-6 text-dark">{{ total_received|default(0) }} / {{ total_loads }}</span>
+                                        <span id="count-received-pct" class="mono-num small fw-semibold text-success">({% if total_loads > 0 %}{{ (total_received|default(0) / total_loads * 100)|round|int }}{% else %}0{% endif %}%)</span>
+                                    </div>
+                                </div>
+                                <div style="width: 100px;">
+                                    <div class="progress" style="height: 6px; background-color: #E2E8F0;">
+                                        <div id="scaleHouseProgressBar" class="progress-bar bg-success rounded" role="progressbar"
+                                             style="width: {% if total_loads > 0 %}{{ [((total_received|default(0) / total_loads) * 100)|round|int, 100]|min }}{% else %}0{% endif %}%;">
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                            <div style="width: 120px;">
-                                <div class="progress" style="height: 6px; background-color: #E2E8F0;">
-                                    <div id="scaleHouseProgressBar" class="progress-bar bg-success rounded" role="progressbar" 
-                                         style="width: {% if total_loads > 0 %}{{ [((total_received|default(0) / total_loads) * 100)|round|int, 100]|min }}{% else %}0{% endif %}%;">
-                                    </div>
+
+                            <!-- Net Tonnage Telemetry -->
+                            <div class="border-start ps-3">
+                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Net Tons Received</div>
+                                <div class="d-flex align-items-baseline gap-2">
+                                    <span id="count-received-tons" class="mono-num fw-bold fs-6 text-dark">{{ "%.2f"|format(total_received_tons|default(0)) }} <span class="text-muted fw-normal small">t</span></span>
+                                    <span class="mono-num text-muted" style="font-size: 0.74rem;" title="Unit 35 Landfill Net Tonnage Received">
+                                        (U35: <span class="fw-semibold text-dark" id="count-u35-tons">{{ "%.1f"|format(received_tons_totals.UNIT35|default(0) if received_tons_totals is defined else 0) }}t</span>)
+                                    </span>
+                                    {% if received_tons_totals is defined and received_tons_totals.in_yard|default(0) > 0 %}
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.68rem;">
+                                            {{ received_tons_totals.in_yard }} on scale
+                                        </span>
+                                    {% endif %}
+                                    {% if walkin_profiles is defined and walkin_profiles %}
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;"
+                                              title="Unscheduled walk-in profiles received: {% for wp in walkin_profiles %}{{ wp.profile_number }} ({{ wp.count }} ld, {{ '%.1f'|format(wp.tons) }}t){% if not loop.last %}, {% endif %}{% endfor %}">
+                                            +{{ walkin_profiles|length }} walk-in
+                                        </span>
+                                    {% endif %}
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Center: Clickable Unit Filter Tabs -->
-                        <div class="d-flex align-items-center gap-1 p-1 rounded bg-white border shadow-xs">
-                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-2.5 py-0.5 shadow-xs" style="font-size: 0.76rem;">
-                                All (<span id="count-total">{{ total_loads }}</span>)
+                        <!-- Center: Compact Clickable Unit Filter Tabs (Recv/Sched) -->
+                        <div class="d-flex align-items-center gap-1 p-1 rounded bg-white border">
+                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm" style="font-size: 0.76rem;">
+                                All <span id="count-total" class="mono-num ms-1">{{ total_received|default(0) }}/{{ total_loads }}</span>
                             </button>
-                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-0.5" style="font-size: 0.76rem;">
-                                Unit 35: <span id="count-unit35" class="mono-num">0</span>
+                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                                Unit 35 <span id="count-unit35" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-0.5" style="font-size: 0.76rem;">
-                                Unit 31: <span id="count-unit31" class="mono-num">0</span>
+                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                                Unit 31 <span id="count-unit31" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-0.5" style="font-size: 0.76rem;">
-                                STU: <span id="count-stu" class="mono-num">0</span>
+                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                                STU <span id="count-stu" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-0.5" style="font-size: 0.76rem;">
-                                Drums: <span id="count-drum" class="mono-num">0</span>
+                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1" style="font-size: 0.76rem;">
+                                Drums <span id="count-drum" class="mono-num fw-bold ms-1">0</span>
                             </button>
                         </div>
 
                         <!-- Right: Filter Search, Search All, and Clear Pins -->
                         <div class="d-flex align-items-center gap-2">
-                            <div class="input-group input-group-sm shadow-xs" style="width: 280px;">
+                            <div class="input-group input-group-sm" style="width: 280px;">
                                 <span class="input-group-text bg-white border-secondary text-muted pe-1">🔍</span>
                                 <input type="text" id="tableSearch" class="form-control border-secondary bg-white border-start-0" placeholder="Filter profile, SO, generator...">
-                                <button type="button" class="btn btn-outline-secondary fw-bold px-2.5" onclick="openGlobalSearchModal()" title="Search all historical dates across the system">
+                                <button type="button" class="btn btn-outline-secondary fw-bold px-3" onclick="openGlobalSearchModal()" title="Search all historical dates across the system">
                                     Search All
                                 </button>
                             </div>
 
                             <form action="/clear_all_pins" method="POST" class="m-0 d-inline">
                                 <input type="hidden" name="schedule_date" value="{{ selected_date }}">
-                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold shadow-xs py-1 px-2.5 text-nowrap" onclick="return confirm('Are you sure you want to unpin all trucks for today?');" title="Unlock all pinned rows">
+                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold py-1 px-2 text-nowrap" onclick="return confirm('Are you sure you want to unpin all trucks for today?');" title="Unlock all pinned rows">
                                     ❌ Clear Pins
                                 </button>
                             </form>
@@ -614,6 +656,7 @@
                                     <th style="width: 65px;">VOC</th>
                                     <th class="d-print-none" style="width: 65px;">Init</th>
                                     <th>Notes / Flags</th>
+                                    <th class="d-print-none text-end pe-3" style="width: 120px;" title="Actual Net Tonnage Received at Scale House (click a row's tonnage to inspect scale tickets)">Tons Recv</th>
                                 </tr>
                             </thead>
 
@@ -626,7 +669,7 @@
                                         data-generator="{{ load.generator }}"
                                         data-waste="{{ load.waste_type }}"
                                         data-sales="{{ load.sales_order }}"
-                                        data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}"
+                                        data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
                                         data-win="{{ load.routing_code }}"
                                         data-voc="{{ load.voc_level }}"
                                         data-initials="{{ load.scheduler_initials }}"
@@ -719,9 +762,44 @@
                                             </div>
                                             {% if load.clean_notes %}<span class="text-muted small fst-italic wrap-text">{{ load.clean_notes }}</span>{% endif %}
                                         </td>
+                                        <td class="d-print-none text-end pe-3" style="vertical-align: middle;">
+                                            {% set r_tons = load.received_tons|default(0) %}
+                                            {% set r_cnt = load.received_count|default(0) %}
+                                            {% set r_yard = load.in_yard_count|default(0) %}
+                                            {% if r_cnt > 0 or r_tons > 0 %}
+                                                <div class="d-inline-block text-end px-2 py-1 rounded tons-ticket-trigger"
+                                                     onclick="event.stopPropagation(); openScaleTicketsModal(this.closest('tr'));"
+                                                     title="Click to inspect {{ r_cnt }} scale house ticket(s) for {{ load.profile_number }}"
+                                                     style="cursor: pointer;">
+                                                    <div class="mono-num fw-bold text-dark lh-sm" style="font-size: 0.88rem;">
+                                                        {{ "%.2f"|format(r_tons) }} <span class="text-muted fw-normal" style="font-size: 0.72rem;">t</span>
+                                                    </div>
+                                                    {% if r_cnt > 0 and r_tons > 0 %}
+                                                        <div class="mono-num text-muted lh-1 mt-1" style="font-size: 0.67rem;">
+                                                            ~{{ "%.1f"|format(r_tons / r_cnt) }} t/ld
+                                                        </div>
+                                                    {% endif %}
+                                                    {% if r_yard > 0 %}
+                                                        <div class="mono-num text-primary fw-semibold lh-1 mt-1" style="font-size: 0.67rem;">
+                                                            +{{ r_yard }} on scale
+                                                        </div>
+                                                    {% endif %}
+                                                </div>
+                                            {% else %}
+                                                <span class="mono-num text-muted opacity-50">&mdash;</span>
+                                            {% endif %}
+                                        </td>
                                     </tr>
                                     {% endfor %}
                                 </tbody>
+                                <tfoot class="d-print-none sticky-bottom" style="background-color: #F8FAFC; border-top: 2px solid #CBD5E1; z-index: 5;">
+                                    <tr>
+                                        <td class="text-center text-muted small fw-bold">&sum;</td>
+                                        <td class="text-center mono-num fw-bold small text-dark" id="footVisibleLoads">&mdash;</td>
+                                        <td colspan="8" class="small text-muted fw-semibold" id="footVisibleLabel">Showing all scheduled rows</td>
+                                        <td class="text-end pe-3 mono-num fw-bold text-dark" id="footVisibleTons" style="font-size: 0.9rem;">&mdash;</td>
+                                    </tr>
+                                </tfoot>
                         </table>
                     </div>
                 </div>
@@ -745,6 +823,7 @@
                                             <th style="width: 65px;">VOC</th>
                                             <th class="d-print-none" style="width: 65px;">Init</th>
                                             <th>Notes / Flags</th>
+                                            <th class="d-print-none text-end pe-3" style="width: 120px;" title="Actual Net Tonnage Received at Scale House">Tons Recv</th>
                                         </tr>
                                     </thead>
                                     <tbody id="blcb-schedule" class="bg-light">
@@ -756,7 +835,7 @@
                                             data-generator="{{ load.generator }}"
                                             data-waste="{{ load.waste_type }}"
                                             data-sales="{{ load.sales_order }}"
-                                            data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}"
+                                            data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
                                             data-win="{{ load.routing_code }}"
                                             data-voc="{{ load.voc_level }}"
                                             data-initials="{{ load.scheduler_initials }}"
@@ -829,6 +908,27 @@
                                                 </div>
                                                 {% if load.clean_notes %}<span class="small fst-italic wrap-text">{{ load.clean_notes }}</span><br>{% endif %}
                                             </td>
+                                            <td class="d-print-none text-end pe-3" style="vertical-align: middle;">
+                                                {% set r_tons = load.received_tons|default(0) %}
+                                                {% set r_cnt = load.received_count|default(0) %}
+                                                {% if r_cnt > 0 or r_tons > 0 %}
+                                                    <div class="d-inline-block text-end px-2 py-1 rounded tons-ticket-trigger"
+                                                         onclick="event.stopPropagation(); openScaleTicketsModal(this.closest('tr'));"
+                                                         title="Click to inspect {{ r_cnt }} scale house ticket(s) for {{ load.profile_number }}"
+                                                         style="cursor: pointer;">
+                                                        <div class="mono-num fw-bold text-dark lh-sm" style="font-size: 0.88rem;">
+                                                            {{ "%.2f"|format(r_tons) }} <span class="text-muted fw-normal" style="font-size: 0.72rem;">t</span>
+                                                        </div>
+                                                        {% if r_cnt > 0 and r_tons > 0 %}
+                                                            <div class="mono-num text-muted lh-1 mt-1" style="font-size: 0.67rem;">
+                                                                ~{{ "%.1f"|format(r_tons / r_cnt) }} t/ld
+                                                            </div>
+                                                        {% endif %}
+                                                    </div>
+                                                {% else %}
+                                                    <span class="mono-num text-muted opacity-50">&mdash;</span>
+                                                {% endif %}
+                                            </td>
                                         </tr>
                                         {% endfor %}
                                     </tbody>
@@ -877,6 +977,9 @@
                     <div class="d-flex gap-2 align-items-center flex-wrap">
                         <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload master profile">
                             🔄 Refresh
+                        </button>
+                        <button type="button" class="btn btn-sm btn-light text-dark fw-bold text-nowrap" onclick="setSchedulePortalView('schedule')">
+                            ◀ Schedule Board
                         </button>
                     </div>
                 </div>
@@ -974,13 +1077,13 @@
 
         <!-- Panel 3: Unit 35 Tonnage Budget & Cap Space Portal -->
         <div id="tonnageBudgetPanel" class="d-none d-print-none">
-            <div class="card shadow-sm border-0 mb-3 bg-white p-2.5 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2">
+            <div class="card shadow-sm border-0 mb-3 bg-white p-3 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2">
                 <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-1.5 px-2.5 py-1.5" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
+                    <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
                         <span class="fs-6" style="line-height: 1;">☰</span>
                         <span>Menu</span>
                     </button>
-                    <span class="badge fw-bold" style="background: #970000; color: #FFFFFF; font-size: 0.72rem; letter-spacing: 0.5px;">68BL</span>
+                    <span class="text-muted font-monospace fw-semibold border-start ps-3 ms-1" style="font-size: 0.78rem;">68BL</span>
                     <span class="fw-bold text-dark fs-6 mb-0">Unit 35 Tonnage Budget & Cap Space</span>
                 </div>
                 <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="setSchedulePortalView('schedule')">
@@ -1129,7 +1232,7 @@
                         <small class="text-light opacity-75" style="font-size: 0.72rem;">Clean Harbors 68BL &bull; Scale House</small>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-1.5">
+                <div class="d-flex align-items-center gap-2">
                     <button type="button" id="btnAddFormPin" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="toggleAddFormPin(true)" title="Pin form to the right side of the screen">
                         📌 Pin
                     </button>
@@ -1253,7 +1356,56 @@
         </div>
     </div>
 
-        <!-- Modal: Search All Schedules (Global Search) -->
+            <!-- Modal: Scale House Received Tickets Breakdown -->
+    <div class="modal fade d-print-none" id="scaleTicketsModal" tabindex="-1" aria-labelledby="scaleTicketsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content shadow-lg border-0">
+                <div class="modal-header text-white" style="background-color: #14171D; border-bottom: 2px solid #970000;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fs-4">⚖️</span>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" id="scaleTicketsModalLabel">Scale House Received Tickets</h5>
+                            <small class="text-white-50" id="scaleTicketsModalSub">Profile breakdown</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="small text-muted">
+                        Generator: <strong class="text-dark" id="scaleTicketsGen">&mdash;</strong>
+                    </div>
+                    <div class="d-flex align-items-center gap-3 mono-num small">
+                        <span>Loads: <strong class="text-dark" id="scaleTicketsLoadSummary">0 / 0</strong></span>
+                        <span>Net Tonnage: <strong class="text-success" id="scaleTicketsTonSummary">0.00 t</strong></span>
+                    </div>
+                </div>
+                <div class="modal-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3" style="width: 50px;">#</th>
+                                    <th style="width: 95px;">Time In</th>
+                                    <th style="width: 130px;">Truck / Load #</th>
+                                    <th>Manifest #</th>
+                                    <th style="width: 95px;">Cell / Dest</th>
+                                    <th style="width: 110px;">Status</th>
+                                    <th class="text-end pe-3" style="width: 110px;">Net Tons</th>
+                                </tr>
+                            </thead>
+                            <tbody id="scaleTicketsBody" class="bg-white"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2 d-flex justify-content-between">
+                    <a href="/receiving" class="btn btn-outline-dark btn-sm fw-semibold">Open Truck Receiving Log ➔</a>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Search All Schedules (Global Search) -->
     <div class="modal fade d-print-none" id="scheduleSearchModal" tabindex="-1" aria-labelledby="scheduleSearchModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content shadow-lg border-0">
@@ -1465,25 +1617,64 @@
                 const btn = document.getElementById('uBtn' + u);
                 if (btn) {
                     if (u === unit) {
-                        btn.className = 'btn btn-sm btn-dark fw-bold px-2.5 py-1 shadow-sm';
+                        btn.className = 'btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm';
                     } else {
-                        btn.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2.5 py-1';
+                        btn.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1';
                     }
                 }
             });
             applyCombinedFilters();
         }
 
+        function updateVisibleFooterTotals() {
+            let visRows = 0;
+            let totalRows = 0;
+            let visSched = 0;
+            let visRecv = 0;
+            let visTons = 0.0;
+
+            document.querySelectorAll('#sortable-schedule tr.clickable-row, #blcb-schedule tr.clickable-row').forEach(row => {
+                totalRows += 1;
+                if (row.style.display === 'none') return;
+                visRows += 1;
+                visSched += parseInt(row.getAttribute('data-count')) || 0;
+                visRecv += parseInt(row.getAttribute('data-received')) || 0;
+                visTons += parseFloat(row.getAttribute('data-tons')) || 0.0;
+            });
+
+            const footLoads = document.getElementById('footVisibleLoads');
+            const footLabel = document.getElementById('footVisibleLabel');
+            const footTons = document.getElementById('footVisibleTons');
+
+            if (footLoads) {
+                footLoads.innerHTML = `<span class="text-success">${visRecv}</span> <span class="text-muted fw-normal">/</span> ${visSched}`;
+            }
+            if (footLabel) {
+                const textFilter = (document.getElementById('tableSearch')?.value || '').trim();
+                const isFiltered = activeUnitFilter !== 'ALL' || textFilter.length > 0;
+                if (isFiltered) {
+                    const unitTag = activeUnitFilter !== 'ALL' ? ` [${activeUnitFilter}]` : '';
+                    footLabel.innerText = `Filtered Totals — Showing ${visRows} of ${totalRows} scheduled profile row(s)${unitTag}`;
+                } else {
+                    footLabel.innerText = `Daily Schedule Totals — ${totalRows} scheduled profile row(s)`;
+                }
+            }
+            if (footTons) {
+                footTons.innerHTML = `${visTons.toFixed(2)} <span class="text-muted fw-normal small">t</span>`;
+            }
+        }
+
         function applyCombinedFilters() {
             const textFilter = (document.getElementById('tableSearch')?.value || '').toLowerCase();
             document.querySelectorAll('#sortable-schedule tr.clickable-row, #blcb-schedule tr.clickable-row').forEach(row => {
-                const profile = (row.getAttribute('data-profile') || '').toUpperCase();
+                const unit = row.getAttribute('data-unit') || 'U35';
+                const prof = (row.getAttribute('data-profile') || '').toUpperCase();
                 const win = (row.getAttribute('data-win') || '').toUpperCase();
 
-                let isDrum = profile.includes('DRUM') || win.includes('DRUM');
-                let isSTU = !isDrum && (profile.includes('CCS') || win.includes('CCS') || profile.includes('CSS') || win.includes('CSS'));
-                let isU31 = !isDrum && !isSTU && (profile.includes('CNOS') || win.includes('CNOS') || profile.includes('CBPS') || win.includes('CBPS'));
-                let isU35 = !isDrum && !isSTU && !isU31;
+                const isDrum = unit === 'DRUM' || prof.includes('DRUM') || win.includes('DRUM');
+                const isSTU = !isDrum && (unit === 'STU' || prof.includes('CCS') || win.includes('CCS') || prof.includes('CSS') || win.includes('CSS'));
+                const isU31 = !isDrum && !isSTU && (unit === 'U31' || prof.includes('CNOS') || win.includes('CNOS') || prof.includes('CBPS') || win.includes('CBPS'));
+                const isU35 = !isDrum && !isSTU && !isU31;
 
                 let unitMatch = true;
                 if (activeUnitFilter === 'U35') unitMatch = isU35;
@@ -1494,6 +1685,66 @@
                 let textMatch = !textFilter || row.innerText.toLowerCase().includes(textFilter);
                 row.style.display = (unitMatch && textMatch) ? '' : 'none';
             });
+            updateVisibleFooterTotals();
+        }
+
+        function openScaleTicketsModal(row) {
+            if (!row) return;
+            const prof = row.getAttribute('data-profile') || '';
+            const gen = row.getAttribute('data-generator') || '';
+            const schedCount = parseInt(row.getAttribute('data-count')) || 0;
+            const recvCount = parseInt(row.getAttribute('data-received')) || 0;
+            const recvTons = parseFloat(row.getAttribute('data-tons')) || 0.0;
+            const dateStr = row.getAttribute('data-date') || '{{ selected_date }}';
+            let tickets = [];
+            try {
+                tickets = JSON.parse(row.getAttribute('data-tickets') || '[]');
+            } catch (e) {
+                tickets = [];
+            }
+
+            const subEl = document.getElementById('scaleTicketsModalSub');
+            const genEl = document.getElementById('scaleTicketsGen');
+            const loadSumEl = document.getElementById('scaleTicketsLoadSummary');
+            const tonSumEl = document.getElementById('scaleTicketsTonSummary');
+            const tbody = document.getElementById('scaleTicketsBody');
+
+            if (subEl) subEl.innerText = `${prof} • ${dateStr}`;
+            if (genEl) genEl.innerText = gen || '—';
+            if (loadSumEl) loadSumEl.innerText = `${recvCount} recv / ${schedCount} sched`;
+            if (tonSumEl) tonSumEl.innerText = `${recvTons.toFixed(2)} t`;
+
+            if (tbody) {
+                if (!tickets.length) {
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No individual ticket records found.</td></tr>';
+                } else {
+                    tbody.innerHTML = tickets.map((t, idx) => {
+                        const truckLoad = [t.truck_id, t.load_num ? `#${t.load_num}` : ''].filter(Boolean).join(' • ') || '—';
+                        const statusBadge = t.in_yard
+                            ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">ON SCALE</span>'
+                            : `<span class="badge bg-success-subtle text-success border border-success-subtle">${escapeHtml(t.status || 'COMPLETED')}</span>`;
+                        const tonsCell = t.in_yard && (!t.tons || t.tons <= 0)
+                            ? '<span class="text-primary small fw-semibold">Pending Tare</span>'
+                            : `${Number(t.tons || 0).toFixed(2)} t`;
+                        return `
+                            <tr>
+                                <td class="ps-3 text-muted mono-num">${idx + 1}</td>
+                                <td class="mono-num small">${escapeHtml(t.time_in || '—')}</td>
+                                <td class="mono-num fw-semibold small">${escapeHtml(truckLoad)}</td>
+                                <td class="mono-num small">${escapeHtml(t.manifest || '—')}</td>
+                                <td class="mono-num small">${escapeHtml(t.cell || '—')}</td>
+                                <td>${statusBadge}</td>
+                                <td class="text-end pe-3 mono-num fw-bold">${tonsCell}</td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            }
+
+            const modalEl = document.getElementById('scaleTicketsModal');
+            if (modalEl) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
         }
 
         function openGlobalSearchModal() {
@@ -1621,6 +1872,7 @@
         }
 
         window.receivedTotals = {{ received_totals|default({})|tojson }};
+        window.receivedTonsTotals = {{ (received_tons_totals if received_tons_totals is defined else {})|tojson }};
 
         function updateTruckCounts() {
             let u35 = 0;
@@ -1653,6 +1905,7 @@
             });
 
             const recStats = window.receivedTotals || { total: 0, UNIT35: 0, UNIT31: 0, STU: 0, DRUM: 0 };
+            const tonStats = window.receivedTonsTotals || { total: 0, UNIT35: 0, UNIT31: 0, STU: 0, DRUM: 0 };
 
             const elU35 = document.getElementById('count-unit35');
             const elU31 = document.getElementById('count-unit31');
@@ -1660,11 +1913,26 @@
             const elDrum = document.getElementById('count-drum');
             const elTotal = document.getElementById('count-total');
 
-            if (elU35) elU35.innerText = `${u35} sched / ${recStats.UNIT35 || 0} recv`;
-            if (elU31) elU31.innerText = `${u31} sched / ${recStats.UNIT31 || 0} recv`;
-            if (elStu) elStu.innerText = `${stu} sched / ${recStats.STU || 0} recv`;
-            if (elDrum) elDrum.innerText = `${drum} sched / ${recStats.DRUM || 0} recv`;
-            if (elTotal) elTotal.innerText = `${total} sched / ${recStats.total || 0} recv`;
+            if (elU35) {
+                elU35.innerText = `${recStats.UNIT35 || 0}/${u35}`;
+                elU35.closest('button')?.setAttribute('title', `Unit 35 Landfill: ${recStats.UNIT35 || 0} received of ${u35} scheduled (${Number(tonStats.UNIT35 || 0).toFixed(2)} tons)`);
+            }
+            if (elU31) {
+                elU31.innerText = `${recStats.UNIT31 || 0}/${u31}`;
+                elU31.closest('button')?.setAttribute('title', `Unit 31: ${recStats.UNIT31 || 0} received of ${u31} scheduled (${Number(tonStats.UNIT31 || 0).toFixed(2)} tons)`);
+            }
+            if (elStu) {
+                elStu.innerText = `${recStats.STU || 0}/${stu}`;
+                elStu.closest('button')?.setAttribute('title', `STU: ${recStats.STU || 0} received of ${stu} scheduled (${Number(tonStats.STU || 0).toFixed(2)} tons)`);
+            }
+            if (elDrum) {
+                elDrum.innerText = `${recStats.DRUM || 0}/${drum}`;
+                elDrum.closest('button')?.setAttribute('title', `Drums: ${recStats.DRUM || 0} received of ${drum} scheduled (${Number(tonStats.DRUM || 0).toFixed(2)} tons)`);
+            }
+            if (elTotal) {
+                elTotal.innerText = `${recStats.total || 0}/${total}`;
+                elTotal.closest('button')?.setAttribute('title', `All Units: ${recStats.total || 0} received of ${total} scheduled (${Number(tonStats.total || 0).toFixed(2)} tons)`);
+            }
 
             const elRecvPill = document.getElementById('count-received-pill');
             const elRecvPct = document.getElementById('count-received-pct');
@@ -1678,6 +1946,8 @@
                 const pct = total > 0 ? Math.min(100, Math.round(((recStats.total || 0) / total) * 100)) : 0;
                 recBar.style.width = pct + '%';
             }
+
+            updateVisibleFooterTotals();
         }
 
         // Run calculation on load
