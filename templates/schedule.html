@@ -84,6 +84,10 @@
             
             /* Print Badge Visibility Override */
             .print-badge { display: inline-block !important; }
+
+            /* Omit Scheduled-vs-Received tracking pills & restore compact Loads header on print */
+            .sched-recv-pill { display: none !important; }
+            .col-loads-header { min-width: 0 !important; width: 65px !important; }
         }
 
         /* Screen defaults for print elements */
@@ -328,7 +332,7 @@
                             <thead class="sticky-top" style="background-color: #00126b; color: white;">
                                 <tr>
                                     <th class="d-print-none" style="width: 45px;"></th>
-                                    <th class="text-center" style="min-width: 105px;" title="Scheduled Loads vs Actually Received at Scale House">Loads (Sched/Recv)</th>
+                                    <th class="text-center col-loads-header" style="min-width: 105px;" title="Scheduled Loads vs Actually Received at Scale House">Loads<span class="d-print-none"> (Sched/Recv)</span></th>
                                     <th style="width: 120px;">Profile</th>
                                     <th style="min-width: 200px;">Generator</th>
                                     <th class="d-print-none" style="min-width: 130px;">Requestor</th>
@@ -374,16 +378,16 @@
                                             {% set rec = load.received_count|default(0) %}
                                             {% if rec > 0 %}
                                                 {% if rec >= load.load_count %}
-                                                    <span class="badge bg-success shadow-sm mt-1 py-1 px-2" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
+                                                    <span class="badge bg-success shadow-sm mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
                                                         ✅ {{ rec }}/{{ load.load_count }} Recv
                                                     </span>
                                                 {% else %}
-                                                    <span class="badge bg-primary shadow-sm mt-1 py-1 px-2" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received so far">
+                                                    <span class="badge bg-primary shadow-sm mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received so far">
                                                         ⏳ {{ rec }}/{{ load.load_count }} Recv
                                                     </span>
                                                 {% endif %}
                                             {% else %}
-                                                <span class="badge bg-light text-muted border mt-1 py-1 px-2" style="font-size: 0.68rem;" title="0 of {{ load.load_count }} load(s) received yet">
+                                                <span class="badge bg-light text-muted border mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="0 of {{ load.load_count }} load(s) received yet">
                                                     0/{{ load.load_count }} Recv
                                                 </span>
                                             {% endif %}
@@ -488,11 +492,11 @@
                                                 <span class="fw-bold fs-5 text-dark lh-1">{{ load.load_count }}</span>
                                                 {% set rec = load.received_count|default(0) %}
                                                 {% if rec > 0 %}
-                                                    <span class="badge bg-success shadow-sm mt-1 py-1 px-2" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
+                                                    <span class="badge bg-success shadow-sm mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="{{ rec }} of {{ load.load_count }} load(s) received at scale house">
                                                         ✅ {{ rec }}/{{ load.load_count }} Recv
                                                     </span>
                                                 {% else %}
-                                                    <span class="badge bg-light text-muted border mt-1 py-1 px-2" style="font-size: 0.68rem;" title="0 of {{ load.load_count }} load(s) received yet">
+                                                    <span class="badge bg-light text-muted border mt-1 py-1 px-2 d-print-none sched-recv-pill" style="font-size: 0.68rem;" title="0 of {{ load.load_count }} load(s) received yet">
                                                         0/{{ load.load_count }} Recv
                                                     </span>
                                                 {% endif %}
