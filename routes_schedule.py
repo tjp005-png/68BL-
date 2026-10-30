@@ -90,11 +90,13 @@ def schedule_portal():
                    t.net_weight,
                    t.test_status,
                    t.cell_location,
+                   t.measured_voc,
                    p.win_code,
+                   p.voc_percentage,
                    t.container_type
             FROM truck_logs t
             LEFT JOIN (
-                SELECT TRIM(UPPER(profile_number)) AS norm_prof, win_code
+                SELECT TRIM(UPPER(profile_number)) AS norm_prof, win_code, voc_percentage
                 FROM profiles
                 WHERE rowid IN (SELECT MAX(rowid) FROM profiles GROUP BY TRIM(UPPER(profile_number)))
             ) p ON TRIM(UPPER(t.profile_number)) = p.norm_prof
@@ -106,6 +108,9 @@ def schedule_portal():
     tickets_by_profile = {}
     unit_recv = {'UNIT35': 0, 'UNIT31': 0, 'STU': 0, 'DRUM': 0, 'total': len(received_rows)}
     unit_tons = {'UNIT35': 0.0, 'UNIT31': 0.0, 'STU': 0.0, 'DRUM': 0.0, 'SITE': 0.0, 'total': 0.0, 'in_yard': 0}
+    site_voc_wt_sum = 0.0
+    site_voc_arith_sum = 0.0
+    site_recv_count = 0
 
     for r in received_rows:
         p_num = r['norm_prof'] or ''
@@ -155,9 +160,26 @@ def schedule_portal():
 
         unit_recv[bucket] += 1
         unit_tons[bucket] += tons
+
+        # Resolve ticket VOC: prefer measured_voc recorded at scale/lab, fallback to profile voc_percentage
+        try:
+            m_voc = float(r['measured_voc']) if r['measured_voc'] is not None else None
+        except (ValueError, TypeError):
+            m_voc = None
+
+        try:
+            p_voc = float(r['voc_percentage']) if r['voc_percentage'] is not None else None
+        except (ValueError, TypeError):
+            p_voc = None
+
+        ticket_voc = m_voc if m_voc is not None else (p_voc if p_voc is not None else 0.0)
+
         # Unit 31 is liquid (evaporation ponds) and does NOT count toward site solid tonnage
         if bucket != 'UNIT31':
             unit_tons['SITE'] += tons
+            site_voc_wt_sum += (ticket_voc * tons)
+            site_voc_arith_sum += ticket_voc
+            site_recv_count += 1
 
         tickets_by_profile.setdefault(p_num, []).append({
             'id': r['id'],
@@ -167,6 +189,7 @@ def schedule_portal():
             'time_in': r['time_in'] or '',
             'time_out': r['time_out'] or '',
             'tons': round(tons, 2),
+            'voc': round(ticket_voc, 1),
             'unit': bucket,
             'cell': r['cell_location'] or '',
             'status': status_upper or 'RECEIVED',
@@ -258,6 +281,8 @@ def schedule_portal():
         load['tons_drum'] = round(sum(t['tons'] for t in row_tickets if t.get('unit') == 'DRUM'), 2)
         load['site_tons'] = round(load['tons_u35'] + load['tons_stu'] + load['tons_drum'], 2)
         load['is_u31_liquid'] = (load_bucket == 'UNIT31') or (load['tons_u31'] > 0 and load['site_tons'] == 0)
+        load['received_voc_wt_sum'] = round(sum((t.get('voc') or 0.0) * t['tons'] for t in row_tickets), 2)
+        load['received_avg_voc'] = round(load['received_voc_wt_sum'] / load['received_tons'], 1) if load['received_tons'] > 0 else 0.0
         load['in_yard_count'] = sum(1 for t in row_tickets if t['in_yard'])
         load['received_tickets'] = [
             {k: v for k, v in t.items() if k != 'claimed'}
@@ -308,6 +333,10 @@ def schedule_portal():
         for k, v in unit_tons.items()
     }
 
+    site_solid_tons = unit_tons['SITE']
+    site_avg_voc_ppm = round(site_voc_wt_sum / site_solid_tons, 1) if site_solid_tons > 0 else 0.0
+    site_arithmetic_avg_voc = round(site_voc_arith_sum / site_recv_count, 1) if site_recv_count > 0 else 0.0
+
     return render_template(
         'schedule.html',
         daily_loads=standard_loads,
@@ -321,6 +350,9 @@ def schedule_portal():
         u31_received_tons=received_tons_rounded['UNIT31'],
         total_received_tons=received_tons_rounded['total'],
         received_tons_totals=received_tons_rounded,
+        site_avg_voc_ppm=site_avg_voc_ppm,
+        site_arithmetic_avg_voc=site_arithmetic_avg_voc,
+        site_received_truck_count=site_recv_count,
         walkin_profiles=walkin_profiles
     )
 

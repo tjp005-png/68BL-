@@ -612,6 +612,21 @@
                                     {% set u31_t = u31_received_tons|default(received_tons_totals.UNIT31|default(0) if received_tons_totals is defined else 0) %}
                                     <span id="count-u31-tons" class="mono-num fw-bold fs-6" style="color: #0369A1;">{{ "%.2f"|format(u31_t) }} <span class="fw-normal small" style="color: #0284C7;">t</span></span>
                                     <span class="badge mono-num" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.65rem;">Excl.</span>
+                                </div>
+                            </div>
+
+                            <!-- Site Average VOC ppm Telemetry (Beside Unit 31) -->
+                            <div class="border-start ps-3" title="Tonnage-weighted average VOC for site-received waste (Unit 35 + STU + Drums, excluding Unit 31 liquid): {{ '%.2f'|format(site_avg_voc_ppm|default(0)) }} ppm (unweighted load avg: {{ '%.1f'|format(site_arithmetic_avg_voc|default(0)) }} ppm across {{ site_received_truck_count|default(0) }} loads)">
+                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Site Avg VOC <span class="fw-semibold text-secondary">ppm</span></div>
+                                <div class="d-flex align-items-baseline gap-2">
+                                    <span id="count-site-avg-voc" class="mono-num fw-bold fs-6 {% if site_avg_voc_ppm|default(0) >= 500 %}text-danger{% elif site_avg_voc_ppm|default(0) >= 50 %}text-warning-emphasis{% else %}text-dark{% endif %}">
+                                        {{ "%.1f"|format(site_avg_voc_ppm|default(0)) }} <span class="text-muted fw-normal small">ppm</span>
+                                    </span>
+                                    {% if site_received_truck_count is defined and site_received_truck_count > 0 %}
+                                        <span class="mono-num text-muted" style="font-size: 0.72rem;" title="{{ site_received_truck_count }} site-received loads">
+                                            ({{ site_received_truck_count }} ld)
+                                        </span>
+                                    {% endif %}
                                     {% if received_tons_totals is defined and received_tons_totals.in_yard|default(0) > 0 %}
                                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.68rem;">
                                             {{ received_tons_totals.in_yard }} on scale
@@ -695,7 +710,7 @@
                                         data-generator="{{ load.generator }}"
                                         data-waste="{{ load.waste_type }}"
                                         data-sales="{{ load.sales_order }}"
-                                        data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tons-u35="{{ '%.2f'|format(load.tons_u35|default(0)) }}" data-tons-u31="{{ '%.2f'|format(load.tons_u31|default(0)) }}" data-tons-stu="{{ '%.2f'|format(load.tons_stu|default(0)) }}" data-tons-drum="{{ '%.2f'|format(load.tons_drum|default(0)) }}" data-is-u31="{{ '1' if load.is_u31_liquid else '0' }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
+                                        data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tons-u35="{{ '%.2f'|format(load.tons_u35|default(0)) }}" data-tons-u31="{{ '%.2f'|format(load.tons_u31|default(0)) }}" data-tons-stu="{{ '%.2f'|format(load.tons_stu|default(0)) }}" data-tons-drum="{{ '%.2f'|format(load.tons_drum|default(0)) }}" data-is-u31="{{ '1' if load.is_u31_liquid else '0' }}" data-voc-wt-sum="{{ '%.2f'|format(load.received_voc_wt_sum|default(0)) }}" data-avg-voc="{{ '%.1f'|format(load.received_avg_voc|default(0)) }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
                                         data-win="{{ load.routing_code }}"
                                         data-voc="{{ load.voc_level }}"
                                         data-initials="{{ load.scheduler_initials }}"
@@ -871,7 +886,7 @@
                                             data-generator="{{ load.generator }}"
                                             data-waste="{{ load.waste_type }}"
                                             data-sales="{{ load.sales_order }}"
-                                            data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tons-u35="{{ '%.2f'|format(load.tons_u35|default(0)) }}" data-tons-u31="{{ '%.2f'|format(load.tons_u31|default(0)) }}" data-tons-stu="{{ '%.2f'|format(load.tons_stu|default(0)) }}" data-tons-drum="{{ '%.2f'|format(load.tons_drum|default(0)) }}" data-is-u31="{{ '1' if load.is_u31_liquid else '0' }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
+                                            data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tons-u35="{{ '%.2f'|format(load.tons_u35|default(0)) }}" data-tons-u31="{{ '%.2f'|format(load.tons_u31|default(0)) }}" data-tons-stu="{{ '%.2f'|format(load.tons_stu|default(0)) }}" data-tons-drum="{{ '%.2f'|format(load.tons_drum|default(0)) }}" data-is-u31="{{ '1' if load.is_u31_liquid else '0' }}" data-voc-wt-sum="{{ '%.2f'|format(load.received_voc_wt_sum|default(0)) }}" data-avg-voc="{{ '%.1f'|format(load.received_avg_voc|default(0)) }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
                                             data-win="{{ load.routing_code }}"
                                             data-voc="{{ load.voc_level }}"
                                             data-initials="{{ load.scheduler_initials }}"
@@ -1413,6 +1428,7 @@
                     <div class="d-flex align-items-center gap-3 mono-num small">
                         <span>Loads: <strong class="text-dark" id="scaleTicketsLoadSummary">0 / 0</strong></span>
                         <span><span id="scaleTicketsTonLabel">Site Net Tonnage</span>: <strong class="text-success" id="scaleTicketsTonSummary">0.00 t</strong></span>
+                        <span>Avg VOC: <strong class="text-dark" id="scaleTicketsVocSummary">&mdash;</strong></span>
                     </div>
                 </div>
                 <div class="modal-body p-0">
@@ -1420,13 +1436,14 @@
                         <table class="table table-hover table-sm align-middle mb-0">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="ps-3" style="width: 50px;">#</th>
-                                    <th style="width: 95px;">Time In</th>
+                                    <th class="ps-3" style="width: 48px;">#</th>
+                                    <th style="width: 90px;">Time In</th>
                                     <th style="width: 130px;">Truck / Load #</th>
                                     <th>Manifest #</th>
                                     <th style="width: 95px;">Cell / Dest</th>
-                                    <th style="width: 110px;">Status</th>
-                                    <th class="text-end pe-3" style="width: 110px;">Net Tons</th>
+                                    <th style="width: 85px;">VOC ppm</th>
+                                    <th style="width: 105px;">Status</th>
+                                    <th class="text-end pe-3" style="width: 105px;">Net Tons</th>
                                 </tr>
                             </thead>
                             <tbody id="scaleTicketsBody" class="bg-white"></tbody>
@@ -1672,6 +1689,8 @@
             let tonsU31 = 0.0;
             let tonsSTU = 0.0;
             let tonsDrum = 0.0;
+            let vocWtSumSite = 0.0;
+            let vocWtSumTotal = 0.0;
 
             let rowsU35 = 0;
             let rowsU31 = 0;
@@ -1695,6 +1714,12 @@
                 tonsU31 += parseFloat(row.getAttribute('data-tons-u31')) || 0.0;
                 tonsSTU += parseFloat(row.getAttribute('data-tons-stu')) || 0.0;
                 tonsDrum += parseFloat(row.getAttribute('data-tons-drum')) || 0.0;
+
+                const rowVocSum = parseFloat(row.getAttribute('data-voc-wt-sum')) || 0.0;
+                vocWtSumTotal += rowVocSum;
+                if (unit !== 'U31') {
+                    vocWtSumSite += rowVocSum;
+                }
             });
 
             const siteTons = tonsU35 + tonsSTU + tonsDrum;
@@ -1749,6 +1774,19 @@
                         `<span class="fw-semibold">Unit 31 (Liquid &bull; Excl.):</span> <strong>${tonsU31.toFixed(2)} t</strong></span>`
                     );
                 }
+
+                // Append Tonnage-Weighted Site Avg VOC pill
+                const relevantTons = (activeUnitFilter === 'U31') ? tonsU31 : siteTons;
+                const relevantVocSum = (activeUnitFilter === 'U31') ? (vocWtSumTotal - vocWtSumSite) : vocWtSumSite;
+                if (relevantTons > 0 && relevantVocSum > 0) {
+                    const avgVoc = relevantVocSum / relevantTons;
+                    const vocColor = avgVoc >= 50 ? 'text-danger' : 'text-dark';
+                    pills.push(
+                        `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Tonnage-weighted average VOC: ${avgVoc.toFixed(2)} ppm">` +
+                        `<span class="text-muted fw-semibold">${activeUnitFilter === 'U31' ? 'U31' : 'Site'} Avg VOC:</span> <strong class="${vocColor}">${avgVoc.toFixed(1)} ppm</strong></span>`
+                    );
+                }
+
                 footBreakdown.innerHTML = pills.join('');
             }
 
@@ -1820,9 +1858,11 @@
             const subEl = document.getElementById('scaleTicketsModalSub');
             const genEl = document.getElementById('scaleTicketsGen');
             const isU31Row = row.getAttribute('data-is-u31') === '1' || row.getAttribute('data-unit') === 'U31';
+            const avgVocVal = parseFloat(row.getAttribute('data-avg-voc')) || 0.0;
             const loadSumEl = document.getElementById('scaleTicketsLoadSummary');
             const tonLabelEl = document.getElementById('scaleTicketsTonLabel');
             const tonSumEl = document.getElementById('scaleTicketsTonSummary');
+            const vocSumEl = document.getElementById('scaleTicketsVocSummary');
             const tbody = document.getElementById('scaleTicketsBody');
 
             if (subEl) subEl.innerText = `${prof} • ${dateStr}${isU31Row ? ' • Unit 31 Liquid (Non-Site)' : ''}`;
@@ -1835,6 +1875,10 @@
                 tonSumEl.innerText = `${recvTons.toFixed(2)} t`;
                 tonSumEl.className = isU31Row ? '' : 'text-success';
                 tonSumEl.style.color = isU31Row ? '#0369A1' : '';
+            }
+            if (vocSumEl) {
+                vocSumEl.innerText = recvCount > 0 ? `${avgVocVal.toFixed(1)} ppm` : '—';
+                vocSumEl.className = avgVocVal >= 50 ? 'text-danger fw-bold' : 'text-dark fw-bold';
             }
 
             if (tbody) {
@@ -1849,6 +1893,12 @@
                         const tonsCell = t.in_yard && (!t.tons || t.tons <= 0)
                             ? '<span class="text-primary small fw-semibold">Pending Tare</span>'
                             : `${Number(t.tons || 0).toFixed(2)} t`;
+                        const vocNum = (t.voc !== undefined && t.voc !== null) ? Number(t.voc) : null;
+                        const vocBadge = vocNum === null ? '<span class="text-muted opacity-50">&mdash;</span>'
+                            : (vocNum >= 50
+                                ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num">${vocNum.toFixed(1)}</span>`
+                                : `<span class="mono-num text-muted small">${vocNum.toFixed(1)}</span>`);
+
                         return `
                             <tr>
                                 <td class="ps-3 text-muted mono-num">${idx + 1}</td>
@@ -1856,6 +1906,7 @@
                                 <td class="mono-num fw-semibold small">${escapeHtml(truckLoad)}</td>
                                 <td class="mono-num small">${escapeHtml(t.manifest || '—')}</td>
                                 <td class="mono-num small">${escapeHtml(t.cell || '—')}</td>
+                                <td>${vocBadge}</td>
                                 <td>${statusBadge}</td>
                                 <td class="text-end pe-3 mono-num fw-bold">${tonsCell}</td>
                             </tr>
