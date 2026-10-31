@@ -359,7 +359,9 @@ def schedule_portal():
 
 @schedule_bp.route('/update_schedule_order', methods=['POST'])
 def update_schedule_order():
-    order_data = request.json.get('order', [])
+    payload = request.get_json(silent=True) or {}
+    order_data = payload.get('order', [])
+    client_id = payload.get('client_id')
     date_str = request.args.get('date')
     new_timestamp = time.time()
     
@@ -373,7 +375,7 @@ def update_schedule_order():
         
     if date_str:
         SCHEDULE_UPDATES[date_str] = new_timestamp
-        socketio.emit('schedule_update', {'date': date_str})
+        socketio.emit('schedule_update', {'date': date_str, 'client_id': client_id})
     SCHEDULE_UPDATES['GLOBAL'] = new_timestamp
         
     return jsonify({
@@ -655,6 +657,98 @@ def edit_schedule(id):
         conn.commit()
 
     return redirect(url_for('schedule_bp.schedule_portal', date=new_date))
+
+
+@schedule_bp.route('/api/inline_edit_schedule/<int:schedule_id>', methods=['POST'])
+def inline_edit_schedule(schedule_id):
+    """Fast AJAX inline update for load_count, sales_order, or special_notes on a schedule row.
+
+    Updates the single row by default while returning multi-day series metadata so the UI
+    can offer a 1-click follow-up to apply the edit across the entire sequence.
+    """
+    payload = request.get_json(silent=True) or {}
+    field = str(payload.get('field') or '').strip()
+    raw_value = payload.get('value')
+    apply_to_series = bool(payload.get('apply_to_series', False))
+    client_id = payload.get('client_id')
+
+    allowed_columns = {
+        'load_count': 'load_count',
+        'sales_order': 'sales_order',
+        'special_notes': 'special_notes',
+    }
+    if field not in allowed_columns:
+        return jsonify({'status': 'error', 'message': f'Unsupported inline edit field: {field}'}), 400
+
+    if field == 'load_count':
+        try:
+            norm_val = int(raw_value)
+        except (ValueError, TypeError):
+            return jsonify({'status': 'error', 'message': 'Load count must be a whole number.'}), 400
+        if norm_val < 1 or norm_val > 999:
+            return jsonify({'status': 'error', 'message': 'Load count must be between 1 and 999.'}), 400
+    else:
+        norm_val = str(raw_value if raw_value is not None else '').strip().upper()
+
+    col_sql = allowed_columns[field]
+    new_ts = time.time()
+
+    with closing(get_db_connection()) as conn:
+        row = conn.execute(
+            'SELECT id, schedule_date, series_id FROM daily_schedule WHERE id = ?',
+            (schedule_id,)
+        ).fetchone()
+        if not row:
+            return jsonify({'status': 'error', 'message': 'Schedule row not found.'}), 404
+
+        target_date = row['schedule_date'] or date.today().isoformat()
+        raw_series = str(row['series_id'] or '').strip()
+        series_id = raw_series if (raw_series and raw_series.lower() != 'none') else ''
+        series_dates = []
+        if series_id:
+            s_rows = conn.execute(
+                'SELECT schedule_date FROM daily_schedule WHERE series_id = ? ORDER BY schedule_date ASC',
+                (series_id,)
+            ).fetchall()
+            series_dates = [r['schedule_date'] for r in s_rows if r['schedule_date']]
+
+        series_count = len(series_dates) if series_dates else 1
+
+        if apply_to_series and series_id and series_count > 1:
+            conn.execute(
+                f'UPDATE daily_schedule SET {col_sql} = ? WHERE series_id = ?',
+                (norm_val, series_id)
+            )
+            conn.commit()
+            for d_str in series_dates:
+                SCHEDULE_UPDATES[d_str] = new_ts
+            SCHEDULE_UPDATES['GLOBAL'] = new_ts
+            socketio.emit('schedule_update', {'date': 'GLOBAL', 'client_id': client_id})
+            did_apply_series = True
+        else:
+            conn.execute(
+                f'UPDATE daily_schedule SET {col_sql} = ? WHERE id = ?',
+                (norm_val, schedule_id)
+            )
+            conn.commit()
+            SCHEDULE_UPDATES[target_date] = new_ts
+            SCHEDULE_UPDATES['GLOBAL'] = new_ts
+            socketio.emit('schedule_update', {'date': target_date, 'client_id': client_id})
+            did_apply_series = False
+
+    return jsonify({
+        'status': 'success',
+        'id': schedule_id,
+        'field': field,
+        'value': norm_val,
+        'clean_notes': clean_display_notes(norm_val) if field == 'special_notes' else None,
+        'schedule_date': target_date,
+        'series_id': series_id if series_count > 1 else '',
+        'series_count': series_count,
+        'applied_to_series': did_apply_series,
+        'new_date_timestamp': new_ts,
+        'new_global_timestamp': new_ts,
+    })
 
 
 @schedule_bp.route('/reset_schedule_sort', methods=['POST'])

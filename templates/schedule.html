@@ -332,7 +332,82 @@
         .sched-recv-meter .progress {
             box-shadow: inset 0 1px 2px rgba(0,0,0,0.08);
         }
+
+        /* Quick Inline Edit Affordances (Ultra-clean at rest, revealed on row hover) */
+        .inline-step-btn {
+            width: 18px;
+            height: 20px;
+            padding: 0;
+            border: 1px solid #CBD5E1;
+            border-radius: 4px;
+            background-color: #FFFFFF;
+            color: #475569;
+            font-size: 0.78rem;
+            font-weight: 700;
+            line-height: 1;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+        }
+        tr.clickable-row:hover .inline-step-btn {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .inline-step-btn:hover {
+            background-color: #EFF6FF;
+            border-color: #3B82F6;
+            color: #1D4ED8;
+        }
+        .inline-loads-val,
+        .inline-so-pill:not(.badge),
+        .inline-notes-text {
+            border: 1px solid transparent;
+            transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.2s ease;
+        }
+        tr.clickable-row:hover .inline-loads-val,
+        tr.clickable-row:hover .inline-so-pill:not(.badge),
+        tr.clickable-row:hover .inline-notes-text {
+            background-color: #FFFFFF;
+            border-color: #CBD5E1;
+            cursor: text;
+        }
+        tr.clickable-row:hover .inline-so-pill.badge {
+            cursor: pointer;
+            box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.25) !important;
+        }
+        .inline-hover-hint {
+            display: inline-block;
+            font-size: 0.7rem;
+            font-weight: 600;
+            font-style: normal;
+            color: #64748B;
+            background-color: #FFFFFF;
+            border: 1px dashed #94A3B8;
+            border-radius: 4px;
+            padding: 1px 6px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+            cursor: pointer;
+            user-select: none;
+        }
+        tr.clickable-row:hover .inline-hover-hint {
+            opacity: 0.9;
+            pointer-events: auto;
+        }
+        .inline-hover-hint:hover {
+            opacity: 1 !important;
+            color: #1D4ED8;
+            border-color: #3B82F6;
+            background-color: #EFF6FF;
+        }
+        .inline-saved-flash {
+            background-color: #ECFDF5 !important;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.45) !important;
+            border-radius: 4px;
+        }
     </style>
+    <style id="dynamicPrintHeaderStyle"></style>
 </head>
 <body class="bg-light" style="background-color: #F5F6F8 !important;">
 
@@ -368,7 +443,7 @@
                     <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
                         <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule'); closeNavDrawer();">
                             <span class="d-flex align-items-center gap-2"><span>📅</span> Daily Schedule</span>
-                            <span class="badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
+                            <span class="badge sidebar-total-loads-badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
                         </div>
                         <div class="ps-4 pe-3 pb-2 pt-1 d-flex flex-column gap-1" style="font-size: 0.8rem;">
                             <div id="sideNavTabSchedule" class="side-subtab-link active fw-bold cursor-pointer py-1 side-tab-sched" onclick="setSchedulePortalView('schedule'); closeNavDrawer();">
@@ -445,7 +520,7 @@
                     <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
                         <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule')">
                             <span>📅 Daily Schedule</span>
-                            <span class="badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
+                            <span class="badge sidebar-total-loads-badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
                         </div>
                         <div class="ps-4 pe-2 pb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
                             <div class="side-subtab-link active fw-bold cursor-pointer side-tab-sched" onclick="setSchedulePortalView('schedule')">
@@ -454,7 +529,7 @@
                             <div class="side-subtab-link cursor-pointer side-tab-reg" onclick="setSchedulePortalView('registry')">
                                 Master Profiles (<span class="side-reg-badge">...</span>)
                             </div>
-                            <div class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center side-tab-tonnage" onclick="setSchedulePortalView('tonnage')">
+                            <div id="dockedNavTabTonnage" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center side-tab-tonnage d-none" onclick="setSchedulePortalView('tonnage')">
                                 <span>Unit 35 Budget</span>
                                 <span class="badge" style="background: rgba(52, 211, 153, 0.2); color: #34D399; font-size: 0.65rem;">53k</span>
                             </div>
@@ -687,7 +762,7 @@
                             <thead class="sticky-top">
                                 <tr>
                                     <th class="d-print-none text-center" style="width: 48px;">Lock</th>
-                                    <th class="text-center col-loads-header" style="min-width: 105px;" title="Scheduled Loads vs Actually Received">Loads<span class="d-print-none"> (Sched/Recv)</span></th>
+                                    <th class="text-center col-loads-header" style="min-width: 128px;" title="Scheduled Loads vs Actually Received (click load count to edit inline)">Loads<span class="d-print-none"> (Sched/Recv)</span></th>
                                     <th style="width: 130px;">Profile</th>
                                     <th style="min-width: 220px;">Generator</th>
                                     <th class="d-print-none" style="min-width: 130px;">Requestor</th>
@@ -714,8 +789,9 @@
                                         data-voc="{{ load.voc_level }}"
                                         data-initials="{{ load.scheduler_initials }}"
                                         data-notes="{{ load.special_notes }}"
+                                        data-clean-notes="{{ load.clean_notes or '' }}"
                                         data-unit="{% if 'DRUM' in load.profile_number|upper or 'DRUM' in load.routing_code|upper %}DRUM{% elif 'CCS' in load.profile_number|upper or 'CCS' in load.routing_code|upper or 'CSS' in load.profile_number|upper or 'CSS' in load.routing_code|upper %}STU{% elif 'CNOS' in load.profile_number|upper or 'CNOS' in load.routing_code|upper or 'CBPS' in load.profile_number|upper or 'CBPS' in load.routing_code|upper %}U31{% else %}U35{% endif %}"
-                                        onclick="if(!event.target.classList.contains('pin-btn') && !event.target.classList.contains('drag-handle')) populateEditModal(this);"
+                                        onclick="if(!event.target.closest('.inline-edit-zone, .pin-btn, .drag-handle, .tons-ticket-trigger')) populateEditModal(this);"
                                         class="clickable-row border-bottom 
                                                {% if load.is_pinned == 1 %}pinned-row{% endif %} 
                                                {% if load.is_unscheduled == 1 %}table-warning{% endif %}
@@ -734,7 +810,11 @@
                                         
                                         <td class="text-center py-2" style="vertical-align: middle;">
                                             <div class="d-flex align-items-center justify-content-center gap-2">
-                                                <span class="fw-bold fs-5 text-dark lh-1 mono-num">{{ load.load_count }}</span>
+                                                <div class="inline-edit-zone inline-loads-box d-inline-flex align-items-center justify-content-center gap-1" onclick="event.stopPropagation();">
+                                                    <button type="button" class="inline-step-btn d-print-none" tabindex="-1" onclick="bumpInlineLoadCount(this, -1, event)" title="Decrease scheduled loads">&minus;</button>
+                                                    <span class="fw-bold fs-5 text-dark lh-1 mono-num inline-loads-val px-1 rounded" onclick="startInlineLoadInput(this, event)" title="Click to edit load count">{{ load.load_count }}</span>
+                                                    <button type="button" class="inline-step-btn d-print-none" tabindex="-1" onclick="bumpInlineLoadCount(this, 1, event)" title="Increase scheduled loads">+</button>
+                                                </div>
                                                 {% set rec = load.received_count|default(0) %}
                                                 <div class="d-print-none sched-recv-meter" style="width: 58px;" title="{{ rec }} of {{ load.load_count }} scheduled load(s) received">
                                                     <div class="progress" style="height: 5px; background-color: #E2E8F0;">
@@ -744,7 +824,7 @@
                                                         </div>
                                                     </div>
                                                     <div class="mono-num text-muted" style="font-size: 0.68rem; margin-top: 2px;">
-                                                        <span class="{% if rec >= load.load_count %}text-success fw-bold{% elif rec > 0 %}text-primary fw-bold{% endif %}">{{ rec }}/{{ load.load_count }}</span> recv
+                                                        <span class="sched-recv-ratio {% if rec >= load.load_count %}text-success fw-bold{% elif rec > 0 %}text-primary fw-bold{% endif %}">{{ rec }}/{{ load.load_count }}</span> recv
                                                     </div>
                                                 </div>
                                             </div>
@@ -758,11 +838,13 @@
                                         </td>
                                         <td class="text-muted d-print-none">{{ load.waste_type }}</td>
                                         
-                                        <td class="fw-bold" style="white-space: normal; word-break: normal;">
+                                        <td class="fw-bold inline-edit-zone inline-so-cell" style="white-space: normal; word-break: normal;" onclick="startInlineSoEdit(this, event)">
                                             {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}
-                                                <span class="badge bg-danger text-white shadow-sm" title="Requires SO Verification at Gate">SOPENDING</span>
+                                                <span class="badge bg-danger text-white shadow-sm inline-so-pill" title="Click to enter verified Sales Order #">SOPENDING</span>
+                                            {% elif load.sales_order %}
+                                                <span class="mono-num inline-so-pill px-1 rounded" title="Click to edit Sales Order #">{{ load.sales_order }}</span>
                                             {% else %}
-                                                <span class="mono-num">{{ load.sales_order }}</span>
+                                                <span class="inline-hover-hint d-print-none" title="Click to add Sales Order #">+ SO</span>
                                             {% endif %}
                                         </td>
                                         
@@ -800,7 +882,13 @@
 
                                                 {% if load.is_unscheduled %}<span class="badge bg-warning text-dark shadow-sm">UNSCHEDULED</span>{% endif %}
                                             </div>
-                                            {% if load.clean_notes %}<span class="text-muted small fst-italic wrap-text">{{ load.clean_notes }}</span>{% endif %}
+                                            <div class="inline-edit-zone inline-notes-zone d-inline-block" onclick="startInlineNotesEdit(this, event)">
+                                                {% if load.clean_notes %}
+                                                    <span class="text-muted small fst-italic wrap-text inline-notes-text px-1 rounded" title="Click to edit notes">{{ load.clean_notes }}</span>
+                                                {% else %}
+                                                    <span class="inline-hover-hint d-print-none" title="Click to add note">+ Note</span>
+                                                {% endif %}
+                                            </div>
                                         </td>
                                         <td class="d-print-none text-end pe-3" style="vertical-align: middle;">
                                             {% set r_tons = load.received_tons|default(0) %}
@@ -864,7 +952,7 @@
                                     <thead class="sticky-top">
                                         <tr>
                                             <th class="d-print-none" style="width: 48px;"></th>
-                                            <th class="text-center" style="width: 105px;">Loads</th>
+                                            <th class="text-center col-loads-header" style="min-width: 128px;">Loads</th>
                                             <th style="width: 130px;">Profile</th>
                                             <th style="min-width: 220px;">Generator</th>
                                             <th class="d-print-none" style="min-width: 130px;">Requestor</th>
@@ -890,14 +978,19 @@
                                             data-voc="{{ load.voc_level }}"
                                             data-initials="{{ load.scheduler_initials }}"
                                             data-notes="{{ load.special_notes }}"
+                                            data-clean-notes="{{ load.clean_notes or '' }}"
                                             data-unit="U35"
-                                            onclick="populateEditModal(this);"
+                                            onclick="if(!event.target.closest('.inline-edit-zone, .tons-ticket-trigger')) populateEditModal(this);"
                                             style="cursor: pointer;"
-                                            class="clickable-row border-bottom text-muted">
+                                            class="clickable-row border-bottom text-muted {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}so-pending-row{% endif %}">
                                             <td class="text-center d-print-none"></td>
                                             <td class="text-center py-2" style="vertical-align: middle;">
                                                 <div class="d-flex align-items-center justify-content-center gap-2">
-                                                    <span class="fw-bold fs-5 text-dark lh-1 mono-num">{{ load.load_count }}</span>
+                                                    <div class="inline-edit-zone inline-loads-box d-inline-flex align-items-center justify-content-center gap-1" onclick="event.stopPropagation();">
+                                                        <button type="button" class="inline-step-btn d-print-none" tabindex="-1" onclick="bumpInlineLoadCount(this, -1, event)" title="Decrease scheduled loads">&minus;</button>
+                                                        <span class="fw-bold fs-5 text-dark lh-1 mono-num inline-loads-val px-1 rounded" onclick="startInlineLoadInput(this, event)" title="Click to edit load count">{{ load.load_count }}</span>
+                                                        <button type="button" class="inline-step-btn d-print-none" tabindex="-1" onclick="bumpInlineLoadCount(this, 1, event)" title="Increase scheduled loads">+</button>
+                                                    </div>
                                                     {% set rec = load.received_count|default(0) %}
                                                     <div class="d-print-none sched-recv-meter" style="width: 58px;" title="{{ rec }} of {{ load.load_count }} scheduled load(s) received">
                                                         <div class="progress" style="height: 5px; background-color: #E2E8F0;">
@@ -907,7 +1000,7 @@
                                                             </div>
                                                         </div>
                                                         <div class="mono-num text-muted" style="font-size: 0.68rem; margin-top: 2px;">
-                                                            <span class="{% if rec >= load.load_count %}text-success fw-bold{% elif rec > 0 %}text-primary fw-bold{% endif %}">{{ rec }}/{{ load.load_count }}</span> recv
+                                                            <span class="sched-recv-ratio {% if rec >= load.load_count %}text-success fw-bold{% elif rec > 0 %}text-primary fw-bold{% endif %}">{{ rec }}/{{ load.load_count }}</span> recv
                                                         </div>
                                                     </div>
                                                 </div>
@@ -921,11 +1014,13 @@
                                             </td>
                                             <td class="wrap-text d-print-none">{{ load.waste_type }}</td>
                                             
-                                            <td style="white-space: normal; word-break: normal;">
+                                            <td class="inline-edit-zone inline-so-cell" style="white-space: normal; word-break: normal;" onclick="startInlineSoEdit(this, event)">
                                                 {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}
-                                                    <span class="badge bg-danger text-white shadow-sm" title="Requires SO Verification at Gate">SOPENDING</span>
+                                                    <span class="badge bg-danger text-white shadow-sm inline-so-pill" title="Click to enter verified Sales Order #">SOPENDING</span>
+                                                {% elif load.sales_order %}
+                                                    <span class="mono-num inline-so-pill px-1 rounded" title="Click to edit Sales Order #">{{ load.sales_order }}</span>
                                                 {% else %}
-                                                    <span class="mono-num">{{ load.sales_order }}</span>
+                                                    <span class="inline-hover-hint d-print-none" title="Click to add Sales Order #">+ SO</span>
                                                 {% endif %}
                                             </td>
                                             
@@ -956,7 +1051,13 @@
                                                         <span class="badge bg-secondary text-dark shadow-sm print-badge">CNON</span>
                                                     {% endif %}
                                                 </div>
-                                                {% if load.clean_notes %}<span class="small fst-italic wrap-text">{{ load.clean_notes }}</span><br>{% endif %}
+                                                <div class="inline-edit-zone inline-notes-zone d-inline-block" onclick="startInlineNotesEdit(this, event)">
+                                                    {% if load.clean_notes %}
+                                                        <span class="small fst-italic wrap-text inline-notes-text px-1 rounded" title="Click to edit notes">{{ load.clean_notes }}</span>
+                                                    {% else %}
+                                                        <span class="inline-hover-hint d-print-none" title="Click to add note">+ Note</span>
+                                                    {% endif %}
+                                                </div>
                                             </td>
                                             <td class="d-print-none text-end pe-3" style="vertical-align: middle;">
                                                 {% set r_tons = load.received_tons|default(0) %}
@@ -1637,6 +1738,19 @@
                 <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
             </div>
         </div>
+        <div id="inlineSeriesToast" class="toast text-bg-dark border-0 shadow-lg mb-2" role="alert" data-bs-delay="8500">
+            <div class="d-flex align-items-center justify-content-between px-3 py-2 gap-2">
+                <div class="small fw-semibold text-white" id="inlineSeriesToastMsg">
+                    ✓ Saved to today.
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <button type="button" id="btnApplyInlineSeries" class="btn btn-xs btn-warning fw-bold text-dark px-2 py-1" onclick="applyLastInlineEditToSeries()">
+                        Apply to full series
+                    </button>
+                    <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="toast" aria-label="Close"></button>
+                </div>
+            </div>
+        </div>
         <div id="updateToast" class="toast text-bg-warning border-0 shadow-lg" role="alert">
             <div class="d-flex">
                 <div class="toast-body fw-bold">⚠️ Schedule updated! <a href="javascript:window.location.reload()" class="text-dark">Refresh now.</a></div>
@@ -1665,6 +1779,7 @@
         let activeUnitFilter = 'ALL';
         function setUnitFilter(unit) {
             activeUnitFilter = unit;
+            try { sessionStorage.setItem('sched_unit_filter_{{ selected_date }}', unit); } catch (e) {}
             ['ALL', 'U35', 'U31', 'STU', 'DRUM'].forEach(u => {
                 const btn = document.getElementById('uBtn' + u);
                 if (btn) {
@@ -2120,6 +2235,28 @@
                 recBar.style.width = pct + '%';
             }
 
+            document.querySelectorAll('.sidebar-total-loads-badge').forEach(el => {
+                el.innerText = total;
+            });
+
+            const printStyleEl = document.getElementById('dynamicPrintHeaderStyle');
+            if (printStyleEl) {
+                printStyleEl.textContent = `@media print { body::before { content: "DAILY SCHEDULE: {{ selected_date }} (TOTAL TRUCKS: ${total})" !important; } }`;
+            }
+
+            const limitToastEl = document.getElementById('limitToast');
+            if (limitToastEl && typeof bootstrap !== 'undefined') {
+                const tCount = document.getElementById('toast-limit-count');
+                if (tCount) tCount.innerText = u35;
+                if (u35 > 170) {
+                    bootstrap.Toast.getOrCreateInstance(limitToastEl).show();
+                } else {
+                    const inst = bootstrap.Toast.getInstance(limitToastEl);
+                    if (inst) inst.hide();
+                }
+            }
+
+            window.currentComputedU35Loads = u35;
             updateVisibleFooterTotals();
         }
 
@@ -2187,7 +2324,6 @@
             onChange: function(val) {
                 if(!val) {
                     checkLastWorkDayWarning();
-                    if (typeof checkProfileBudgetOnFormChange === 'function') checkProfileBudgetOnFormChange();
                     return;
                 }
                 fetch(`/api/get_profile_details/${encodeURIComponent(val.trim())}`)
@@ -2197,11 +2333,14 @@
                             document.getElementById('routing_code').value = data.win_code || '';
                             document.getElementById('voc_level').value = data.voc_percentage || '0';
                             checkLastWorkDayWarning();
-                            if (typeof checkProfileBudgetOnFormChange === 'function') checkProfileBudgetOnFormChange();
                         }
                     });
             }
         });
+
+        const scheduleClientId = (window.crypto && window.crypto.randomUUID)
+            ? window.crypto.randomUUID()
+            : ('sched_' + Date.now() + '_' + Math.random().toString(36).slice(2));
 
         // 3. Sortable Logic
         const tbodySort = document.getElementById('sortable-schedule');
@@ -2218,7 +2357,7 @@
                     });
                     fetch(`/update_schedule_order?date={{ selected_date }}`, {
                         method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ order: orderData })
+                        body: JSON.stringify({ order: orderData, client_id: scheduleClientId })
                     }).then(res => res.json()).then(data => {
                         lastDateUpdate = data.new_date_timestamp;
                         lastGlobalUpdate = data.new_global_timestamp;
@@ -2395,11 +2534,6 @@
                         return;
                     }
                 }
-                if (data.budget_status && data.budget_status.is_over_budget && data.budget_status.warning_message) {
-                    if (!confirm(`${data.budget_status.warning_message}\n\nDo you want to proceed with scheduling anyway?`)) {
-                        return;
-                    }
-                }
                 form.submit();
             })
             .catch(err => {
@@ -2408,10 +2542,17 @@
             });
         });
 
-        // 7. Smart Multi-User Sync & Form State Guard
+        // 7. Smart Multi-User Sync, Live Scale/Lab Listeners & Quick Inline Edit Engine
+        const pendingLoadStepperTimers = {};
+        const pendingLoadBaselines = {};
+        let lastInlineSeriesEdit = null;
+
         function isUserBusyOnSchedulePage() {
             if (isDragging) return true;
+            if (document.querySelector('.inline-edit-active')) return true;
+            if (Object.keys(pendingLoadStepperTimers).length > 0) return true;
             if (document.querySelector('.modal.show')) return true;
+            if (document.querySelector('.offcanvas.show:not(.is-pinned)')) return true;
             
             const regPanel = document.getElementById('masterRegistryPanel');
             if (regPanel && !regPanel.classList.contains('d-none')) return true;
@@ -2419,6 +2560,7 @@
             const activeEl = document.activeElement;
             const addForm = document.getElementById('addScheduleForm');
             if (addForm && addForm.contains(activeEl)) return true;
+            if (activeEl && activeEl.id === 'tableSearch') return true;
 
             if (window.scheduleTomSelect && window.scheduleTomSelect.getValue()) return true;
             const wasteVal = (document.querySelector('#addScheduleForm input[name="waste_type"]')?.value || '').trim();
@@ -2429,28 +2571,430 @@
             return false;
         }
 
-        const socket = io();
-        socket.on('schedule_update', function(data) {
-            if (data.date === viewedDateStr || data.date === 'GLOBAL') {
-                const regPanel = document.getElementById('masterRegistryPanel');
-                if (regPanel && !regPanel.classList.contains('d-none')) {
-                    // Silently refresh the registry table if GLOBAL update without page reload
-                    if (typeof loadMasterRegistry === 'function' && typeof masterRegistryState !== 'undefined') {
-                        loadMasterRegistry(masterRegistryState.page || 1);
+        function handleLiveBoardRefresh(data) {
+            if (!data) return;
+            if (data.client_id && data.client_id === scheduleClientId) return;
+            if (data.date !== viewedDateStr && data.date !== 'GLOBAL') return;
+
+            const regPanel = document.getElementById('masterRegistryPanel');
+            if (regPanel && !regPanel.classList.contains('d-none')) {
+                if (typeof loadMasterRegistry === 'function') {
+                    loadMasterRegistry(false);
+                }
+                return;
+            }
+
+            if (!isUserBusyOnSchedulePage()) {
+                try {
+                    const curSearch = (document.getElementById('tableSearch')?.value || '').trim();
+                    if (curSearch) {
+                        sessionStorage.setItem('sched_preserve_search_' + viewedDateStr, curSearch);
                     }
+                } catch (e) {}
+                window.location.reload();
+            } else {
+                const toastEl = document.getElementById('updateToast');
+                if (toastEl) {
+                    bootstrap.Toast.getOrCreateInstance(toastEl).show();
+                }
+            }
+        }
+
+        const socket = io();
+        socket.on('schedule_update', handleLiveBoardRefresh);
+        socket.on('truck_update', handleLiveBoardRefresh);
+        socket.on('lab_update', handleLiveBoardRefresh);
+
+        // --- Quick Inline Edits (Loads, SO #, Notes) ---
+        function flashInlineSaved(el) {
+            if (!el) return;
+            el.classList.add('inline-saved-flash');
+            setTimeout(() => el.classList.remove('inline-saved-flash'), 900);
+        }
+
+        function updateRowLoadMeterDom(tr, newCount) {
+            tr.setAttribute('data-count', String(newCount));
+            const valSpan = tr.querySelector('.inline-loads-val');
+            if (valSpan) valSpan.innerText = String(newCount);
+
+            const rec = parseInt(tr.getAttribute('data-received')) || 0;
+            const meter = tr.querySelector('.sched-recv-meter');
+            if (meter) {
+                meter.setAttribute('title', `${rec} of ${newCount} scheduled load(s) received`);
+                const bar = meter.querySelector('.progress-bar');
+                if (bar) {
+                    const pct = newCount > 0 ? Math.min(100, Math.round((rec / newCount) * 100)) : 0;
+                    bar.style.width = pct + '%';
+                    bar.className = 'progress-bar ' + (rec >= newCount ? 'bg-success' : (rec > 0 ? 'bg-primary' : 'bg-secondary'));
+                }
+                const ratioSpan = meter.querySelector('.sched-recv-ratio');
+                if (ratioSpan) {
+                    ratioSpan.innerText = `${rec}/${newCount}`;
+                    ratioSpan.className = 'sched-recv-ratio ' + (rec >= newCount ? 'text-success fw-bold' : (rec > 0 ? 'text-primary fw-bold' : ''));
+                }
+            }
+        }
+
+        function checkInlineU35CapacityConfirm(tr, oldCount, newCount) {
+            const diff = newCount - oldCount;
+            if (diff <= 0) return true;
+            const unit = tr.getAttribute('data-unit') || 'U35';
+            if (unit !== 'U35') return true;
+            const curU35 = (typeof window.currentComputedU35Loads === 'number')
+                ? window.currentComputedU35Loads
+                : ({{ unit35_loads | default(0) }});
+            const projected = curU35 + diff;
+            if (projected > 170) {
+                return confirm(`⚠️ CAPACITY WARNING!\n\nUpdating this row to ${newCount} load(s) puts total scheduled Unit 35 trucks at ${projected} (daily limit: 170).\n\nPlease contact Waste Acceptance for approval.\n\nProceed with saving?`);
+            }
+            return true;
+        }
+
+        function bumpInlineLoadCount(btnEl, delta, event) {
+            if (event) event.stopPropagation();
+            const tr = btnEl.closest('tr');
+            if (!tr) return;
+            const rowId = tr.getAttribute('data-id');
+            const curCount = parseInt(tr.getAttribute('data-count')) || 1;
+            const nextCount = Math.max(1, Math.min(999, curCount + delta));
+            if (nextCount === curCount) return;
+
+            if (pendingLoadBaselines[rowId] === undefined) {
+                pendingLoadBaselines[rowId] = curCount;
+            }
+            if (!checkInlineU35CapacityConfirm(tr, curCount, nextCount)) {
+                if (pendingLoadTimersEmptyForRow(rowId)) delete pendingLoadBaselines[rowId];
+                return;
+            }
+
+            updateRowLoadMeterDom(tr, nextCount);
+            updateTruckCounts();
+
+            if (pendingLoadStepperTimers[rowId]) {
+                clearTimeout(pendingLoadStepperTimers[rowId]);
+            }
+            pendingLoadStepperTimers[rowId] = setTimeout(() => {
+                const baseline = pendingLoadBaselines[rowId] ?? curCount;
+                delete pendingLoadStepperTimers[rowId];
+                delete pendingLoadBaselines[rowId];
+                if (nextCount !== baseline) {
+                    saveInlineScheduleField(tr, 'load_count', nextCount, baseline, tr.querySelector('.inline-loads-val'));
+                }
+            }, 350);
+        }
+
+        function pendingLoadTimersEmptyForRow(rowId) {
+            return !pendingLoadStepperTimers[rowId];
+        }
+
+        function startInlineLoadInput(spanEl, event) {
+            if (event) event.stopPropagation();
+            const box = spanEl.closest('.inline-loads-box');
+            const tr = spanEl.closest('tr');
+            if (!box || !tr || box.classList.contains('inline-edit-active')) return;
+
+            const rowId = tr.getAttribute('data-id');
+            if (pendingLoadStepperTimers[rowId]) {
+                clearTimeout(pendingLoadStepperTimers[rowId]);
+                delete pendingLoadStepperTimers[rowId];
+            }
+            const origCount = pendingLoadBaselines[rowId] !== undefined
+                ? pendingLoadBaselines[rowId]
+                : (parseInt(tr.getAttribute('data-count')) || 1);
+            delete pendingLoadBaselines[rowId];
+
+            box.classList.add('inline-edit-active');
+            const origHtml = box.innerHTML;
+
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.min = '1';
+            input.max = '999';
+            input.value = String(parseInt(tr.getAttribute('data-count')) || 1);
+            input.className = 'form-control form-control-sm text-center fw-bold mono-num inline-edit-input';
+            input.style.cssText = 'width: 58px; padding: 1px 4px; font-size: 0.92rem;';
+            input.onclick = (e) => e.stopPropagation();
+
+            box.innerHTML = '';
+            box.appendChild(input);
+            input.focus();
+            input.select();
+
+            let finished = false;
+            const finish = (commit) => {
+                if (finished) return;
+                finished = true;
+                let nextVal = parseInt(input.value, 10);
+                if (!commit || isNaN(nextVal) || nextVal < 1) {
+                    box.classList.remove('inline-edit-active');
+                    box.innerHTML = origHtml;
+                    updateRowLoadMeterDom(tr, origCount);
+                    updateTruckCounts();
                     return;
                 }
+                nextVal = Math.min(999, nextVal);
+                if (nextVal !== origCount && !checkInlineU35CapacityConfirm(tr, origCount, nextVal)) {
+                    box.classList.remove('inline-edit-active');
+                    box.innerHTML = origHtml;
+                    updateRowLoadMeterDom(tr, origCount);
+                    updateTruckCounts();
+                    return;
+                }
+                box.classList.remove('inline-edit-active');
+                box.innerHTML = origHtml;
+                updateRowLoadMeterDom(tr, nextVal);
+                updateTruckCounts();
+                if (nextVal !== origCount) {
+                    saveInlineScheduleField(tr, 'load_count', nextVal, origCount, tr.querySelector('.inline-loads-val'));
+                }
+            };
 
-                if (!isUserBusyOnSchedulePage()) {
-                    window.location.reload();
-                } else {
-                    const toastEl = document.getElementById('updateToast');
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+                else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+            });
+            input.addEventListener('blur', () => finish(true));
+        }
+
+        function renderInlineSoCell(td, soVal) {
+            const clean = (soVal || '').trim().toUpperCase();
+            if (clean.replace(/\s+/g, '') === 'SOPENDING') {
+                td.innerHTML = '<span class="badge bg-danger text-white shadow-sm inline-so-pill" title="Click to enter verified Sales Order #">SOPENDING</span>';
+            } else if (clean) {
+                td.innerHTML = `<span class="mono-num inline-so-pill px-1 rounded" title="Click to edit Sales Order #">${escapeHtml(clean)}</span>`;
+            } else {
+                td.innerHTML = '<span class="inline-hover-hint d-print-none" title="Click to add Sales Order #">+ SO</span>';
+            }
+        }
+
+        function startInlineSoEdit(td, event) {
+            if (event) event.stopPropagation();
+            const tr = td.closest('tr');
+            if (!tr || td.classList.contains('inline-edit-active')) return;
+
+            const origSo = (tr.getAttribute('data-sales') || '').trim().toUpperCase();
+            td.classList.add('inline-edit-active');
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = origSo;
+            input.placeholder = 'SO # or SOPENDING';
+            input.className = 'form-control form-control-sm mono-num text-uppercase fw-bold inline-edit-input';
+            input.style.cssText = 'min-width: 108px; max-width: 145px; padding: 2px 6px; font-size: 0.8rem;';
+            input.onclick = (e) => e.stopPropagation();
+
+            td.innerHTML = '';
+            td.appendChild(input);
+            input.focus();
+            input.select();
+
+            let finished = false;
+            const finish = (commit) => {
+                if (finished) return;
+                finished = true;
+                td.classList.remove('inline-edit-active');
+                if (!commit) {
+                    renderInlineSoCell(td, origSo);
+                    return;
+                }
+                const nextSo = input.value.trim().toUpperCase();
+                renderInlineSoCell(td, nextSo);
+                if (nextSo !== origSo) {
+                    tr.setAttribute('data-sales', nextSo);
+                    tr.classList.toggle('so-pending-row', nextSo.replace(/\s+/g, '') === 'SOPENDING');
+                    saveInlineScheduleField(tr, 'sales_order', nextSo, origSo, td.querySelector('.inline-so-pill') || td);
+                }
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+                else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+            });
+            input.addEventListener('blur', () => finish(true));
+        }
+
+        function renderInlineNotesZone(zone, cleanNote, isBlcb) {
+            const txt = (cleanNote || '').trim();
+            if (txt) {
+                const mutedCls = isBlcb ? '' : 'text-muted ';
+                zone.innerHTML = `<span class="${mutedCls}small fst-italic wrap-text inline-notes-text px-1 rounded" title="Click to edit notes">${escapeHtml(txt)}</span>`;
+            } else {
+                zone.innerHTML = '<span class="inline-hover-hint d-print-none" title="Click to add note">+ Note</span>';
+            }
+        }
+
+        function startInlineNotesEdit(zone, event) {
+            if (event) event.stopPropagation();
+            const tr = zone.closest('tr');
+            if (!tr || zone.classList.contains('inline-edit-active')) return;
+
+            const isBlcb = Boolean(tr.closest('#blcb-schedule'));
+            const origClean = (tr.getAttribute('data-clean-notes') ?? tr.getAttribute('data-notes') ?? '').trim();
+            const origRaw = (tr.getAttribute('data-notes') || '').trim();
+            zone.classList.add('inline-edit-active');
+            zone.classList.remove('d-inline-block');
+            zone.classList.add('d-block');
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = origClean;
+            input.placeholder = 'Add schedule / gate note...';
+            input.className = 'form-control form-control-sm text-uppercase inline-edit-input';
+            input.style.cssText = 'width: 100%; min-width: 175px; padding: 2px 6px; font-size: 0.78rem;';
+            input.onclick = (e) => e.stopPropagation();
+
+            zone.innerHTML = '';
+            zone.appendChild(input);
+            input.focus();
+            input.select();
+
+            let finished = false;
+            const finish = (commit) => {
+                if (finished) return;
+                finished = true;
+                zone.classList.remove('inline-edit-active', 'd-block');
+                zone.classList.add('d-inline-block');
+                if (!commit) {
+                    renderInlineNotesZone(zone, origClean, isBlcb);
+                    return;
+                }
+                const nextNote = input.value.trim().toUpperCase();
+                renderInlineNotesZone(zone, nextNote, isBlcb);
+                if (nextNote !== origClean.toUpperCase()) {
+                    tr.setAttribute('data-notes', nextNote);
+                    tr.setAttribute('data-clean-notes', nextNote);
+                    saveInlineScheduleField(tr, 'special_notes', nextNote, origRaw, zone.querySelector('.inline-notes-text') || zone);
+                }
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+                else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+            });
+            input.addEventListener('blur', () => finish(true));
+        }
+
+        function saveInlineScheduleField(tr, field, value, prevValue, flashTarget) {
+            const rowId = tr.getAttribute('data-id');
+            if (!rowId) return;
+
+            fetch(`/api/inline_edit_schedule/${encodeURIComponent(rowId)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    field: field,
+                    value: value,
+                    apply_to_series: false,
+                    client_id: scheduleClientId
+                })
+            })
+            .then(res => res.json().then(body => ({ ok: res.ok, body })))
+            .then(({ ok, body }) => {
+                if (!ok || body.status !== 'success') {
+                    throw new Error((body && body.message) || 'Failed to save inline edit.');
+                }
+                lastDateUpdate = body.new_date_timestamp;
+                lastGlobalUpdate = body.new_global_timestamp;
+
+                if (field === 'special_notes' && body.clean_notes !== undefined && body.clean_notes !== null) {
+                    tr.setAttribute('data-notes', body.value || '');
+                    tr.setAttribute('data-clean-notes', body.clean_notes || '');
+                    const z = tr.querySelector('.inline-notes-zone');
+                    if (z && !z.classList.contains('inline-edit-active')) {
+                        renderInlineNotesZone(z, body.clean_notes, Boolean(tr.closest('#blcb-schedule')));
+                        flashTarget = z.querySelector('.inline-notes-text') || z;
+                    }
+                }
+                flashInlineSaved(flashTarget);
+
+                if (body.series_count && body.series_count > 1 && !body.applied_to_series) {
+                    const fieldLabels = { load_count: 'Loads', sales_order: 'SO #', special_notes: 'Notes' };
+                    lastInlineSeriesEdit = {
+                        id: rowId,
+                        field: field,
+                        value: body.value,
+                        seriesCount: body.series_count,
+                        label: fieldLabels[field] || field
+                    };
+                    const msgEl = document.getElementById('inlineSeriesToastMsg');
+                    const btnEl = document.getElementById('btnApplyInlineSeries');
+                    const toastEl = document.getElementById('inlineSeriesToast');
+                    if (msgEl) {
+                        msgEl.innerText = `✓ ${lastInlineSeriesEdit.label} saved for ${body.schedule_date} (${body.series_count}-day sequence)`;
+                    }
+                    if (btnEl) {
+                        btnEl.disabled = false;
+                        btnEl.classList.remove('d-none');
+                        btnEl.innerText = `Apply to all ${body.series_count} days`;
+                    }
                     if (toastEl) {
                         bootstrap.Toast.getOrCreateInstance(toastEl).show();
                     }
                 }
+            })
+            .catch(err => {
+                // Roll back DOM on error so screen matches database
+                if (field === 'load_count') {
+                    updateRowLoadMeterDom(tr, parseInt(prevValue) || 1);
+                    updateTruckCounts();
+                } else if (field === 'sales_order') {
+                    tr.setAttribute('data-sales', prevValue || '');
+                    tr.classList.toggle('so-pending-row', String(prevValue || '').toUpperCase().replace(/\s+/g, '') === 'SOPENDING');
+                    const td = tr.querySelector('.inline-so-cell');
+                    if (td) renderInlineSoCell(td, prevValue || '');
+                } else if (field === 'special_notes') {
+                    tr.setAttribute('data-notes', prevValue || '');
+                    tr.setAttribute('data-clean-notes', prevValue || '');
+                    const z = tr.querySelector('.inline-notes-zone');
+                    if (z) renderInlineNotesZone(z, prevValue || '', Boolean(tr.closest('#blcb-schedule')));
+                }
+                alert('❌ Could not save inline change: ' + err.message);
+            });
+        }
+
+        function applyLastInlineEditToSeries() {
+            if (!lastInlineSeriesEdit) return;
+            const editInfo = lastInlineSeriesEdit;
+            const btnEl = document.getElementById('btnApplyInlineSeries');
+            const msgEl = document.getElementById('inlineSeriesToastMsg');
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.innerText = 'Applying...';
             }
-        });
+
+            fetch(`/api/inline_edit_schedule/${encodeURIComponent(editInfo.id)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    field: editInfo.field,
+                    value: editInfo.value,
+                    apply_to_series: true,
+                    client_id: scheduleClientId
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    lastInlineSeriesEdit = null;
+                    if (msgEl) msgEl.innerText = `✓ Applied ${editInfo.label} across all ${editInfo.seriesCount} days in sequence!`;
+                    if (btnEl) btnEl.classList.add('d-none');
+                    setTimeout(() => {
+                        const toastEl = document.getElementById('inlineSeriesToast');
+                        const inst = toastEl ? bootstrap.Toast.getInstance(toastEl) : null;
+                        if (inst) inst.hide();
+                    }, 2200);
+                } else {
+                    throw new Error(data.message || 'Series update failed');
+                }
+            })
+            .catch(err => {
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.innerText = `Apply to all ${editInfo.seriesCount} days`;
+                }
+                alert('❌ Error applying to sequence: ' + err.message);
+            });
+        }
 
         // 8. Auto-Sync Master Profiles (Background Sync every 2 minutes)
         setInterval(() => {
@@ -3197,21 +3741,33 @@
             } else if (urlParams.get('tab') === 'tonnage') {
                 setSchedulePortalView('tonnage', true);
             } else {
-                // Pre-fetch tonnage cap badge in background
-                fetch('/api/tonnage_budget/matrix?month=2026-10&page_size=1')
-                    .then(r => r.json())
-                    .then(d => {
-                        const capB = document.getElementById('tonnageCapBadge');
-                        if (capB && d.kpis && d.kpis.q4_cap_space_remaining !== undefined) {
-                            capB.innerText = `${Math.round(d.kpis.q4_cap_space_remaining / 1000)}k Cap`;
+                // Restore session unit filter & any live-sync preserved search query
+                try {
+                    const savedUnit = sessionStorage.getItem('sched_unit_filter_{{ selected_date }}');
+                    if (savedUnit && ['ALL', 'U35', 'U31', 'STU', 'DRUM'].includes(savedUnit) && savedUnit !== 'ALL') {
+                        setUnitFilter(savedUnit);
+                    }
+                    const preservedSearch = sessionStorage.getItem('sched_preserve_search_{{ selected_date }}');
+                    if (preservedSearch) {
+                        sessionStorage.removeItem('sched_preserve_search_{{ selected_date }}');
+                        const searchEl = document.getElementById('tableSearch');
+                        if (searchEl && !searchEl.value) {
+                            searchEl.value = preservedSearch;
+                            applyCombinedFilters();
                         }
-                    }).catch(() => {});
+                    }
+                } catch (e) {}
+
                 fetch('/api/master_profile/registry?page=1&page_size=1')
                     .then(r => r.json())
                     .then(d => {
-                        const countEl = document.getElementById('masterRegistryBadgeCount');
-                        if (countEl && d.kpis && d.kpis.total) {
-                            countEl.innerText = Number(d.kpis.total).toLocaleString();
+                        if (d && d.kpis && d.kpis.total) {
+                            const formattedTotal = Number(d.kpis.total).toLocaleString();
+                            const countEl = document.getElementById('masterRegistryBadgeCount');
+                            if (countEl) countEl.innerText = formattedTotal;
+                            document.querySelectorAll('.side-reg-badge').forEach(el => {
+                                el.innerText = formattedTotal;
+                            });
                         }
                     }).catch(() => {});
             }
@@ -3341,9 +3897,9 @@
             const editModalInst = bootstrap.Modal.getInstance(editModalEl);
             if (editModalInst) editModalInst.hide();
 
-            // Switch to daily panel if on registry
+            // Switch to schedule board panel if on registry
             if (typeof setSchedulePortalView === 'function') {
-                setSchedulePortalView('daily');
+                setSchedulePortalView('schedule');
             }
 
             // Populate form
