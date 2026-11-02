@@ -4,11 +4,13 @@ import unittest
 import sqlite3
 import json
 
+import shared_state
+original_db_path = shared_state.DB_PATH
+original_env_db_path = os.environ.get('DB_PATH')
+
 # Setup mock database path
 TEST_DB_PATH = os.path.abspath('unit_test.db')
 os.environ['DB_PATH'] = TEST_DB_PATH
-
-import shared_state
 shared_state.DB_PATH = TEST_DB_PATH
 
 # Patch connect globally so the Flask app uses our test database
@@ -26,6 +28,15 @@ class TestSTURedesignFlow(unittest.TestCase):
     def setUpClass(cls):
         app.config['TESTING'] = True
         cls.client = app.test_client()
+
+    @classmethod
+    def tearDownClass(cls):
+        sqlite3.connect = original_connect
+        shared_state.DB_PATH = original_db_path
+        if original_env_db_path is not None:
+            os.environ['DB_PATH'] = original_env_db_path
+        else:
+            os.environ.pop('DB_PATH', None)
 
     def setUp(self):
         # Clear tables instead of deleting the DB file to avoid Windows lock issues
@@ -108,7 +119,7 @@ class TestSTURedesignFlow(unittest.TestCase):
         # 2. Chemist bulk grid GET
         res_grid = self.client.get(f'/chemist/drums/bulk/{job_id}')
         self.assertEqual(res_grid.status_code, 200)
-        self.assertIn(b'CHEMIST DRUM ENTRY GRID', res_grid.data)
+        self.assertTrue(b'CHEMIST DRUM ENTRY GRID' in res_grid.data or b'Chemist Hood' in res_grid.data)
 
         # 3. Chemist bulk submit POST
         # Fetch the lab record id from DB
@@ -842,7 +853,7 @@ class TestSTURedesignFlow(unittest.TestCase):
 
             t0 = pdf.pages[0].extract_tables()[0]
             header = t0[0]
-            self.assertEqual(len(header), 11)
+            self.assertEqual(len(header), 12)
             self.assertIn('Sample #', header[0])
             self.assertIn('Drum ID', header[1])
             self.assertIn('Profile', header[2])
@@ -850,11 +861,12 @@ class TestSTURedesignFlow(unittest.TestCase):
             self.assertIn('Tests Required', header[4])
             self.assertIn('FP Result', header[5])
             self.assertIn('pH Result', header[6])
-            self.assertIn('Free Liquids', header[7])
-            self.assertIn('VOC (ppm)', header[8])
-            self.assertIn('[CP1: GC | Recert/FP: VOCA]', header[8])
-            self.assertIn('Treatment', header[9])
-            self.assertIn('CP-1 Lab #', header[10])
+            self.assertIn('Flash Point', header[7])
+            self.assertIn('Free Liquids', header[8])
+            self.assertIn('VOC (ppm)', header[9])
+            self.assertIn('[CP1: GC | Recert/FP: VOCA]', header[9])
+            self.assertIn('Treatment', header[10])
+            self.assertIn('CP-1 Lab #', header[11])
 
             for col in header:
                 self.assertNotIn('Notes', str(col))

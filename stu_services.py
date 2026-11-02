@@ -479,7 +479,7 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
         else:
             remaining_drums.append(row)
 
-    col_widths = [0.60*inch, 0.90*inch, 1.15*inch, 0.50*inch, 1.45*inch, 0.65*inch, 0.65*inch, 0.75*inch, 1.25*inch, 0.75*inch, 1.35*inch]
+    col_widths = [0.55*inch, 0.80*inch, 1.05*inch, 0.45*inch, 1.35*inch, 0.60*inch, 0.60*inch, 0.70*inch, 0.75*inch, 1.25*inch, 0.60*inch, 1.30*inch]
 
     table_data = [[
         Paragraph('Sample #', header_style),
@@ -489,6 +489,7 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
         Paragraph('Tests Required', header_style),
         Paragraph('FP Result', header_style),
         Paragraph('pH Result', header_style),
+        Paragraph('Flash Point<br/><font size="6.5" color="#475569">Result</font>', header_style),
         Paragraph('Free Liquids<br/><font size="6.5" color="#475569">(Y/N)</font>', header_style),
         Paragraph('VOC (ppm)<br/><font size="6" color="#475569">[CP1: GC | Recert/FP: VOCA]</font>', header_style),
         Paragraph('Treatment', header_style),
@@ -512,7 +513,7 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
         nonlocal current_row
         if not drum_list:
             return
-        divider_cells = [title_text] + [''] * 10
+        divider_cells = [title_text] + [''] * 11
         table_data.append(divider_cells)
         t_style.append(('SPAN', (0, current_row), (-1, current_row)))
         t_style.append(('BACKGROUND', (0, current_row), (-1, current_row), bg_color))
@@ -531,6 +532,7 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
             prof = safe_xml(row.get('display_profile', row.get('profile', '')))
             code = safe_xml(row.get('waste_code', ''))
             test_html = _format_bench_sheet_test_tag(row.get('voc_testing_trigger', ''))
+            fp_val = safe_xml(row.get('flashpoint', ''))
             cp1_val = safe_xml(row.get('cp1_lab_num', ''))
 
             table_data.append([
@@ -541,6 +543,7 @@ def create_lab_sheet_pdf(output_buffer, job_name, picklist_data):
                 Paragraph(test_html, cell_style_center),
                 '',
                 '',
+                Paragraph(fp_val, cell_style_center) if fp_val else '',
                 '',
                 '',
                 '',
