@@ -143,10 +143,16 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertEqual(top['share_pct'], 100.0)
         self.assertEqual(top['avg_voc_ppm'], 200.0)
 
-        # 4. MTD & YTD Permit Limits
+        # 4. Permit Cap Burndown, Safe Daily Pace & Annual Cap Space
         self.assertGreaterEqual(m['ytd_u35_tons'], 298962.68)
         self.assertEqual(m['annual_cap'], 352100.0)
         self.assertAlmostEqual(m['ytd_u35_tons'] + m['ytd_cap_remaining'], 352100.0, places=1)
+        self.assertIn('month_safe_target', m)
+        self.assertGreater(m['month_safe_target'], 0)
+        self.assertIn('daily_safe_pace', m)
+        self.assertGreater(m['daily_safe_pace'], 0)
+        self.assertIn('remaining_operating_days', m)
+        self.assertGreater(m['remaining_operating_days'], 0)
 
         # 5. Historical trend list
         self.assertIsInstance(m['historical_trend'], list)
@@ -163,7 +169,7 @@ class TestReportsAndEodDigest(unittest.TestCase):
 
         # Check all 5 HTML sections
         self.assertIn('1. 🚛 Daily Operations & Multi-Unit Volume', html)
-        self.assertIn('2. 📈 MTD & YTD Unit 35 Permit Limit & Cap Progress', html)
+        self.assertIn('2. 📈 Permit Cap Burndown', html)
         self.assertIn('3. 🧪 Unit 35 VOC Compliance & Drivers', html)
         self.assertIn('4. 📋 Daily Profile Receipt Summary', html)
         self.assertIn('5. ⚠️ Daily LAS Summary & Action Items', html)
@@ -173,6 +179,7 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('TEST-U35-VOC', html)
         self.assertIn('Unit 31 Pond Liquids', html)
         self.assertIn('3,842', html)  # Formatted gallons (~3,842 gal)
+        self.assertIn('Daily Safe Pace', html)
 
     def test_reports_route_rendering(self):
         res = self.client.get(f'/reports?date={self.TEST_DATE}')
@@ -185,7 +192,9 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('Unit 31 Pond Liquids', text)
         self.assertIn('STU / Treatment Bays', text)
         self.assertIn('Top VOC Drivers Today', text)
-        self.assertIn('Year-to-Date (YTD) Permit Cap Progress', text)
+        self.assertIn('Allowable Daily Safe Pace', text)
+        self.assertIn('Cap Allocation', text)
+        self.assertIn('Q4 & Annual Permit Cap', text)
 
         # Profile History & Details modal and buttons
         self.assertIn('openProfileHistoryModal', text)

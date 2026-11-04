@@ -430,46 +430,11 @@ def compute_daily_eod_metrics(conn, target_date=None):
         })
     profile_summary.sort(key=lambda x: x['total_tons'], reverse=True)
 
-    # --- 4. MTD & YTD Tonnage vs Permit Limit ---
-    mtd_rows = conn.execute('''
-        SELECT cell_location, net_weight, gross_weight, exit_weight
-        FROM truck_logs
-        WHERE date_received >= ? AND date_received <= ?
-          AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
-    ''', (first_day_of_month, target_date)).fetchall()
-
-    mtd_u35_tons = 0.0
-    mtd_site_tons = 0.0
-    for r in mtd_rows:
-        nw = float(r['net_weight'] or 0.0)
-        gw = float(r['gross_weight'] or 0.0)
-        ew = float(r['exit_weight'] or 0.0)
-        if nw > 500: t_tons = nw / 2000.0
-        elif nw == 0.0 and gw > 0.0: t_tons = (gw - ew) / 2000.0
-        else: t_tons = nw
-
-        wmu = str(r['cell_location'] or '').strip().upper()
-        is_u31 = ('31' in wmu) or wmu.startswith('U31')
-        is_stu = (not is_u31) and (wmu.startswith('34') or 'STU' in wmu or 'BAY' in wmu or wmu in ('CCS', 'CCSF', 'CCSM'))
-        is_u35 = (not is_u31) and (not is_stu)
-
-        mtd_site_tons += t_tons
-        if is_u35:
-            mtd_u35_tons += t_tons
-
-    mtd_u35_tons = round(mtd_u35_tons, 2)
-    mtd_site_tons = round(mtd_site_tons, 2)
-
-    monthly_budget = 17712.44
-    try:
-        b_row = conn.execute("SELECT SUM(CASE WHEN budget_period = 'QUARTERLY' THEN budget_tons / 3.0 ELSE budget_tons END) FROM tonnage_budget_groups").fetchone()
-        if b_row and b_row[0]:
-            monthly_budget = round(float(b_row[0]), 2)
-    except Exception:
-        pass
-
-    mtd_remaining = round(monthly_budget - mtd_u35_tons, 2)
-    mtd_pct = round((mtd_u35_tons / monthly_budget) * 100, 1) if monthly_budget > 0 else 0.0
+    # --- 4. Permit Cap Burndown, Safe Daily Operating Pace & Annual Cap Space ---
+    from datetime import date, timedelta
+    month = dt.month
+    month_name = dt.strftime('%B')
+    first_of_month = f"{dt.year}-{month:02d}-01"
 
     annual_cap = 352100.0
     q1_q3_actual = 298962.68
@@ -482,34 +447,81 @@ def compute_daily_eod_metrics(conn, target_date=None):
     except Exception:
         pass
 
-    q4_rows = conn.execute('''
+    def _calc_tons(rows):
+        u35_t = 0.0
+        site_t = 0.0
+        for r in rows:
+            nw = float(r['net_weight'] or 0.0)
+            gw = float(r['gross_weight'] or 0.0)
+            ew = float(r['exit_weight'] or 0.0)
+            if nw > 500: t_tons = nw / 2000.0
+            elif nw == 0.0 and gw > 0.0: t_tons = (gw - ew) / 2000.0
+            else: t_tons = nw
+
+            wmu = str(r['cell_location'] or '').strip().upper()
+            is_u31 = ('31' in wmu) or wmu.startswith('U31')
+            is_stu = (not is_u31) and (wmu.startswith('34') or 'STU' in wmu or 'BAY' in wmu or wmu in ('CCS', 'CCSF', 'CCSM'))
+            is_u35 = (not is_u31) and (not is_stu)
+
+            site_t += t_tons
+            if is_u35:
+                u35_t += t_tons
+        return u35_t, site_t
+
+    # A. Prior Q4 loads before this month (e.g. October when target is November)
+    prior_q4_rows = conn.execute('''
         SELECT cell_location, net_weight, gross_weight, exit_weight
         FROM truck_logs
-        WHERE date_received >= '2026-10-01' AND date_received <= ?
+        WHERE date_received >= '2026-10-01' AND date_received < ?
           AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
-    ''', (target_date,)).fetchall()
+    ''', (first_of_month,)).fetchall()
+    prior_q4_u35, _ = _calc_tons(prior_q4_rows)
 
-    q4_u35_tons = 0.0
-    for r in q4_rows:
-        nw = float(r['net_weight'] or 0.0)
-        gw = float(r['gross_weight'] or 0.0)
-        ew = float(r['exit_weight'] or 0.0)
-        if nw > 500: t_tons = nw / 2000.0
-        elif nw == 0.0 and gw > 0.0: t_tons = (gw - ew) / 2000.0
-        else: t_tons = nw
+    # B. Remaining Cap Space at Start of this Month & Dynamic Monthly Safe Allowance
+    cap_at_start_of_month = max(0.0, q4_initial_cap - prior_q4_u35)
+    remaining_months = max(1, 12 - month + 1)
+    month_safe_target = round(cap_at_start_of_month / remaining_months, 2)
 
-        wmu = str(r['cell_location'] or '').strip().upper()
-        is_u31 = ('31' in wmu) or wmu.startswith('U31')
-        is_stu = (not is_u31) and (wmu.startswith('34') or 'STU' in wmu or 'BAY' in wmu or wmu in ('CCS', 'CCSF', 'CCSM'))
-        is_u35 = (not is_u31) and (not is_stu)
-        if is_u35:
-            q4_u35_tons += t_tons
+    # C. Month-to-Date (MTD) Actuals
+    mtd_rows = conn.execute('''
+        SELECT cell_location, net_weight, gross_weight, exit_weight
+        FROM truck_logs
+        WHERE date_received >= ? AND date_received <= ?
+          AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
+    ''', (first_of_month, target_date)).fetchall()
+    mtd_u35_tons, mtd_site_tons = _calc_tons(mtd_rows)
+    mtd_u35_tons = round(mtd_u35_tons, 2)
+    mtd_site_tons = round(mtd_site_tons, 2)
 
-    q4_u35_tons = round(q4_u35_tons, 2)
+    month_remaining = round(month_safe_target - mtd_u35_tons, 2)
+    month_pct = round((mtd_u35_tons / month_safe_target) * 100, 1) if month_safe_target > 0 else 0.0
+
+    # D. Q4 & YTD Permit Cap Totals
+    q4_u35_tons = round(prior_q4_u35 + mtd_u35_tons, 2)
+    q4_burned_pct = round((q4_u35_tons / q4_initial_cap) * 100, 1) if q4_initial_cap > 0 else 0.0
+    q4_cap_remaining = round(q4_initial_cap - q4_u35_tons, 2)
+
     ytd_u35_tons = round(q1_q3_actual + q4_u35_tons, 2)
     ytd_cap_remaining = round(annual_cap - ytd_u35_tons, 2)
     ytd_cap_pct = round((ytd_u35_tons / annual_cap) * 100, 2)
-    q4_cap_remaining = round(q4_initial_cap - q4_u35_tons, 2)
+
+    # E. Operating Days & Daily Safe Pace
+    FACILITY_HOLIDAYS = {
+        '2026-01-01', '2026-01-02', '2026-05-25', '2026-05-26',
+        '2026-07-03', '2026-07-04', '2026-09-07', '2026-11-26',
+        '2026-11-27', '2026-12-24', '2026-12-25', '2026-12-31'
+    }
+    cur_date = dt.date()
+    end_of_year = date(dt.year, 12, 31)
+    remaining_operating_days = 0
+    while cur_date <= end_of_year:
+        if cur_date.isoformat() not in FACILITY_HOLIDAYS and cur_date.weekday() < 5:
+            remaining_operating_days += 1
+        cur_date += timedelta(days=1)
+    remaining_operating_days = max(1, remaining_operating_days)
+
+    daily_safe_pace = round(max(0.0, ytd_cap_remaining) / remaining_operating_days, 1)
+    today_pace_diff = round(u35_tons - daily_safe_pace, 1)
 
     # --- 5. Trailing 30-Day Historical Trend Series ---
     active_dates_rows = conn.execute('''
@@ -611,20 +623,29 @@ def compute_daily_eod_metrics(conn, target_date=None):
         'u35_non_voc_tons': round(u35_non_voc_tons, 2),
         'u35_non_voc_loads': u35_non_voc_loads,
         'top_voc_drivers': top_voc_drivers,
-        # MTD & YTD Progress vs Permit Limit
+        # Permit Cap Burndown, Safe Daily Pace & Annual Cap Space
+        'month_name': month_name,
+        'remaining_months': remaining_months,
+        'month_safe_target': month_safe_target,
+        'month_remaining': month_remaining,
+        'month_pct': month_pct,
         'mtd_u35_tons': mtd_u35_tons,
         'mtd_site_tons': mtd_site_tons,
-        'monthly_budget': monthly_budget,
-        'mtd_remaining': mtd_remaining,
-        'mtd_pct': mtd_pct,
+        'monthly_budget': month_safe_target,  # backward compatibility
+        'mtd_remaining': month_remaining,     # backward compatibility
+        'mtd_pct': month_pct,                 # backward compatibility
         'annual_cap': annual_cap,
         'q1_q3_actual': q1_q3_actual,
         'q4_u35_tons': q4_u35_tons,
+        'q4_initial_cap': q4_initial_cap,
+        'q4_burned_pct': q4_burned_pct,
+        'q4_cap_remaining': q4_cap_remaining,
         'ytd_u35_tons': ytd_u35_tons,
         'ytd_cap_remaining': ytd_cap_remaining,
         'ytd_cap_pct': ytd_cap_pct,
-        'q4_initial_cap': q4_initial_cap,
-        'q4_cap_remaining': q4_cap_remaining,
+        'remaining_operating_days': remaining_operating_days,
+        'daily_safe_pace': daily_safe_pace,
+        'today_pace_diff': today_pace_diff,
         # Daily Profile Summary & LAS
         'profile_summary': profile_summary,
         'received_untested': received_untested,
@@ -682,24 +703,35 @@ def build_eod_digest_html(target_date=None, metrics=None):
     h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>STU / Treatment Bays</div><div style='font-size:20px; font-weight:bold; color:#6f42c1; margin:4px 0;'>{m['stu_tons']:,.2f} <span style='font-size:13px; color:#6c757d;'>tons</span></div><div style='font-size:12px; color:#495057;'><strong>{m['stu_loads']}</strong> loads received</div></td>")
     h.append("</tr></table>")
 
-    # SECTION 2: MTD & YTD Permit Limit & Cap Space
-    h.append("<h3 style='margin:20px 0 12px 0; color:#00126b; font-size:16px; border-bottom:2px solid #00126b; padding-bottom:6px;'>2. 📈 MTD & YTD Unit 35 Permit Limit & Cap Progress</h3>")
-    h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:13px;'>")
+    # SECTION 2: Permit Cap Burndown, Safe Daily Pace & Annual Cap Space
+    h.append("<h3 style='margin:20px 0 12px 0; color:#00126b; font-size:16px; border-bottom:2px solid #00126b; padding-bottom:6px;'>2. 📈 Permit Cap Burndown, Safe Daily Operating Pace & Annual Limit</h3>")
+    h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:12px;'>")
     h.append("<tr style='background-color:#f8f9fa;'>")
     h.append(
-        f"<td style='padding:12px; border:1px solid #dee2e6; width:50%; vertical-align:top;'>"
-        f"<div style='font-weight:bold; color:#00126b; margin-bottom:6px;'>📅 Month-to-Date (MTD) Unit 35 vs. Budget</div>"
-        f"<div>MTD Unit 35 Actuals: <strong>{m['mtd_u35_tons']:,.2f} Tons</strong></div>"
-        f"<div>Monthly Budget Target: <strong>{m['monthly_budget']:,.2f} Tons</strong></div>"
-        f"<div style='margin-top:4px;'>Budget Utilized: <strong style='color:{'#dc3545' if m['mtd_pct'] > 100 else '#198754'};'>{m['mtd_pct']}%</strong> &nbsp;|&nbsp; Remaining Budget: <strong>{m['mtd_remaining']:,.2f} Tons</strong></div>"
+        f"<td style='padding:12px; border:1px solid #dee2e6; width:33.3%; vertical-align:top;'>"
+        f"<div style='font-weight:bold; color:#00126b; margin-bottom:4px;'>📅 {m.get('month_name', 'Month')} Cap Allocation</div>"
+        f"<div>Month Actuals: <strong>{m['mtd_u35_tons']:,.2f} Tons</strong></div>"
+        f"<div>Safe Allowance: <strong>{m.get('month_safe_target', m['monthly_budget']):,.2f} Tons</strong></div>"
+        f"<div style='margin-top:4px;'>Utilized: <strong>{m.get('month_pct', m['mtd_pct'])}%</strong> | Rem: <strong style='color:#198754;'>{m.get('month_remaining', m['mtd_remaining']):,.2f} T</strong></div>"
+        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Even split across {m.get('remaining_months', 2)} remaining months in 2026</div>"
         "</td>"
     )
     h.append(
-        f"<td style='padding:12px; border:1px solid #dee2e6; width:50%; vertical-align:top;'>"
-        f"<div style='font-weight:bold; color:#00126b; margin-bottom:6px;'>🏛️ Year-to-Date (YTD) Permit Cap Progress (2026)</div>"
-        f"<div>YTD Unit 35 Processed: <strong>{m['ytd_u35_tons']:,.2f} Tons</strong></div>"
-        f"<div>Annual Permit Limit: <strong>{m['annual_cap']:,.1f} Tons</strong> (Q1-Q3: {m['q1_q3_actual']:,.2f} T + Q4: {m['q4_u35_tons']:,.2f} T)</div>"
-        f"<div style='margin-top:4px;'>Permit Cap Utilized: <strong style='color:#0d6efd;'>{m['ytd_cap_pct']}%</strong> &nbsp;|&nbsp; Remaining 2026 Cap Space: <strong style='color:#198754;'>{m['ytd_cap_remaining']:,.2f} Tons</strong></div>"
+        f"<td style='padding:12px; border:1px solid #dee2e6; width:33.3%; vertical-align:top;'>"
+        f"<div style='font-weight:bold; color:#00126b; margin-bottom:4px;'>⚡ Daily Safe Pace Cap</div>"
+        f"<div>Max Daily Safe Pace: <strong style='color:#0d6efd;'>{m.get('daily_safe_pace', 0.0):,.1f} Tons/day</strong></div>"
+        f"<div>Today's Unit 35: <strong>{m['u35_tons']:,.2f} Tons</strong></div>"
+        f"<div style='margin-top:4px;'>Pace Status: <strong style='color:{"#198754" if m.get("today_pace_diff", 0) <= 0 else "#dc3545"};'>{"[OK] " + f"{abs(m.get('today_pace_diff', 0)):,.1f} T under daily pace" if m.get("today_pace_diff", 0) <= 0 else "[ELEVATED] " + f"{m.get('today_pace_diff', 0):,.1f} T over daily pace"}</strong></div>"
+        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Based on {m.get('remaining_operating_days', 37)} operating days left in 2026</div>"
+        "</td>"
+    )
+    h.append(
+        f"<td style='padding:12px; border:1px solid #dee2e6; width:33.3%; vertical-align:top;'>"
+        f"<div style='font-weight:bold; color:#00126b; margin-bottom:4px;'>🏛️ Q4 & Annual Permit Cap</div>"
+        f"<div>YTD Processed: <strong>{m['ytd_u35_tons']:,.2f} Tons</strong> ({m['ytd_cap_pct']}%)</div>"
+        f"<div>Annual Permit Limit: <strong>{m['annual_cap']:,.1f} Tons</strong></div>"
+        f"<div style='margin-top:4px;'>Remaining 2026 Cap Space: <strong style='color:#198754;'>{m['ytd_cap_remaining']:,.2f} Tons</strong></div>"
+        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Q4 Burndown: {m.get('q4_u35_tons', 0):,.2f} / {m.get('q4_initial_cap', 53137.32):,.2f} T ({m.get('q4_burned_pct', 0)}%)</div>"
         "</td>"
     )
     h.append("</tr></table>")

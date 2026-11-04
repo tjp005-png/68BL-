@@ -264,37 +264,75 @@
                     </div>
                 </div>
 
-                <!-- ROW 3: Historical Tonnage Limit & Cap Space Progress (MTD & YTD) -->
+                <!-- ROW 3: Permit Cap Burndown, Daily Safe Pace & Annual Cap Space -->
                 <div class="row g-2">
-                    <div class="col-md-6">
+                    <!-- Card 1: Dynamic Monthly Allocation -->
+                    <div class="col-md-4">
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="text-muted fw-bold text-uppercase small">📅 Month-to-Date (MTD) Unit 35 vs. Budget</span>
-                                <span class="badge {% if eod_metrics.mtd_pct > 100 %}bg-danger{% else %}bg-success{% endif %} fw-bold">{{ eod_metrics.mtd_pct }}%</span>
+                                <span class="text-muted fw-bold text-uppercase small">📅 {{ eod_metrics.month_name }} Cap Allocation</span>
+                                <span class="badge {% if eod_metrics.month_pct > 100 %}bg-danger{% else %}bg-success{% endif %} fw-bold">{{ eod_metrics.month_pct }}%</span>
                             </div>
-                            <div class="progress mb-2" style="height: 10px;">
-                                <div class="progress-bar {% if eod_metrics.mtd_pct > 100 %}bg-danger{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ [eod_metrics.mtd_pct, 100]|min }}%;"></div>
+                            <div class="fs-4 fw-bold text-dark my-1">{{ "%.2f"|format(eod_metrics.mtd_u35_tons) }} <span class="fs-6 text-muted">/ {{ "%.2f"|format(eod_metrics.month_safe_target) }} T</span></div>
+                            <div class="progress mb-2" style="height: 8px;">
+                                <div class="progress-bar {% if eod_metrics.month_pct > 100 %}bg-danger{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ [eod_metrics.month_pct, 100]|min }}%;"></div>
                             </div>
                             <div class="d-flex justify-content-between small text-secondary">
-                                <span>Actual: <b>{{ "%.2f"|format(eod_metrics.mtd_u35_tons) }} Tons</b></span>
-                                <span>Budget: <b>{{ "%.2f"|format(eod_metrics.monthly_budget) }} Tons</b></span>
-                                <span>Remaining: <b class="{% if eod_metrics.mtd_remaining < 0 %}text-danger{% else %}text-success{% endif %}">{{ "%.2f"|format(eod_metrics.mtd_remaining) }} Tons</b></span>
+                                <span>Remaining Allowance:</span>
+                                <b class="{% if eod_metrics.month_remaining < 0 %}text-danger{% else %}text-success{% endif %}">{{ "%.2f"|format(eod_metrics.month_remaining) }} Tons</b>
                             </div>
+                            <div class="small text-muted mt-1" style="font-size: 0.72rem;">Even 50/50 split across {{ eod_metrics.remaining_months }} remaining months in 2026</div>
                         </div>
                     </div>
-                    <div class="col-md-6">
+
+                    <!-- Card 2: Allowable Daily Safe Pace -->
+                    <div class="col-md-4">
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="text-muted fw-bold text-uppercase small">🏛️ Year-to-Date (YTD) Permit Cap Progress (2026)</span>
+                                <span class="text-muted fw-bold text-uppercase small">⚡ Allowable Daily Safe Pace</span>
+                                {% if eod_metrics.today_pace_diff <= 0 %}
+                                    <span class="badge bg-success-subtle text-success fw-bold border border-success-subtle">🟢 ON TARGET</span>
+                                {% else %}
+                                    <span class="badge bg-warning-subtle text-dark fw-bold border border-warning-subtle">🟡 ELEVATED</span>
+                                {% endif %}
+                            </div>
+                            <div class="fs-4 fw-bold text-primary my-1">{{ "%.1f"|format(eod_metrics.daily_safe_pace) }} <span class="fs-6 text-muted">Tons / day max</span></div>
+                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom small">
+                                <span class="text-muted">Today's Received:</span>
+                                <b>{{ "%.2f"|format(eod_metrics.u35_tons) }} Tons</b>
+                            </div>
+                            <div class="d-flex justify-content-between small text-secondary mt-1">
+                                <span>Pace Difference:</span>
+                                <b class="{% if eod_metrics.today_pace_diff <= 0 %}text-success{% else %}text-danger{% endif %}">
+                                    {% if eod_metrics.today_pace_diff <= 0 %}
+                                        {{ "%.1f"|format(-eod_metrics.today_pace_diff) }} T under daily cap
+                                    {% else %}
+                                        +{{ "%.1f"|format(eod_metrics.today_pace_diff) }} T over daily cap
+                                    {% endif %}
+                                </b>
+                            </div>
+                            <div class="small text-muted mt-1" style="font-size: 0.72rem;">{{ eod_metrics.remaining_operating_days }} operating days remaining in 2026</div>
+                        </div>
+                    </div>
+
+                    <!-- Card 3: Q4 & Annual Permit Cap -->
+                    <div class="col-md-4">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="text-muted fw-bold text-uppercase small">🏛️ Q4 & Annual Permit Cap</span>
                                 <span class="badge bg-primary fw-bold">{{ eod_metrics.ytd_cap_pct }}% of Permit</span>
                             </div>
-                            <div class="progress mb-2" style="height: 10px;">
+                            <div class="fs-4 fw-bold text-dark my-1">{{ "{:,.2f}".format(eod_metrics.ytd_u35_tons) }} <span class="fs-6 text-muted">/ {{ "{:,.0f}".format(eod_metrics.annual_cap) }} T</span></div>
+                            <div class="progress mb-2" style="height: 8px;">
                                 <div class="progress-bar bg-primary" role="progressbar" style="width: {{ eod_metrics.ytd_cap_pct }}%;"></div>
                             </div>
                             <div class="d-flex justify-content-between small text-secondary">
-                                <span>YTD Processed: <b>{{ "{:,.2f}".format(eod_metrics.ytd_u35_tons) }} Tons</b></span>
-                                <span>Permit Cap: <b>{{ "{:,.1f}".format(eod_metrics.annual_cap) }} Tons</b></span>
-                                <span>Remaining Cap: <b class="text-success">{{ "{:,.2f}".format(eod_metrics.ytd_cap_remaining) }} Tons</b></span>
+                                <span>Remaining 2026 Cap:</span>
+                                <b class="text-success">{{ "{:,.2f}".format(eod_metrics.ytd_cap_remaining) }} Tons</b>
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted mt-1" style="font-size: 0.72rem;">
+                                <span>Q4 Burndown:</span>
+                                <b>{{ "{:,.2f}".format(eod_metrics.q4_u35_tons) }} / {{ "{:,.2f}".format(eod_metrics.q4_initial_cap) }} T ({{ eod_metrics.q4_burned_pct }}%)</b>
                             </div>
                         </div>
                     </div>
