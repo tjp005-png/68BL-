@@ -113,6 +113,7 @@
                     <small class="text-light opacity-75">Data Entry Log for Ticketed Loads</small>
                 </div>
                 <div>
+                    <button type="button" class="btn btn-warning fw-bold text-dark me-2 shadow-sm" onclick="openEodEmailModal('{{ selected_date }}')">📧 EOD Summary Email</button>
                     <a href="/" class="btn btn-outline-light me-2 fw-bold">🏠 Hub</a>
                     <a href="/lab/inventory" class="btn btn-outline-light me-2 fw-bold">🧪 Lab Inventory</a>
                     <a href="/reports" class="btn btn-outline-warning text-white fw-bold">📊 Reports</a>
@@ -1102,5 +1103,61 @@
             }
         }
     </script>
+
+    <!-- 📧 EOD SUMMARY EMAIL MODAL -->
+    <div class="modal fade" id="eodEmailModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header text-white" style="background-color: #970000; border-bottom: 4px solid #5a0000;">
+                    <div>
+                        <h5 class="modal-title fw-bold">📧 Daily Operations & LAS Digest Email</h5>
+                        <small class="opacity-75">Preview, Edit Recipients, Copy for Outlook, or Dispatch Email</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3 bg-light">
+                    <!-- Controls Bar -->
+                    <div class="card border-0 shadow-sm p-3 mb-3 bg-white">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-md-2">
+                                <label class="form-label small fw-bold text-muted mb-0">REPORT DATE</label>
+                                <input type="date" id="eodEmailDate" class="form-control form-control-sm border-secondary fw-bold" value="{{ selected_date }}" onchange="loadEodEmailPreview()">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-muted mb-0">RECIPIENTS (SEPARATE BY COMMA OR SEMICOLON)</label>
+                                <input type="text" id="eodEmailRecipients" class="form-control form-control-sm border-secondary" value="pereira.taylor@cleanharbors.com, pruett.jacob@cleanharbors.com">
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-grow-1" onclick="copyEodHtmlForOutlook()">
+                                    📋 Copy for Outlook
+                                </button>
+                                <button type="button" class="btn btn-sm btn-success fw-bold flex-grow-1" id="eodSendBtn" onclick="sendEodEmail()">
+                                    🚀 Send Email Now
+                                </button>
+                            </div>
+                        </div>
+                        <div id="eodEmailAlert" class="alert py-2 px-3 small mt-2 mb-0 d-none"></div>
+                    </div>
+
+                    <!-- Email Subject Preview -->
+                    <div class="p-2 mb-2 bg-white rounded border small">
+                        <strong>Subject:</strong> <span id="eodSubjectPreview" class="text-primary font-monospace">Loading subject...</span>
+                    </div>
+
+                    <!-- Rendered Preview Frame -->
+                    <div class="bg-white rounded border shadow-inner p-2" style="height: 520px; overflow-y: auto;" id="eodEmailPreviewContainer">
+                        <div class="text-center text-muted py-5">
+                            <div class="spinner-border text-primary mb-2" role="status"></div>
+                            <div>Rendering Operations & LAS Email Preview...</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white border-0 py-2">
+                    <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </body>
 </html>

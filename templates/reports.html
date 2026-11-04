@@ -122,6 +122,7 @@
                 </form>
                 
                 <div class="d-flex align-items-center">
+                    <button type="button" class="btn btn-danger fw-bold shadow-sm me-2" onclick="openEodEmailModal('{{ selected_date }}')">📧 EOD Summary Email</button>
                     <a href="/voc_audit?date={{ selected_date }}" class="btn btn-outline-info text-dark fw-bold shadow-sm me-2">🔍 VOC Audit</a>
                     <a href="/export?date={{ selected_date }}" class="btn btn-outline-success fw-bold shadow-sm me-2">📥 Export Excel</a>
                     <a href="/export_daily_styled_excel?date={{ selected_date }}" class="btn btn-outline-danger fw-bold shadow-sm me-2">📊 Save Styled Excel Report</a>
@@ -158,31 +159,148 @@
             </div>
         </div>
 
-        <div class="card shadow-sm mb-4 screen-card">
-    <div class="card-header text-white" style="background-color: #00126b;">
-        <h4 class="mb-0 fw-bold">Performance Summary</h4>
-    </div>
-    <div class="card-body bg-white text-center">
-        <div class="row">
-            <div class="col-3 border-end">
-                <h6 class="text-muted fw-bold text-uppercase">Scheduled Loads</h6>
-                <h2 class="fw-bold text-primary">{{ grand_totals.grand_scheduled }}</h2>
+        <!-- 📊 EXECUTIVE KPI DASHBOARD (3 COMPACT ROWS) -->
+        <div class="card shadow-sm mb-4 screen-card border-0">
+            <div class="card-header text-white d-flex justify-content-between align-items-center" style="background-color: #00126b;">
+                <h5 class="mb-0 fw-bold">📊 Daily Yellow Ticket Operations & Historical Compliance Dashboard</h5>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-light text-dark fw-bold">{{ selected_date }}</span>
+                    <button type="button" class="btn btn-sm btn-outline-light fw-bold py-0 px-2" style="font-size: 0.78rem;" onclick="openEodEmailModal('{{ selected_date }}')">
+                        📧 Send EOD Digest
+                    </button>
+                </div>
             </div>
-            <div class="col-3 border-end">
-                <h6 class="text-muted fw-bold text-uppercase">Total Trucks Received</h6>
-                <h2 class="fw-bold text-success">{{ grand_totals.grand_trucks }}</h2>
-            </div>
-            <div class="col-3 border-end">
-                <h6 class="text-muted fw-bold text-uppercase">Unit 35 Tonnage</h6>
-                <h2 class="fw-bold text-dark">{{ "%.2f"|format(grand_totals.grand_tons) }} <span class="fs-6 text-muted">tons</span></h2>
-            </div>
-            <div class="col-3">
-                <h6 class="text-muted fw-bold text-uppercase">Unit 35 Avg VOC</h6>
-                <h2 class="fw-bold text-danger">{{ "%.2f"|format(grand_totals.grand_avg_voc_ppm) }} <span class="fs-6 text-muted">ppm</span></h2>
+            <div class="card-body bg-light p-3">
+                <!-- ROW 1: Daily Multi-Unit Operations & Volume -->
+                <div class="row g-2 mb-2">
+                    <div class="col-md-3">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white text-center">
+                            <div class="text-muted fw-bold text-uppercase small">Total Site Fulfillment</div>
+                            <div class="fs-4 fw-bold text-success my-1">
+                                {{ eod_metrics.total_received_loads }} <span class="fs-6 text-muted">/ {{ eod_metrics.total_scheduled_loads }} sched</span>
+                            </div>
+                            <div class="small text-secondary fw-bold">
+                                {{ "%.2f"|format(eod_metrics.total_site_tons) }} Site Tons
+                                {% if eod_metrics.void_count > 0 %}
+                                    <span class="badge bg-secondary ms-1">{{ eod_metrics.void_count }} Voids</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white text-center">
+                            <div class="text-muted fw-bold text-uppercase small">Unit 35 Landfill</div>
+                            <div class="fs-4 fw-bold text-primary my-1">
+                                {{ "%.2f"|format(eod_metrics.u35_tons) }} <span class="fs-6 text-muted">tons</span>
+                            </div>
+                            <div class="small text-secondary fw-bold">{{ eod_metrics.u35_loads }} Loads Processed</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white text-center">
+                            <div class="text-muted fw-bold text-uppercase small">Unit 31 Pond Liquids</div>
+                            <div class="fs-4 fw-bold text-info my-1">
+                                {{ "{:,.0f}".format(eod_metrics.u31_gallons) }} <span class="fs-6 text-muted">gal</span>
+                            </div>
+                            <div class="small text-secondary fw-bold">{{ "%.2f"|format(eod_metrics.u31_tons) }} Tons &bull; {{ eod_metrics.u31_loads }} loads (Avg SG {{ eod_metrics.u31_avg_sg }})</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white text-center">
+                            <div class="text-muted fw-bold text-uppercase small">STU / Treatment Bays</div>
+                            <div class="fs-4 fw-bold text-dark my-1">
+                                {{ "%.2f"|format(eod_metrics.stu_tons) }} <span class="fs-6 text-muted">tons</span>
+                            </div>
+                            <div class="small text-secondary fw-bold">{{ eod_metrics.stu_loads }} Loads Processed</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ROW 2: VOC Compliance & Top Drivers -->
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="text-muted fw-bold text-uppercase small">Unit 35 Weighted Avg VOC</span>
+                                <span class="badge bg-danger-subtle text-danger fw-bold border border-danger-subtle">Permit Monitor</span>
+                            </div>
+                            <div class="fs-3 fw-bold text-danger my-1">{{ "%.2f"|format(eod_metrics.u35_weighted_voc_ppm) }} <span class="fs-6 text-muted">ppm</span></div>
+                            <div class="small text-muted">Weighted by ticket tonnage: &sum;(Tons &times; VOC) / &sum;Tons</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white">
+                            <div class="text-muted fw-bold text-uppercase small mb-1">VOC vs. Non-VOC Split (Unit 35)</div>
+                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                                <span class="text-danger fw-bold">VOC (&gt;0 ppm):</span>
+                                <span class="fw-bold">{{ "%.2f"|format(eod_metrics.u35_voc_tons) }} tons <span class="text-muted small">({{ eod_metrics.u35_voc_loads }} loads)</span></span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center py-1">
+                                <span class="text-success fw-bold">Non-VOC (0 ppm):</span>
+                                <span class="fw-bold">{{ "%.2f"|format(eod_metrics.u35_non_voc_tons) }} tons <span class="text-muted small">({{ eod_metrics.u35_non_voc_loads }} loads)</span></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="text-muted fw-bold text-uppercase small">Top VOC Drivers Today</span>
+                                <span class="badge bg-secondary-subtle text-secondary small">{{ eod_metrics.top_voc_drivers|length }} drivers</span>
+                            </div>
+                            <div class="overflow-auto" style="max-height: 75px;">
+                                {% if eod_metrics.top_voc_drivers %}
+                                    <div class="d-flex flex-wrap gap-1">
+                                        {% for d in eod_metrics.top_voc_drivers[:5] %}
+                                            <span class="badge bg-light text-dark border p-1" style="font-size: 0.72rem; cursor: pointer;" onclick="openProfileHistoryModal('{{ d.profile_number }}')" title="Click for Profile History & Specs">
+                                                <b class="text-primary">{{ d.profile_number }}</b>: {{ d.share_pct }}% ({{ d.avg_voc_ppm }} ppm)
+                                            </span>
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    <span class="text-success small fw-bold">No VOC (>0 ppm) profiles today</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ROW 3: Historical Tonnage Limit & Cap Space Progress (MTD & YTD) -->
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="text-muted fw-bold text-uppercase small">📅 Month-to-Date (MTD) Unit 35 vs. Budget</span>
+                                <span class="badge {% if eod_metrics.mtd_pct > 100 %}bg-danger{% else %}bg-success{% endif %} fw-bold">{{ eod_metrics.mtd_pct }}%</span>
+                            </div>
+                            <div class="progress mb-2" style="height: 10px;">
+                                <div class="progress-bar {% if eod_metrics.mtd_pct > 100 %}bg-danger{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ [eod_metrics.mtd_pct, 100]|min }}%;"></div>
+                            </div>
+                            <div class="d-flex justify-content-between small text-secondary">
+                                <span>Actual: <b>{{ "%.2f"|format(eod_metrics.mtd_u35_tons) }} Tons</b></span>
+                                <span>Budget: <b>{{ "%.2f"|format(eod_metrics.monthly_budget) }} Tons</b></span>
+                                <span>Remaining: <b class="{% if eod_metrics.mtd_remaining < 0 %}text-danger{% else %}text-success{% endif %}">{{ "%.2f"|format(eod_metrics.mtd_remaining) }} Tons</b></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card h-100 border-0 shadow-sm p-3 bg-white">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="text-muted fw-bold text-uppercase small">🏛️ Year-to-Date (YTD) Permit Cap Progress (2026)</span>
+                                <span class="badge bg-primary fw-bold">{{ eod_metrics.ytd_cap_pct }}% of Permit</span>
+                            </div>
+                            <div class="progress mb-2" style="height: 10px;">
+                                <div class="progress-bar bg-primary" role="progressbar" style="width: {{ eod_metrics.ytd_cap_pct }}%;"></div>
+                            </div>
+                            <div class="d-flex justify-content-between small text-secondary">
+                                <span>YTD Processed: <b>{{ "{:,.2f}".format(eod_metrics.ytd_u35_tons) }} Tons</b></span>
+                                <span>Permit Cap: <b>{{ "{:,.1f}".format(eod_metrics.annual_cap) }} Tons</b></span>
+                                <span>Remaining Cap: <b class="text-success">{{ "{:,.2f}".format(eod_metrics.ytd_cap_remaining) }} Tons</b></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
-    </div>
-</div>
 
         <!-- 🗂️ REPORTS NAVIGATION TABS -->
         <ul class="nav nav-pills nav-justified mb-4 no-pdf d-print-none" id="reportsTab" role="tablist" style="border: 1px solid #dee2e6; padding: 5px; border-radius: 50px; background-color: #f8f9fa;">
@@ -208,12 +326,14 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead style="background-color: #f8f9fa;">
                         <tr>
-                            <th class="ps-4">Profile Number</th>
+                            <th class="ps-3">Profile Number</th>
+                            <th>Generator</th>
                             <th class="text-center">Scheduled</th>
                             <th class="text-center">Actual Received</th>
                             <th class="text-center">Variance (+/-)</th>
                             <th class="text-end">Tonnage Processed</th>
-                            <th class="text-end pe-4">Est. VOC (ppm)</th>
+                            <th class="text-end">Est. VOC (ppm)</th>
+                            <th class="text-center pe-3">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="bg-white">
@@ -241,6 +361,7 @@
                                 {% endif %}
                                 {{ prof }}
                             </td>
+                            <td class="text-truncate text-muted small" style="max-width: 170px;" title="{{ row.generator }}">{{ row.generator }}</td>
                             <td class="text-center text-muted fw-bold">{{ row.scheduled }}</td>
                             <td class="text-center fw-bold">{{ row.total_trucks }}</td>
                             <td class="text-center fw-bold">
@@ -253,12 +374,17 @@
                                 {% endif %}
                             </td>
                             <td class="text-end fw-bold">{{ "%.2f"|format(row.total_tons) }} tons</td>
-                            <td class="text-end text-muted pe-4">{{ "%.2f"|format(row.avg_voc_ppm) }}</td>
+                            <td class="text-end text-muted">{{ "%.2f"|format(row.avg_voc_ppm) }}</td>
+                            <td class="text-center pe-3" onclick="event.stopPropagation();">
+                                <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2" style="font-size: 0.75rem;" onclick="openProfileHistoryModal('{{ prof }}')">
+                                    📜 History
+                                </button>
+                            </td>
                         </tr>
 
                         {% if trucks|length > 0 %}
                         <tr id="collapse-{{ loop.index }}" class="collapse bg-light d-print-none">
-                            <td colspan="6" class="p-0 border-0">
+                            <td colspan="8" class="p-0 border-0">
                                 <div class="p-3 ps-5 shadow-inner" style="border-left: 5px solid #00126b;">
                                     <table class="table table-sm table-hover align-middle bg-white border shadow-sm mb-0">
                                         <thead style="background-color: #e9ecef; font-size: 0.85rem;">
@@ -316,7 +442,12 @@
                                                 <td class="text-truncate text-muted" style="max-width: 200px;" title="{{ truck.generator }}">{{ truck.generator }}</td>
                                                 <td>{{ "{:,.0f}".format(truck.gross_weight) if truck.gross_weight else '-' }}</td>
                                                 <td>{{ "{:,.0f}".format(truck.exit_weight) if truck.exit_weight else '-' }}</td>
-                                                <td class="fw-bold text-dark">{{ "%.2f"|format(truck.net_weight) if truck.net_weight else '-' }}</td>
+                                                <td class="fw-bold text-dark">
+                                                    {{ "%.2f"|format(truck.net_weight) if truck.net_weight else '-' }}
+                                                    {% if truck.gallons %}
+                                                        <br><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.72rem;">{{ "{:,.0f}".format(truck.gallons) }} gal</span>
+                                                    {% endif %}
+                                                </td>
                                                 <td>
                                                     {% if truck.test_status == 'COMPLETED' %}
                                                         <span class="badge bg-success">COMPLETED</span>
@@ -438,6 +569,9 @@
                                             ---
                                         {% else %}
                                             {{ "%.2f"|format(net_tons) if net_tons else '0.00' }} tons
+                                            {% if truck.gallons %}
+                                                <br><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.72rem;">{{ "{:,.0f}".format(truck.gallons) }} gal</span>
+                                            {% endif %}
                                         {% endif %}
                                     </td>
                                     <td class="text-center">
@@ -474,24 +608,40 @@
             <!-- Tab 3 Pane: Visual Insights -->
             <div class="tab-pane fade" id="charts-tab-pane" role="tabpanel" aria-labelledby="charts-tab">
                 <div class="row g-4 mb-5">
-                    <!-- Chart 1: Scale & Lab Efficiency -->
+                    <!-- Chart 1: Historical Tonnage & VOC Over Time -->
                     <div class="col-md-12">
                         <div class="card shadow-sm border-0">
-                            <div class="card-header bg-white py-3">
-                                <h6 class="mb-0 fw-bold text-uppercase text-muted">⏱️ Scale & Lab Efficiency (Arrivals vs Turnaround Time)</h6>
+                            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                                <h6 class="mb-0 fw-bold text-uppercase text-muted">📈 Historical Tonnage & VOC Over Time (Trailing Active Days)</h6>
+                                <span class="badge bg-light text-dark border">Stacked Tons (Unit 35 / 31 / STU) &bull; VOC ppm Line</span>
                             </div>
                             <div class="card-body">
-                                <div style="position: relative; height: 350px;">
-                                    <canvas id="chartEfficiency"></canvas>
+                                <div style="position: relative; height: 380px;">
+                                    <canvas id="chartHistoricalTrend"></canvas>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <!-- Chart 2: Top Generators -->
+
+                    <!-- Chart 2: Top VOC Drivers Today -->
                     <div class="col-md-6">
                         <div class="card shadow-sm border-0">
                             <div class="card-header bg-white py-3">
-                                <h6 class="mb-0 fw-bold text-uppercase text-muted">🏢 Top Generators by Volume</h6>
+                                <h6 class="mb-0 fw-bold text-uppercase text-muted">🧪 Top VOC Drivers Today (Tons &times; VOC ppm Product)</h6>
+                            </div>
+                            <div class="card-body">
+                                <div style="position: relative; height: 350px;">
+                                    <canvas id="chartVocDrivers"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chart 3: Top Generators -->
+                    <div class="col-md-6">
+                        <div class="card shadow-sm border-0">
+                            <div class="card-header bg-white py-3">
+                                <h6 class="mb-0 fw-bold text-uppercase text-muted">🏢 Top Generators by Tonnage</h6>
                             </div>
                             <div class="card-body">
                                 <div style="position: relative; height: 350px;">
@@ -500,14 +650,15 @@
                             </div>
                         </div>
                     </div>
-                    <!-- Chart 3: WMU Utilization -->
-                    <div class="col-md-6">
+
+                    <!-- Chart 4: Multi-Unit Tonnage Breakdown -->
+                    <div class="col-md-12">
                         <div class="card shadow-sm border-0">
                             <div class="card-header bg-white py-3">
-                                <h6 class="mb-0 fw-bold text-uppercase text-muted">🚜 WMU Cell Utilization</h6>
+                                <h6 class="mb-0 fw-bold text-uppercase text-muted">🚜 Daily Multi-Unit Tonnage Distribution</h6>
                             </div>
                             <div class="card-body">
-                                <div style="position: relative; height: 350px;">
+                                <div style="position: relative; height: 300px;">
                                     <canvas id="chartWmu"></canvas>
                                 </div>
                             </div>
@@ -1051,31 +1202,54 @@
                 genData.push(generatorVolumes[g]);
             });
 
-            // 1. Efficiency Chart (Dual Axis)
-            const ctx1 = document.getElementById('chartEfficiency').getContext('2d');
-            charts.efficiency = new Chart(ctx1, {
-                type: 'bar',
+            // 1. Historical Trend Chart (Dual Axis: Stacked Tons on Left + VOC ppm on Right)
+            const histData = {{ (eod_metrics.historical_trend or []) | tojson }};
+            const histLabels = histData.map(d => d.date ? d.date.substring(5) : '');
+            const histU35 = histData.map(d => d.u35_tons || 0);
+            const histU31 = histData.map(d => d.u31_tons || 0);
+            const histStu = histData.map(d => d.stu_tons || 0);
+            const histVoc = histData.map(d => d.voc_ppm || 0);
+
+            const ctx1 = document.getElementById('chartHistoricalTrend').getContext('2d');
+            charts.historicalTrend = new Chart(ctx1, {
                 data: {
-                    labels: hourlyLabels,
+                    labels: histLabels,
                     datasets: [
                         {
                             type: 'line',
-                            label: 'Avg Turnaround (Minutes)',
-                            data: hourlyTurnaround,
+                            label: 'Weighted VOC (ppm)',
+                            data: histVoc,
                             borderColor: '#dc3545',
                             backgroundColor: '#dc3545',
-                            borderWidth: 3,
-                            tension: 0.3,
+                            borderWidth: 2,
+                            tension: 0.25,
                             yAxisID: 'y1'
                         },
                         {
                             type: 'bar',
-                            label: 'Trucks Arrived',
-                            data: hourlyArrivals,
-                            backgroundColor: 'rgba(0, 18, 107, 0.7)',
-                            borderColor: '#00126b',
-                            borderWidth: 1,
-                            borderRadius: 4,
+                            label: 'Unit 35 Landfill (Tons)',
+                            data: histU35,
+                            backgroundColor: '#00126b',
+                            borderRadius: 2,
+                            stack: 'tonnage',
+                            yAxisID: 'y'
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Unit 31 Pond (Tons)',
+                            data: histU31,
+                            backgroundColor: '#0d6efd',
+                            borderRadius: 2,
+                            stack: 'tonnage',
+                            yAxisID: 'y'
+                        },
+                        {
+                            type: 'bar',
+                            label: 'STU / Bays (Tons)',
+                            data: histStu,
+                            backgroundColor: '#6f42c1',
+                            borderRadius: 2,
+                            stack: 'tonnage',
                             yAxisID: 'y'
                         }
                     ]
@@ -1083,19 +1257,48 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
                     scales: {
+                        x: { stacked: true },
                         y: { 
                             beginAtZero: true, 
                             position: 'left',
-                            title: { display: true, text: 'Trucks' }
+                            stacked: true,
+                            title: { display: true, text: 'Tonnage Processed (Tons)' }
                         },
                         y1: {
-                            beginAtZero: true,
+                            beginAtZero: true, 
                             position: 'right',
                             grid: { drawOnChartArea: false },
-                            title: { display: true, text: 'Wait Time (Mins)' }
+                            title: { display: true, text: 'Weighted VOC (ppm)' }
                         }
                     }
+                }
+            });
+
+            // 1B. Top VOC Drivers Horizontal Bar Chart
+            const topDrivers = {{ (eod_metrics.top_voc_drivers or []) | tojson }};
+            const driverLabels = topDrivers.slice(0, 8).map(d => d.profile_number + ' (' + d.share_pct + '%)');
+            const driverData = topDrivers.slice(0, 8).map(d => d.voc_weight_product);
+            const ctxDrivers = document.getElementById('chartVocDrivers').getContext('2d');
+            charts.vocDrivers = new Chart(ctxDrivers, {
+                type: 'bar',
+                data: {
+                    labels: driverLabels,
+                    datasets: [{
+                        label: 'VOC Product (Tons x VOC ppm)',
+                        data: driverData,
+                        backgroundColor: 'rgba(220, 53, 69, 0.8)',
+                        borderColor: '#dc3545',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } }
                 }
             });
 
@@ -1123,14 +1326,17 @@
             });
 
             // 3. WMU Chart
+            const u35T = {{ eod_metrics.u35_tons }};
+            const u31T = {{ eod_metrics.u31_tons }};
+            const stuT = {{ eod_metrics.stu_tons }};
             const ctx3 = document.getElementById('chartWmu').getContext('2d');
             charts.wmu = new Chart(ctx3, {
                 type: 'doughnut',
                 data: {
-                    labels: ['Unit 35 (Landfill)', 'Unit 31 (Pond)'],
+                    labels: ['Unit 35 (Landfill)', 'Unit 31 (Pond)', 'STU / Bays'],
                     datasets: [{
-                        data: [wmu35Tons, wmu31Tons],
-                        backgroundColor: ['#00126b', '#ffc107'],
+                        data: [u35T, u31T, stuT],
+                        backgroundColor: ['#00126b', '#0d6efd', '#6f42c1'],
                         borderWidth: 1
                     }]
                 },
@@ -1214,5 +1420,168 @@
             });
         }
     </script>
+
+    <!-- 📜 PROFILE HISTORY & SPECS MODAL -->
+    <div class="modal fade d-print-none" id="profileHistoryModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header text-white" style="background-color: #00126b;">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="phmTitle">📜 Profile History & Specifications</h5>
+                        <small class="opacity-75" id="phmSubtitle">Loading profile intelligence...</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 bg-light">
+                    <!-- Profile Header / Specs Card -->
+                    <div class="card border-0 shadow-sm p-3 mb-3 bg-white">
+                        <div class="row g-3" id="phmSpecsContainer">
+                            <div class="col-md-3">
+                                <div class="text-muted small fw-bold">PROFILE #</div>
+                                <div class="fs-5 fw-bold text-primary" id="phmProfNum">---</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-muted small fw-bold">GENERATOR</div>
+                                <div class="fw-bold text-truncate" id="phmGenerator" title="---">---</div>
+                            </div>
+                            <div class="col-md-2">
+                                <div class="text-muted small fw-bold">WIN CODE</div>
+                                <div class="fw-bold" id="phmWinCode">---</div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="text-muted small fw-bold">STATUS & EXPIRATION</div>
+                                <div><span class="badge bg-success" id="phmStatus">ACTIVE</span> &nbsp; <span class="small text-muted" id="phmExpDate">Exp: ---</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Lifetime / Historical KPI Cards -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-2 col-4">
+                            <div class="card border-0 shadow-sm p-2 bg-white text-center">
+                                <div class="text-muted small fw-bold">TOTAL LOADS</div>
+                                <div class="fs-4 fw-bold text-primary my-1" id="phmTotalLoads">0</div>
+                                <div class="small text-muted" id="phmDrumVsBulk">0 Bulk / 0 Drum</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-4">
+                            <div class="card border-0 shadow-sm p-2 bg-white text-center">
+                                <div class="text-muted small fw-bold">CUMULATIVE TONS</div>
+                                <div class="fs-4 fw-bold text-dark my-1" id="phmTotalTons">0.00</div>
+                                <div class="small text-muted" id="phmAvgTonsPerLoad">0.00 T/load</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-4">
+                            <div class="card border-0 shadow-sm p-2 bg-white text-center">
+                                <div class="text-muted small fw-bold">AVG VOC</div>
+                                <div class="fs-4 fw-bold text-danger my-1" id="phmAvgVoc">0.0</div>
+                                <div class="small text-muted">ppm</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-6">
+                            <div class="card border-0 shadow-sm p-2 bg-white text-center">
+                                <div class="text-muted small fw-bold">MAX VOC</div>
+                                <div class="fs-4 fw-bold text-danger my-1" id="phmMaxVoc">0.0</div>
+                                <div class="small text-muted">ppm recorded</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <div class="card border-0 shadow-sm p-2 bg-white text-center">
+                                <div class="text-muted small fw-bold">LAST RECEIVED</div>
+                                <div class="fs-5 fw-bold text-success my-1" id="phmLastReceived">---</div>
+                                <div class="small text-muted" id="phmLastLoadDays">---</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Shipments Table -->
+                    <div class="card border-0 shadow-sm bg-white">
+                        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold text-uppercase text-muted">📜 All Historical Shipments (Bulk & Drum)</h6>
+                            <span class="badge bg-primary rounded-pill" id="phmShipmentsBadge">0 records</span>
+                        </div>
+                        <div class="table-responsive" style="max-height: 350px;">
+                            <table class="table table-sm table-hover align-middle mb-0" id="phmTable">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th class="ps-3">Date</th>
+                                        <th>Ticket / Job #</th>
+                                        <th>Manifest #</th>
+                                        <th>Source / Type</th>
+                                        <th class="text-end">Weight (lbs)</th>
+                                        <th class="text-end">Tons</th>
+                                        <th class="text-center">pH</th>
+                                        <th class="text-end pe-3">VOC (ppm)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="phmTableBody">
+                                    <tr><td colspan="8" class="text-center text-muted py-4">Loading shipment logs...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white border-0 py-2">
+                    <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 📧 EOD SUMMARY EMAIL MODAL -->
+    <div class="modal fade d-print-none" id="eodEmailModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header text-white" style="background-color: #970000; border-bottom: 4px solid #5a0000;">
+                    <div>
+                        <h5 class="modal-title fw-bold">📧 Daily Operations & LAS Digest Email</h5>
+                        <small class="opacity-75">Preview, Edit Recipients, Copy for Outlook, or Dispatch Email</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3 bg-light">
+                    <!-- Controls Bar -->
+                    <div class="card border-0 shadow-sm p-3 mb-3 bg-white">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-md-2">
+                                <label class="form-label small fw-bold text-muted mb-0">REPORT DATE</label>
+                                <input type="date" id="eodEmailDate" class="form-control form-control-sm border-secondary fw-bold" value="{{ selected_date }}" onchange="loadEodEmailPreview()">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-muted mb-0">RECIPIENTS (SEPARATE BY COMMA OR SEMICOLON)</label>
+                                <input type="text" id="eodEmailRecipients" class="form-control form-control-sm border-secondary" value="pereira.taylor@cleanharbors.com, pruett.jacob@cleanharbors.com">
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-grow-1" onclick="copyEodHtmlForOutlook()">
+                                    📋 Copy for Outlook
+                                </button>
+                                <button type="button" class="btn btn-sm btn-success fw-bold flex-grow-1" id="eodSendBtn" onclick="sendEodEmail()">
+                                    🚀 Send Email Now
+                                </button>
+                            </div>
+                        </div>
+                        <div id="eodEmailAlert" class="alert py-2 px-3 small mt-2 mb-0 d-none"></div>
+                    </div>
+
+                    <!-- Email Subject Preview -->
+                    <div class="p-2 mb-2 bg-white rounded border small">
+                        <strong>Subject:</strong> <span id="eodSubjectPreview" class="text-primary font-monospace">Loading subject...</span>
+                    </div>
+
+                    <!-- Rendered Preview Frame -->
+                    <div class="bg-white rounded border shadow-inner p-2" style="height: 520px; overflow-y: auto;" id="eodEmailPreviewContainer">
+                        <div class="text-center text-muted py-5">
+                            <div class="spinner-border text-primary mb-2" role="status"></div>
+                            <div>Rendering Operations & LAS Email Preview...</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white border-0 py-2">
+                    <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </body>
 </html>

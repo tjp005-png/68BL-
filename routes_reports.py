@@ -6,6 +6,8 @@ from io import BytesIO
 import pandas as pd
 from collections import defaultdict
 from database import get_db_connection
+from email_utils import compute_daily_eod_metrics, build_eod_digest_html, generate_and_send_las_digest, DEFAULT_RECIPIENT
+
 
 
 reports_bp = Blueprint('reports_bp', __name__)
@@ -242,8 +244,19 @@ def reports():
     selected_date = request.args.get('date', today_str)
     
     with closing(get_db_connection()) as conn:
-        all_profiles = conn.execute('SELECT profile_number, voc_percentage FROM profiles').fetchall()
-        voc_dict = {str(p['profile_number'] or '').strip().upper(): p['voc_percentage'] for p in all_profiles}
+        all_profiles = conn.execute('SELECT profile_number, voc_percentage, generator, win_code FROM profiles').fetchall()
+        voc_dict = {}
+        profile_gen_map = {}
+        profile_win_map = {}
+        for p in all_profiles:
+            pk = str(p['profile_number'] or '').strip().upper()
+            if pk.endswith('.0') and pk[:-2].isdigit():
+                pk = pk[:-2]
+            voc_dict[pk] = p['voc_percentage']
+            profile_gen_map[pk] = p['generator'] or '---'
+            profile_win_map[pk] = p['win_code'] or '---'
+            
+        eod_metrics = compute_daily_eod_metrics(conn, selected_date)
         
         sched_data = conn.execute("SELECT profile_number, SUM(load_count) as sched_loads FROM daily_schedule WHERE schedule_date = ? GROUP BY profile_number", (selected_date,)).fetchall()
         schedule_dict = {}
@@ -286,8 +299,22 @@ def reports():
             # Ensure net_weight is always in Tons
             if net_val > 500:
                 t['net_weight'] = net_val / 2000.0
+                lbs_val = net_val
             elif net_val == 0 and gross > 0:
                 t['net_weight'] = (gross - tare) / 2000.0
+                lbs_val = gross - tare
+            else:
+                lbs_val = net_val * 2000.0
+
+            wmu = str(t.get('cell_location') or '').strip().upper()
+            win = str(t.get('win_code') or '').strip().upper()
+            is_u31 = ('31' in wmu) or wmu.startswith('U31') or (win in ('CBPS', 'CNOS'))
+            if is_u31:
+                sg = float(t.get('specific_gravity') or 1.0) if t.get('specific_gravity') is not None else 1.0
+                if sg <= 0: sg = 1.0
+                t['gallons'] = round(lbs_val / (sg * 8.33), 1)
+            else:
+                t['gallons'] = None
                 
             truck_logs.append(t)
         
@@ -352,6 +379,8 @@ def reports():
         
         master_report.append({
             'profile_number': prof, 
+            'generator': profile_gen_map.get(prof, '---'),
+            'win_code': profile_win_map.get(prof, '---'),
             'total_trucks': actual_cnt, 
             'total_tons': unit_35_tons, 
             'avg_voc_ppm': safe_voc, 
@@ -376,6 +405,8 @@ def reports():
 
             master_report.append({
                 'profile_number': prof,
+                'generator': profile_gen_map.get(prof, '---'),
+                'win_code': profile_win_map.get(prof, '---'),
                 'total_trucks': voc_cnt,
                 'total_tons': 0.0,
                 'avg_voc_ppm': safe_voc,
@@ -393,6 +424,8 @@ def reports():
                 
             master_report.append({
                 'profile_number': prof, 
+                'generator': profile_gen_map.get(prof, '---'),
+                'win_code': profile_win_map.get(prof, '---'),
                 'total_trucks': 0, 
                 'total_tons': 0.0, 
                 'avg_voc_ppm': safe_voc, 
@@ -489,7 +522,8 @@ def reports():
                            selected_date=selected_date, 
                            today_str=today_str, 
                            trucks_by_profile=trucks_by_profile, 
-                           all_trucks=filled_trucks)
+                           all_trucks=filled_trucks,
+                           eod_metrics=eod_metrics)
 
 
 @reports_bp.route('/compliance')
@@ -999,3 +1033,31 @@ def export_profile_variance():
         as_attachment=True,
         download_name=filename
     )
+
+
+@reports_bp.route('/api/eod_digest/preview')
+def api_eod_digest_preview():
+    target_date = request.args.get('date', date.today().isoformat())
+    subject, html_body, metrics = build_eod_digest_html(target_date)
+    return jsonify({
+        'success': True,
+        'date': target_date,
+        'subject': subject,
+        'html': html_body,
+        'default_recipients': DEFAULT_RECIPIENT,
+        'metrics': metrics
+    })
+
+
+@reports_bp.route('/api/eod_digest/send', methods=['POST'])
+def api_eod_digest_send():
+    data = request.get_json(silent=True) or request.form.to_dict()
+    target_date = data.get('date') or date.today().isoformat()
+    recipient = data.get('recipient') or DEFAULT_RECIPIENT
+    sent = generate_and_send_las_digest(target_date=target_date, recipient=recipient)
+    return jsonify({
+        'success': bool(sent),
+        'message': 'EOD Operations & LAS Digest email dispatched successfully!' if sent else 'Email logged to local fallback log (email_alerts.log)',
+        'recipient': recipient,
+        'date': target_date
+    })
