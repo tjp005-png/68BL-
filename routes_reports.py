@@ -1061,3 +1061,81 @@ def api_eod_digest_send():
         'recipient': recipient,
         'date': target_date
     })
+
+
+@reports_bp.route('/api/reports/live_metrics', methods=['GET'])
+def api_live_metrics():
+    target_date = request.args.get('date', date.today().isoformat())
+    inc_sat_param = request.args.get('include_saturdays')
+    inc_sat = None
+    if inc_sat_param is not None and str(inc_sat_param).strip() != '':
+        inc_sat = str(inc_sat_param).lower() in ('1', 'true', 'yes')
+
+    with closing(get_db_connection()) as conn:
+        metrics = compute_daily_eod_metrics(conn, target_date, include_saturdays=inc_sat)
+
+    return jsonify({
+        'success': True,
+        'date': target_date,
+        'metrics': metrics
+    })
+
+
+@reports_bp.route('/api/reports/cap_config', methods=['POST'])
+def api_cap_config():
+    data = request.get_json(silent=True) or request.form.to_dict()
+    target_date = data.get('date', date.today().isoformat())
+
+    with closing(get_db_connection()) as conn:
+        # Check current config values
+        cur_annual = 352100.0
+        cur_q1_q3 = 298962.68
+        for row in conn.execute("SELECT config_key, config_val FROM tonnage_q4_config").fetchall():
+            if row['config_key'] == 'annual_cap': cur_annual = float(row['config_val'])
+            elif row['config_key'] == 'q1_q3_actual': cur_q1_q3 = float(row['config_val'])
+
+        annual_cap = data.get('annual_cap')
+        if annual_cap is not None and str(annual_cap).strip() != '':
+            try:
+                cur_annual = float(annual_cap)
+                conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('annual_cap', ?, 'Unit 35 Annual Permit Cap')", (cur_annual,))
+            except (ValueError, TypeError):
+                pass
+
+        q1_q3_actual = data.get('q1_q3_actual')
+        if q1_q3_actual is not None and str(q1_q3_actual).strip() != '':
+            try:
+                cur_q1_q3 = float(q1_q3_actual)
+                conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('q1_q3_actual', ?, 'Total processed Unit 35 Q1-Q3')", (cur_q1_q3,))
+            except (ValueError, TypeError):
+                pass
+
+        # Update q4_initial_cap_space
+        q4_cap_space = round(cur_annual - cur_q1_q3, 2)
+        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('q4_initial_cap_space', ?, 'Remaining Q4 Cap Space')", (q4_cap_space,))
+
+        # Update include_saturdays if provided
+        inc_sat = data.get('include_saturdays')
+        if inc_sat is not None:
+            inc_val = 1.0 if str(inc_sat).lower() in ('1', 'true', 'yes') else 0.0
+            conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('include_saturdays', ?, 'Whether 6-day Mon-Sat workweek is active (1) or 5-day Mon-Fri (0)')", (inc_val,))
+
+        conn.commit()
+
+        # Recompute metrics
+        metrics = compute_daily_eod_metrics(conn, target_date)
+
+    # Emit socketio truck_update
+    try:
+        from shared_state import socketio
+        if socketio:
+            socketio.emit('truck_update', {'date': target_date, 'action': 'cap_config_updated'})
+    except Exception as sock_err:
+        print(f"Warning emitting socket update for cap_config: {sock_err}")
+
+    return jsonify({
+        'success': True,
+        'message': 'Permit cap and schedule configuration updated successfully.',
+        'date': target_date,
+        'metrics': metrics
+    })

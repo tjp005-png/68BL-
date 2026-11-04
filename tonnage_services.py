@@ -91,8 +91,10 @@ def init_tonnage_budget_tables(conn=None):
             cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('annual_cap', 352100.0, 'Unit 35 2026 Annual Permit Cap')")
             cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q1_q3_actual', 298962.68, 'Total processed Unit 35 Q1-Q3')")
             cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q4_initial_cap_space', 53137.32, 'Remaining Q4 Cap Space (352100 - 298962.68)')")
+            cursor.execute("INSERT OR IGNORE INTO tonnage_q4_config VALUES ('include_saturdays', 0.0, 'Whether 6-day Mon-Sat workweek is active (1) or 5-day Mon-Fri (0)')")
             _seed_from_excel_or_defaults(cursor)
 
+        cursor.execute("INSERT OR IGNORE INTO tonnage_q4_config VALUES ('include_saturdays', 0.0, 'Whether 6-day Mon-Sat workweek is active (1) or 5-day Mon-Fri (0)')")
         conn.commit()
     finally:
         if should_close:

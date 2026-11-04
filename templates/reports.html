@@ -172,18 +172,20 @@
             </div>
             <div class="card-body bg-light p-3">
                 <!-- ROW 1: Daily Multi-Unit Operations & Volume -->
+                <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+                    <span class="text-muted fw-bold text-uppercase small" style="font-size: 0.75rem; letter-spacing: 0.5px;">Operational Tonnage & Multi-Unit Volumes</span>
+                    <span id="kpiFilterBadge" class="badge bg-warning text-dark px-2 py-1" style="display: none; font-size: 0.75rem;"></span>
+                </div>
                 <div class="row g-2 mb-2">
                     <div class="col-md-3">
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white text-center">
                             <div class="text-muted fw-bold text-uppercase small">Total Site Fulfillment</div>
                             <div class="fs-4 fw-bold text-success my-1">
-                                {{ eod_metrics.total_received_loads }} <span class="fs-6 text-muted">/ {{ eod_metrics.total_scheduled_loads }} sched</span>
+                                <span id="kpiTotalFulfillmentLoads">{{ eod_metrics.total_received_loads }}</span> <span class="fs-6 text-muted">/ <span id="kpiTotalScheduledLoads">{{ eod_metrics.total_scheduled_loads }}</span> sched</span>
                             </div>
                             <div class="small text-secondary fw-bold">
-                                {{ "%.2f"|format(eod_metrics.total_site_tons) }} Site Tons
-                                {% if eod_metrics.void_count > 0 %}
-                                    <span class="badge bg-secondary ms-1">{{ eod_metrics.void_count }} Voids</span>
-                                {% endif %}
+                                <span id="kpiTotalSiteTons">{{ "%.2f"|format(eod_metrics.total_site_tons) }}</span> Site Tons
+                                <span id="kpiVoidBadge" class="badge bg-secondary ms-1" {% if eod_metrics.void_count == 0 %}style="display:none;"{% endif %}><span id="kpiVoidCount">{{ eod_metrics.void_count }}</span> Voids</span>
                             </div>
                         </div>
                     </div>
@@ -191,27 +193,27 @@
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white text-center">
                             <div class="text-muted fw-bold text-uppercase small">Unit 35 Landfill</div>
                             <div class="fs-4 fw-bold text-primary my-1">
-                                {{ "%.2f"|format(eod_metrics.u35_tons) }} <span class="fs-6 text-muted">tons</span>
+                                <span id="kpiU35Tons">{{ "%.2f"|format(eod_metrics.u35_tons) }}</span> <span class="fs-6 text-muted">tons</span>
                             </div>
-                            <div class="small text-secondary fw-bold">{{ eod_metrics.u35_loads }} Loads Processed</div>
+                            <div class="small text-secondary fw-bold"><span id="kpiU35Loads">{{ eod_metrics.u35_loads }}</span> Loads Processed</div>
                         </div>
                     </div>
                     <div class="col-md-3">
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white text-center">
                             <div class="text-muted fw-bold text-uppercase small">Unit 31 Pond Liquids</div>
                             <div class="fs-4 fw-bold text-info my-1">
-                                {{ "{:,.0f}".format(eod_metrics.u31_gallons) }} <span class="fs-6 text-muted">gal</span>
+                                <span id="kpiU31Gallons">{{ "{:,.0f}".format(eod_metrics.u31_gallons) }}</span> <span class="fs-6 text-muted">gal</span>
                             </div>
-                            <div class="small text-secondary fw-bold">{{ "%.2f"|format(eod_metrics.u31_tons) }} Tons &bull; {{ eod_metrics.u31_loads }} loads (Avg SG {{ eod_metrics.u31_avg_sg }})</div>
+                            <div class="small text-secondary fw-bold" id="kpiU31Subtext"><span id="kpiU31Tons">{{ "%.2f"|format(eod_metrics.u31_tons) }}</span> Tons &bull; <span id="kpiU31Loads">{{ eod_metrics.u31_loads }}</span> loads (Avg SG <span id="kpiU31AvgSg">{{ eod_metrics.u31_avg_sg }}</span>)</div>
                         </div>
                     </div>
                     <div class="col-md-3">
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white text-center">
                             <div class="text-muted fw-bold text-uppercase small">STU / Treatment Bays</div>
                             <div class="fs-4 fw-bold text-dark my-1">
-                                {{ "%.2f"|format(eod_metrics.stu_tons) }} <span class="fs-6 text-muted">tons</span>
+                                <span id="kpiStuTons">{{ "%.2f"|format(eod_metrics.stu_tons) }}</span> <span class="fs-6 text-muted">tons</span>
                             </div>
-                            <div class="small text-secondary fw-bold">{{ eod_metrics.stu_loads }} Loads Processed</div>
+                            <div class="small text-secondary fw-bold"><span id="kpiStuLoads">{{ eod_metrics.stu_loads }}</span> Loads Processed</div>
                         </div>
                     </div>
                 </div>
@@ -224,7 +226,7 @@
                                 <span class="text-muted fw-bold text-uppercase small">Unit 35 Weighted Avg VOC</span>
                                 <span class="badge bg-danger-subtle text-danger fw-bold border border-danger-subtle">Permit Monitor</span>
                             </div>
-                            <div class="fs-3 fw-bold text-danger my-1">{{ "%.2f"|format(eod_metrics.u35_weighted_voc_ppm) }} <span class="fs-6 text-muted">ppm</span></div>
+                            <div class="fs-3 fw-bold text-danger my-1"><span id="kpiWeightedVoc">{{ "%.2f"|format(eod_metrics.u35_weighted_voc_ppm) }}</span> <span class="fs-6 text-muted">ppm</span></div>
                             <div class="small text-muted">Weighted by ticket tonnage: &sum;(Tons &times; VOC) / &sum;Tons</div>
                         </div>
                     </div>
@@ -233,11 +235,11 @@
                             <div class="text-muted fw-bold text-uppercase small mb-1">VOC vs. Non-VOC Split (Unit 35)</div>
                             <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
                                 <span class="text-danger fw-bold">VOC (&gt;0 ppm):</span>
-                                <span class="fw-bold">{{ "%.2f"|format(eod_metrics.u35_voc_tons) }} tons <span class="text-muted small">({{ eod_metrics.u35_voc_loads }} loads)</span></span>
+                                <span class="fw-bold"><span id="kpiU35VocTons">{{ "%.2f"|format(eod_metrics.u35_voc_tons) }}</span> tons <span class="text-muted small">(<span id="kpiU35VocLoads">{{ eod_metrics.u35_voc_loads }}</span> loads)</span></span>
                             </div>
                             <div class="d-flex justify-content-between align-items-center py-1">
                                 <span class="text-success fw-bold">Non-VOC (0 ppm):</span>
-                                <span class="fw-bold">{{ "%.2f"|format(eod_metrics.u35_non_voc_tons) }} tons <span class="text-muted small">({{ eod_metrics.u35_non_voc_loads }} loads)</span></span>
+                                <span class="fw-bold"><span id="kpiU35NonVocTons">{{ "%.2f"|format(eod_metrics.u35_non_voc_tons) }}</span> tons <span class="text-muted small">(<span id="kpiU35NonVocLoads">{{ eod_metrics.u35_non_voc_loads }}</span> loads)</span></span>
                             </div>
                         </div>
                     </div>
@@ -245,9 +247,9 @@
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <span class="text-muted fw-bold text-uppercase small">Top VOC Drivers Today</span>
-                                <span class="badge bg-secondary-subtle text-secondary small">{{ eod_metrics.top_voc_drivers|length }} drivers</span>
+                                <span id="kpiTopVocDriversCount" class="badge bg-secondary-subtle text-secondary small">{{ eod_metrics.top_voc_drivers|length }} drivers</span>
                             </div>
-                            <div class="overflow-auto" style="max-height: 75px;">
+                            <div id="kpiTopVocDriversContainer" class="overflow-auto" style="max-height: 75px;">
                                 {% if eod_metrics.top_voc_drivers %}
                                     <div class="d-flex flex-wrap gap-1">
                                         {% for d in eod_metrics.top_voc_drivers[:5] %}
@@ -270,18 +272,18 @@
                     <div class="col-md-4">
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="text-muted fw-bold text-uppercase small">📅 {{ eod_metrics.month_name }} Cap Allocation</span>
-                                <span class="badge {% if eod_metrics.month_pct > 100 %}bg-danger{% else %}bg-success{% endif %} fw-bold">{{ eod_metrics.month_pct }}%</span>
+                                <span id="kpiMonthAllocHeader" class="text-muted fw-bold text-uppercase small">📅 {{ eod_metrics.month_name }} Cap Allocation</span>
+                                <span id="kpiMonthAllocBadge" class="badge {% if eod_metrics.month_pct > 100 %}bg-danger{% else %}bg-success{% endif %} fw-bold">{{ eod_metrics.month_pct }}%</span>
                             </div>
-                            <div class="fs-4 fw-bold text-dark my-1">{{ "%.2f"|format(eod_metrics.mtd_u35_tons) }} <span class="fs-6 text-muted">/ {{ "%.2f"|format(eod_metrics.month_safe_target) }} T</span></div>
+                            <div class="fs-4 fw-bold text-dark my-1"><span id="kpiMonthActuals">{{ "%.2f"|format(eod_metrics.mtd_u35_tons) }}</span> <span class="fs-6 text-muted">/ <span id="kpiMonthTarget">{{ "%.2f"|format(eod_metrics.month_safe_target) }}</span> T</span></div>
                             <div class="progress mb-2" style="height: 8px;">
-                                <div class="progress-bar {% if eod_metrics.month_pct > 100 %}bg-danger{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ [eod_metrics.month_pct, 100]|min }}%;"></div>
+                                <div id="kpiMonthProgressBar" class="progress-bar {% if eod_metrics.month_pct > 100 %}bg-danger{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ [eod_metrics.month_pct, 100]|min }}%;"></div>
                             </div>
                             <div class="d-flex justify-content-between small text-secondary">
                                 <span>Remaining Allowance:</span>
-                                <b class="{% if eod_metrics.month_remaining < 0 %}text-danger{% else %}text-success{% endif %}">{{ "%.2f"|format(eod_metrics.month_remaining) }} Tons</b>
+                                <b id="kpiMonthRemaining" class="{% if eod_metrics.month_remaining < 0 %}text-danger{% else %}text-success{% endif %}">{{ "%.2f"|format(eod_metrics.month_remaining) }} Tons</b>
                             </div>
-                            <div class="small text-muted mt-1" style="font-size: 0.72rem;">Even 50/50 split across {{ eod_metrics.remaining_months }} remaining months in 2026</div>
+                            <div id="kpiMonthSubtext" class="small text-muted mt-1" style="font-size: 0.72rem;">Even split across {{ eod_metrics.remaining_months }} remaining months in {{ eod_metrics.target_date[:4] }}</div>
                         </div>
                     </div>
 
@@ -290,20 +292,24 @@
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <span class="text-muted fw-bold text-uppercase small">⚡ Allowable Daily Safe Pace</span>
-                                {% if eod_metrics.today_pace_diff <= 0 %}
-                                    <span class="badge bg-success-subtle text-success fw-bold border border-success-subtle">🟢 ON TARGET</span>
-                                {% else %}
-                                    <span class="badge bg-warning-subtle text-dark fw-bold border border-warning-subtle">🟡 ELEVATED</span>
-                                {% endif %}
+                                <div class="d-flex align-items-center gap-1">
+                                    <span id="kpiPaceBadge" class="badge {% if eod_metrics.today_pace_diff <= 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-warning-subtle text-dark border border-warning-subtle{% endif %} fw-bold">
+                                        {% if eod_metrics.today_pace_diff <= 0 %}🟢 ON TARGET{% else %}🟡 ELEVATED{% endif %}
+                                    </span>
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Schedule Mode">
+                                        <button type="button" id="btnWorkweek5" class="btn btn-xs {% if not eod_metrics.include_saturdays %}btn-primary fw-bold text-white{% else %}btn-outline-secondary{% endif %}" style="font-size: 0.68rem; padding: 1px 6px; border-radius: 4px 0 0 4px;" onclick="setWorkweekMode(0)" title="5-Day (Mon–Fri) Schedule">5d</button>
+                                        <button type="button" id="btnWorkweek6" class="btn btn-xs {% if eod_metrics.include_saturdays %}btn-primary fw-bold text-white{% else %}btn-outline-secondary{% endif %}" style="font-size: 0.68rem; padding: 1px 6px; border-radius: 0 4px 4px 0;" onclick="setWorkweekMode(1)" title="6-Day (Mon–Sat) Schedule">6d</button>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="fs-4 fw-bold text-primary my-1">{{ "%.1f"|format(eod_metrics.daily_safe_pace) }} <span class="fs-6 text-muted">Tons / day max</span></div>
+                            <div class="fs-4 fw-bold text-primary my-1"><span id="kpiDailySafePace">{{ "%.1f"|format(eod_metrics.daily_safe_pace) }}</span> <span class="fs-6 text-muted">Tons / day max</span></div>
                             <div class="d-flex justify-content-between align-items-center py-1 border-bottom small">
                                 <span class="text-muted">Today's Received:</span>
-                                <b>{{ "%.2f"|format(eod_metrics.u35_tons) }} Tons</b>
+                                <b id="kpiTodayReceivedTons">{{ "%.2f"|format(eod_metrics.u35_tons) }} Tons</b>
                             </div>
                             <div class="d-flex justify-content-between small text-secondary mt-1">
                                 <span>Pace Difference:</span>
-                                <b class="{% if eod_metrics.today_pace_diff <= 0 %}text-success{% else %}text-danger{% endif %}">
+                                <b id="kpiPaceDiff" class="{% if eod_metrics.today_pace_diff <= 0 %}text-success{% else %}text-danger{% endif %}">
                                     {% if eod_metrics.today_pace_diff <= 0 %}
                                         {{ "%.1f"|format(-eod_metrics.today_pace_diff) }} T under daily cap
                                     {% else %}
@@ -311,7 +317,7 @@
                                     {% endif %}
                                 </b>
                             </div>
-                            <div class="small text-muted mt-1" style="font-size: 0.72rem;">{{ eod_metrics.remaining_operating_days }} operating days remaining in 2026</div>
+                            <div id="kpiOperatingDaysSubtext" class="small text-muted mt-1" style="font-size: 0.72rem;">{{ eod_metrics.remaining_operating_days }} operating days remaining in {{ eod_metrics.target_date[:4] }} ({{ eod_metrics.workweek_label }})</div>
                         </div>
                     </div>
 
@@ -319,20 +325,23 @@
                     <div class="col-md-4">
                         <div class="card h-100 border-0 shadow-sm p-3 bg-white">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="text-muted fw-bold text-uppercase small">🏛️ Q4 & Annual Permit Cap</span>
-                                <span class="badge bg-primary fw-bold">{{ eod_metrics.ytd_cap_pct }}% of Permit</span>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="text-muted fw-bold text-uppercase small">🏛️ Q4 & Annual Permit Cap</span>
+                                    <button type="button" class="btn btn-xs btn-link text-secondary p-0 ms-1" onclick="openCapConfigModal()" title="Configure Annual Permit Cap & Baseline" style="font-size: 0.82rem; text-decoration: none; line-height: 1;">⚙️</button>
+                                </div>
+                                <span id="kpiYtdCapBadge" class="badge bg-primary fw-bold">{{ eod_metrics.ytd_cap_pct }}% of Permit</span>
                             </div>
-                            <div class="fs-4 fw-bold text-dark my-1">{{ "{:,.2f}".format(eod_metrics.ytd_u35_tons) }} <span class="fs-6 text-muted">/ {{ "{:,.0f}".format(eod_metrics.annual_cap) }} T</span></div>
+                            <div class="fs-4 fw-bold text-dark my-1"><span id="kpiYtdTons">{{ "{:,.2f}".format(eod_metrics.ytd_u35_tons) }}</span> <span class="fs-6 text-muted">/ <span id="kpiAnnualCap">{{ "{:,.0f}".format(eod_metrics.annual_cap) }}</span> T</span></div>
                             <div class="progress mb-2" style="height: 8px;">
-                                <div class="progress-bar bg-primary" role="progressbar" style="width: {{ eod_metrics.ytd_cap_pct }}%;"></div>
+                                <div id="kpiYtdProgressBar" class="progress-bar bg-primary" role="progressbar" style="width: {{ eod_metrics.ytd_cap_pct }}%;"></div>
                             </div>
                             <div class="d-flex justify-content-between small text-secondary">
                                 <span>Remaining 2026 Cap:</span>
-                                <b class="text-success">{{ "{:,.2f}".format(eod_metrics.ytd_cap_remaining) }} Tons</b>
+                                <b id="kpiYtdRemaining" class="text-success">{{ "{:,.2f}".format(eod_metrics.ytd_cap_remaining) }} Tons</b>
                             </div>
                             <div class="d-flex justify-content-between small text-muted mt-1" style="font-size: 0.72rem;">
                                 <span>Q4 Burndown:</span>
-                                <b>{{ "{:,.2f}".format(eod_metrics.q4_u35_tons) }} / {{ "{:,.2f}".format(eod_metrics.q4_initial_cap) }} T ({{ eod_metrics.q4_burned_pct }}%)</b>
+                                <b id="kpiQ4Burndown">{{ "{:,.2f}".format(eod_metrics.q4_u35_tons) }} / {{ "{:,.2f}".format(eod_metrics.q4_initial_cap) }} T ({{ eod_metrics.q4_burned_pct }}%)</b>
                             </div>
                         </div>
                     </div>
@@ -1038,23 +1047,304 @@
             editModal.show();
         }
 
-        // --- 🟢 LIVE WEBSOCKET AUTO-REFRESH LOGIC (ONLY IF VIEWING TODAY) ---
-        {% if selected_date == today_str %}
-            const socket = io();
-            function checkAndReload() {
-                if (!document.body.classList.contains('modal-open')) {
+        // --- 🟢 LIVE WEBSOCKET AUTO-REFRESH & DYNAMIC KPI METRICS ---
+        const socket = io();
+        let currentScheduleMode = {{ 1 if eod_metrics.include_saturdays else 0 }};
+
+        function checkAndReload(data) {
+            const viewedDate = '{{ selected_date }}';
+            // Update metrics live via AJAX if the event is for today/viewed date
+            if (!data || !data.date || data.date === viewedDate || data.date === 'GLOBAL') {
+                refreshLiveMetrics(viewedDate);
+                if (data && data.action === 'cap_config_updated') {
+                    return; // Live DOM metrics updated without full page reload
+                }
+                if (!document.body.classList.contains('modal-open') && viewedDate === '{{ today_str }}') {
                     window.location.reload(); 
                 }
             }
-            socket.on('truck_update', checkAndReload);
-            socket.on('lab_update', checkAndReload);
-        {% endif %}
+        }
+        socket.on('truck_update', checkAndReload);
+        socket.on('lab_update', checkAndReload);
+
+        function refreshLiveMetrics(optDate, optIncSat) {
+            const targetDate = optDate || '{{ selected_date }}';
+            let incSat = (optIncSat !== undefined && optIncSat !== null) ? optIncSat : currentScheduleMode;
+
+            return fetch(`/api/reports/live_metrics?date=${encodeURIComponent(targetDate)}&include_saturdays=${incSat ? 1 : 0}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.success || !data.metrics) return;
+                    const m = data.metrics;
+                    currentScheduleMode = m.include_saturdays ? 1 : 0;
+
+                    // Row 1
+                    const elTotLoads = document.getElementById('kpiTotalFulfillmentLoads');
+                    if (elTotLoads) elTotLoads.textContent = m.total_received_loads;
+                    const elTotSched = document.getElementById('kpiTotalScheduledLoads');
+                    if (elTotSched) elTotSched.textContent = m.total_scheduled_loads;
+                    const elTotTons = document.getElementById('kpiTotalSiteTons');
+                    if (elTotTons) elTotTons.textContent = m.total_site_tons.toFixed(2);
+                    const elVoidCnt = document.getElementById('kpiVoidCount');
+                    const elVoidBdg = document.getElementById('kpiVoidBadge');
+                    if (elVoidCnt) elVoidCnt.textContent = m.void_count;
+                    if (elVoidBdg) elVoidBdg.style.display = m.void_count > 0 ? 'inline-block' : 'none';
+
+                    const elU35T = document.getElementById('kpiU35Tons');
+                    if (elU35T) elU35T.textContent = m.u35_tons.toFixed(2);
+                    const elU35L = document.getElementById('kpiU35Loads');
+                    if (elU35L) elU35L.textContent = m.u35_loads;
+
+                    const elU31G = document.getElementById('kpiU31Gallons');
+                    if (elU31G) elU31G.textContent = Math.round(m.u31_gallons).toLocaleString();
+                    const elU31T = document.getElementById('kpiU31Tons');
+                    if (elU31T) elU31T.textContent = m.u31_tons.toFixed(2);
+                    const elU31L = document.getElementById('kpiU31Loads');
+                    if (elU31L) elU31L.textContent = m.u31_loads;
+                    const elU31Sg = document.getElementById('kpiU31AvgSg');
+                    if (elU31Sg) elU31Sg.textContent = m.u31_avg_sg;
+
+                    const elStuT = document.getElementById('kpiStuTons');
+                    if (elStuT) elStuT.textContent = m.stu_tons.toFixed(2);
+                    const elStuL = document.getElementById('kpiStuLoads');
+                    if (elStuL) elStuL.textContent = m.stu_loads;
+
+                    // Row 2
+                    const elWvoc = document.getElementById('kpiWeightedVoc');
+                    if (elWvoc) elWvoc.textContent = m.u35_weighted_voc_ppm.toFixed(2);
+                    const elVocT = document.getElementById('kpiU35VocTons');
+                    if (elVocT) elVocT.textContent = m.u35_voc_tons.toFixed(2);
+                    const elVocL = document.getElementById('kpiU35VocLoads');
+                    if (elVocL) elVocL.textContent = m.u35_voc_loads;
+                    const elNonVocT = document.getElementById('kpiU35NonVocTons');
+                    if (elNonVocT) elNonVocT.textContent = m.u35_non_voc_tons.toFixed(2);
+                    const elNonVocL = document.getElementById('kpiU35NonVocLoads');
+                    if (elNonVocL) elNonVocL.textContent = m.u35_non_voc_loads;
+
+                    // Drivers
+                    const elDrvCnt = document.getElementById('kpiTopVocDriversCount');
+                    if (elDrvCnt) elDrvCnt.textContent = `${m.top_voc_drivers.length} drivers`;
+                    const elDrvBox = document.getElementById('kpiTopVocDriversContainer');
+                    if (elDrvBox) {
+                        if (m.top_voc_drivers && m.top_voc_drivers.length > 0) {
+                            let drvHtml = '<div class="d-flex flex-wrap gap-1">';
+                            m.top_voc_drivers.slice(0, 5).forEach(d => {
+                                drvHtml += `<span class="badge bg-light text-dark border p-1" style="font-size: 0.72rem; cursor: pointer;" onclick="openProfileHistoryModal('${d.profile_number}')" title="Click for Profile History & Specs"><b class="text-primary">${d.profile_number}</b>: ${d.share_pct}% (${d.avg_voc_ppm} ppm)</span>`;
+                            });
+                            drvHtml += '</div>';
+                            elDrvBox.innerHTML = drvHtml;
+                        } else {
+                            elDrvBox.innerHTML = '<span class="text-success small fw-bold">No VOC (>0 ppm) profiles today</span>';
+                        }
+                    }
+
+                    // Row 3: Card 1 Month Cap Allocation
+                    const elMonthHdr = document.getElementById('kpiMonthAllocHeader');
+                    if (elMonthHdr) elMonthHdr.textContent = `📅 ${m.month_name} Cap Allocation`;
+                    const elMonthBdg = document.getElementById('kpiMonthAllocBadge');
+                    if (elMonthBdg) {
+                        elMonthBdg.className = `badge ${m.month_pct > 100 ? 'bg-danger' : 'bg-success'} fw-bold`;
+                        elMonthBdg.textContent = `${m.month_pct}%`;
+                    }
+                    const elMonthAct = document.getElementById('kpiMonthActuals');
+                    if (elMonthAct) elMonthAct.textContent = m.mtd_u35_tons.toFixed(2);
+                    const elMonthTgt = document.getElementById('kpiMonthTarget');
+                    if (elMonthTgt) elMonthTgt.textContent = m.month_safe_target.toFixed(2);
+                    const elMonthProg = document.getElementById('kpiMonthProgressBar');
+                    if (elMonthProg) {
+                        elMonthProg.className = `progress-bar ${m.month_pct > 100 ? 'bg-danger' : 'bg-success'}`;
+                        elMonthProg.style.width = `${Math.min(m.month_pct, 100)}%`;
+                    }
+                    const elMonthRem = document.getElementById('kpiMonthRemaining');
+                    if (elMonthRem) {
+                        elMonthRem.className = m.month_remaining < 0 ? 'text-danger' : 'text-success';
+                        elMonthRem.textContent = `${m.month_remaining.toFixed(2)} Tons`;
+                    }
+                    const elMonthSub = document.getElementById('kpiMonthSubtext');
+                    if (elMonthSub) elMonthSub.textContent = `Even split across ${m.remaining_months} remaining months in ${targetDate.substring(0, 4)}`;
+
+                    // Row 3: Card 2 Safe Pace
+                    const elSafePace = document.getElementById('kpiDailySafePace');
+                    if (elSafePace) elSafePace.textContent = m.daily_safe_pace.toFixed(1);
+                    const elTodayRec = document.getElementById('kpiTodayReceivedTons');
+                    if (elTodayRec) elTodayRec.textContent = `${m.u35_tons.toFixed(2)} Tons`;
+                    const elPaceBdg = document.getElementById('kpiPaceBadge');
+                    if (elPaceBdg) {
+                        if (m.today_pace_diff <= 0) {
+                            elPaceBdg.className = 'badge bg-success-subtle text-success border border-success-subtle fw-bold';
+                            elPaceBdg.textContent = '🟢 ON TARGET';
+                        } else {
+                            elPaceBdg.className = 'badge bg-warning-subtle text-dark border border-warning-subtle fw-bold';
+                            elPaceBdg.textContent = '🟡 ELEVATED';
+                        }
+                    }
+                    const elPaceDiff = document.getElementById('kpiPaceDiff');
+                    if (elPaceDiff) {
+                        if (m.today_pace_diff <= 0) {
+                            elPaceDiff.className = 'text-success';
+                            elPaceDiff.textContent = `${(-m.today_pace_diff).toFixed(1)} T under daily cap`;
+                        } else {
+                            elPaceDiff.className = 'text-danger';
+                            elPaceDiff.textContent = `+${m.today_pace_diff.toFixed(1)} T over daily cap`;
+                        }
+                    }
+                    const elOpDaysSub = document.getElementById('kpiOperatingDaysSubtext');
+                    if (elOpDaysSub) elOpDaysSub.textContent = `${m.remaining_operating_days} operating days remaining in ${targetDate.substring(0, 4)} (${m.workweek_label})`;
+
+                    // Update Workweek Buttons
+                    const btn5 = document.getElementById('btnWorkweek5');
+                    const btn6 = document.getElementById('btnWorkweek6');
+                    if (btn5 && btn6) {
+                        if (m.include_saturdays) {
+                            btn5.className = 'btn btn-xs btn-outline-secondary';
+                            btn6.className = 'btn btn-xs btn-primary fw-bold text-white';
+                        } else {
+                            btn5.className = 'btn btn-xs btn-primary fw-bold text-white';
+                            btn6.className = 'btn btn-xs btn-outline-secondary';
+                        }
+                    }
+
+                    // Row 3: Card 3 Permit Cap
+                    const elYtdCapBdg = document.getElementById('kpiYtdCapBadge');
+                    if (elYtdCapBdg) elYtdCapBdg.textContent = `${m.ytd_cap_pct}% of Permit`;
+                    const elYtdTons = document.getElementById('kpiYtdTons');
+                    if (elYtdTons) elYtdTons.textContent = m.ytd_u35_tons.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                    const elAnnCap = document.getElementById('kpiAnnualCap');
+                    if (elAnnCap) elAnnCap.textContent = Math.round(m.annual_cap).toLocaleString();
+                    const elYtdProg = document.getElementById('kpiYtdProgressBar');
+                    if (elYtdProg) elYtdProg.style.width = `${Math.min(m.ytd_cap_pct, 100)}%`;
+                    const elYtdRem = document.getElementById('kpiYtdRemaining');
+                    if (elYtdRem) elYtdRem.textContent = `${m.ytd_cap_remaining.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
+                    const elQ4Burn = document.getElementById('kpiQ4Burndown');
+                    if (elQ4Burn) elQ4Burn.textContent = `${m.q4_u35_tons.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} / ${m.q4_initial_cap.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} T (${m.q4_burned_pct}%)`;
+
+                    // Update Historical Trend Chart if loaded
+                    if (charts && charts.historicalTrend && m.historical_trend) {
+                        const hDates = m.historical_trend.map(d => d.date.substring(5));
+                        const hU35 = m.historical_trend.map(d => d.u35_tons || 0);
+                        const hVoc = m.historical_trend.map(d => d.voc_ppm || 0);
+                        charts.historicalTrend.data.labels = hDates;
+                        charts.historicalTrend.data.datasets[0].data = hVoc;
+                        charts.historicalTrend.data.datasets[1].data = hU35;
+                        charts.historicalTrend.update();
+                    }
+                })
+                .catch(err => console.error("Error refreshing live metrics:", err));
+        }
+
+        function setWorkweekMode(incSat) {
+            currentScheduleMode = incSat ? 1 : 0;
+            // Optimistic button toggle
+            const btn5 = document.getElementById('btnWorkweek5');
+            const btn6 = document.getElementById('btnWorkweek6');
+            if (btn5 && btn6) {
+                if (incSat) {
+                    btn5.className = 'btn btn-xs btn-outline-secondary';
+                    btn6.className = 'btn btn-xs btn-primary fw-bold text-white';
+                } else {
+                    btn5.className = 'btn btn-xs btn-primary fw-bold text-white';
+                    btn6.className = 'btn btn-xs btn-outline-secondary';
+                }
+            }
+
+            fetch('/api/reports/cap_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    date: '{{ selected_date }}',
+                    include_saturdays: incSat
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    refreshLiveMetrics('{{ selected_date }}', incSat);
+                }
+            })
+            .catch(err => console.error("Error setting workweek mode:", err));
+        }
+
+        function openCapConfigModal() {
+            fetch(`/api/reports/live_metrics?date={{ selected_date }}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success && data.metrics) {
+                        const m = data.metrics;
+                        document.getElementById('cfgAnnualCap').value = m.annual_cap;
+                        document.getElementById('cfgQ1Q3Actual').value = m.q1_q3_actual;
+                        document.getElementById('cfgIncludeSaturdays').value = m.include_saturdays ? "1" : "0";
+                        updateCapModalPreview();
+                    }
+                    const modal = new bootstrap.Modal(document.getElementById('capConfigModal'));
+                    modal.show();
+                })
+                .catch(err => {
+                    const modal = new bootstrap.Modal(document.getElementById('capConfigModal'));
+                    modal.show();
+                });
+        }
+
+        function updateCapModalPreview() {
+            const annual = parseFloat(document.getElementById('cfgAnnualCap').value) || 0;
+            const q1q3 = parseFloat(document.getElementById('cfgQ1Q3Actual').value) || 0;
+            const q4Space = Math.max(0, annual - q1q3);
+            const prevEl = document.getElementById('cfgQ4SpacePreview');
+            if (prevEl) prevEl.textContent = `${q4Space.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
+        }
+
+        function saveCapConfig() {
+            const annual = parseFloat(document.getElementById('cfgAnnualCap').value);
+            const q1q3 = parseFloat(document.getElementById('cfgQ1Q3Actual').value);
+            const incSat = parseInt(document.getElementById('cfgIncludeSaturdays').value, 10);
+            const saveBtn = document.getElementById('btnSaveCapConfig');
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+            }
+
+            fetch('/api/reports/cap_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    date: '{{ selected_date }}',
+                    annual_cap: annual,
+                    q1_q3_actual: q1q3,
+                    include_saturdays: incSat
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerHTML = 'Save Changes';
+                }
+                if (data.success) {
+                    const modalEl = document.getElementById('capConfigModal');
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                    refreshLiveMetrics('{{ selected_date }}', incSat);
+                } else {
+                    alert('Error saving configuration: ' + (data.message || 'Unknown error'));
+                }
+            })
+            .catch(err => {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerHTML = 'Save Changes';
+                }
+                alert('Network error saving configuration: ' + err);
+            });
+        }
 
         // --- ADVANCED FILTERING LOGIC ---
         function applyFilters() {
             const searchQuery = document.getElementById('filterSearch').value.trim().toUpperCase();
             const statusQuery = document.getElementById('filterStatus').value.toUpperCase();
             const unitQuery = document.getElementById('filterUnit').value.toUpperCase();
+
+            let visLoads = 0;
+            let visTons = 0.0;
+            let visGal = 0.0;
 
             // 1. Filter Flat Detailed Logs Table
             const detailedRows = document.querySelectorAll('.detailed-log-row');
@@ -1065,6 +1355,8 @@
                 const generator = (row.getAttribute('data-generator') || '').toUpperCase();
                 const status = (row.getAttribute('data-status') || '').toUpperCase();
                 const wmu = (row.getAttribute('data-wmu') || '').toUpperCase();
+                const tons = parseFloat(row.getAttribute('data-net') || '0') || 0.0;
+                const gals = parseFloat(row.getAttribute('data-gallons') || '0') || 0.0;
 
                 const matchSearch = !searchQuery || 
                                     profile.includes(searchQuery) || 
@@ -1082,10 +1374,26 @@
 
                 if (matchSearch && matchStatus && matchUnit) {
                     row.style.setProperty('display', '', 'important');
+                    visLoads++;
+                    visTons += tons;
+                    visGal += gals;
                 } else {
                     row.style.setProperty('display', 'none', 'important');
                 }
             });
+
+            // Update Filtered View Badge
+            const filterBadge = document.getElementById('kpiFilterBadge');
+            const isFilterActive = !!searchQuery || !!statusQuery || !!unitQuery;
+            if (filterBadge) {
+                if (isFilterActive) {
+                    filterBadge.style.display = 'inline-block';
+                    filterBadge.innerHTML = `🔍 Filtered View: <strong>${visLoads}</strong> loads (<strong>${visTons.toFixed(2)}</strong> Tons${visGal > 0 ? ' • ' + Math.round(visGal).toLocaleString() + ' gal' : ''})`;
+                } else {
+                    filterBadge.style.display = 'none';
+                    filterBadge.innerHTML = '';
+                }
+            }
 
             // 2. Filter Summary Table Profile Groups
             const summaryRows = document.querySelectorAll('.summary-profile-row');
@@ -1616,6 +1924,59 @@
                 </div>
                 <div class="modal-footer bg-white border-0 py-2">
                     <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ⚙️ PERMIT & CAP CONFIGURATION MODAL -->
+    <div class="modal fade d-print-none" id="capConfigModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-md modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header text-white" style="background-color: #00126b;">
+                    <div>
+                        <h5 class="modal-title fw-bold">⚙️ Permit Cap & Operating Schedule</h5>
+                        <small class="opacity-75">Configure Permit Baseline & Operating Workweek</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 bg-light">
+                    <form id="capConfigForm" onsubmit="event.preventDefault(); saveCapConfig();">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase mb-1">Annual Permit Cap (Unit 35 Tons)</label>
+                            <div class="input-group">
+                                <input type="number" step="0.01" id="cfgAnnualCap" class="form-control fw-bold border-secondary" required oninput="updateCapModalPreview()">
+                                <span class="input-group-text bg-white border-secondary text-muted">Tons</span>
+                            </div>
+                            <small class="text-muted">Standard permit limit: 352,100.00 Tons</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase mb-1">Q1–Q3 Baseline Actuals (Unit 35 Tons)</label>
+                            <div class="input-group">
+                                <input type="number" step="0.01" id="cfgQ1Q3Actual" class="form-control fw-bold border-secondary" required oninput="updateCapModalPreview()">
+                                <span class="input-group-text bg-white border-secondary text-muted">Tons</span>
+                            </div>
+                            <small class="text-muted">Total Unit 35 processed Jan 1 – Sep 30: 298,962.68 Tons</small>
+                        </div>
+                        <div class="p-3 bg-white rounded border mb-3">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="small fw-bold text-muted">Calculated Q4 Cap Space:</span>
+                                <strong id="cfgQ4SpacePreview" class="text-primary fs-5">53,137.32 Tons</strong>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase mb-1">Operating Workweek Schedule</label>
+                            <select id="cfgIncludeSaturdays" class="form-select border-secondary fw-bold">
+                                <option value="0">5-Day Mon–Fri (Excludes Weekends & Holidays)</option>
+                                <option value="1">6-Day Mon–Sat (Includes Saturday Operations)</option>
+                            </select>
+                            <small class="text-muted">Determines remaining operating days used for Daily Safe Pace calculation</small>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer bg-white border-top py-2">
+                    <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" id="btnSaveCapConfig" class="btn btn-primary fw-bold px-4" onclick="saveCapConfig()">Save Changes</button>
                 </div>
             </div>
         </div>

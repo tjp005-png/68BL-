@@ -131,7 +131,15 @@ def send_email_alert(subject, body, recipients=None, is_html=False):
         log_alert_fallback(subject, body, recipients)
         return False
 
-def compute_daily_eod_metrics(conn, target_date=None):
+def get_facility_holidays(year):
+    """Returns facility holidays for a given calendar year."""
+    return {
+        f'{year}-01-01', f'{year}-01-02', f'{year}-05-25', f'{year}-05-26',
+        f'{year}-07-03', f'{year}-07-04', f'{year}-09-07', f'{year}-11-26',
+        f'{year}-11-27', f'{year}-12-24', f'{year}-12-25', f'{year}-12-31'
+    }
+
+def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     """
     Computes daily operations and historical metrics based on yellow entry tickets (truck_logs)
     and schedule for target_date:
@@ -432,20 +440,34 @@ def compute_daily_eod_metrics(conn, target_date=None):
 
     # --- 4. Permit Cap Burndown, Safe Daily Operating Pace & Annual Cap Space ---
     from datetime import date, timedelta
+    yr = dt.year
     month = dt.month
     month_name = dt.strftime('%B')
-    first_of_month = f"{dt.year}-{month:02d}-01"
+    first_of_month = f"{yr}-{month:02d}-01"
+    q4_start_date = f"{yr}-10-01"
 
     annual_cap = 352100.0
     q1_q3_actual = 298962.68
     q4_initial_cap = 53137.32
+    db_inc_sat = 0
     try:
         for c_row in conn.execute("SELECT config_key, config_val FROM tonnage_q4_config").fetchall():
-            if c_row['config_key'] == 'annual_cap': annual_cap = float(c_row['config_val'])
-            elif c_row['config_key'] == 'q1_q3_actual': q1_q3_actual = float(c_row['config_val'])
-            elif c_row['config_key'] == 'q4_initial_cap_space': q4_initial_cap = float(c_row['config_val'])
+            k = c_row['config_key']
+            v = float(c_row['config_val'])
+            if k == 'annual_cap': annual_cap = v
+            elif k == 'q1_q3_actual': q1_q3_actual = v
+            elif k == 'q4_initial_cap_space': q4_initial_cap = v
+            elif k == 'include_saturdays': db_inc_sat = int(v)
     except Exception:
         pass
+
+    if include_saturdays is None:
+        include_saturdays = bool(db_inc_sat)
+    else:
+        if isinstance(include_saturdays, str):
+            include_saturdays = include_saturdays.lower() in ('1', 'true', 'yes')
+        else:
+            include_saturdays = bool(include_saturdays)
 
     def _calc_tons(rows):
         u35_t = 0.0
@@ -468,21 +490,7 @@ def compute_daily_eod_metrics(conn, target_date=None):
                 u35_t += t_tons
         return u35_t, site_t
 
-    # A. Prior Q4 loads before this month (e.g. October when target is November)
-    prior_q4_rows = conn.execute('''
-        SELECT cell_location, net_weight, gross_weight, exit_weight
-        FROM truck_logs
-        WHERE date_received >= '2026-10-01' AND date_received < ?
-          AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
-    ''', (first_of_month,)).fetchall()
-    prior_q4_u35, _ = _calc_tons(prior_q4_rows)
-
-    # B. Remaining Cap Space at Start of this Month & Dynamic Monthly Safe Allowance
-    cap_at_start_of_month = max(0.0, q4_initial_cap - prior_q4_u35)
-    remaining_months = max(1, 12 - month + 1)
-    month_safe_target = round(cap_at_start_of_month / remaining_months, 2)
-
-    # C. Month-to-Date (MTD) Actuals
+    # Month-to-Date (MTD) Actuals
     mtd_rows = conn.execute('''
         SELECT cell_location, net_weight, gross_weight, exit_weight
         FROM truck_logs
@@ -493,35 +501,80 @@ def compute_daily_eod_metrics(conn, target_date=None):
     mtd_u35_tons = round(mtd_u35_tons, 2)
     mtd_site_tons = round(mtd_site_tons, 2)
 
-    month_remaining = round(month_safe_target - mtd_u35_tons, 2)
-    month_pct = round((mtd_u35_tons / month_safe_target) * 100, 1) if month_safe_target > 0 else 0.0
+    remaining_months = max(1, 12 - month + 1)
 
-    # D. Q4 & YTD Permit Cap Totals
-    q4_u35_tons = round(prior_q4_u35 + mtd_u35_tons, 2)
-    q4_burned_pct = round((q4_u35_tons / q4_initial_cap) * 100, 1) if q4_initial_cap > 0 else 0.0
-    q4_cap_remaining = round(q4_initial_cap - q4_u35_tons, 2)
+    if month >= 10:
+        # Q4 Mode: Track against Q4 cap and Q1-Q3 actual baseline
+        prior_q4_rows = conn.execute('''
+            SELECT cell_location, net_weight, gross_weight, exit_weight
+            FROM truck_logs
+            WHERE date_received >= ? AND date_received < ?
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
+        ''', (q4_start_date, first_of_month)).fetchall()
+        prior_q4_u35, _ = _calc_tons(prior_q4_rows)
 
-    ytd_u35_tons = round(q1_q3_actual + q4_u35_tons, 2)
-    ytd_cap_remaining = round(annual_cap - ytd_u35_tons, 2)
-    ytd_cap_pct = round((ytd_u35_tons / annual_cap) * 100, 2)
+        cap_at_start_of_month = max(0.0, q4_initial_cap - prior_q4_u35)
+        month_safe_target = round(cap_at_start_of_month / remaining_months, 2)
+        month_remaining = round(month_safe_target - mtd_u35_tons, 2)
+        month_pct = round((mtd_u35_tons / month_safe_target) * 100, 1) if month_safe_target > 0 else 0.0
 
-    # E. Operating Days & Daily Safe Pace
-    FACILITY_HOLIDAYS = {
-        '2026-01-01', '2026-01-02', '2026-05-25', '2026-05-26',
-        '2026-07-03', '2026-07-04', '2026-09-07', '2026-11-26',
-        '2026-11-27', '2026-12-24', '2026-12-25', '2026-12-31'
-    }
+        q4_u35_tons = round(prior_q4_u35 + mtd_u35_tons, 2)
+        q4_burned_pct = round((q4_u35_tons / q4_initial_cap) * 100, 1) if q4_initial_cap > 0 else 0.0
+        q4_cap_remaining = round(q4_initial_cap - q4_u35_tons, 2)
+
+        ytd_u35_tons = round(q1_q3_actual + q4_u35_tons, 2)
+        ytd_cap_remaining = round(annual_cap - ytd_u35_tons, 2)
+        ytd_cap_pct = round((ytd_u35_tons / annual_cap) * 100, 2)
+    else:
+        # Q1-Q3 Mode: Prior actuals within current year
+        year_start_date = f"{yr}-01-01"
+        prior_year_rows = conn.execute('''
+            SELECT cell_location, net_weight, gross_weight, exit_weight
+            FROM truck_logs
+            WHERE date_received >= ? AND date_received < ?
+              AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
+        ''', (year_start_date, first_of_month)).fetchall()
+        prior_year_u35, _ = _calc_tons(prior_year_rows)
+
+        cap_at_start_of_month = max(0.0, annual_cap - prior_year_u35)
+        month_safe_target = round(cap_at_start_of_month / remaining_months, 2)
+        month_remaining = round(month_safe_target - mtd_u35_tons, 2)
+        month_pct = round((mtd_u35_tons / month_safe_target) * 100, 1) if month_safe_target > 0 else 0.0
+
+        q4_u35_tons = 0.0
+        q4_burned_pct = 0.0
+        q4_cap_remaining = q4_initial_cap
+
+        ytd_u35_tons = round(prior_year_u35 + mtd_u35_tons, 2)
+        ytd_cap_remaining = round(annual_cap - ytd_u35_tons, 2)
+        ytd_cap_pct = round((ytd_u35_tons / annual_cap) * 100, 2)
+
+    # Operating Days & Daily Safe Pace
+    facility_holidays = get_facility_holidays(yr)
     cur_date = dt.date()
-    end_of_year = date(dt.year, 12, 31)
-    remaining_operating_days = 0
-    while cur_date <= end_of_year:
-        if cur_date.isoformat() not in FACILITY_HOLIDAYS and cur_date.weekday() < 5:
-            remaining_operating_days += 1
-        cur_date += timedelta(days=1)
-    remaining_operating_days = max(1, remaining_operating_days)
+    end_of_year = date(yr, 12, 31)
+    max_weekday = 5 if include_saturdays else 4
 
-    daily_safe_pace = round(max(0.0, ytd_cap_remaining) / remaining_operating_days, 1)
+    remaining_operating_days = 0
+    remaining_operating_days_after_today = 0
+    temp_date = cur_date
+    while temp_date <= end_of_year:
+        if temp_date.isoformat() not in facility_holidays and temp_date.weekday() <= max_weekday:
+            remaining_operating_days += 1
+            if temp_date > cur_date:
+                remaining_operating_days_after_today += 1
+        temp_date += timedelta(days=1)
+
+    remaining_operating_days = max(1, remaining_operating_days)
+    remaining_operating_days_after_today = max(1, remaining_operating_days_after_today)
+
+    cap_before_today = max(0.0, ytd_cap_remaining + u35_tons)
+    daily_safe_pace = round(cap_before_today / remaining_operating_days, 1)
     today_pace_diff = round(u35_tons - daily_safe_pace, 1)
+    forward_daily_safe_pace = round(max(0.0, ytd_cap_remaining) / remaining_operating_days_after_today, 1)
+
+    workweek_label = "6-Day (Mon–Sat)" if include_saturdays else "5-Day (Mon–Fri)"
+    schedule_mode = "6day" if include_saturdays else "5day"
 
     # --- 5. Trailing 30-Day Historical Trend Series ---
     active_dates_rows = conn.execute('''
@@ -644,8 +697,14 @@ def compute_daily_eod_metrics(conn, target_date=None):
         'ytd_cap_remaining': ytd_cap_remaining,
         'ytd_cap_pct': ytd_cap_pct,
         'remaining_operating_days': remaining_operating_days,
+        'remaining_operating_days_after_today': remaining_operating_days_after_today,
         'daily_safe_pace': daily_safe_pace,
         'today_pace_diff': today_pace_diff,
+        'cap_before_today': round(cap_before_today, 2),
+        'forward_daily_safe_pace': forward_daily_safe_pace,
+        'include_saturdays': 1 if include_saturdays else 0,
+        'workweek_label': workweek_label,
+        'schedule_mode': schedule_mode,
         # Daily Profile Summary & LAS
         'profile_summary': profile_summary,
         'received_untested': received_untested,
@@ -713,7 +772,7 @@ def build_eod_digest_html(target_date=None, metrics=None):
         f"<div>Month Actuals: <strong>{m['mtd_u35_tons']:,.2f} Tons</strong></div>"
         f"<div>Safe Allowance: <strong>{m.get('month_safe_target', m['monthly_budget']):,.2f} Tons</strong></div>"
         f"<div style='margin-top:4px;'>Utilized: <strong>{m.get('month_pct', m['mtd_pct'])}%</strong> | Rem: <strong style='color:#198754;'>{m.get('month_remaining', m['mtd_remaining']):,.2f} T</strong></div>"
-        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Even split across {m.get('remaining_months', 2)} remaining months in 2026</div>"
+        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Even split across {m.get('remaining_months', 2)} remaining months in {m.get('target_date', '')[:4]}</div>"
         "</td>"
     )
     h.append(
@@ -722,7 +781,7 @@ def build_eod_digest_html(target_date=None, metrics=None):
         f"<div>Max Daily Safe Pace: <strong style='color:#0d6efd;'>{m.get('daily_safe_pace', 0.0):,.1f} Tons/day</strong></div>"
         f"<div>Today's Unit 35: <strong>{m['u35_tons']:,.2f} Tons</strong></div>"
         f"<div style='margin-top:4px;'>Pace Status: <strong style='color:{"#198754" if m.get("today_pace_diff", 0) <= 0 else "#dc3545"};'>{"[OK] " + f"{abs(m.get('today_pace_diff', 0)):,.1f} T under daily pace" if m.get("today_pace_diff", 0) <= 0 else "[ELEVATED] " + f"{m.get('today_pace_diff', 0):,.1f} T over daily pace"}</strong></div>"
-        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Based on {m.get('remaining_operating_days', 37)} operating days left in 2026</div>"
+        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Based on {m.get('remaining_operating_days', 37)} operating days left in {m.get('target_date', '')[:4]} ({m.get('workweek_label', '5-Day Mon–Fri')})</div>"
         "</td>"
     )
     h.append(

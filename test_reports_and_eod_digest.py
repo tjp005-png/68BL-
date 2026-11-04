@@ -252,5 +252,133 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('openEodEmailModal', text)
         self.assertIn('id="eodEmailModal"', text)
 
+    def test_live_metrics_api(self):
+        res = self.client.get('/api/reports/live_metrics?date=2026-11-04')
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['date'], '2026-11-04')
+        m = data['metrics']
+        self.assertIn('u35_tons', m)
+        self.assertIn('u31_gallons', m)
+        self.assertIn('stu_tons', m)
+        self.assertIn('annual_cap', m)
+        self.assertIn('ytd_cap_remaining', m)
+        self.assertIn('daily_safe_pace', m)
+        self.assertIn('remaining_operating_days', m)
+        self.assertIn('workweek_label', m)
+        self.assertIn('schedule_mode', m)
+
+    def test_cap_config_api_and_workweek_toggle(self):
+        # 1. Toggle to 6-day Mon-Sat
+        res = self.client.post('/api/reports/cap_config', json={
+            'date': '2026-11-04',
+            'include_saturdays': 1
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data['success'])
+        m = data['metrics']
+        self.assertEqual(m['include_saturdays'], 1)
+        self.assertEqual(m['schedule_mode'], '6day')
+        self.assertEqual(m['remaining_operating_days'], 45) # 45 days Mon-Sat Nov 4 - Dec 31 2026
+
+        # 2. Toggle back to 5-day Mon-Fri
+        res = self.client.post('/api/reports/cap_config', json={
+            'date': '2026-11-04',
+            'include_saturdays': 0
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data['success'])
+        m = data['metrics']
+        self.assertEqual(m['include_saturdays'], 0)
+        self.assertEqual(m['schedule_mode'], '5day')
+        self.assertEqual(m['remaining_operating_days'], 37) # 37 days Mon-Fri Nov 4 - Dec 31 2026
+
+        # 3. Adjust annual cap and verify Q4 cap space recalculation
+        res = self.client.post('/api/reports/cap_config', json={
+            'date': '2026-11-04',
+            'annual_cap': 355000.0,
+            'q1_q3_actual': 300000.0
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        m = data['metrics']
+        self.assertEqual(m['annual_cap'], 355000.0)
+        self.assertEqual(m['q1_q3_actual'], 300000.0)
+        self.assertEqual(m['q4_initial_cap'], 55000.0) # 355000 - 300000
+
+        # Reset back to base values
+        self.client.post('/api/reports/cap_config', json={
+            'date': '2026-11-04',
+            'annual_cap': 352100.0,
+            'q1_q3_actual': 298962.68,
+            'include_saturdays': 0
+        })
+
+    def test_rolling_date_math(self):
+        from database import get_db_connection
+        from email_utils import compute_daily_eod_metrics
+
+        with closing(get_db_connection()) as conn:
+            # October 2026: 3 remaining months
+            m_oct = compute_daily_eod_metrics(conn, '2026-10-15')
+            self.assertEqual(m_oct['month_name'], 'October')
+            self.assertEqual(m_oct['remaining_months'], 3)
+
+            # November 2026: 2 remaining months
+            m_nov = compute_daily_eod_metrics(conn, '2026-11-04')
+            self.assertEqual(m_nov['month_name'], 'November')
+            self.assertEqual(m_nov['remaining_months'], 2)
+
+            # December 2026: 1 remaining month
+            m_dec = compute_daily_eod_metrics(conn, '2026-12-10')
+            self.assertEqual(m_dec['month_name'], 'December')
+            self.assertEqual(m_dec['remaining_months'], 1)
+
+    def test_dynamic_tonnage_burndown(self):
+        from database import get_db_connection
+        from email_utils import compute_daily_eod_metrics
+
+        with closing(get_db_connection()) as conn:
+            m_before = compute_daily_eod_metrics(conn, self.TEST_DATE)
+            prev_u35 = m_before['u35_tons']
+            prev_rem = m_before['ytd_cap_remaining']
+
+            # Insert a new 20.0 Ton Unit 35 load
+            conn.execute('''
+                INSERT INTO truck_logs (date_received, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                VALUES (?, '99', 'MNF-NEW', 'TEST-U35-NONVOC', 75000, 35000, 40000, '35A', 'COMPLETED')
+            ''', (self.TEST_DATE,))
+            conn.commit()
+
+            m_after = compute_daily_eod_metrics(conn, self.TEST_DATE)
+            self.assertAlmostEqual(m_after['u35_tons'], prev_u35 + 20.0, places=2)
+            self.assertAlmostEqual(m_after['ytd_cap_remaining'], prev_rem - 20.0, places=2)
+
+    def test_reports_template_dynamic_controls(self):
+        res = self.client.get(f'/reports?date={self.TEST_DATE}')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+
+        # Workweek toggle buttons
+        self.assertIn('id="btnWorkweek5"', html)
+        self.assertIn('id="btnWorkweek6"', html)
+        self.assertIn('setWorkweekMode', html)
+
+        # Cap config modal and settings button
+        self.assertIn('id="capConfigModal"', html)
+        self.assertIn('openCapConfigModal', html)
+        self.assertIn('saveCapConfig', html)
+
+        # Reactive refresh & Filter view badge
+        self.assertIn('refreshLiveMetrics', html)
+        self.assertIn('id="kpiFilterBadge"', html)
+        self.assertIn('kpiDailySafePace', html)
+        self.assertIn('kpiPaceDiff', html)
+        self.assertIn('kpiMonthAllocHeader', html)
+        self.assertIn('kpiYtdRemaining', html)
+
 if __name__ == '__main__':
     unittest.main()
