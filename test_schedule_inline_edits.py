@@ -193,6 +193,27 @@ class TestScheduleInlineEdits(unittest.TestCase):
         self.assertNotIn("fetch('/api/tonnage_budget/matrix?month=2026-10&page_size=1')", html)
         self.assertNotIn("setSchedulePortalView('daily')", html)
 
+    def test_08_schedule_registry_and_tonnage_modals_rendered(self):
+        resp = self.client.get(f'/schedule?date={self.TEST_DATE_1}&tab=registry')
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+
+        # 1. Master Profile Details Modal & JS handlers
+        self.assertIn('id="masterProfileDetailsModal"', html)
+        self.assertIn('id="mpmProfileNumber"', html)
+        self.assertIn('id="mpmGeneratorSubtitle"', html)
+        self.assertIn('id="mpmModalBody"', html)
+        self.assertIn('id="mpmScheduleBtn"', html)
+        self.assertIn('id="mpmApprovalsLink"', html)
+        self.assertIn('id="mpmWviBtn"', html)
+        self.assertIn('function openProfileDetailsModal(profileNumber)', html)
+        self.assertIn('window.lookupMasterProfileDetails = function(prof)', html)
+        self.assertIn("onclick=\"openProfileDetailsModal('${safeProf}')\"", html)
+
+        # 2. Companion Tonnage Modals
+        self.assertIn('id="assignBucketModal"', html)
+        self.assertIn('id="cellOverrideModal"', html)
+
 
 if __name__ == '__main__':
     unittest.main()
