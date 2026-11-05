@@ -871,5 +871,143 @@ class TestSTURedesignFlow(unittest.TestCase):
             for col in header:
                 self.assertNotIn('Notes', str(col))
 
+    def test_interactive_sampling_preview_and_manual_picks(self):
+        """Test dry-run process_drums preview (commit_audit=False) and manual sample pick override (respect_manual_picks=True)."""
+        import stu_services
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+
+        raw_drums = [
+            {'drum_id': 'DRM-101', 'profile': 'P-STU-TEST', 'manifest': 'MAN-500', 'manifest_line': '1', 'container_size': '1 DM', 'waste_code': 'BL', 'page_index': 0, 'raw_lines': []},
+            {'drum_id': 'DRM-102', 'profile': 'P-STU-TEST', 'manifest': 'MAN-500', 'manifest_line': '1', 'container_size': '1 DM', 'waste_code': 'BL', 'page_index': 0, 'raw_lines': []},
+            {'drum_id': 'DRM-103', 'profile': 'P-STU-TEST', 'manifest': 'MAN-500', 'manifest_line': '1', 'container_size': '1 DM', 'waste_code': 'BL', 'page_index': 0, 'raw_lines': []},
+        ]
+
+        # 1. Dry-run preview: 1-in-10 picks first drum, attaches generator and potential_trigger to all
+        preview, total_samples = stu_services.process_drums(conn, [dict(d) for d in raw_drums], commit_audit=False, respect_manual_picks=False)
+        self.assertEqual(len(preview), 3)
+        self.assertEqual(total_samples, 1)
+        self.assertEqual(preview[0]['is_sampled'], 'Yes')
+        self.assertEqual(preview[0]['sample_num'], '#1')
+        self.assertEqual(preview[1]['is_sampled'], 'No')
+        self.assertEqual(preview[2]['is_sampled'], 'No')
+        for d in preview:
+            self.assertEqual(d['generator'], 'Test Generator')
+            self.assertTrue(len(d.get('potential_trigger', '')) > 0)
+
+        # 2. Manual pick override: unselect DRM-101, select DRM-102 and DRM-103
+        manual_drums = [dict(d) for d in raw_drums]
+        manual_drums[0]['is_sampled'] = 'No'
+        manual_drums[1]['is_sampled'] = 'Yes'
+        manual_drums[2]['is_sampled'] = 'Yes'
+
+        overridden, total_manual = stu_services.process_drums(conn, manual_drums, commit_audit=True, respect_manual_picks=True)
+        self.assertEqual(total_manual, 2)
+        self.assertEqual(overridden[0]['is_sampled'], 'No')
+        self.assertEqual(overridden[0]['sample_num'], '')
+        self.assertEqual(overridden[1]['is_sampled'], 'Yes')
+        self.assertEqual(overridden[1]['sample_num'], '#1')
+        self.assertEqual(overridden[2]['is_sampled'], 'Yes')
+        self.assertEqual(overridden[2]['sample_num'], '#2')
+        conn.close()
+
+    def test_persistent_packet_and_smart_vpi_reconciliation(self):
+        """Test persistent packet ZIP generation/download and smart VPI reconciliation preserving job_id, manifest, and lab results."""
+        import io
+        from pypdf import PdfWriter
+
+        os.makedirs('temp_uploads', exist_ok=True)
+        temp_pdf_name = 'test_packet_labels.pdf'
+        temp_pdf_path = os.path.join('temp_uploads', temp_pdf_name)
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        with open(temp_pdf_path, 'wb') as f:
+            writer.write(f)
+
+        job_id = 'LD-SMART-88'
+        drums_payload = [
+            {
+                'drum_id': 'DRM-SM-1',
+                'profile': 'P-STU-TEST',
+                'manifest': 'MAN-SM-88',
+                'manifest_line': '1',
+                'container_size': '1 DM',
+                'waste_code': 'BL',
+                'page_index': 0,
+                'is_sampled': 'Yes',
+                'raw_lines': ['DRM-SM-1', 'P-STU-TEST', 'MAN-SM-88']
+            },
+            {
+                'drum_id': 'DRM-SM-2',
+                'profile': 'P-STU-TEST',
+                'manifest': 'MAN-SM-88',
+                'manifest_line': '1',
+                'container_size': '1 DM',
+                'waste_code': 'BL',
+                'page_index': 0,
+                'is_sampled': 'No',
+                'raw_lines': ['DRM-SM-2', 'P-STU-TEST', 'MAN-SM-88']
+            }
+        ]
+
+        # 1. Generate sampling packet with manual pick support
+        res_gen = self.client.post('/generate_sampling_packet', data={
+            'load_number': job_id,
+            'pdf_filename': temp_pdf_name,
+            'selected_drums': json.dumps(drums_payload)
+        })
+        self.assertEqual(res_gen.status_code, 200)
+        self.assertEqual(res_gen.mimetype, 'application/zip')
+
+        # 2. Verify persistent packet download endpoint works
+        res_dl = self.client.get(f'/stu/packet/{job_id}')
+        self.assertEqual(res_dl.status_code, 200)
+        self.assertEqual(res_dl.mimetype, 'application/zip')
+        res_dl.close()
+
+        # 3. Verify pipeline view shows the Packet (.zip) button
+        res_pipe = self.client.get('/stu/hub?view=pipeline')
+        self.assertEqual(res_pipe.status_code, 200)
+        self.assertIn(f'/stu/packet/{job_id}'.encode('utf-8'), res_pipe.data)
+
+        # 4. Simulate lab completion on DRM-SM-1 (pH=7.4, VOC=18.5) while WIN VPI still has pH=0
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute("UPDATE drum_inventory SET ph = 7.4, voc_ppm = 18.5 WHERE track_no = 'DRM-SM-1'")
+        conn.commit()
+        conn.close()
+
+        # 5. Upload Daily VPI containing DRM-SM-1 with PENDING SAMPLING from WIN, but updated weight/location/age
+        csv_data = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "DRM-SM-1,pending sampling,485.0,0.0,P-STU-TEST,3.0,DM,BAY-9,11/05/2026\n"
+        )
+        res_vpi = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_data.encode('utf-8')), 'smart_vpi.csv'),
+            'preserve_pipeline': '1'
+        }, content_type='multipart/form-data')
+        self.assertEqual(res_vpi.status_code, 302)
+
+        # 6. Verify smart reconciliation: DRM-SM-1 keeps job_id, manifest, and lab pH/VOC while gaining WIN weight/location/age
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        d1 = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'DRM-SM-1'").fetchone()
+        self.assertIsNotNone(d1)
+        self.assertEqual(d1['job_id'], job_id)
+        self.assertEqual(d1['manifest'], 'MAN-SM-88')
+        self.assertEqual(d1['weight'], 485.0)
+        self.assertEqual(d1['location'], 'BAY-9')
+        self.assertEqual(d1['ph'], 7.4)
+        self.assertEqual(d1['voc_ppm'], 18.5)
+
+        # DRM-SM-2 (not yet on VPI export) was preserved because preserve_pipeline='1'
+        d2 = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'DRM-SM-2'").fetchone()
+        self.assertIsNotNone(d2)
+        self.assertEqual(d2['job_id'], job_id)
+        conn.close()
+
+        # Clean up packet file via delete load API
+        self.client.post('/api/stu/clear_load', json={'job_ids': [job_id], 'action': 'delete'})
+
 if __name__ == '__main__':
     unittest.main()

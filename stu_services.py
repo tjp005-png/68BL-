@@ -31,7 +31,7 @@ def _parse_date_safe(date_str):
             pass
     return None
 
-def evaluate_and_update_voc_requirement(conn, profile, drum_id, manifest, status):
+def evaluate_and_update_voc_requirement(conn, profile, drum_id, manifest, status, commit_audit=True):
     if not profile or profile == "N/A": return "UNKNOWN PROFILE"
 
     today_str = datetime.now().strftime("%Y-%m-%d")
@@ -50,7 +50,8 @@ def evaluate_and_update_voc_requirement(conn, profile, drum_id, manifest, status
     tracker_row = conn.execute("SELECT drums_since_last_test, last_voc_test_date FROM compliance_tracker WHERE profile = ?", (profile,)).fetchone()
 
     if not tracker_row:
-        conn.execute("INSERT INTO compliance_tracker (profile, last_voc_test_date, drums_since_last_test) VALUES (?, ?, ?)", (profile, today_str, 1))
+        if commit_audit:
+            conn.execute("INSERT INTO compliance_tracker (profile, last_voc_test_date, drums_since_last_test) VALUES (?, ?, ?)", (profile, today_str, 1))
         drums_count = 1
     else:
         try:
@@ -61,39 +62,43 @@ def evaluate_and_update_voc_requirement(conn, profile, drum_id, manifest, status
     if status == "NOT FOUND" or (not tracker_row and baseline_voc < 0):
         trigger_alert = f"NEW PROFILE CP1 / VOC (CP: {cp_number})"
         drums_count = 1
-        conn.execute("UPDATE compliance_tracker SET last_voc_test_date = ? WHERE profile = ?", (today_str, profile))
+        if commit_audit:
+            conn.execute("UPDATE compliance_tracker SET last_voc_test_date = ? WHERE profile = ?", (today_str, profile))
         
     elif status == "EXPIRED":
         trigger_alert = f"EXPIRED PROFILE RECERT / VOC (CP: {cp_number})"
         drums_count = 1
-        conn.execute("UPDATE compliance_tracker SET last_voc_test_date = ? WHERE profile = ?", (today_str, profile))
+        if commit_audit:
+            conn.execute("UPDATE compliance_tracker SET last_voc_test_date = ? WHERE profile = ?", (today_str, profile))
         
     elif baseline_voc > 50.0:
         # Container Loads (VOC > 50 ppmw): FP/VOC at strict ceil(N/10)
         trigger_alert = "Fingerprint / VOC Test"
         drums_count = 1
-        conn.execute("UPDATE compliance_tracker SET last_voc_test_date = ? WHERE profile = ?", (today_str, profile))
+        if commit_audit:
+            conn.execute("UPDATE compliance_tracker SET last_voc_test_date = ? WHERE profile = ?", (today_str, profile))
         
     else:
         trigger_alert = "FingerPrint"
         
-    conn.execute("UPDATE compliance_tracker SET drums_since_last_test = ? WHERE profile = ?", (drums_count, profile))
+    if commit_audit:
+        conn.execute("UPDATE compliance_tracker SET drums_since_last_test = ? WHERE profile = ?", (drums_count, profile))
 
-    if "VOC" in trigger_alert or "CP1" in trigger_alert or "RECERT" in trigger_alert:
-        existing = conn.execute("SELECT log_id FROM audit_log WHERE drum_id = ?", (drum_id,)).fetchone()
-        if existing:
-            conn.execute('''
-                UPDATE audit_log SET timestamp = ?, trigger_reason = ? WHERE drum_id = ?
-            ''', (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), trigger_alert, drum_id))
-        else:
-            conn.execute('''
-                INSERT INTO audit_log (timestamp, profile, drum_id, manifest, trigger_reason, chemist_name, voc_result)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            ''', (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), profile, drum_id, manifest, trigger_alert, "PENDING", None))
+        if "VOC" in trigger_alert or "CP1" in trigger_alert or "RECERT" in trigger_alert:
+            existing = conn.execute("SELECT log_id FROM audit_log WHERE drum_id = ?", (drum_id,)).fetchone()
+            if existing:
+                conn.execute('''
+                    UPDATE audit_log SET timestamp = ?, trigger_reason = ? WHERE drum_id = ?
+                ''', (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), trigger_alert, drum_id))
+            else:
+                conn.execute('''
+                    INSERT INTO audit_log (timestamp, profile, drum_id, manifest, trigger_reason, chemist_name, voc_result)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                ''', (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), profile, drum_id, manifest, trigger_alert, "PENDING", None))
 
     return trigger_alert
 
-def process_drums(conn, drums):
+def process_drums(conn, drums, commit_audit=True, respect_manual_picks=False):
     picklist = []
     total_samples = 0
     sample_counter = 1 
@@ -103,25 +108,30 @@ def process_drums(conn, drums):
     
     processed_drums = []
     for d in drums:
-        if d.get('is_asbestos'):
+        if d.get('is_asbestos') or str(d.get('waste_code', '')).strip().upper() == 'CNIA' or 'CNIA' in str(d.get('profile', '')).upper():
             processed_drums.append({
-                **d, "voc_testing_trigger": "ASBESTOS - DO NOT SAMPLE", "coding_notes": "Asbestos - Do Not Open/Sample", "is_magnet": False,
-                "prof_status": "VALID", "baseline_voc": 0.0
+                **d, "is_asbestos": True, "voc_testing_trigger": "ASBESTOS - DO NOT SAMPLE",
+                "potential_trigger": "ASBESTOS - DO NOT SAMPLE",
+                "coding_notes": "Asbestos - Do Not Open/Sample", "is_magnet": False,
+                "prof_status": "VALID", "baseline_voc": 0.0, "generator": d.get('generator') or "ASBESTOS / CNIA"
             })
             continue
 
         status = "VALID"
-        profile_num = d.get('profile','')
+        profile_num = str(d.get('profile', '') or '').strip().upper()
         from database import ensure_profile_exists
         ensure_profile_exists(conn, profile_num, commit=False)
-        prof_row = conn.execute("SELECT status, expiration_date, special_handling, voc_percentage FROM profiles WHERE profile_number = ?", (profile_num,)).fetchone()
+        prof_row = conn.execute("SELECT status, expiration_date, special_handling, voc_percentage, generator FROM profiles WHERE profile_number = ?", (profile_num,)).fetchone()
         
         baseline_voc = -1.0
         coding_notes = ""
-        if not prof_row: 
+        generator_name = ""
+        if not prof_row or str(prof_row['status'] or '').strip().upper() == 'NOT FOUND': 
             status = "NOT FOUND"
         else:
             coding_notes = prof_row['special_handling'] if prof_row['special_handling'] else ""
+            raw_gen = str(prof_row['generator'] or '').strip()
+            generator_name = raw_gen if raw_gen.lower() not in ('none', 'null', 'nan') else ""
             try:
                 baseline_voc = float(prof_row['voc_percentage']) if prof_row['voc_percentage'] is not None else -1.0
             except:
@@ -148,14 +158,19 @@ def process_drums(conn, drums):
                         status = "EXPIRED"
                 except: pass
 
-        if d.get('profile', '') in session_tested_profiles:
+        if profile_num in session_tested_profiles:
             status = "VALID"
+
+        # Compute potential trigger for UI preview even if drum isn't initially picked
+        potential_trig = evaluate_and_update_voc_requirement(conn, profile_num, d.get('drum_id', ''), d.get('manifest', ''), status, commit_audit=False)
 
         # Prioritize magnets: NEW PROFILE, EXPIRED/RECERT, or VOC > 50 ppmw
         is_magnet = (status in ['NOT FOUND', 'EXPIRED']) or (baseline_voc > 50.0)
         processed_drums.append({
-            **d, "prof_status": status, "baseline_voc": baseline_voc,
-            "coding_notes": coding_notes, "is_magnet": is_magnet
+            **d, "profile": profile_num or d.get('profile', 'N/A'),
+            "prof_status": status, "baseline_voc": baseline_voc,
+            "coding_notes": coding_notes, "is_magnet": is_magnet,
+            "generator": generator_name, "potential_trigger": potential_trig
         })
 
     asbestos_drums = [d for d in processed_drums if d.get('is_asbestos')]
@@ -174,10 +189,14 @@ def process_drums(conn, drums):
         # Strict ceil(N / 10) count per manifest line item
         base_required = math.ceil(count / 10.0) 
         
-        drum_list.sort(key=lambda x: not x['is_magnet'])
+        if not respect_manual_picks:
+            drum_list.sort(key=lambda x: not x['is_magnet'])
         
         for i, d in enumerate(drum_list):
-            is_target = (i < base_required)
+            if respect_manual_picks:
+                is_target = (str(d.get('is_sampled', '')).strip().upper() == 'YES')
+            else:
+                is_target = (i < base_required)
             s_num = ""
             trig = "FingerPrint"
             if is_target:
@@ -189,7 +208,7 @@ def process_drums(conn, drums):
                 if d.get('profile', '') in session_tested_profiles:
                     curr_status = "VALID"
 
-                voc_req = evaluate_and_update_voc_requirement(conn, d['profile'], d['drum_id'], d['manifest'], curr_status)
+                voc_req = evaluate_and_update_voc_requirement(conn, d['profile'], d['drum_id'], d['manifest'], curr_status, commit_audit=commit_audit)
                 trig = voc_req
                 if "VOC" in voc_req or "RECERT" in voc_req or "NEW" in voc_req:
                     session_tested_profiles.add(d.get('profile', ''))

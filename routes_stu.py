@@ -11,7 +11,13 @@ from openpyxl.styles import Font, Alignment, Border, Side
 import stu_services
 from database import get_db_connection
 
+import re as _re
+
 stu_bp = Blueprint('stu_bp', __name__)
+
+def _get_packet_filepath(job_id):
+    safe_job = _re.sub(r'[^A-Za-z0-9._-]', '_', str(job_id or '').strip())
+    return os.path.join('uploads', 'drum_packets', f"Drum_Sampling_{safe_job}.zip")
 
 @stu_bp.route('/stu/hub')
 def stu_hub():
@@ -63,9 +69,19 @@ def stu_hub():
                 'total_labs': total_labs,
                 'completed_labs': completed_labs,
                 'coded_labs': coded_labs,
-                'stage': stage
+                'stage': stage,
+                'has_packet': os.path.exists(_get_packet_filepath(job_id))
             })
             
+        # Build generator lookup map from profiles
+        prof_gen_rows = conn.execute("SELECT TRIM(UPPER(profile_number)) AS p_num, generator FROM profiles WHERE generator IS NOT NULL").fetchall()
+        prof_gen_map = {}
+        for pr in prof_gen_rows:
+            p_key = pr['p_num']
+            g_val = str(pr['generator'] or '').strip()
+            if p_key and g_val and g_val.lower() not in ('none', 'null', 'nan'):
+                prof_gen_map[p_key] = g_val
+
         # Get all active inventory drums (including pending sampling)
         drums_raw = conn.execute("SELECT * FROM drum_inventory ORDER BY age DESC").fetchall()
         drums = []
@@ -73,6 +89,7 @@ def stu_hub():
         today = date.today()
         for row in drums_raw:
             d = dict(row)
+            d['generator'] = prof_gen_map.get(str(d.get('inb_prof') or '').strip().upper(), '')
             d['last_scan_date_display'] = d.get('last_scan_date') or 'N/A'
             d['days_since_scanned'] = 'N/A'
             
@@ -92,6 +109,7 @@ def stu_hub():
             drums.append(d)
         
         process_types = sorted(list(set([str(d['process_type']).strip().upper() for d in drums if d.get('process_type')])))
+        locations = sorted(list(set([str(d['location']).strip() for d in drums if d.get('location') and str(d['location']).strip()])))
 
         last_upload_row = conn.execute('SELECT MAX(import_date) FROM drum_inventory').fetchone()
         last_upload = last_upload_row[0] if last_upload_row else 'NO DATA'
@@ -212,6 +230,7 @@ def stu_hub():
                            last_upload=last_upload,
                            las_trucks=las_trucks,
                            process_types=process_types,
+                           locations=locations,
                            vpi_summary=vpi_summary)
 
 @stu_bp.route('/stu/inventory')
@@ -242,8 +261,18 @@ def stu_sampling():
         
         with open(temp_filepath, 'wb') as f:
             f.write(file_bytes)
+
+        with closing(get_db_connection()) as conn:
+            preview_drums, total_samples = stu_services.process_drums(conn, raw_drums, commit_audit=False)
         
-        return render_template('stu_sampling.html', drums=raw_drums, pdf_filename=temp_filename, raw_drums_json=json.dumps(raw_drums), load_number=load_number)
+        return render_template(
+            'stu_sampling.html',
+            drums=preview_drums,
+            total_samples=total_samples,
+            pdf_filename=temp_filename,
+            raw_drums_json=json.dumps(preview_drums),
+            load_number=load_number
+        )
         
     return render_template('stu_sampling.html', drums=None)
 
@@ -265,9 +294,12 @@ def generate_sampling_packet():
 
     raw_drums = json.loads(selected_drums_json)
     job_name = load_number
+    respect_manual = any('is_sampled' in d for d in raw_drums)
 
     with closing(get_db_connection()) as conn:
-        picklist_data, total_samples = stu_services.process_drums(conn, raw_drums)
+        picklist_data, total_samples = stu_services.process_drums(
+            conn, raw_drums, commit_audit=True, respect_manual_picks=respect_manual
+        )
         
         for d in raw_drums:
             existing = conn.execute("SELECT id FROM drum_inventory WHERE track_no = ?", (d['drum_id'],)).fetchone()
@@ -336,8 +368,24 @@ def generate_sampling_packet():
     if os.path.exists(temp_filepath):
         os.remove(temp_filepath)
 
+    # Persist packet ZIP for later re-download from the Active Pipeline
+    try:
+        packet_path = _get_packet_filepath(job_name)
+        os.makedirs(os.path.dirname(packet_path), exist_ok=True)
+        with open(packet_path, 'wb') as pf:
+            pf.write(memory_zip.getvalue())
+    except Exception as e:
+        print(f"Warning saving persistent sampling packet: {e}")
+
     memory_zip.seek(0)
     return send_file(memory_zip, mimetype='application/zip', as_attachment=True, download_name=f"Drum_Sampling_{job_name}.zip")
+
+@stu_bp.route('/stu/packet/<path:job_id>')
+def download_saved_sampling_packet(job_id):
+    packet_path = _get_packet_filepath(job_id)
+    if not os.path.exists(packet_path):
+        return "Sampling packet not found for this load.", 404
+    return send_file(packet_path, mimetype='application/zip', as_attachment=True, download_name=os.path.basename(packet_path))
 
 @stu_bp.route('/upload_vpi', methods=['POST'])
 def upload_vpi():
@@ -431,16 +479,37 @@ def upload_vpi():
             # Re-apply preserved statuses for containers present in the uploaded feed
             imported_tracks_upper = {str(t).strip().upper() for t in df['Track No']}
             preserve_pipeline = request.form.get('preserve_pipeline') == '1'
+            merged_pipeline_count = 0
             
             for track_upper, p in existing_map.items():
                 if track_upper in imported_tracks_upper:
-                    # 1. Preserve job_id and manifest if drum is already assigned to a load
+                    # 1. Preserve job_id, manifest, and lab-measured pH/VOC if drum was already linked to a load
                     if p.get('job_id') or p.get('manifest'):
-                        conn.execute("""
-                            UPDATE drum_inventory 
-                            SET job_id = COALESCE(?, job_id), manifest = COALESCE(?, manifest) 
-                            WHERE TRIM(UPPER(track_no)) = ?
-                        """, (p.get('job_id'), p.get('manifest'), track_upper))
+                        merged_pipeline_count += 1
+                        prev_ph = p.get('ph') or 0
+                        prev_voc = p.get('voc_ppm') or 0
+                        prev_pt = str(p.get('process_type') or '').strip().upper()
+                        curr_row = conn.execute("SELECT process_type, weight, ph, voc_ppm FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ?", (track_upper,)).fetchone()
+                        if curr_row:
+                            curr_pt = str(curr_row['process_type'] or '').strip().upper()
+                            curr_wt = float(curr_row['weight'] or 0)
+                            curr_ph = float(curr_row['ph'] or 0)
+                            curr_voc = float(curr_row['voc_ppm'] or 0)
+                            final_ph = prev_ph if (curr_ph == 0 and prev_ph > 0) else curr_ph
+                            final_voc = prev_voc if (prev_voc > 0 and (prev_pt == 'TESTED' or p.get('job_id'))) else curr_voc
+                            final_voc_wt = curr_wt * final_voc
+                            # Keep TESTED process_type if WIN still shows PENDING SAMPLING
+                            final_pt = 'TESTED' if (prev_pt == 'TESTED' and curr_pt == 'PENDING SAMPLING') else curr_pt
+                            conn.execute("""
+                                UPDATE drum_inventory 
+                                SET job_id = COALESCE(?, job_id),
+                                    manifest = COALESCE(?, manifest),
+                                    ph = ?,
+                                    voc_ppm = ?,
+                                    voc_weight = ?,
+                                    process_type = ?
+                                WHERE TRIM(UPPER(track_no)) = ?
+                            """, (p.get('job_id'), p.get('manifest'), final_ph, final_voc, final_voc_wt, final_pt, track_upper))
 
                     # 2. Preserve operator status:
                     prev_status = p.get('status')
@@ -513,6 +582,7 @@ def upload_vpi():
             session['vpi_import_summary'] = {
                 'total_imported': len(df),
                 'new_drums': new_tracks_count,
+                'merged_pipeline': merged_pipeline_count,
                 'cleared_drums': cleared_count,
                 'preserved_pipeline': preserved_count,
                 'total_active': total_active
@@ -783,6 +853,14 @@ def api_clear_load():
                 SET job_id = NULL
                 WHERE job_id IN ({placeholders})
             """, job_ids)
+
+            for jid in job_ids:
+                p_path = _get_packet_filepath(jid)
+                if os.path.exists(p_path):
+                    try:
+                        os.remove(p_path)
+                    except Exception:
+                        pass
 
         conn.commit()
 
