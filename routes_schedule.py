@@ -503,10 +503,23 @@ def add_schedule():
     with closing(get_db_connection()) as conn:
         from database import ensure_profile_exists
         ensure_profile_exists(conn, profile_number)
-        profile = conn.execute('SELECT * FROM profiles WHERE profile_number = ?', (profile_number,)).fetchone()
+        profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1', (profile_number,)).fetchone()
         
         if not profile or profile['status'] == 'NOT FOUND':
             return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400
+
+        prof_spec = str(profile['special_instructions'] or '').strip() if (profile and 'special_instructions' in profile.keys() and profile['special_instructions']) else ''
+        if prof_spec.lower() in ('none', 'null', 'nan'):
+            prof_spec = ''
+        if not prof_spec and routing_code == 'CNON':
+            prof_spec = 'FOLLOW NORM PROTOCOL - TR TO ATTACH RAD READING TO WEIGHT TICKET'
+
+        if prof_spec:
+            prof_spec_upper = prof_spec.upper()
+            if not special_notes:
+                special_notes = prof_spec_upper
+            elif prof_spec_upper not in special_notes:
+                special_notes = f"{prof_spec_upper} - {special_notes}"
 
         is_cnia = ('CNIA' in routing_code) or ('CNIA' in profile_number)
         submitted_voc = str(request.form.get('voc_level', '')).strip().upper()

@@ -214,6 +214,133 @@ class TestScheduleInlineEdits(unittest.TestCase):
         self.assertIn('id="assignBucketModal"', html)
         self.assertIn('id="cellOverrideModal"', html)
 
+    def test_09_special_instructions_carry_over_to_schedule_notes(self):
+        from database import get_db_connection
+        test_prof = 'CHSPECINST99'
+        with closing(get_db_connection()) as conn:
+            conn.execute('''
+                INSERT OR REPLACE INTO profiles (
+                    profile_number, generator, win_code, status, voc_percentage, special_instructions
+                ) VALUES (?, ?, ?, ?, ?, ?)
+            ''', (test_prof, 'TEST SPEC GEN', 'CBP', 'ACTIVE', 10, 'CALL DISPATCH 1 HR PRIOR TO ARRIVAL'))
+            conn.commit()
+
+        # 1. Verify /api/get_profile_details returns special_instructions
+        res_api = self.client.get(f'/api/get_profile_details/{test_prof}')
+        self.assertEqual(res_api.status_code, 200)
+        data = res_api.get_json()
+        self.assertEqual(data.get('special_instructions'), 'CALL DISPATCH 1 HR PRIOR TO ARRIVAL')
+
+        # 2. Add schedule with blank special_notes -> should carry over special_instructions
+        sched_date = '2099-11-10'
+        res_add = self.client.post('/add_schedule', data={
+            'selected_dates': sched_date,
+            'profile_number': test_prof,
+            'generator': 'TEST SPEC GEN',
+            'waste_type': 'TEST WASTE',
+            'sales_order': 'SO9901',
+            'routing_code': 'CBP',
+            'scheduler_initials': 'TP',
+            'special_notes': '',
+            'load_count': 1
+        })
+        self.assertEqual(res_add.status_code, 302)
+
+        with closing(get_db_connection()) as conn:
+            row = conn.execute(
+                "SELECT special_notes FROM daily_schedule WHERE schedule_date = ? AND profile_number = ?",
+                (sched_date, test_prof)
+            ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row['special_notes'], 'CALL DISPATCH 1 HR PRIOR TO ARRIVAL')
+
+        # 3. Add schedule with custom notes -> should merge without duplicating
+        sched_date_2 = '2099-11-11'
+        res_add_custom = self.client.post('/add_schedule', data={
+            'selected_dates': sched_date_2,
+            'profile_number': test_prof,
+            'generator': 'TEST SPEC GEN',
+            'waste_type': 'TEST WASTE',
+            'sales_order': 'SO9902',
+            'routing_code': 'CBP',
+            'scheduler_initials': 'TP',
+            'special_notes': '2 BINS DELIVER AFTER 2PM',
+            'load_count': 1
+        })
+        self.assertEqual(res_add_custom.status_code, 302)
+
+        with closing(get_db_connection()) as conn:
+            row2 = conn.execute(
+                "SELECT special_notes FROM daily_schedule WHERE schedule_date = ? AND profile_number = ?",
+                (sched_date_2, test_prof)
+            ).fetchone()
+            self.assertIsNotNone(row2)
+            self.assertEqual(row2['special_notes'], 'CALL DISPATCH 1 HR PRIOR TO ARRIVAL - 2 BINS DELIVER AFTER 2PM')
+
+        # 4. Add schedule where frontend already filled special instructions + custom note -> should not double-prepend
+        sched_date_3 = '2099-11-12'
+        already_merged = 'CALL DISPATCH 1 HR PRIOR TO ARRIVAL - ROLLED OVER LOAD'
+        res_add_already = self.client.post('/add_schedule', data={
+            'selected_dates': sched_date_3,
+            'profile_number': test_prof,
+            'generator': 'TEST SPEC GEN',
+            'waste_type': 'TEST WASTE',
+            'sales_order': 'SO9903',
+            'routing_code': 'CBP',
+            'scheduler_initials': 'TP',
+            'special_notes': already_merged,
+            'load_count': 1
+        })
+        self.assertEqual(res_add_already.status_code, 302)
+
+        with closing(get_db_connection()) as conn:
+            row3 = conn.execute(
+                "SELECT special_notes FROM daily_schedule WHERE schedule_date = ? AND profile_number = ?",
+                (sched_date_3, test_prof)
+            ).fetchone()
+            self.assertIsNotNone(row3)
+            self.assertEqual(row3['special_notes'], already_merged)
+
+    def test_10_add_master_profile_syncs_special_instructions_to_empty_schedule_notes(self):
+        from database import get_db_connection
+        sync_prof = 'CHSYNCPROF99'
+        sched_date = '2099-11-15'
+
+        # Schedule load before special instructions are added in profile management
+        with closing(get_db_connection()) as conn:
+            conn.execute('''
+                INSERT OR REPLACE INTO profiles (
+                    profile_number, generator, win_code, status, voc_percentage
+                ) VALUES (?, ?, ?, ?, ?)
+            ''', (sync_prof, 'SYNC GEN', 'CBP', 'ACTIVE', 0))
+            conn.execute('''
+                INSERT INTO daily_schedule (
+                    schedule_date, start_time, end_time, profile_number, load_count,
+                    generator, waste_type, sales_order, routing_code, scheduler_initials,
+                    special_notes, voc_level, order_index, is_pinned
+                ) VALUES (?, 'TBD', 'TBD', ?, 1, 'SYNC GEN', 'BULK', 'SO100', 'CBP', 'TP', '', '0', 1, 0)
+            ''', (sched_date, sync_prof))
+            conn.commit()
+
+        # Update profile in Profile Management (/add_master_profile) with special_instructions
+        res_mp = self.client.post('/add_master_profile', data={
+            'profile_number': sync_prof,
+            'generator': 'SYNC GEN',
+            'win_code': 'CBP',
+            'status': 'ACTIVE',
+            'special_instructions': 'FOLLOW NORM PROTOCOL - ATTACH RAD TICKET'
+        })
+        self.assertEqual(res_mp.status_code, 302)
+
+        # Scheduled load with blank notes should now be synced
+        with closing(get_db_connection()) as conn:
+            row = conn.execute(
+                "SELECT special_notes FROM daily_schedule WHERE schedule_date = ? AND profile_number = ?",
+                (sched_date, sync_prof)
+            ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row['special_notes'], 'FOLLOW NORM PROTOCOL - ATTACH RAD TICKET')
+
 
 if __name__ == '__main__':
     unittest.main()

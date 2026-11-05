@@ -80,7 +80,7 @@ def get_profile_details(profile_number):
     with closing(get_db_connection()) as conn:
         from database import ensure_profile_exists
         ensure_profile_exists(conn, clean_profile)
-        profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
+        profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1', (clean_profile,)).fetchone()
     
         if profile and profile['status'] != 'NOT FOUND' and 'HISTORIC' not in str(profile['generator'] or '').upper():
             p_dict = dict(profile)
@@ -122,6 +122,13 @@ def get_profile_details(profile_number):
             notes = re.sub(r'(?i)\bCERCLA\b', '', notes)
             notes = re.sub(r'^[,\s]+|[,\s]+$', '', notes) 
             p_dict['special_handling'] = notes.strip()
+
+            raw_spec = str(p_dict.get('special_instructions') or '').strip()
+            if raw_spec.lower() in ('none', 'null', 'nan'):
+                raw_spec = ''
+            if not raw_spec and p_dict.get('win_code') == 'CNON':
+                raw_spec = 'FOLLOW NORM PROTOCOL - TR TO ATTACH RAD READING TO WEIGHT TICKET'
+            p_dict['special_instructions'] = raw_spec
             
             gen = p_dict.get('generator')
             p_dict['generator'] = str(gen).strip() if gen and str(gen).strip().lower() != 'none' else ''

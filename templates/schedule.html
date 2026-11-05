@@ -2383,6 +2383,26 @@
             }
         });
 
+        // Helper: Auto-fill Profile Special Instructions into Special Notes without losing custom user notes
+        function applyProfileSpecialInstructionsToNotes(specInst, targetEl) {
+            if (!targetEl) return;
+            const newInst = (specInst || '').trim().toUpperCase();
+            const prevInst = (targetEl.dataset.autoProfileInst || '').trim().toUpperCase();
+            const currentVal = (targetEl.value || '').trim();
+
+            if (!currentVal) {
+                targetEl.value = newInst;
+            } else if (prevInst && (currentVal.toUpperCase() === prevInst)) {
+                targetEl.value = newInst;
+            } else if (prevInst && currentVal.toUpperCase().startsWith(prevInst)) {
+                let remaining = currentVal.substring(prevInst.length).replace(/^[\s\-–—:]+/, '').trim();
+                targetEl.value = newInst ? (remaining ? `${newInst} - ${remaining}` : newInst) : remaining;
+            } else if (newInst && !currentVal.toUpperCase().includes(newInst)) {
+                targetEl.value = `${newInst} - ${currentVal}`;
+            }
+            targetEl.dataset.autoProfileInst = newInst;
+        }
+
         // 2. Initialize TomSelect (Profile Dropdown)
         window.scheduleTomSelect = new TomSelect("#profile_number", {
             valueField: 'value', labelField: 'text', searchField: 'text', 
@@ -2431,6 +2451,8 @@
             },
             onChange: function(val) {
                 if(!val) {
+                    const notesEl = document.getElementById('special_notes');
+                    applyProfileSpecialInstructionsToNotes('', notesEl);
                     checkLastWorkDayWarning();
                     return;
                 }
@@ -2440,6 +2462,8 @@
                             document.getElementById('generator').value = data.generator || '';
                             document.getElementById('routing_code').value = data.win_code || '';
                             document.getElementById('voc_level').value = data.voc_percentage || '0';
+                            const notesEl = document.getElementById('special_notes');
+                            applyProfileSpecialInstructionsToNotes(data.special_instructions, notesEl);
                             checkLastWorkDayWarning();
                         }
                     });
@@ -3139,7 +3163,9 @@
             document.getElementById('edit_win').value = row.getAttribute('data-win');
             document.getElementById('edit_voc').value = row.getAttribute('data-voc');
             document.getElementById('edit_initials').value = row.getAttribute('data-initials');
-            document.getElementById('edit_notes').value = row.getAttribute('data-notes');
+            const editNotesEl = document.getElementById('edit_notes');
+            editNotesEl.value = row.getAttribute('data-notes');
+            editNotesEl.dataset.autoProfileInst = '';
             let sid = row.getAttribute('data-series');
             document.getElementById('seriesCheckboxWrapper').classList.toggle('d-none', !sid || sid === 'None');
             document.getElementById('unscheduledForm').action = '/toggle_unscheduled/' + row.getAttribute('data-id');
@@ -3728,6 +3754,8 @@
                         if (genEl) genEl.value = data.generator || '';
                         if (winEl) winEl.value = data.win_code || '';
                         if (vocEl) vocEl.value = data.voc_percentage || '0';
+                        const notesEl = document.getElementById('special_notes');
+                        applyProfileSpecialInstructionsToNotes(data.special_instructions, notesEl);
                     }
                 }).catch(() => {});
 
@@ -3971,6 +3999,8 @@
                         document.getElementById('edit_generator').value = data.generator || '';
                         document.getElementById('edit_win').value = data.win_code || '';
                         document.getElementById('edit_voc').value = data.voc_percentage !== undefined ? String(data.voc_percentage) : '0';
+                        const editNotesEl = document.getElementById('edit_notes');
+                        applyProfileSpecialInstructionsToNotes(data.special_instructions, editNotesEl);
                         if (statusEl) statusEl.innerHTML = '<span class="text-success">✓ Master Approved</span>';
                         checkEditLastWorkDayWarning();
                     } else {
@@ -4024,7 +4054,10 @@
             const salesInput = document.querySelector('#addScheduleForm input[name="sales_order"]');
             if (salesInput) salesInput.value = sales;
             const notesTextarea = document.querySelector('#addScheduleForm textarea[name="special_notes"]');
-            if (notesTextarea) notesTextarea.value = notes;
+            if (notesTextarea) {
+                notesTextarea.value = notes;
+                notesTextarea.dataset.autoProfileInst = '';
+            }
             if (initials) {
                 const initInput = document.querySelector('#addScheduleForm input[name="scheduler_initials"]');
                 if (initInput) initInput.value = initials;

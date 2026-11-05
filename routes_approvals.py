@@ -636,6 +636,14 @@ def add_master_profile():
             WHERE TRIM(UPPER(profile_number)) = ?
         ''', (win_code, win_code, generator, generator, sched_voc, profile_number))
 
+        if special_instructions:
+            conn.execute('''
+                UPDATE daily_schedule
+                SET special_notes = ?
+                WHERE TRIM(UPPER(profile_number)) = ?
+                  AND (special_notes IS NULL OR TRIM(special_notes) = '')
+            ''', (special_instructions.upper(), profile_number))
+
         conn.commit()
 
     try:
