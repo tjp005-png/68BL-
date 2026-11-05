@@ -380,5 +380,28 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('kpiMonthAllocHeader', html)
         self.assertIn('kpiYtdRemaining', html)
 
+    def test_reports_workbench_design_language(self):
+        res = self.client.get(f'/reports?date={self.TEST_DATE}')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+
+        # 68BL Industrial Workbench Shell & Sidebar
+        self.assertIn('schedule-app-container', html)
+        self.assertIn('id="reportsNavOffcanvas"', html)
+        self.assertIn('id="reportsDockedSidebar"', html)
+        self.assertIn('id="topWorkbenchHeader"', html)
+        self.assertIn('id="topCommandBar"', html)
+        self.assertIn('id="topTelemetryRibbon"', html)
+        self.assertIn('id="permitCapWorkbenchStrip"', html)
+        self.assertIn('setReportsPortalView', html)
+        self.assertIn('toggleSidebarPin', html)
+        self.assertIn('navReportsDate', html)
+
+        # Verify Schedule Portal links back to Daily Reports in its sidebar
+        res_sched = self.client.get(f'/schedule?date={self.TEST_DATE}')
+        self.assertEqual(res_sched.status_code, 200)
+        sched_html = res_sched.get_data(as_text=True)
+        self.assertIn('📊 Daily Reports', sched_html)
+
 if __name__ == '__main__':
     unittest.main()

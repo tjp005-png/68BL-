@@ -1159,5 +1159,112 @@
         </div>
     </div>
 
+    <script>
+        let currentEodHtml = '';
+
+        function openEodEmailModal(optDate) {
+            const modalEl = document.getElementById('eodEmailModal');
+            if (!modalEl) return;
+            const dateInput = document.getElementById('eodEmailDate');
+            if (dateInput && optDate) {
+                dateInput.value = optDate;
+            }
+            const alertEl = document.getElementById('eodEmailAlert');
+            if (alertEl) alertEl.classList.add('d-none');
+
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+            loadEodEmailPreview();
+        }
+
+        function loadEodEmailPreview() {
+            const targetDate = document.getElementById('eodEmailDate')?.value || '{{ selected_date }}';
+            const container = document.getElementById('eodEmailPreviewContainer');
+            const subjEl = document.getElementById('eodSubjectPreview');
+            if (container) {
+                container.innerHTML = '<div class="text-center text-muted py-5"><div class="spinner-border text-primary mb-2" role="status"></div><div>Rendering Operations & LAS Email Preview...</div></div>';
+            }
+            fetch(`/api/eod_digest/preview?date=${encodeURIComponent(targetDate)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        currentEodHtml = data.html || '';
+                        if (subjEl) subjEl.textContent = data.subject || '';
+                        if (container) container.innerHTML = currentEodHtml;
+                    } else {
+                        if (container) container.innerHTML = '<div class="alert alert-danger m-3">Failed to load email preview.</div>';
+                    }
+                })
+                .catch(err => {
+                    if (container) container.innerHTML = `<div class="alert alert-danger m-3">Error loading preview: ${err}</div>`;
+                });
+        }
+
+        function copyEodHtmlForOutlook() {
+            const alertEl = document.getElementById('eodEmailAlert');
+            if (!currentEodHtml) return;
+            try {
+                const blobHtml = new Blob([currentEodHtml], { type: 'text/html' });
+                const blobText = new Blob([document.getElementById('eodEmailPreviewContainer')?.innerText || ''], { type: 'text/plain' });
+                const data = [new ClipboardItem({ 'text/html': blobHtml, 'text/plain': blobText })];
+                navigator.clipboard.write(data).then(() => {
+                    if (alertEl) {
+                        alertEl.className = 'alert alert-success py-2 px-3 small mt-2 mb-0';
+                        alertEl.textContent = '✅ Rich HTML copied! Paste directly into an Outlook email body.';
+                        alertEl.classList.remove('d-none');
+                    }
+                });
+            } catch (e) {
+                navigator.clipboard.writeText(currentEodHtml);
+                if (alertEl) {
+                    alertEl.className = 'alert alert-info py-2 px-3 small mt-2 mb-0';
+                    alertEl.textContent = '📋 HTML source copied to clipboard.';
+                    alertEl.classList.remove('d-none');
+                }
+            }
+        }
+
+        function sendEodEmail() {
+            const targetDate = document.getElementById('eodEmailDate')?.value || '{{ selected_date }}';
+            const recipient = document.getElementById('eodEmailRecipients')?.value || '';
+            const btn = document.getElementById('eodSendBtn');
+            const alertEl = document.getElementById('eodEmailAlert');
+
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Sending...';
+            }
+
+            fetch('/api/eod_digest/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ date: targetDate, recipient: recipient })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '🚀 Send Email Now';
+                }
+                if (alertEl) {
+                    alertEl.className = `alert ${data.success ? 'alert-success' : 'alert-warning'} py-2 px-3 small mt-2 mb-0`;
+                    alertEl.textContent = data.message || 'Dispatched.';
+                    alertEl.classList.remove('d-none');
+                }
+            })
+            .catch(err => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '🚀 Send Email Now';
+                }
+                if (alertEl) {
+                    alertEl.className = 'alert alert-danger py-2 px-3 small mt-2 mb-0';
+                    alertEl.textContent = 'Error sending email: ' + err;
+                    alertEl.classList.remove('d-none');
+                }
+            });
+        }
+    </script>
+
 </body>
 </html>
