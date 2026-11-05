@@ -251,88 +251,303 @@
             border-bottom: 1px solid var(--border-subtle);
         }
 
-        /* Offcanvas Navigation */
-        .nav-drawer-link {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0.6rem 0.85rem;
-            color: #e5e7eb;
-            text-decoration: none;
-            border-radius: 4px;
-            font-weight: 500;
-            margin-bottom: 0.25rem;
+        /* 68BL Industrial Workbench App Layout, Drawer & Docked Sidebar (Matches Schedule & Reports) */
+        .mono-num {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+            font-variant-numeric: tabular-nums !important;
         }
-
-        .nav-drawer-link:hover, .nav-drawer-link.active {
-            background-color: rgba(151, 0, 0, 0.25);
-            color: #ffffff;
-            border-left: 3px solid var(--ch-red);
+        .btn-crimson {
+            background-color: #970000 !important;
+            color: #ffffff !important;
+            border-color: #7a0000 !important;
+        }
+        .btn-crimson:hover {
+            background-color: #7a0000 !important;
+            color: #ffffff !important;
+        }
+        .schedule-app-container {
+            background-color: #F5F6F8;
+            color: #111827;
+            width: 100%;
+            overflow-x: hidden;
+        }
+        .schedule-main {
+            background-color: #F5F6F8;
+            min-width: 0;
+            width: 100%;
+        }
+        /* Docked Sidebar (when pinned to side) */
+        .schedule-sidebar-docked {
+            width: 260px !important;
+            min-width: 260px !important;
+            max-width: 260px !important;
+            flex-shrink: 0 !important;
+            background-color: #14171D;
+            color: #E5E7EB;
+            min-height: 100vh;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.15);
+            z-index: 1020;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            user-select: none;
+        }
+        /* Pop-Out Offcanvas Drawer */
+        #stuNavOffcanvas {
+            width: 280px !important;
+            background-color: #14171D !important;
+            color: #E5E7EB !important;
+            border-right: 1px solid #252A35 !important;
+            box-shadow: 5px 0 25px rgba(0,0,0,0.3) !important;
+        }
+        .nav-item-link {
+            transition: background-color 0.15s ease, color 0.15s ease;
+            color: #D1D5DB;
+            text-decoration: none;
+            padding: 7px 10px;
+            border-radius: 5px;
+            font-size: 0.8rem;
+            white-space: nowrap !important;
+        }
+        .nav-item-link:hover {
+            background-color: #1E232D;
+            color: #FFFFFF !important;
+        }
+        .side-subtab-link {
+            color: #9CA3AF;
+            transition: color 0.15s ease, background-color 0.15s ease;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.76rem;
+            cursor: pointer;
+            white-space: nowrap !important;
+            display: block;
+            text-decoration: none;
+        }
+        .side-subtab-link:hover {
+            color: #FFFFFF;
+            background-color: rgba(255,255,255,0.06);
+        }
+        .side-subtab-link.active {
+            color: #FFFFFF;
+            font-weight: 700;
+            background-color: rgba(255,255,255,0.12);
         }
     </style>
 </head>
-<body>
+<body class="bg-light" style="background-color: #F5F6F8 !important;">
 
-    <!-- Offcanvas System Navigation Drawer -->
-    <div class="offcanvas offcanvas-start bg-dark text-white" tabindex="-1" id="stuNavOffcanvas" aria-labelledby="stuNavOffcanvasLabel" style="width: 280px;">
-        <div class="offcanvas-header border-bottom border-secondary">
-            <div class="d-flex align-items-center gap-2">
-                <span class="brand-badge">68BL</span>
-                <h6 class="offcanvas-title mb-0 fw-bold" id="stuNavOffcanvasLabel">SYSTEM NAVIGATION</h6>
-            </div>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-        </div>
-        <div class="offcanvas-body p-3">
-            <div class="text-uppercase text-secondary fw-bold mb-2" style="font-size: 0.68rem; letter-spacing: 0.08em;">Core Operations</div>
-            <a href="/" class="nav-drawer-link"><span>Command Hub</span><span class="mono-code text-secondary">01</span></a>
-            <a href="/schedule" class="nav-drawer-link"><span>Schedule Portal</span><span class="mono-code text-secondary">02</span></a>
-            <a href="/stu/hub?view=pipeline" class="nav-drawer-link {% if view == 'pipeline' %}active{% endif %}"><span>STU Sampling Pipeline</span><span class="mono-code text-secondary">03</span></a>
-            <a href="/stu/hub?view=inventory" class="nav-drawer-link {% if view == 'inventory' %}active{% endif %}"><span>STU Yard Inventory</span><span class="mono-code text-secondary">04</span></a>
-            <a href="/chemist/drums" class="nav-drawer-link"><span>Chemist Drum Queue</span><span class="mono-code text-secondary">05</span></a>
-            <a href="/receiving" class="nav-drawer-link"><span>Truck Receiving &amp; Profiles</span><span class="mono-code text-secondary">06</span></a>
-            <a href="/reports" class="nav-drawer-link"><span>Reports &amp; EOD Analytics</span><span class="mono-code text-secondary">07</span></a>
-        </div>
-    </div>
+    <!-- APP WORKBENCH LAYOUT: SIDEBAR + MAIN WORKSPACE -->
+    <div class="d-flex min-vh-100 schedule-app-container">
 
-    <!-- Top Industrial Command Bar -->
-    <header class="workbench-topbar">
-        <div class="container-fluid px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div class="d-flex align-items-center gap-3">
-                <button class="btn btn-sm btn-outline-secondary text-light border-secondary px-2 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#stuNavOffcanvas" title="Open Navigation Drawer">
-                    &#9776;
-                </button>
-                <span class="brand-badge">68BL</span>
-                <div>
-                    <h1 class="topbar-title">STU SAMPLING &amp; INVENTORY HUB</h1>
-                    <p class="topbar-subtitle">Container Receiving, Analytical Pipeline &amp; Daily VPI Yard Inventory</p>
+        <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
+        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="stuNavOffcanvas" aria-labelledby="stuNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
+            <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fs-4">🛢️</span>
+                    <div>
+                        <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
+                        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
+                        📌 Pin
+                    </button>
+                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
                 </div>
             </div>
 
-            <!-- Center View Switcher -->
-            <div class="view-switcher" role="navigation" aria-label="STU Hub Views">
-                <a class="nav-link {% if view == 'pipeline' %}active{% endif %}" href="/stu/hub?view=pipeline">
-                    <span>Active Sampling Pipeline</span>
-                    <span class="count-pill">{{ pipeline_loads|length }}</span>
-                </a>
-                <a class="nav-link {% if view == 'inventory' %}active{% endif %}" href="/stu/hub?view=inventory">
-                    <span>Active STU Inventory</span>
-                    <span class="count-pill">{{ drums|length }}</span>
-                </a>
-            </div>
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
+                <nav class="p-3 d-flex flex-column gap-1" style="font-size: 0.85rem;">
+                    <a href="/" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🏢</span> <span>Facility Overview</span>
+                    </a>
+                    <a href="/schedule" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📅</span> <span>Daily Schedule</span>
+                    </a>
+                    <a href="/reports" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📊</span> <span>Daily Reports</span>
+                    </a>
+                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🚚</span> <span>Truck Receiving</span>
+                    </a>
 
-            <!-- Right Command Actions -->
-            <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-sm fw-bold text-white px-3 shadow-sm" style="background-color: var(--ch-red); border: 1px solid #ff4d4d;" data-bs-toggle="modal" data-bs-target="#newLoadModal">
-                    + Start New Load (PDF)
-                </button>
-                <a href="/chemist/drums" class="btn btn-sm btn-outline-light fw-semibold">Chemist Queue</a>
-                <a href="/receiving" class="btn btn-sm btn-outline-light fw-semibold">Truck Receiving</a>
-                <a href="/" class="btn btn-sm btn-secondary fw-semibold">Hub</a>
+                    <!-- Drum Processing Active Group -->
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="window.location.href='/stu/hub?view=pipeline'">
+                            <span class="d-flex align-items-center gap-2"><span>🛢️</span> Drum Processing</span>
+                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">{{ drums|length if view == 'inventory' else pipeline_loads|length }}</span>
+                        </div>
+                        <div class="ps-4 pe-3 pb-2 pt-1 d-flex flex-column gap-1" style="font-size: 0.8rem;">
+                            <a href="/stu/hub?view=pipeline" class="side-subtab-link py-1 {% if view == 'pipeline' %}active fw-bold{% endif %}">
+                                {% if view == 'pipeline' %}&bull; {% endif %}Sampling Pipeline ({{ pipeline_loads|length }})
+                            </a>
+                            <a href="/stu/hub?view=inventory" class="side-subtab-link py-1 {% if view == 'inventory' %}active fw-bold{% endif %}">
+                                {% if view == 'inventory' %}&bull; {% endif %}STU Yard Inventory ({{ drums|length }})
+                            </a>
+                            <a href="/chemist/drums" class="side-subtab-link py-1">
+                                Chemist Drum Queue
+                            </a>
+                            <a href="/stu/audit_trail" class="side-subtab-link py-1">
+                                Put Pile Audit Trail
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Other Modules Links -->
+                    <a href="/yellow_entry" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📝</span> <span>Yellow Entry</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🧪</span> <span>Lab Inventory</span>
+                    </a>
+                    <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>✅</span> <span>Waste Acceptance</span>
+                    </a>
+                </nav>
+
+                <!-- Bottom Utilities & Sandbox Indicator -->
+                <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                    <button type="button" onclick="closeNavDrawer(); bootstrap.Modal.getOrCreateInstance(document.getElementById('newLoadModal')).show();" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
+                        <span>🚢 Start New Drum Load</span>
+                        <span class="small text-muted font-monospace">PDF</span>
+                    </button>
+                    {% if is_test_server %}
+                    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
+                        <span class="fw-bold">TEST :5002</span>
+                        <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                    </div>
+                    {% endif %}
+                </div>
             </div>
         </div>
-    </header>
 
-    <main class="container-fluid px-4 py-3">
+        <!-- 2. OPTIONAL DOCKED SIDEBAR (Visible when user chooses 📌 Pin) -->
+        <aside id="stuDockedSidebar" class="schedule-sidebar-docked d-print-none d-none select-none">
+            <div>
+                <!-- Brand Header with Unpin Toggle -->
+                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
+                            <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.7rem;">68BL</span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
+                            ✕ Unpin
+                        </button>
+                    </div>
+                    <div class="small mt-0" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
+                </div>
+
+                <!-- Navigation Rail -->
+                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
+                    <a href="/" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
+                        🏢 Facility Overview
+                    </a>
+                    <a href="/schedule" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
+                        📅 Daily Schedule
+                    </a>
+                    <a href="/reports" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
+                        📊 Daily Reports
+                    </a>
+                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
+                        🚚 Truck Receiving
+                    </a>
+
+                    <!-- Drum Processing Active Group -->
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="window.location.href='/stu/hub?view=pipeline'">
+                            <span>🛢️ Drum Processing</span>
+                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">{{ drums|length if view == 'inventory' else pipeline_loads|length }}</span>
+                        </div>
+                        <div class="ps-4 pe-2 pb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
+                            <a href="/stu/hub?view=pipeline" class="side-subtab-link {% if view == 'pipeline' %}active fw-bold{% endif %}">
+                                {% if view == 'pipeline' %}&bull; {% endif %}Sampling Pipeline ({{ pipeline_loads|length }})
+                            </a>
+                            <a href="/stu/hub?view=inventory" class="side-subtab-link {% if view == 'inventory' %}active fw-bold{% endif %}">
+                                {% if view == 'inventory' %}&bull; {% endif %}STU Yard Inventory ({{ drums|length }})
+                            </a>
+                            <a href="/chemist/drums" class="side-subtab-link">
+                                Chemist Drum Queue
+                            </a>
+                            <a href="/stu/audit_trail" class="side-subtab-link">
+                                Put Pile Audit Trail
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Other Modules Links -->
+                    <a href="/yellow_entry" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📝 Yellow Entry</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🧪 Lab Inventory</span>
+                    </a>
+                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>✅ Waste Acceptance</span>
+                    </a>
+                </nav>
+            </div>
+
+            <!-- Bottom Utilities & Sandbox Indicator -->
+            <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                <button type="button" data-bs-toggle="modal" data-bs-target="#newLoadModal" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
+                    <span>🚢 Start New Drum Load</span>
+                    <span class="small text-muted font-monospace">PDF</span>
+                </button>
+                {% if is_test_server %}
+                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
+                    <span class="fw-bold">TEST :5002</span>
+                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </aside>
+
+        <!-- 3. MAIN WORKSPACE CANVAS -->
+        <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3">
+
+            <!-- Unified Workbench Master Header Strip -->
+            <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <!-- Left Group: Menu + Uncrowded Title -->
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#stuNavOffcanvas" aria-controls="stuNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                            <span class="fs-6 lh-1">☰</span>
+                            <span class="d-none d-sm-inline">Menu</span>
+                        </button>
+
+                        <div class="d-flex align-items-baseline gap-2 border-end pe-3">
+                            <span class="fw-bold text-dark" style="font-size: 0.96rem; letter-spacing: -0.01em;">STU &amp; Drum Inventory</span>
+                            <span class="text-muted font-monospace fw-semibold d-none d-xl-inline" style="font-size: 0.74rem;">68BL</span>
+                        </div>
+                    </div>
+
+                    <!-- Center Group: Segmented View Tabs (Matching Schedule & Reports) -->
+                    <div class="d-flex align-items-center gap-1 p-1 rounded bg-light border text-nowrap" style="border-color: #CBD5E1 !important;">
+                        <a href="/stu/hub?view=pipeline" class="btn btn-sm {% if view == 'pipeline' %}btn-dark fw-bold shadow-sm{% else %}btn-light text-dark fw-medium{% endif %} px-3 py-1 text-nowrap text-decoration-none" style="font-size: 0.76rem;">
+                            Active Sampling Pipeline <span class="mono-num ms-1 {% if view == 'pipeline' %}opacity-75{% else %}text-secondary fw-bold{% endif %}">({{ pipeline_loads|length }})</span>
+                        </a>
+                        <a href="/stu/hub?view=inventory" class="btn btn-sm {% if view == 'inventory' %}btn-dark fw-bold shadow-sm{% else %}btn-light text-dark fw-medium{% endif %} px-3 py-1 text-nowrap text-decoration-none" style="font-size: 0.76rem;">
+                            Active STU Inventory <span class="mono-num ms-1 {% if view == 'inventory' %}opacity-75{% else %}text-secondary fw-bold{% endif %}">({{ drums|length }})</span>
+                        </a>
+                    </div>
+
+                    <!-- Right Group: Tools & Primary Crimson CTA -->
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <a href="/chemist/drums" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1" style="font-size: 0.78rem; border-color: #CBD5E1;">
+                            Chemist Queue
+                        </a>
+                        <a href="/receiving" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1" style="font-size: 0.78rem; border-color: #CBD5E1;">
+                            Truck Receiving
+                        </a>
+                        <button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#newLoadModal" style="font-size: 0.78rem;">
+                            + Start New Load (PDF)
+                        </button>
+                    </div>
+                </div>
+            </div>
         {% if view == 'pipeline' %}
         <!-- ==================================================== -->
         <!--                  ACTIVE PIPELINE                     -->
@@ -1077,7 +1292,8 @@
             </div>
         </div>
         {% endif %}
-    </main>
+        </main>
+    </div>
 
     <!-- Start New Load Modal -->
     <div class="modal fade" id="newLoadModal" tabindex="-1" aria-labelledby="newLoadModalLabel" aria-hidden="true">
@@ -1112,6 +1328,40 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        // --- 68BL WORKBENCH NAVIGATION & SIDEBAR PINNING (Synchronized with Schedule & Reports) ---
+        function toggleSidebarPin(shouldPin) {
+            localStorage.setItem('schedule_sidebar_pinned', shouldPin ? 'true' : 'false');
+            const docked = document.getElementById('stuDockedSidebar');
+            const btnMenu = document.getElementById('btnMenuToggle');
+            const offcanvasEl = document.getElementById('stuNavOffcanvas');
+
+            if (shouldPin) {
+                if (offcanvasEl) {
+                    const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                    if (inst) inst.hide();
+                }
+                if (docked) docked.classList.remove('d-none');
+                if (btnMenu) btnMenu.classList.add('d-none');
+            } else {
+                if (docked) docked.classList.add('d-none');
+                if (btnMenu) btnMenu.classList.remove('d-none');
+            }
+        }
+
+        function closeNavDrawer() {
+            const offcanvasEl = document.getElementById('stuNavOffcanvas');
+            if (offcanvasEl) {
+                const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                if (inst) inst.hide();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            if (localStorage.getItem('schedule_sidebar_pinned') === 'true') {
+                toggleSidebarPin(true);
+            }
+        });
+
         {% if view == 'inventory' %}
         let activePill = 'ALL';
         let currentSortCol = null;
