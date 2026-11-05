@@ -252,6 +252,9 @@
                             <button type="button" class="btn btn-sm btn-outline-warning text-warning fw-bold py-1 px-2" id="scrollToggleBtn" onclick="toggleTableScroll()" title="Quick jump between Ticket info and Actions">
                                 Actions ➡️
                             </button>
+                            <button type="button" class="btn btn-sm btn-outline-warning text-warning fw-bold py-1 px-2" onclick="openTransferYellowModal()" title="Transfer or copy tickets from this date to another date">
+                                📅 Transfer / Move Tickets
+                            </button>
                             <a href="/export?date={{ selected_date }}" class="btn btn-sm btn-outline-warning text-warning fw-bold me-1" title="Excel file outputs in sorted Ticket # order">📥 Export VOC Excel</a>
                             <label class="text-light small fw-bold mb-0">Date:</label>
                             <input type="date" class="form-control form-control-sm border-warning text-dark fw-bold" value="{{ selected_date }}" onchange="location.href='/yellow_entry?date=' + this.value" style="width: 135px;">
@@ -1104,6 +1107,148 @@
         }
     </script>
 
+    <!-- 📅 TRANSFER / MOVE TICKETS MODAL -->
+    <div class="modal fade d-print-none" id="transferYellowModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-dark text-warning py-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fs-4">📅</span>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0">Transfer / Move Yellow Tickets to Another Date</h5>
+                            <small class="text-light opacity-75">Reassign or copy tickets entered on <span class="text-warning fw-bold">{{ selected_date }}</span> to another date</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3 bg-light">
+                    <!-- Top Configuration Card -->
+                    <div class="card border-0 shadow-sm p-3 mb-3 bg-white">
+                        <div class="row g-3 align-items-center">
+                            <!-- Target Date Picker with Quick Select -->
+                            <div class="col-md-5">
+                                <label class="form-label text-dark fw-bold small mb-1">TARGET DATE <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <input type="date" id="transferTargetDate" class="form-control fw-bold border-secondary text-dark" required onchange="updateTransferDayHint()">
+                                    <button type="button" class="btn btn-outline-secondary fw-semibold btn-sm" onclick="setTransferQuickDate(-1)" title="Set to yesterday relative to viewed date">Yesterday</button>
+                                    <button type="button" class="btn btn-outline-secondary fw-semibold btn-sm" onclick="setTransferQuickDate(0)" title="Set to today">Today</button>
+                                </div>
+                                <small class="text-muted" id="transferTargetDayHint"></small>
+                            </div>
+
+                            <!-- Transfer Mode (Move vs Copy) -->
+                            <div class="col-md-7">
+                                <label class="form-label text-dark fw-bold small mb-1">OPERATION MODE <span class="text-danger">*</span></label>
+                                <div class="d-flex gap-3 mt-1">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="transferMode" id="transferModeMove" value="move" checked>
+                                        <label class="form-check-label fw-bold text-dark" for="transferModeMove">
+                                            🔄 Move (Transfer)
+                                            <span class="d-block text-muted small fw-normal">Reassigns tickets to target date (removes from {{ selected_date }})</span>
+                                        </label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="transferMode" id="transferModeCopy" value="copy">
+                                        <label class="form-check-label fw-bold text-dark" for="transferModeCopy">
+                                            📋 Copy (Duplicate)
+                                            <span class="d-block text-muted small fw-normal">Duplicates tickets onto target date (keeps originals on {{ selected_date }})</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Search, Select Tools & Live Counter Bar -->
+                    <div class="card border-0 shadow-sm p-2 mb-2 bg-white">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-2" onclick="toggleTransferSelection(true)">Select All</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-2" onclick="toggleTransferSelection(false)">Deselect All</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold py-1 px-2" id="btnSelectVisibleTransfer" onclick="selectVisibleTransfer()" style="display: none;">Select Visible</button>
+                                <span class="badge bg-warning text-dark border border-dark mono-num fw-bold ms-1" id="transferSelectedCountBadge">Selected: 0 tickets</span>
+                                <span class="text-muted small mono-num" id="transferSelectedTonsBadge">(0.00 Tons)</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <input type="text" id="transferFilterInput" class="form-control form-control-sm border-secondary" placeholder="Filter ticket, manifest, profile, unit..." style="width: 260px;" oninput="applyTransferTableFilter()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Candidate Tickets Table -->
+                    <div class="table-responsive bg-white rounded border shadow-sm" style="max-height: 420px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0 text-uppercase" id="transferTicketsTable">
+                            <thead class="table-dark sticky-top">
+                                <tr>
+                                    <th style="width: 40px;" class="text-center">
+                                        <input type="checkbox" id="masterTransferCheckbox" onchange="toggleTransferSelection(this.checked)">
+                                    </th>
+                                    <th class="ps-2">Ticket #</th>
+                                    <th>Manifest #</th>
+                                    <th>Profile #</th>
+                                    <th>Generator</th>
+                                    <th class="text-end">Weight (lbs)</th>
+                                    <th class="text-end">Tons</th>
+                                    <th class="text-center">Unit / Grid</th>
+                                    <th class="text-center pe-3">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if logs %}
+                                    {% for log in logs %}
+                                    {% set t_net_tons = (log.gross_weight or 0) / 2000.0 %}
+                                    <tr class="transfer-row clickable-row" data-id="{{ log.id }}" data-ticket="{{ log.truck_id or '' }}" data-manifest="{{ log.manifest_number or '' }}" data-profile="{{ log.profile_number or '' }}" data-generator="{{ log.generator or '' }}" data-unit="{{ log.cell_location or '' }}" data-grid="{{ log.grid_location or '' }}" data-tons="{{ t_net_tons }}" data-lbs="{{ log.gross_weight or 0 }}" data-status="{{ log.test_status or '' }}">
+                                        <td class="text-center">
+                                            <input type="checkbox" class="form-check-input transfer-ticket-check" value="{{ log.id }}" data-ticket="{{ log.truck_id or '' }}" data-tons="{{ t_net_tons }}" onchange="updateTransferSummary()">
+                                        </td>
+                                        <td class="fw-bold ps-2 mono-num">
+                                            {% if log.test_status == 'VOID' %}
+                                                <span class="badge bg-danger text-white me-1" style="font-size: 0.65rem;">VOID</span><s>{{ log.truck_id or '---' }}</s>
+                                            {% else %}
+                                                {{ log.truck_id or '---' }}
+                                            {% endif %}
+                                        </td>
+                                        <td class="mono-num">{{ log.manifest_number or '---' }}</td>
+                                        <td class="fw-bold text-primary mono-num">{{ log.profile_number or '---' }}</td>
+                                        <td class="small text-truncate" style="max-width: 180px;" title="{{ log.generator or '' }}">{{ log.generator or '---' }}</td>
+                                        <td class="text-end mono-num">{{ "{:,.0f}".format(log.gross_weight or 0) }}</td>
+                                        <td class="text-end mono-num fw-bold text-success">{{ "{:,.2f}".format(t_net_tons) }}</td>
+                                        <td class="text-center mono-num small">
+                                            {{ log.cell_location or '-' }} {% if log.grid_location %}/ {{ log.grid_location }}{% endif %}
+                                        </td>
+                                        <td class="text-center pe-3">
+                                            {% if log.test_status == 'VOID' %}
+                                                <span class="badge bg-secondary" style="font-size: 0.68rem;">VOID</span>
+                                            {% elif log.test_status == 'COMPLETED' %}
+                                                <span class="badge bg-success" style="font-size: 0.68rem;">COMPLETED</span>
+                                            {% elif log.test_status == 'WEIGHED IN' %}
+                                                <span class="badge bg-warning text-dark" style="font-size: 0.68rem;">ON SITE</span>
+                                            {% else %}
+                                                <span class="badge bg-secondary" style="font-size: 0.68rem;">{{ log.test_status or 'LOGGED' }}</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr>
+                                        <td colspan="9" class="text-center py-4 text-muted">No tickets logged for {{ selected_date }}.</td>
+                                    </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="transferAlertBox" class="alert py-2 px-3 small mt-3 mb-0 d-none"></div>
+                </div>
+                <div class="modal-footer bg-white border-0 py-2 d-flex justify-content-between">
+                    <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" id="btnSubmitTransfer" class="btn btn-warning text-dark fw-bold px-4" onclick="executeTransferYellowTickets()">
+                        🚀 Transfer Selected Tickets
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- 📧 EOD SUMMARY EMAIL MODAL -->
     <div class="modal fade" id="eodEmailModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -1261,6 +1406,275 @@
                     alertEl.className = 'alert alert-danger py-2 px-3 small mt-2 mb-0';
                     alertEl.textContent = 'Error sending email: ' + err;
                     alertEl.classList.remove('d-none');
+                }
+            });
+        }
+
+        // --- 📅 TRANSFER / MOVE TICKETS MODAL LOGIC ---
+        let lastCheckedTransferIndex = null;
+
+        function openTransferYellowModal() {
+            const modalEl = document.getElementById('transferYellowModal');
+            if (!modalEl) return;
+
+            // Default target date to yesterday relative to selected_date
+            const targetInput = document.getElementById('transferTargetDate');
+            if (targetInput && !targetInput.value) {
+                setTransferQuickDate(-1);
+            } else {
+                updateTransferDayHint();
+            }
+
+            // Reset search filter
+            const filterInput = document.getElementById('transferFilterInput');
+            if (filterInput) {
+                filterInput.value = '';
+                applyTransferTableFilter();
+            }
+
+            // Reset alert box
+            const alertBox = document.getElementById('transferAlertBox');
+            if (alertBox) alertBox.classList.add('d-none');
+
+            // Default to selecting all non-void tickets
+            document.querySelectorAll('.transfer-ticket-check').forEach(cb => {
+                const tr = cb.closest('tr');
+                const isVoid = tr && tr.getAttribute('data-status') === 'VOID';
+                cb.checked = !isVoid;
+            });
+            updateTransferSummary();
+
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+        }
+
+        function setTransferQuickDate(offsetDays) {
+            const targetInput = document.getElementById('transferTargetDate');
+            if (!targetInput) return;
+
+            if (offsetDays === 0) {
+                targetInput.value = '{{ today_str }}';
+            } else {
+                const curStr = '{{ selected_date }}';
+                const parts = curStr.split('-');
+                if (parts.length === 3) {
+                    const dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+                    dt.setDate(dt.getDate() + offsetDays);
+                    const yyyy = dt.getFullYear();
+                    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+                    const dd = String(dt.getDate()).padStart(2, '0');
+                    targetInput.value = `${yyyy}-${mm}-${dd}`;
+                }
+            }
+            updateTransferDayHint();
+        }
+
+        function updateTransferDayHint() {
+            const targetInput = document.getElementById('transferTargetDate');
+            const hintEl = document.getElementById('transferTargetDayHint');
+            if (!targetInput || !hintEl) return;
+
+            const val = targetInput.value;
+            if (!val || val.length !== 10) {
+                hintEl.textContent = '';
+                return;
+            }
+            const parts = val.split('-');
+            if (parts.length === 3) {
+                const dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+                const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                const dayName = days[dt.getDay()] || '';
+                if (val === '{{ selected_date }}') {
+                    hintEl.innerHTML = `<span class="text-danger fw-bold">⚠️ Target date matches current date (${val})!</span>`;
+                } else if (val === '{{ today_str }}') {
+                    hintEl.textContent = `${dayName} (Today)`;
+                } else {
+                    hintEl.textContent = `${dayName}`;
+                }
+            }
+        }
+
+        function toggleTransferSelection(checked) {
+            const filterVal = (document.getElementById('transferFilterInput')?.value || '').trim();
+            document.querySelectorAll('.transfer-row').forEach(tr => {
+                if (!filterVal || tr.style.display !== 'none') {
+                    const cb = tr.querySelector('.transfer-ticket-check');
+                    if (cb) cb.checked = checked;
+                }
+            });
+            const master = document.getElementById('masterTransferCheckbox');
+            if (master) master.checked = checked;
+            updateTransferSummary();
+        }
+
+        function selectVisibleTransfer() {
+            document.querySelectorAll('.transfer-row').forEach(tr => {
+                if (tr.style.display !== 'none') {
+                    const cb = tr.querySelector('.transfer-ticket-check');
+                    if (cb) cb.checked = true;
+                }
+            });
+            updateTransferSummary();
+        }
+
+        function applyTransferTableFilter() {
+            const query = (document.getElementById('transferFilterInput')?.value || '').trim().toUpperCase();
+            const btnVisible = document.getElementById('btnSelectVisibleTransfer');
+            if (btnVisible) btnVisible.style.display = query ? 'inline-block' : 'none';
+
+            let visibleCount = 0;
+            document.querySelectorAll('.transfer-row').forEach(tr => {
+                const ticket = (tr.getAttribute('data-ticket') || '').toUpperCase();
+                const manifest = (tr.getAttribute('data-manifest') || '').toUpperCase();
+                const profile = (tr.getAttribute('data-profile') || '').toUpperCase();
+                const gen = (tr.getAttribute('data-generator') || '').toUpperCase();
+                const unit = (tr.getAttribute('data-unit') || '').toUpperCase();
+                const grid = (tr.getAttribute('data-grid') || '').toUpperCase();
+
+                const match = !query || ticket.includes(query) || manifest.includes(query) || profile.includes(query) || gen.includes(query) || unit.includes(query) || grid.includes(query);
+                if (match) {
+                    tr.style.display = '';
+                    visibleCount++;
+                } else {
+                    tr.style.display = 'none';
+                }
+            });
+        }
+
+        function updateTransferSummary() {
+            let count = 0;
+            let tons = 0.0;
+            const allCbs = document.querySelectorAll('.transfer-ticket-check');
+            allCbs.forEach(cb => {
+                if (cb.checked) {
+                    count++;
+                    tons += parseFloat(cb.getAttribute('data-tons') || '0') || 0.0;
+                }
+            });
+
+            const cntBadge = document.getElementById('transferSelectedCountBadge');
+            if (cntBadge) cntBadge.textContent = `Selected: ${count} ticket${count === 1 ? '' : 's'}`;
+
+            const tonsBadge = document.getElementById('transferSelectedTonsBadge');
+            if (tonsBadge) tonsBadge.textContent = `(${tons.toFixed(2)} Tons)`;
+
+            const master = document.getElementById('masterTransferCheckbox');
+            if (master) {
+                master.checked = count > 0 && count === allCbs.length;
+                master.indeterminate = count > 0 && count < allCbs.length;
+            }
+        }
+
+        // Shift + Click range selection for candidate checkboxes
+        document.addEventListener('DOMContentLoaded', function() {
+            const cbs = Array.from(document.querySelectorAll('.transfer-ticket-check'));
+            cbs.forEach((cb, idx) => {
+                cb.addEventListener('click', function(e) {
+                    if (e.shiftKey && lastCheckedTransferIndex !== null) {
+                        const start = Math.min(lastCheckedTransferIndex, idx);
+                        const end = Math.max(lastCheckedTransferIndex, idx);
+                        const isChecked = this.checked;
+                        for (let i = start; i <= end; i++) {
+                            const tr = cbs[i].closest('tr');
+                            if (tr && tr.style.display !== 'none') {
+                                cbs[i].checked = isChecked;
+                            }
+                        }
+                    }
+                    lastCheckedTransferIndex = idx;
+                    updateTransferSummary();
+                });
+            });
+        });
+
+        function executeTransferYellowTickets() {
+            const targetDate = (document.getElementById('transferTargetDate')?.value || '').trim();
+            const sourceDate = '{{ selected_date }}';
+            const mode = document.querySelector('input[name="transferMode"]:checked')?.value || 'move';
+            const alertBox = document.getElementById('transferAlertBox');
+            const submitBtn = document.getElementById('btnSubmitTransfer');
+
+            if (!targetDate || targetDate.length !== 10) {
+                alert('Please select a valid target date (YYYY-MM-DD).');
+                return;
+            }
+
+            if (targetDate === sourceDate) {
+                alert(`Target date cannot be the same as the current date (${sourceDate}). Please select a different target date.`);
+                return;
+            }
+
+            const selectedIds = [];
+            document.querySelectorAll('.transfer-ticket-check:checked').forEach(cb => {
+                selectedIds.push(parseInt(cb.value, 10));
+            });
+
+            if (selectedIds.length === 0) {
+                alert('Please select at least one ticket to transfer.');
+                return;
+            }
+
+            const confirmMsg = mode === 'move'
+                ? `Are you sure you want to MOVE ${selectedIds.length} ticket(s) from ${sourceDate} to ${targetDate}?\n\nThis will reassign their date_received to ${targetDate}.`
+                : `Are you sure you want to COPY ${selectedIds.length} ticket(s) from ${sourceDate} to ${targetDate}?`;
+
+            if (!confirm(confirmMsg)) return;
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Processing...';
+            }
+
+            fetch('/api/yellow_entry/transfer_date', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    source_date: sourceDate,
+                    target_date: targetDate,
+                    mode: mode,
+                    log_ids: selectedIds
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '🚀 Transfer Selected Tickets';
+                }
+
+                if (data.success) {
+                    let summaryMsg = `✅ Successfully ${mode === 'move' ? 'moved' : 'copied'} ${data.transferred_count} ticket(s) to ${data.target_date}!`;
+                    if (data.skipped_count > 0) {
+                        summaryMsg += `\n\n⚠️ Skipped ${data.skipped_count} ticket(s) because ticket # already exists on target date:\n${data.skipped_tickets.join(', ')}`;
+                    }
+                    alert(summaryMsg);
+
+                    const modalEl = document.getElementById('transferYellowModal');
+                    const modalInst = bootstrap.Modal.getInstance(modalEl);
+                    if (modalInst) modalInst.hide();
+
+                    window.location.href = `/yellow_entry?date=${encodeURIComponent(data.target_date)}`;
+                } else {
+                    if (alertBox) {
+                        alertBox.className = 'alert alert-danger py-2 px-3 small mt-3 mb-0';
+                        alertBox.textContent = '❌ Error: ' + (data.error || 'Unknown error occurred.');
+                        alertBox.classList.remove('d-none');
+                    } else {
+                        alert('Error: ' + (data.error || 'Unknown error occurred.'));
+                    }
+                }
+            })
+            .catch(err => {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '🚀 Transfer Selected Tickets';
+                }
+                if (alertBox) {
+                    alertBox.className = 'alert alert-danger py-2 px-3 small mt-3 mb-0';
+                    alertBox.textContent = '❌ Network Error: ' + err;
+                    alertBox.classList.remove('d-none');
+                } else {
+                    alert('Network error: ' + err);
                 }
             });
         }

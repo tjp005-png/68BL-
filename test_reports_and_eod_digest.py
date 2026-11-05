@@ -403,5 +403,118 @@ class TestReportsAndEodDigest(unittest.TestCase):
         sched_html = res_sched.get_data(as_text=True)
         self.assertIn('📊 Daily Reports', sched_html)
 
+    def test_yellow_entry_transfer_move(self):
+        from database import get_db_connection
+        source_date = '2026-11-20'
+        target_date = '2026-11-21'
+
+        with closing(get_db_connection()) as conn:
+            cur1 = conn.execute('''
+                INSERT INTO truck_logs (date_received, truck_id, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                VALUES (?, 'T-MOVE-1', 'T-MOVE-1', 'MNF-M1', 'TEST-U35-VOC', 60000, 0, 30.0, '35', 'COMPLETED')
+            ''', (source_date,))
+            cur2 = conn.execute('''
+                INSERT INTO truck_logs (date_received, truck_id, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                VALUES (?, 'T-MOVE-2', 'T-MOVE-2', 'MNF-M2', 'TEST-U35-NONVOC', 50000, 0, 25.0, '35', 'COMPLETED')
+            ''', (source_date,))
+            conn.commit()
+            id1 = cur1.lastrowid
+            id2 = cur2.lastrowid
+
+        res = self.client.post('/api/yellow_entry/transfer_date', json={
+            'source_date': source_date,
+            'target_date': target_date,
+            'mode': 'move',
+            'log_ids': [id1]
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['transferred_count'], 1)
+        self.assertEqual(data['transferred_ids'], [id1])
+
+        # Verify id1 is now on target_date and id2 remains on source_date
+        with closing(get_db_connection()) as conn:
+            row1 = conn.execute("SELECT date_received FROM truck_logs WHERE id = ?", (id1,)).fetchone()
+            row2 = conn.execute("SELECT date_received FROM truck_logs WHERE id = ?", (id2,)).fetchone()
+            self.assertEqual(row1['date_received'], target_date)
+            self.assertEqual(row2['date_received'], source_date)
+
+    def test_yellow_entry_transfer_duplicate_guard(self):
+        from database import get_db_connection
+        source_date = '2026-11-22'
+        target_date = '2026-11-23'
+
+        with closing(get_db_connection()) as conn:
+            # Existing ticket on target_date
+            conn.execute('''
+                INSERT INTO truck_logs (date_received, truck_id, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                VALUES (?, 'DUP-TICKET-99', 'DUP-TICKET-99', 'MNF-TARGET', 'TEST-U35-VOC', 40000, 0, 20.0, '35', 'COMPLETED')
+            ''', (target_date,))
+            # Ticket on source_date with identical truck_id
+            cur = conn.execute('''
+                INSERT INTO truck_logs (date_received, truck_id, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                VALUES (?, 'DUP-TICKET-99', 'DUP-TICKET-99', 'MNF-SOURCE', 'TEST-U35-VOC', 40000, 0, 20.0, '35', 'COMPLETED')
+            ''', (source_date,))
+            conn.commit()
+            source_id = cur.lastrowid
+
+        res = self.client.post('/api/yellow_entry/transfer_date', json={
+            'source_date': source_date,
+            'target_date': target_date,
+            'mode': 'move',
+            'log_ids': [source_id]
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['transferred_count'], 0)
+        self.assertEqual(data['skipped_count'], 1)
+        self.assertIn('DUP-TICKET-99', data['skipped_tickets'][0])
+
+    def test_yellow_entry_transfer_copy(self):
+        from database import get_db_connection
+        source_date = '2026-11-24'
+        target_date = '2026-11-25'
+
+        with closing(get_db_connection()) as conn:
+            cur = conn.execute('''
+                INSERT INTO truck_logs (date_received, truck_id, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                VALUES (?, 'CPY-TICKET-1', 'CPY-TICKET-1', 'MNF-CPY', 'TEST-U35-VOC', 70000, 0, 35.0, '35', 'COMPLETED')
+            ''', (source_date,))
+            conn.commit()
+            orig_id = cur.lastrowid
+
+        res = self.client.post('/api/yellow_entry/transfer_date', json={
+            'source_date': source_date,
+            'target_date': target_date,
+            'mode': 'copy',
+            'log_ids': [orig_id]
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['transferred_count'], 1)
+
+        # Verify original ticket remains on source_date and a clone exists on target_date
+        with closing(get_db_connection()) as conn:
+            orig = conn.execute("SELECT * FROM truck_logs WHERE id = ?", (orig_id,)).fetchone()
+            self.assertEqual(orig['date_received'], source_date)
+            clones = conn.execute("SELECT * FROM truck_logs WHERE date_received = ? AND truck_id = 'CPY-TICKET-1'", (target_date,)).fetchall()
+            self.assertEqual(len(clones), 1)
+
+    def test_yellow_entry_template_transfer_controls(self):
+        res = self.client.get(f'/yellow_entry?date={self.TEST_DATE}')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+
+        self.assertIn('openTransferYellowModal', html)
+        self.assertIn('id="transferYellowModal"', html)
+        self.assertIn('id="transferTargetDate"', html)
+        self.assertIn('transferModeMove', html)
+        self.assertIn('transferModeCopy', html)
+        self.assertIn('btnSubmitTransfer', html)
+        self.assertIn('executeTransferYellowTickets', html)
+
 if __name__ == '__main__':
     unittest.main()

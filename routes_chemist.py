@@ -1823,6 +1823,104 @@ def delete_yellow_entry(log_id):
     return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode))
 
 
+@chemist_bp.route('/api/yellow_entry/transfer_date', methods=['POST'])
+def api_yellow_entry_transfer_date():
+    data = request.get_json(silent=True) or request.form.to_dict()
+    source_date = (data.get('source_date') or '').strip()
+    target_date = (data.get('target_date') or '').strip()
+    mode = (data.get('mode') or 'move').strip().lower()
+    log_ids_raw = data.get('log_ids', [])
+
+    if isinstance(log_ids_raw, str):
+        log_ids = [int(x.strip()) for x in log_ids_raw.split(',') if x.strip().isdigit()]
+    elif isinstance(log_ids_raw, (list, tuple)):
+        log_ids = [int(x) for x in log_ids_raw if str(x).isdigit()]
+    else:
+        log_ids = []
+
+    if not target_date or len(target_date) != 10:
+        return jsonify({'success': False, 'error': 'Please provide a valid target date (YYYY-MM-DD).'}), 400
+
+    if not source_date:
+        source_date = date.today().isoformat()
+
+    if source_date == target_date:
+        return jsonify({'success': False, 'error': 'Target date must be different from source date.'}), 400
+
+    if not log_ids:
+        return jsonify({'success': False, 'error': 'No tickets selected for transfer.'}), 400
+
+    if mode not in ('move', 'copy'):
+        mode = 'move'
+
+    with closing(get_db_connection()) as conn:
+        # Check existing active (non-void) tickets on target_date to avoid duplicates
+        existing_rows = conn.execute(
+            "SELECT UPPER(TRIM(truck_id)) AS tid FROM truck_logs WHERE date_received = ? AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED')",
+            (target_date,)
+        ).fetchall()
+        existing_ticket_set = {r['tid'] for r in existing_rows if r['tid']}
+
+        transferred_ids = []
+        skipped_tickets = []
+
+        # Fetch candidate rows from source
+        placeholders = ','.join(['?'] * len(log_ids))
+        rows = conn.execute(f"SELECT * FROM truck_logs WHERE id IN ({placeholders})", log_ids).fetchall()
+        rows_by_id = {r['id']: dict(r) for r in rows}
+
+        for lid in log_ids:
+            row = rows_by_id.get(lid)
+            if not row:
+                continue
+
+            tid_clean = str(row.get('truck_id') or '').strip().upper()
+            is_void = str(row.get('test_status') or '').strip().upper() in ('VOID', 'VOIDED')
+
+            # If not void and already exists on target date, skip
+            if not is_void and tid_clean and tid_clean in existing_ticket_set:
+                skipped_tickets.append(f"Ticket #{row.get('truck_id') or lid} (Profile {row.get('profile_number') or '---'})")
+                continue
+
+            if tid_clean and not is_void:
+                existing_ticket_set.add(tid_clean)
+
+            if mode == 'move':
+                conn.execute("UPDATE truck_logs SET date_received = ? WHERE id = ?", (target_date, lid))
+                transferred_ids.append(lid)
+            elif mode == 'copy':
+                # Clone record with new date_received
+                row_copy = dict(row)
+                row_copy.pop('id', None)
+                row_copy['date_received'] = target_date
+                cols = list(row_copy.keys())
+                col_names = ', '.join(cols)
+                val_placeholders = ', '.join(['?'] * len(cols))
+                vals = [row_copy[c] for c in cols]
+                cur = conn.execute(f"INSERT INTO truck_logs ({col_names}) VALUES ({val_placeholders})", vals)
+                transferred_ids.append(cur.lastrowid)
+
+        conn.commit()
+
+    if transferred_ids:
+        try:
+            socketio.emit('truck_update', {'date': source_date})
+            socketio.emit('truck_update', {'date': target_date})
+        except Exception as sock_err:
+            print(f"Socket emit warning: {sock_err}")
+
+    return jsonify({
+        'success': True,
+        'mode': mode,
+        'source_date': source_date,
+        'target_date': target_date,
+        'transferred_count': len(transferred_ids),
+        'transferred_ids': transferred_ids,
+        'skipped_count': len(skipped_tickets),
+        'skipped_tickets': skipped_tickets
+    })
+
+
 # ==========================================
 #   CP-1 NEW PROFILE LAB STAMP & REPORT
 # ==========================================
