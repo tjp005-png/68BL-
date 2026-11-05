@@ -104,6 +104,65 @@
             padding: 9px 10px;
             border-bottom: 2px solid #334155 !important;
         }
+        /* Unified 4-Panel Industrial Instrument Strip */
+        .instrument-strip {
+            background-color: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+            overflow: hidden;
+        }
+        .instrument-panel {
+            padding: 12px 16px;
+            border-right: 1px solid #E2E8F0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 100%;
+        }
+        .instrument-panel:last-child {
+            border-right: none;
+        }
+        @media (max-width: 1199.98px) {
+            .instrument-panel:nth-child(2) {
+                border-right: none;
+            }
+            .instrument-panel:nth-child(1),
+            .instrument-panel:nth-child(2) {
+                border-bottom: 1px solid #E2E8F0;
+            }
+        }
+        .instrument-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748B;
+        }
+        .voc-driver-row {
+            padding: 3px 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.12s ease;
+        }
+        .voc-driver-row:hover {
+            background-color: #F1F5F9;
+        }
+        .status-dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            vertical-align: middle;
+            margin-right: 4px;
+        }
+        .row-chevron {
+            display: inline-block;
+            font-size: 0.72rem;
+            color: #64748B;
+            width: 14px;
+            transition: transform 0.15s ease;
+        }
         .clickable-row:hover > td { background-color: #f1f3f5 !important; transition: background-color 0.15s ease; }
         .shadow-inner { box-shadow: inset 0 3px 5px rgba(0,0,0,0.05); }
         
@@ -356,12 +415,12 @@
         <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3">
 
             <!-- Unified Workbench Master Header Strip -->
-            <div id="topWorkbenchHeader" class="card shadow-sm border-0 mb-3 bg-white d-print-none no-pdf overflow-hidden">
+            <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none no-pdf" style="border: 1px solid #CBD5E1; border-radius: 6px;">
                 <!-- Row 1: Application Navigation, Clean Title, Date Navigator, Segmented View Tabs, and Primary Actions -->
                 <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <!-- Left Group: Menu + Uncrowded Title + Integrated Date Navigator -->
                     <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#reportsNavOffcanvas" aria-controls="reportsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#reportsNavOffcanvas" aria-controls="reportsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
                             <span class="fs-6 lh-1">☰</span>
                             <span class="d-none d-sm-inline">Menu</span>
                         </button>
@@ -378,81 +437,81 @@
                                 <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navReportsDate(-1)" title="Previous Day">◀</button>
                                 <button type="button" class="btn btn-light btn-sm fw-bold px-3 border-end text-dark" onclick="navReportsDate(0)" title="Jump to Today">Today</button>
                                 <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navReportsDate(1)" title="Next Day">▶</button>
-                                <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="viewReportsDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 154px; box-shadow: none;">
-                                <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-3 text-nowrap" id="reportsDayOfWeekBadge" style="font-size: 0.78rem; min-width: 95px; text-align: center;"></span>
+                                <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="reportsDatePicker" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 150px; box-shadow: none;">
+                                <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-3 text-nowrap" id="reportsDayOfWeekBadge" style="font-size: 0.76rem; min-width: 72px; text-align: center;"></span>
                             </div>
                             {% if selected_date == today_str %}
-                                <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold live-badge ms-2 px-2 py-1" style="font-size: 0.7rem;" title="Live WebSocket auto-refresh active">🟢 LIVE</span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold live-badge ms-2 px-2 py-1" style="font-size: 0.68rem;" title="Live WebSocket auto-refresh active"><span class="status-dot" style="background-color: #16A34A;"></span>LIVE</span>
                             {% endif %}
                         </form>
                     </div>
 
-                    <!-- Center Group: Segmented View Tabs -->
-                    <div id="reportsViewTabs" class="d-flex align-items-center gap-1 p-1 rounded bg-white border shadow-xs text-nowrap">
+                    <!-- Center Group: Segmented View Tabs (Clean Typography, Zero Emoji Noise) -->
+                    <div id="reportsViewTabs" class="d-flex align-items-center gap-1 p-1 rounded bg-light border text-nowrap" style="border-color: #CBD5E1 !important;">
                         <button type="button" id="vBtnSummary" onclick="setReportsPortalView('summary')" class="btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm text-nowrap" style="font-size: 0.76rem;">
-                            📊 Summary Table <span class="mono-num ms-1">({{ report_data|length }})</span>
+                            Summary <span class="mono-num ms-1 opacity-75">({{ report_data|length }})</span>
                         </button>
-                        <button type="button" id="vBtnLogs" onclick="setReportsPortalView('logs')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-3 py-1 text-nowrap" style="font-size: 0.76rem;">
-                            📋 Flat Detailed Logs <span class="mono-num fw-bold ms-1">({{ eod_metrics.total_received_loads }})</span>
+                        <button type="button" id="vBtnLogs" onclick="setReportsPortalView('logs')" class="btn btn-sm btn-light text-dark fw-medium px-3 py-1 text-nowrap" style="font-size: 0.76rem;">
+                            Detailed Logs <span class="mono-num fw-bold ms-1 text-secondary">({{ eod_metrics.total_received_loads }})</span>
                         </button>
-                        <button type="button" id="vBtnCharts" onclick="setReportsPortalView('charts')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-3 py-1 text-nowrap" style="font-size: 0.76rem;">
-                            📈 Visual Insights
+                        <button type="button" id="vBtnCharts" onclick="setReportsPortalView('charts')" class="btn btn-sm btn-light text-dark fw-medium px-3 py-1 text-nowrap" style="font-size: 0.76rem;">
+                            Visual Insights
                         </button>
                     </div>
 
-                    <!-- Right Group: Utility Actions + Primary Crimson CTA -->
+                    <!-- Right Group: Consolidated Export & Tools Dropdown + Primary Crimson CTA -->
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <div class="btn-group btn-group-sm" role="group" aria-label="Report Tools">
-                            <a href="/compliance" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-2 py-1" title="Open Compliance Portal">
-                                📋 Compliance
-                            </a>
-                            <a href="/voc_audit?date={{ selected_date }}" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-2 py-1" title="Run VOC Audit">
-                                🔍 VOC Audit
-                            </a>
-                            <a href="/export?date={{ selected_date }}" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-2 py-1" title="Export 2026VOC Excel">
-                                📥 Export VOC
-                            </a>
-                            <a href="/export_daily_styled_excel?date={{ selected_date }}" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-2 py-1" title="Download Styled Excel Report">
-                                📊 Styled Excel
-                            </a>
-                            <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-2 py-1" onclick="window.print()" title="Print Weight Ticket Log">
-                                🖨️ Print
+                        <div class="dropdown">
+                            <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1 dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.78rem; border-color: #CBD5E1;">
+                                Export &amp; Tools
                             </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border" style="font-size: 0.8rem; min-width: 210px;">
+                                <li><h6 class="dropdown-header text-uppercase fw-bold" style="font-size: 0.65rem; letter-spacing: 0.05em;">Reports &amp; Exports</h6></li>
+                                <li><a class="dropdown-item py-1 fw-medium" href="/export?date={{ selected_date }}">Export 2026VOC (.xlsx)</a></li>
+                                <li><a class="dropdown-item py-1 fw-medium" href="/export_daily_styled_excel?date={{ selected_date }}">Download Styled Report (.xlsx)</a></li>
+                                <li><button type="button" class="dropdown-item py-1 fw-medium" onclick="window.print()">Print Weight Ticket Log</button></li>
+                                <li><button type="button" class="dropdown-item py-1 fw-medium" onclick="downloadPDFReport()">Download PDF Snapshot</button></li>
+                                <li><hr class="dropdown-divider my-1"></li>
+                                <li><h6 class="dropdown-header text-uppercase fw-bold" style="font-size: 0.65rem; letter-spacing: 0.05em;">Audits &amp; Compliance</h6></li>
+                                <li><a class="dropdown-item py-1 fw-medium" href="/voc_audit?date={{ selected_date }}">VOC Audit</a></li>
+                                <li><a class="dropdown-item py-1 fw-medium" href="/compliance">Compliance Portal</a></li>
+                            </ul>
                         </div>
 
                         <!-- Primary Crimson CTA: EOD Summary Email -->
-                        <button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm d-flex align-items-center gap-1" onclick="openEodEmailModal('{{ selected_date }}')" title="Preview & Send Daily Operations & LAS Digest Email">
-                            <span>📧 EOD Summary Email</span>
+                        <button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm d-flex align-items-center gap-1" onclick="openEodEmailModal('{{ selected_date }}')" title="Preview & Send Daily Operations & LAS Digest Email" style="font-size: 0.78rem;">
+                            <span>EOD Summary Email</span>
+                            <span class="d-none">📧 EOD Summary Email</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Row 2: Multi-Unit Telemetry, VOC Compliance & Top Drivers + Search & Filter Controls -->
-                <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0;">
-                    <!-- Left Group: Multi-Unit & VOC Telemetry -->
+                <!-- Row 2: Clean Single-Line Multi-Unit & VOC Scalar Telemetry + Search & Filter Controls -->
+                <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; border-radius: 0 0 6px 6px;">
+                    <!-- Left Group: Multi-Unit & VOC Scalar Readouts -->
                     <div class="d-flex align-items-center gap-3 flex-wrap">
                         <!-- 1. Total Site Fulfillment -->
                         <div>
-                            <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Total Site Fulfillment</div>
+                            <div class="instrument-label">Site Fulfillment</div>
                             <div class="d-flex align-items-baseline gap-2">
                                 <span class="mono-num fw-bold fs-6 text-dark"><span id="kpiTotalFulfillmentLoads">{{ eod_metrics.total_received_loads }}</span> <span class="text-muted fw-normal small">/ <span id="kpiTotalScheduledLoads">{{ eod_metrics.total_scheduled_loads }}</span> sched</span></span>
-                                <span class="mono-num fw-bold text-success small"><span id="kpiTotalSiteTons">{{ "%.2f"|format(eod_metrics.total_site_tons) }}</span>t</span>
-                                <span id="kpiVoidBadge" class="badge bg-secondary mono-num" style="font-size: 0.65rem; {% if eod_metrics.void_count == 0 %}display:none;{% endif %}"><span id="kpiVoidCount">{{ eod_metrics.void_count }}</span> Voids</span>
+                                <span class="mono-num fw-bold text-dark small">(<span id="kpiTotalSiteTons">{{ "%.2f"|format(eod_metrics.total_site_tons) }}</span>t)</span>
+                                <span id="kpiVoidBadge" class="badge bg-secondary mono-num" style="font-size: 0.65rem; {% if eod_metrics.void_count == 0 %}display:none;{% endif %}"><span id="kpiVoidCount">{{ eod_metrics.void_count }}</span> Void</span>
                             </div>
                         </div>
 
                         <!-- 2. Unit 35 Landfill & VOC Split -->
                         <div class="border-start ps-3">
-                            <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Unit 35 Landfill</div>
+                            <div class="instrument-label">Unit 35 Landfill</div>
                             <div class="d-flex align-items-baseline gap-2">
-                                <span class="mono-num fw-bold fs-6 text-primary"><span id="kpiU35Tons">{{ "%.2f"|format(eod_metrics.u35_tons) }}</span> <span class="text-muted fw-normal small">t</span></span>
-                                <span class="mono-num text-muted" style="font-size: 0.72rem;">(<span id="kpiU35Loads" class="fw-semibold text-dark">{{ eod_metrics.u35_loads }}</span> ld &bull; VOC: <strong class="text-danger" id="kpiU35VocTons">{{ "%.2f"|format(eod_metrics.u35_voc_tons) }}</strong>t/<span id="kpiU35VocLoads">{{ eod_metrics.u35_voc_loads }}</span> &bull; Non-VOC: <strong class="text-success" id="kpiU35NonVocTons">{{ "%.2f"|format(eod_metrics.u35_non_voc_tons) }}</strong>t/<span id="kpiU35NonVocLoads">{{ eod_metrics.u35_non_voc_loads }}</span>)</span>
+                                <span class="mono-num fw-bold fs-6 text-dark"><span id="kpiU35Tons">{{ "%.2f"|format(eod_metrics.u35_tons) }}</span> <span class="text-muted fw-normal small">t</span></span>
+                                <span class="mono-num text-muted" style="font-size: 0.72rem;">(<span id="kpiU35Loads" class="fw-semibold text-dark">{{ eod_metrics.u35_loads }}</span> ld &bull; VOC: <strong class="text-dark" id="kpiU35VocTons">{{ "%.2f"|format(eod_metrics.u35_voc_tons) }}</strong>t/<span id="kpiU35VocLoads">{{ eod_metrics.u35_voc_loads }}</span> &bull; Non-VOC: <strong class="text-dark" id="kpiU35NonVocTons">{{ "%.2f"|format(eod_metrics.u35_non_voc_tons) }}</strong>t/<span id="kpiU35NonVocLoads">{{ eod_metrics.u35_non_voc_loads }}</span>)</span>
                             </div>
                         </div>
 
                         <!-- 3. Unit 31 Pond Liquids -->
                         <div class="border-start ps-3">
-                            <div class="fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px; color: #0369A1;">Unit 31 Pond Liquids</div>
+                            <div class="instrument-label" style="color: #0369A1;">Unit 31 Pond Liquids</div>
                             <div class="d-flex align-items-baseline gap-2">
                                 <span class="mono-num fw-bold fs-6" style="color: #0369A1;"><span id="kpiU31Gallons">{{ "{:,.0f}".format(eod_metrics.u31_gallons) }}</span> <span class="fw-normal small" style="color: #0284C7;">gal</span></span>
                                 <span class="mono-num text-muted" style="font-size: 0.72rem;" id="kpiU31Subtext">(<span id="kpiU31Tons">{{ "%.2f"|format(eod_metrics.u31_tons) }}</span>t &bull; <span id="kpiU31Loads">{{ eod_metrics.u31_loads }}</span> ld &bull; SG <span id="kpiU31AvgSg">{{ eod_metrics.u31_avg_sg }}</span>)</span>
@@ -461,51 +520,34 @@
 
                         <!-- 4. STU / Treatment Bays -->
                         <div class="border-start ps-3">
-                            <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">STU / Treatment Bays</div>
+                            <div class="instrument-label">STU / Treatment Bays</div>
                             <div class="d-flex align-items-baseline gap-2">
                                 <span class="mono-num fw-bold fs-6 text-dark"><span id="kpiStuTons">{{ "%.2f"|format(eod_metrics.stu_tons) }}</span> <span class="text-muted fw-normal small">t</span></span>
                                 <span class="mono-num text-muted" style="font-size: 0.72rem;">(<span id="kpiStuLoads" class="fw-semibold text-dark">{{ eod_metrics.stu_loads }}</span> ld)</span>
                             </div>
                         </div>
 
-                        <!-- 5. Unit 35 Weighted VOC & Top VOC Drivers Today -->
+                        <!-- 5. Unit 35 Weighted VOC Scalar Readout -->
                         <div class="border-start ps-3">
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Unit 35 Weighted VOC &bull; Top VOC Drivers Today</span>
-                                <span id="kpiTopVocDriversCount" class="badge bg-secondary-subtle text-secondary mono-num" style="font-size: 0.62rem;">{{ eod_metrics.top_voc_drivers|length }} drivers</span>
-                            </div>
-                            <div class="d-flex align-items-center gap-2 flex-wrap mt-0">
-                                <span class="mono-num fw-bold fs-6 text-danger"><span id="kpiWeightedVoc">{{ "%.2f"|format(eod_metrics.u35_weighted_voc_ppm) }}</span> <span class="text-muted fw-normal small">ppm</span></span>
-                                <div id="kpiTopVocDriversContainer" class="d-inline-flex align-items-center flex-wrap gap-1">
-                                    {% if eod_metrics.top_voc_drivers %}
-                                        <div class="d-flex flex-wrap gap-1">
-                                            {% for d in eod_metrics.top_voc_drivers[:5] %}
-                                                <span class="badge bg-white text-dark border px-1 py-0 mono-num" style="font-size: 0.68rem; cursor: pointer;" onclick="openProfileHistoryModal('{{ d.profile_number }}')" title="Click for Profile History & Specs">
-                                                    <b class="text-primary">{{ d.profile_number }}</b>: {{ d.share_pct }}% ({{ d.avg_voc_ppm }} ppm)
-                                                </span>
-                                            {% endfor %}
-                                        </div>
-                                    {% else %}
-                                        <span class="text-success small fw-bold" style="font-size: 0.72rem;">No VOC (>0 ppm) profiles today</span>
-                                    {% endif %}
-                                </div>
+                            <div class="instrument-label">Unit 35 Weighted VOC</div>
+                            <div class="d-flex align-items-baseline gap-1">
+                                <span class="mono-num fw-bold fs-6 {% if eod_metrics.u35_weighted_voc_ppm >= 500 %}text-danger{% else %}text-dark{% endif %}"><span id="kpiWeightedVoc">{{ "%.2f"|format(eod_metrics.u35_weighted_voc_ppm) }}</span> <span class="text-muted fw-normal small">ppm</span></span>
                             </div>
                         </div>
                     </div>
 
                     <!-- Right Group: Live Filter Badge + Search, Status & WMU Controls -->
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <span id="kpiFilterBadge" class="badge bg-warning text-dark px-2 py-1 mono-num" style="display: none; font-size: 0.74rem;"></span>
-                        <div class="input-group input-group-sm shadow-xs" style="width: 250px;">
-                            <span class="input-group-text bg-white border-secondary text-muted pe-2">🔍</span>
-                            <input type="text" id="filterSearch" class="form-control border-secondary bg-white border-start-0" placeholder="Filter profile, manifest, load, generator..." style="font-size: 0.8rem;" oninput="applyFilters()">
+                        <span id="kpiFilterBadge" class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1 mono-num" style="display: none; font-size: 0.73rem;"></span>
+                        <div class="input-group input-group-sm" style="width: 240px;">
+                            <input type="text" id="filterSearch" class="form-control bg-white" placeholder="Filter profile, manifest, load, generator..." style="font-size: 0.78rem; border-color: #CBD5E1;" oninput="applyFilters()">
                         </div>
-                        <select id="filterStatus" class="form-select form-select-sm border-secondary fw-bold bg-white" style="width: 145px; font-size: 0.78rem;" onchange="applyFilters()">
+                        <select id="filterStatus" class="form-select form-select-sm fw-semibold bg-white" style="width: 140px; font-size: 0.76rem; border-color: #CBD5E1;" onchange="applyFilters()">
                             <option value="">All Statuses</option>
                             <option value="COMPLETED">Completed Only</option>
                             <option value="ON SITE">On Site (Weighed In)</option>
                         </select>
-                        <select id="filterUnit" class="form-select form-select-sm border-secondary fw-bold bg-white" style="width: 145px; font-size: 0.78rem;" onchange="applyFilters()">
+                        <select id="filterUnit" class="form-select form-select-sm fw-semibold bg-white" style="width: 140px; font-size: 0.76rem; border-color: #CBD5E1;" onchange="applyFilters()">
                             <option value="">All WMUs / Cells</option>
                             <option value="35">Unit 35 (Landfill)</option>
                             <option value="31">Unit 31 (Pond)</option>
@@ -514,82 +556,129 @@
                 </div>
             </div>
 
-            <!-- Dynamic Permit Cap Burndown, Daily Safe Pace & Annual Cap Space Workbench Strip -->
-            <div id="permitCapWorkbenchStrip" class="row g-3 mb-3 d-print-none no-pdf">
-                <!-- Card 1: Dynamic Monthly Allocation -->
-                <div class="col-md-4">
-                    <div class="card shadow-sm border-0 bg-white p-3 h-100 border-start border-4 border-primary">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span id="kpiMonthAllocHeader" class="text-muted fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.4px;">📅 {{ eod_metrics.month_name }} Cap Allocation</span>
-                            <span id="kpiMonthAllocBadge" class="badge {% if eod_metrics.month_pct > 100 %}bg-danger{% else %}bg-success{% endif %} fw-bold mono-num">{{ eod_metrics.month_pct }}%</span>
+            <!-- Unified 4-Panel Industrial Instrument Strip: Cap Allocation | Daily Safe Pace | Permit Cap | Top VOC Drivers -->
+            <div id="permitCapWorkbenchStrip" class="instrument-strip mb-3 d-print-none no-pdf">
+                <div class="row g-0">
+                    <!-- Panel 1: Dynamic Monthly Allocation -->
+                    <div class="col-xl-3 col-md-6 instrument-panel">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span id="kpiMonthAllocHeader" class="instrument-label">{{ eod_metrics.month_name }} Cap Allocation</span>
+                                <span id="kpiMonthAllocBadge" class="badge {% if eod_metrics.month_pct > 100 %}bg-danger-subtle text-danger border border-danger-subtle{% else %}bg-light text-secondary border{% endif %} fw-bold mono-num" style="font-size: 0.68rem;">{{ eod_metrics.month_pct }}%</span>
+                            </div>
+                            <div class="fs-5 fw-bold text-dark my-1 mono-num">
+                                <span id="kpiMonthActuals">{{ "%.2f"|format(eod_metrics.mtd_u35_tons) }}</span>
+                                <span class="fs-6 fw-normal text-muted">/ <span id="kpiMonthTarget">{{ "%.2f"|format(eod_metrics.month_safe_target) }}</span> t</span>
+                            </div>
+                            <div class="progress my-2" style="height: 4px; background-color: #E2E8F0;">
+                                <div id="kpiMonthProgressBar" class="progress-bar" role="progressbar" style="width: {{ [eod_metrics.month_pct, 100]|min }}%; background-color: {% if eod_metrics.month_pct > 100 %}#DC2626{% else %}#334155{% endif %};"></div>
+                            </div>
                         </div>
-                        <div class="fs-5 fw-bold text-dark my-1 mono-num"><span id="kpiMonthActuals">{{ "%.2f"|format(eod_metrics.mtd_u35_tons) }}</span> <span class="fs-6 fw-normal text-muted">/ <span id="kpiMonthTarget">{{ "%.2f"|format(eod_metrics.month_safe_target) }}</span> T</span></div>
-                        <div class="progress mb-2" style="height: 6px; background-color: #E2E8F0;">
-                            <div id="kpiMonthProgressBar" class="progress-bar {% if eod_metrics.month_pct > 100 %}bg-danger{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ [eod_metrics.month_pct, 100]|min }}%;"></div>
+                        <div>
+                            <div class="d-flex justify-content-between small text-secondary" style="font-size: 0.75rem;">
+                                <span>Remaining Allowance</span>
+                                <b id="kpiMonthRemaining" class="mono-num {% if eod_metrics.month_remaining < 0 %}text-danger{% else %}text-dark{% endif %}">{{ "%.2f"|format(eod_metrics.month_remaining) }} Tons</b>
+                            </div>
+                            <div id="kpiMonthSubtext" class="text-muted mt-1" style="font-size: 0.7rem;">Even split across {{ eod_metrics.remaining_months }} remaining months in {{ eod_metrics.target_date[:4] }}</div>
                         </div>
-                        <div class="d-flex justify-content-between small text-secondary">
-                            <span>Remaining Allowance:</span>
-                            <b id="kpiMonthRemaining" class="mono-num {% if eod_metrics.month_remaining < 0 %}text-danger{% else %}text-success{% endif %}">{{ "%.2f"|format(eod_metrics.month_remaining) }} Tons</b>
-                        </div>
-                        <div id="kpiMonthSubtext" class="small text-muted mt-1" style="font-size: 0.72rem;">Even split across {{ eod_metrics.remaining_months }} remaining months in {{ eod_metrics.target_date[:4] }}</div>
                     </div>
-                </div>
 
-                <!-- Card 2: Allowable Daily Safe Pace -->
-                <div class="col-md-4">
-                    <div class="card shadow-sm border-0 bg-white p-3 h-100 border-start border-4 border-success">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="text-muted fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.4px;">⚡ Allowable Daily Safe Pace</span>
-                            <div class="d-flex align-items-center gap-1">
-                                <span id="kpiPaceBadge" class="badge {% if eod_metrics.today_pace_diff <= 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-warning-subtle text-dark border border-warning-subtle{% endif %} fw-bold">
-                                    {% if eod_metrics.today_pace_diff <= 0 %}🟢 ON TARGET{% else %}🟡 ELEVATED{% endif %}
-                                </span>
-                                <div class="btn-group btn-group-sm" role="group" aria-label="Schedule Mode">
-                                    <button type="button" id="btnWorkweek5" class="btn btn-xs {% if not eod_metrics.include_saturdays %}btn-primary fw-bold text-white{% else %}btn-outline-secondary{% endif %}" style="font-size: 0.68rem; padding: 1px 6px; border-radius: 4px 0 0 4px;" onclick="setWorkweekMode(0)" title="5-Day (Mon–Fri) Schedule">5d</button>
-                                    <button type="button" id="btnWorkweek6" class="btn btn-xs {% if eod_metrics.include_saturdays %}btn-primary fw-bold text-white{% else %}btn-outline-secondary{% endif %}" style="font-size: 0.68rem; padding: 1px 6px; border-radius: 0 4px 4px 0;" onclick="setWorkweekMode(1)" title="6-Day (Mon–Sat) Schedule">6d</button>
+                    <!-- Panel 2: Allowable Daily Safe Pace -->
+                    <div class="col-xl-3 col-md-6 instrument-panel">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="instrument-label">Allowable Daily Safe Pace</span>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span id="kpiPaceBadge" class="badge {% if eod_metrics.today_pace_diff <= 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-warning-subtle text-dark border border-warning-subtle{% endif %} fw-bold" style="font-size: 0.66rem;">
+                                        {% if eod_metrics.today_pace_diff <= 0 %}<span class="status-dot" style="background-color:#16A34A;"></span>ON TARGET{% else %}<span class="status-dot" style="background-color:#D97706;"></span>ELEVATED{% endif %}
+                                    </span>
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Schedule Mode">
+                                        <button type="button" id="btnWorkweek5" class="btn btn-xs {% if not eod_metrics.include_saturdays %}btn-dark fw-bold text-white{% else %}btn-outline-secondary{% endif %}" style="font-size: 0.66rem; padding: 1px 6px; border-radius: 3px 0 0 3px;" onclick="setWorkweekMode(0)" title="5-Day (Mon–Fri) Schedule">5d</button>
+                                        <button type="button" id="btnWorkweek6" class="btn btn-xs {% if eod_metrics.include_saturdays %}btn-dark fw-bold text-white{% else %}btn-outline-secondary{% endif %}" style="font-size: 0.66rem; padding: 1px 6px; border-radius: 0 3px 3px 0;" onclick="setWorkweekMode(1)" title="6-Day (Mon–Sat) Schedule">6d</button>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                        <div class="fs-5 fw-bold text-primary my-1 mono-num"><span id="kpiDailySafePace">{{ "%.1f"|format(eod_metrics.daily_safe_pace) }}</span> <span class="fs-6 fw-normal text-muted">Tons / day max</span></div>
-                        <div class="d-flex justify-content-between align-items-center py-1 border-bottom small">
-                            <span class="text-muted">Today's Received:</span>
-                            <b id="kpiTodayReceivedTons" class="mono-num">{{ "%.2f"|format(eod_metrics.u35_tons) }} Tons</b>
-                        </div>
-                        <div class="d-flex justify-content-between small text-secondary mt-1">
-                            <span>Pace Difference:</span>
-                            <b id="kpiPaceDiff" class="mono-num {% if eod_metrics.today_pace_diff <= 0 %}text-success{% else %}text-danger{% endif %}">
-                                {% if eod_metrics.today_pace_diff <= 0 %}
-                                    {{ "%.1f"|format(-eod_metrics.today_pace_diff) }} T under daily cap
-                                {% else %}
-                                    +{{ "%.1f"|format(eod_metrics.today_pace_diff) }} T over daily cap
-                                {% endif %}
-                            </b>
-                        </div>
-                        <div id="kpiOperatingDaysSubtext" class="small text-muted mt-1" style="font-size: 0.72rem;">{{ eod_metrics.remaining_operating_days }} operating days remaining in {{ eod_metrics.target_date[:4] }} ({{ eod_metrics.workweek_label }})</div>
-                    </div>
-                </div>
-
-                <!-- Card 3: Q4 & Annual Permit Cap -->
-                <div class="col-md-4">
-                    <div class="card shadow-sm border-0 bg-white p-3 h-100 border-start border-4 border-danger">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <div class="d-flex align-items-center gap-1">
-                                <span class="text-muted fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.4px;">🏛️ Q4 & Annual Permit Cap</span>
-                                <button type="button" class="btn btn-xs btn-link text-secondary p-0 ms-1" onclick="openCapConfigModal()" title="Configure Annual Permit Cap & Baseline" style="font-size: 0.82rem; text-decoration: none; line-height: 1;">⚙️</button>
+                            <div class="fs-5 fw-bold text-dark my-1 mono-num">
+                                <span id="kpiDailySafePace">{{ "%.1f"|format(eod_metrics.daily_safe_pace) }}</span>
+                                <span class="fs-6 fw-normal text-muted">t/day limit</span>
                             </div>
-                            <span id="kpiYtdCapBadge" class="badge bg-primary fw-bold mono-num">{{ eod_metrics.ytd_cap_pct }}% of Permit</span>
                         </div>
-                        <div class="fs-5 fw-bold text-dark my-1 mono-num"><span id="kpiYtdTons">{{ "{:,.2f}".format(eod_metrics.ytd_u35_tons) }}</span> <span class="fs-6 fw-normal text-muted">/ <span id="kpiAnnualCap">{{ "{:,.0f}".format(eod_metrics.annual_cap) }}</span> T</span></div>
-                        <div class="progress mb-2" style="height: 6px; background-color: #E2E8F0;">
-                            <div id="kpiYtdProgressBar" class="progress-bar bg-primary" role="progressbar" style="width: {{ eod_metrics.ytd_cap_pct }}%;"></div>
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center small text-secondary" style="font-size: 0.75rem;">
+                                <span>Today Received (<b id="kpiTodayReceivedTons" class="mono-num text-dark">{{ "%.2f"|format(eod_metrics.u35_tons) }}t</b>)</span>
+                                <b id="kpiPaceDiff" class="mono-num {% if eod_metrics.today_pace_diff <= 0 %}text-success{% else %}text-danger{% endif %}">
+                                    {% if eod_metrics.today_pace_diff <= 0 %}
+                                        {{ "%.1f"|format(-eod_metrics.today_pace_diff) }}t under
+                                    {% else %}
+                                        +{{ "%.1f"|format(eod_metrics.today_pace_diff) }}t over
+                                    {% endif %}
+                                </b>
+                            </div>
+                            <div id="kpiOperatingDaysSubtext" class="text-muted mt-1" style="font-size: 0.7rem;">{{ eod_metrics.remaining_operating_days }} operating days left in {{ eod_metrics.target_date[:4] }} ({{ eod_metrics.workweek_label }})</div>
                         </div>
-                        <div class="d-flex justify-content-between small text-secondary">
-                            <span>Remaining 2026 Cap:</span>
-                            <b id="kpiYtdRemaining" class="text-success mono-num">{{ "{:,.2f}".format(eod_metrics.ytd_cap_remaining) }} Tons</b>
+                    </div>
+
+                    <!-- Panel 3: Q4 & Annual Permit Cap -->
+                    <div class="col-xl-3 col-md-6 instrument-panel">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="instrument-label">Q4 &amp; Annual Permit Cap</span>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 fw-semibold" onclick="openCapConfigModal()" title="Configure Annual Permit Cap & Baseline" style="font-size: 0.64rem; line-height: 1.3; border-color: #CBD5E1;">Config</button>
+                                </div>
+                                <span id="kpiYtdCapBadge" class="badge bg-light text-secondary border fw-bold mono-num" style="font-size: 0.68rem;">{{ eod_metrics.ytd_cap_pct }}% of Permit</span>
+                            </div>
+                            <div class="fs-5 fw-bold text-dark my-1 mono-num">
+                                <span id="kpiYtdTons">{{ "{:,.2f}".format(eod_metrics.ytd_u35_tons) }}</span>
+                                <span class="fs-6 fw-normal text-muted">/ <span id="kpiAnnualCap">{{ "{:,.0f}".format(eod_metrics.annual_cap) }}</span> t</span>
+                            </div>
+                            <div class="progress my-2" style="height: 4px; background-color: #E2E8F0;">
+                                <div id="kpiYtdProgressBar" class="progress-bar" role="progressbar" style="width: {{ eod_metrics.ytd_cap_pct }}%; background-color: #334155;"></div>
+                            </div>
                         </div>
-                        <div class="d-flex justify-content-between small text-muted mt-1" style="font-size: 0.72rem;">
-                            <span>Q4 Burndown:</span>
-                            <b id="kpiQ4Burndown" class="mono-num">{{ "{:,.2f}".format(eod_metrics.q4_u35_tons) }} / {{ "{:,.2f}".format(eod_metrics.q4_initial_cap) }} T ({{ eod_metrics.q4_burned_pct }}%)</b>
+                        <div>
+                            <div class="d-flex justify-content-between small text-secondary" style="font-size: 0.75rem;">
+                                <span>Remaining 2026 Cap</span>
+                                <b id="kpiYtdRemaining" class="text-dark mono-num">{{ "{:,.2f}".format(eod_metrics.ytd_cap_remaining) }} Tons</b>
+                            </div>
+                            <div class="d-flex justify-content-between text-muted mt-1" style="font-size: 0.7rem;">
+                                <span>Q4 Burndown</span>
+                                <b id="kpiQ4Burndown" class="mono-num text-secondary">{{ "{:,.2f}".format(eod_metrics.q4_u35_tons) }} / {{ "{:,.2f}".format(eod_metrics.q4_initial_cap) }}t ({{ eod_metrics.q4_burned_pct }}%)</b>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Panel 4: Top VOC Drivers Today (Ranked Tabular Micro-List with Impact Bars) -->
+                    <div class="col-xl-3 col-md-6 instrument-panel">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="instrument-label">Top VOC Drivers Today</span>
+                            <span id="kpiTopVocDriversCount" class="badge bg-light text-secondary border mono-num fw-semibold" style="font-size: 0.68rem;">{{ eod_metrics.top_voc_drivers|length }} active</span>
+                        </div>
+                        <div id="kpiTopVocDriversContainer" class="d-flex flex-column justify-content-center flex-grow-1 gap-1 mt-1">
+                            {% if eod_metrics.top_voc_drivers %}
+                                {% for d in eod_metrics.top_voc_drivers[:4] %}
+                                <div class="voc-driver-row" onclick="openProfileHistoryModal('{{ d.profile_number }}')" title="Click to inspect Profile History & Specs ({{ d.generator }})">
+                                    <div class="d-flex justify-content-between align-items-baseline" style="font-size: 0.74rem; line-height: 1.2;">
+                                        <div class="text-truncate pe-2">
+                                            <span class="mono-num fw-bold text-dark">{{ d.profile_number }}</span>
+                                            <span class="mono-num text-muted ms-1" style="font-size: 0.68rem;">{{ "{:,.0f}".format(d.avg_voc_ppm) }} ppm</span>
+                                        </div>
+                                        <div class="d-flex align-items-baseline gap-2 flex-shrink-0">
+                                            <span class="mono-num text-secondary" style="font-size: 0.68rem;">{{ "%.1f"|format(d.tons) }}t</span>
+                                            <span class="mono-num fw-bold {% if d.avg_voc_ppm >= 500 %}text-danger{% else %}text-dark{% endif %}" style="min-width: 36px; text-align: right;">{{ d.share_pct }}%</span>
+                                        </div>
+                                    </div>
+                                    <div class="progress mt-1" style="height: 3px; background-color: #F1F5F9;">
+                                        <div class="progress-bar" role="progressbar" style="width: {{ [d.share_pct, 100]|min }}%; background-color: {% if d.avg_voc_ppm >= 500 %}#DC2626{% else %}#475569{% endif %};"></div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="d-flex align-items-center justify-content-between py-2 px-2 rounded" style="background-color: #F8FAFC; border: 1px solid #E2E8F0;">
+                                    <span class="text-secondary small fw-medium" style="font-size: 0.74rem;">No VOC (&gt;0 ppm) loads received</span>
+                                    <span class="mono-num fw-bold text-muted small">0.0 ppm</span>
+                                </div>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
@@ -644,9 +733,9 @@
                         <tr data-bs-toggle="collapse" data-bs-target="#collapse-{{ loop.index }}" data-profile="{{ prof }}" class="clickable-row border-bottom summary-profile-row {% if ns.has_grid_issue %}table-danger{% endif %}" style="cursor: pointer;">
                             <td class="fw-bold text-primary ps-3 mono-num">
                                 {% if trucks|length > 0 %}
-                                    <span class="text-muted small me-2">🔽</span>
+                                    <span class="row-chevron">▸</span>
                                 {% else %}
-                                    <span class="text-muted small me-2" style="opacity:0.3;">➖</span>
+                                    <span class="row-chevron" style="opacity:0.35;">–</span>
                                 {% endif %}
                                 {{ prof }}
                             </td>
@@ -665,8 +754,8 @@
                             <td class="text-end fw-bold mono-num">{{ "%.2f"|format(row.total_tons) }} tons</td>
                             <td class="text-end text-muted mono-num">{{ "%.2f"|format(row.avg_voc_ppm) }}</td>
                             <td class="text-center pe-3" onclick="event.stopPropagation();">
-                                <button type="button" class="btn btn-xs btn-outline-primary fw-bold py-1 px-2" style="font-size: 0.72rem;" onclick="openProfileHistoryModal('{{ prof }}')">
-                                    📜 History
+                                <button type="button" class="btn btn-xs btn-outline-secondary fw-semibold py-1 px-2 text-dark bg-white" style="font-size: 0.72rem; border-color: #CBD5E1;" onclick="openProfileHistoryModal('{{ prof }}')">
+                                    History<span class="d-none">📜 History</span>
                                 </button>
                             </td>
                         </tr>
@@ -895,16 +984,16 @@
 
             <!-- Tab 3 Pane: Visual Insights -->
             <div class="tab-pane fade" id="charts-tab-pane" role="tabpanel" aria-labelledby="charts-tab">
-                <div class="row g-4 mb-5">
+                <div class="row g-3 mb-5">
                     <!-- Chart 1: Historical Tonnage & VOC Over Time -->
                     <div class="col-md-12">
-                        <div class="card shadow-sm border-0">
-                            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                                <h6 class="mb-0 fw-bold text-uppercase text-muted">📈 Historical Tonnage & VOC Over Time (Trailing Active Days)</h6>
-                                <span class="badge bg-light text-dark border">Stacked Tons (Unit 35 / 31 / STU) &bull; VOC ppm Line</span>
+                        <div class="card shadow-sm bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                            <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center" style="border-bottom: 1px solid #E2E8F0;">
+                                <span class="instrument-label">Historical Tonnage &amp; VOC Over Time (Trailing Active Days)</span>
+                                <span class="badge bg-light text-secondary border mono-num" style="font-size: 0.7rem;">Stacked Tons (Unit 35 / 31 / STU) &bull; VOC ppm Line</span>
                             </div>
-                            <div class="card-body">
-                                <div style="position: relative; height: 380px;">
+                            <div class="card-body p-3">
+                                <div style="position: relative; height: 360px;">
                                     <canvas id="chartHistoricalTrend"></canvas>
                                 </div>
                             </div>
@@ -913,12 +1002,12 @@
 
                     <!-- Chart 2: Top VOC Drivers Today -->
                     <div class="col-md-6">
-                        <div class="card shadow-sm border-0">
-                            <div class="card-header bg-white py-3">
-                                <h6 class="mb-0 fw-bold text-uppercase text-muted">🧪 Top VOC Drivers Today (Tons &times; VOC ppm Product)</h6>
+                        <div class="card shadow-sm bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                            <div class="card-header bg-white py-2 px-3" style="border-bottom: 1px solid #E2E8F0;">
+                                <span class="instrument-label">Top VOC Drivers Today (Tons &times; VOC ppm Product)</span>
                             </div>
-                            <div class="card-body">
-                                <div style="position: relative; height: 350px;">
+                            <div class="card-body p-3">
+                                <div style="position: relative; height: 340px;">
                                     <canvas id="chartVocDrivers"></canvas>
                                 </div>
                             </div>
@@ -927,12 +1016,12 @@
 
                     <!-- Chart 3: Top Generators -->
                     <div class="col-md-6">
-                        <div class="card shadow-sm border-0">
-                            <div class="card-header bg-white py-3">
-                                <h6 class="mb-0 fw-bold text-uppercase text-muted">🏢 Top Generators by Tonnage</h6>
+                        <div class="card shadow-sm bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                            <div class="card-header bg-white py-2 px-3" style="border-bottom: 1px solid #E2E8F0;">
+                                <span class="instrument-label">Top Generators by Tonnage</span>
                             </div>
-                            <div class="card-body">
-                                <div style="position: relative; height: 350px;">
+                            <div class="card-body p-3">
+                                <div style="position: relative; height: 340px;">
                                     <canvas id="chartGenerators"></canvas>
                                 </div>
                             </div>
@@ -941,12 +1030,12 @@
 
                     <!-- Chart 4: Multi-Unit Tonnage Breakdown -->
                     <div class="col-md-12">
-                        <div class="card shadow-sm border-0">
-                            <div class="card-header bg-white py-3">
-                                <h6 class="mb-0 fw-bold text-uppercase text-muted">🚜 Daily Multi-Unit Tonnage Distribution</h6>
+                        <div class="card shadow-sm bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                            <div class="card-header bg-white py-2 px-3" style="border-bottom: 1px solid #E2E8F0;">
+                                <span class="instrument-label">Daily Multi-Unit Tonnage Distribution</span>
                             </div>
-                            <div class="card-body">
-                                <div style="position: relative; height: 300px;">
+                            <div class="card-body p-3">
+                                <div style="position: relative; height: 280px;">
                                     <canvas id="chartWmu"></canvas>
                                 </div>
                             </div>
@@ -1364,29 +1453,55 @@
                     const elNonVocL = document.getElementById('kpiU35NonVocLoads');
                     if (elNonVocL) elNonVocL.textContent = m.u35_non_voc_loads;
 
-                    // Drivers
+                    // Drivers (Panel 4 Ranked Micro-List)
                     const elDrvCnt = document.getElementById('kpiTopVocDriversCount');
-                    if (elDrvCnt) elDrvCnt.textContent = `${m.top_voc_drivers.length} drivers`;
+                    if (elDrvCnt) elDrvCnt.textContent = `${m.top_voc_drivers.length} active`;
                     const elDrvBox = document.getElementById('kpiTopVocDriversContainer');
                     if (elDrvBox) {
                         if (m.top_voc_drivers && m.top_voc_drivers.length > 0) {
-                            let drvHtml = '<div class="d-flex flex-wrap gap-1">';
-                            m.top_voc_drivers.slice(0, 5).forEach(d => {
-                                drvHtml += `<span class="badge bg-light text-dark border p-1" style="font-size: 0.72rem; cursor: pointer;" onclick="openProfileHistoryModal('${d.profile_number}')" title="Click for Profile History & Specs"><b class="text-primary">${d.profile_number}</b>: ${d.share_pct}% (${d.avg_voc_ppm} ppm)</span>`;
+                            let drvHtml = '';
+                            m.top_voc_drivers.slice(0, 4).forEach(d => {
+                                const isHighVoc = (d.avg_voc_ppm || 0) >= 500;
+                                const barColor = isHighVoc ? '#DC2626' : '#475569';
+                                const pctClass = isHighVoc ? 'text-danger' : 'text-dark';
+                                const wPct = Math.min(d.share_pct || 0, 100);
+                                const tonsStr = (d.tons || 0).toFixed(1);
+                                const vocStr = Math.round(d.avg_voc_ppm || 0).toLocaleString();
+                                drvHtml += `
+                                    <div class="voc-driver-row" onclick="openProfileHistoryModal('${d.profile_number}')" title="Click to inspect Profile History & Specs (${d.generator || ''})">
+                                        <div class="d-flex justify-content-between align-items-baseline" style="font-size: 0.74rem; line-height: 1.2;">
+                                            <div class="text-truncate pe-2">
+                                                <span class="mono-num fw-bold text-dark">${d.profile_number}</span>
+                                                <span class="mono-num text-muted ms-1" style="font-size: 0.68rem;">${vocStr} ppm</span>
+                                            </div>
+                                            <div class="d-flex align-items-baseline gap-2 flex-shrink-0">
+                                                <span class="mono-num text-secondary" style="font-size: 0.68rem;">${tonsStr}t</span>
+                                                <span class="mono-num fw-bold ${pctClass}" style="min-width: 36px; text-align: right;">${d.share_pct}%</span>
+                                            </div>
+                                        </div>
+                                        <div class="progress mt-1" style="height: 3px; background-color: #F1F5F9;">
+                                            <div class="progress-bar" role="progressbar" style="width: ${wPct}%; background-color: ${barColor};"></div>
+                                        </div>
+                                    </div>
+                                `;
                             });
-                            drvHtml += '</div>';
                             elDrvBox.innerHTML = drvHtml;
                         } else {
-                            elDrvBox.innerHTML = '<span class="text-success small fw-bold">No VOC (>0 ppm) profiles today</span>';
+                            elDrvBox.innerHTML = `
+                                <div class="d-flex align-items-center justify-content-between py-2 px-2 rounded" style="background-color: #F8FAFC; border: 1px solid #E2E8F0;">
+                                    <span class="text-secondary small fw-medium" style="font-size: 0.74rem;">No VOC (&gt;0 ppm) loads received</span>
+                                    <span class="mono-num fw-bold text-muted small">0.0 ppm</span>
+                                </div>
+                            `;
                         }
                     }
 
-                    // Row 3: Card 1 Month Cap Allocation
+                    // Panel 1: Month Cap Allocation
                     const elMonthHdr = document.getElementById('kpiMonthAllocHeader');
-                    if (elMonthHdr) elMonthHdr.textContent = `📅 ${m.month_name} Cap Allocation`;
+                    if (elMonthHdr) elMonthHdr.textContent = `${m.month_name} Cap Allocation`;
                     const elMonthBdg = document.getElementById('kpiMonthAllocBadge');
                     if (elMonthBdg) {
-                        elMonthBdg.className = `badge ${m.month_pct > 100 ? 'bg-danger' : 'bg-success'} fw-bold`;
+                        elMonthBdg.className = `badge ${m.month_pct > 100 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-light text-secondary border'} fw-bold mono-num`;
                         elMonthBdg.textContent = `${m.month_pct}%`;
                     }
                     const elMonthAct = document.getElementById('kpiMonthActuals');
@@ -1395,44 +1510,44 @@
                     if (elMonthTgt) elMonthTgt.textContent = m.month_safe_target.toFixed(2);
                     const elMonthProg = document.getElementById('kpiMonthProgressBar');
                     if (elMonthProg) {
-                        elMonthProg.className = `progress-bar ${m.month_pct > 100 ? 'bg-danger' : 'bg-success'}`;
+                        elMonthProg.style.backgroundColor = m.month_pct > 100 ? '#DC2626' : '#334155';
                         elMonthProg.style.width = `${Math.min(m.month_pct, 100)}%`;
                     }
                     const elMonthRem = document.getElementById('kpiMonthRemaining');
                     if (elMonthRem) {
-                        elMonthRem.className = m.month_remaining < 0 ? 'text-danger' : 'text-success';
+                        elMonthRem.className = `mono-num ${m.month_remaining < 0 ? 'text-danger' : 'text-dark'}`;
                         elMonthRem.textContent = `${m.month_remaining.toFixed(2)} Tons`;
                     }
                     const elMonthSub = document.getElementById('kpiMonthSubtext');
                     if (elMonthSub) elMonthSub.textContent = `Even split across ${m.remaining_months} remaining months in ${targetDate.substring(0, 4)}`;
 
-                    // Row 3: Card 2 Safe Pace
+                    // Panel 2: Safe Pace
                     const elSafePace = document.getElementById('kpiDailySafePace');
                     if (elSafePace) elSafePace.textContent = m.daily_safe_pace.toFixed(1);
                     const elTodayRec = document.getElementById('kpiTodayReceivedTons');
-                    if (elTodayRec) elTodayRec.textContent = `${m.u35_tons.toFixed(2)} Tons`;
+                    if (elTodayRec) elTodayRec.textContent = `${m.u35_tons.toFixed(2)}t`;
                     const elPaceBdg = document.getElementById('kpiPaceBadge');
                     if (elPaceBdg) {
                         if (m.today_pace_diff <= 0) {
                             elPaceBdg.className = 'badge bg-success-subtle text-success border border-success-subtle fw-bold';
-                            elPaceBdg.textContent = '🟢 ON TARGET';
+                            elPaceBdg.innerHTML = '<span class="status-dot" style="background-color:#16A34A;"></span>ON TARGET';
                         } else {
                             elPaceBdg.className = 'badge bg-warning-subtle text-dark border border-warning-subtle fw-bold';
-                            elPaceBdg.textContent = '🟡 ELEVATED';
+                            elPaceBdg.innerHTML = '<span class="status-dot" style="background-color:#D97706;"></span>ELEVATED';
                         }
                     }
                     const elPaceDiff = document.getElementById('kpiPaceDiff');
                     if (elPaceDiff) {
                         if (m.today_pace_diff <= 0) {
-                            elPaceDiff.className = 'text-success';
-                            elPaceDiff.textContent = `${(-m.today_pace_diff).toFixed(1)} T under daily cap`;
+                            elPaceDiff.className = 'mono-num text-success';
+                            elPaceDiff.textContent = `${(-m.today_pace_diff).toFixed(1)}t under`;
                         } else {
-                            elPaceDiff.className = 'text-danger';
-                            elPaceDiff.textContent = `+${m.today_pace_diff.toFixed(1)} T over daily cap`;
+                            elPaceDiff.className = 'mono-num text-danger';
+                            elPaceDiff.textContent = `+${m.today_pace_diff.toFixed(1)}t over`;
                         }
                     }
                     const elOpDaysSub = document.getElementById('kpiOperatingDaysSubtext');
-                    if (elOpDaysSub) elOpDaysSub.textContent = `${m.remaining_operating_days} operating days remaining in ${targetDate.substring(0, 4)} (${m.workweek_label})`;
+                    if (elOpDaysSub) elOpDaysSub.textContent = `${m.remaining_operating_days} operating days left in ${targetDate.substring(0, 4)} (${m.workweek_label})`;
 
                     // Update Workweek Buttons
                     const btn5 = document.getElementById('btnWorkweek5');
@@ -1440,14 +1555,14 @@
                     if (btn5 && btn6) {
                         if (m.include_saturdays) {
                             btn5.className = 'btn btn-xs btn-outline-secondary';
-                            btn6.className = 'btn btn-xs btn-primary fw-bold text-white';
+                            btn6.className = 'btn btn-xs btn-dark fw-bold text-white';
                         } else {
-                            btn5.className = 'btn btn-xs btn-primary fw-bold text-white';
+                            btn5.className = 'btn btn-xs btn-dark fw-bold text-white';
                             btn6.className = 'btn btn-xs btn-outline-secondary';
                         }
                     }
 
-                    // Row 3: Card 3 Permit Cap
+                    // Panel 3: Permit Cap
                     const elYtdCapBdg = document.getElementById('kpiYtdCapBadge');
                     if (elYtdCapBdg) elYtdCapBdg.textContent = `${m.ytd_cap_pct}% of Permit`;
                     const elYtdTons = document.getElementById('kpiYtdTons');
@@ -1459,7 +1574,7 @@
                     const elYtdRem = document.getElementById('kpiYtdRemaining');
                     if (elYtdRem) elYtdRem.textContent = `${m.ytd_cap_remaining.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
                     const elQ4Burn = document.getElementById('kpiQ4Burndown');
-                    if (elQ4Burn) elQ4Burn.textContent = `${m.q4_u35_tons.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} / ${m.q4_initial_cap.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} T (${m.q4_burned_pct}%)`;
+                    if (elQ4Burn) elQ4Burn.textContent = `${m.q4_u35_tons.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} / ${m.q4_initial_cap.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}t (${m.q4_burned_pct}%)`;
 
                     // Update Historical Trend Chart if loaded
                     if (charts && charts.historicalTrend && m.historical_trend) {
@@ -1483,9 +1598,9 @@
             if (btn5 && btn6) {
                 if (incSat) {
                     btn5.className = 'btn btn-xs btn-outline-secondary';
-                    btn6.className = 'btn btn-xs btn-primary fw-bold text-white';
+                    btn6.className = 'btn btn-xs btn-dark fw-bold text-white';
                 } else {
-                    btn5.className = 'btn btn-xs btn-primary fw-bold text-white';
+                    btn5.className = 'btn btn-xs btn-dark fw-bold text-white';
                     btn6.className = 'btn btn-xs btn-outline-secondary';
                 }
             }
@@ -2077,9 +2192,9 @@
                 const b = document.getElementById(btnMap[k]);
                 if (b) {
                     if (k === viewName) {
-                        b.className = 'btn btn-xs btn-dark text-white fw-bold px-2 active';
+                        b.className = 'btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm text-nowrap active';
                     } else {
-                        b.className = 'btn btn-xs btn-light text-dark fw-bold px-2';
+                        b.className = 'btn btn-sm btn-light text-dark fw-medium px-3 py-1 text-nowrap';
                     }
                 }
             });
