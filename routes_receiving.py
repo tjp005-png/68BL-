@@ -132,6 +132,13 @@ def get_profile_details(profile_number):
             
             gen = p_dict.get('generator')
             p_dict['generator'] = str(gen).strip() if gen and str(gen).strip().lower() != 'none' else ''
+
+            from schedule_utils import get_profile_historical_tonnage_map
+            hist_map = get_profile_historical_tonnage_map(conn, [clean_profile])
+            h_stat = hist_map.get(clean_profile, {'hist_loads': 0, 'hist_avg_tons': 0.0})
+            p_dict['hist_loads'] = h_stat['hist_loads']
+            p_dict['hist_avg_tons'] = h_stat['hist_avg_tons']
+            p_dict['est_tons_per_load'] = float(profile['est_tons_per_load']) if ('est_tons_per_load' in profile.keys() and profile['est_tons_per_load'] is not None) else None
                 
             return jsonify(p_dict)
             

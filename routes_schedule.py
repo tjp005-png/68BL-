@@ -8,7 +8,7 @@ from contextlib import closing
 
 # Import your database helper and utility functions
 from database import get_db_connection 
-from schedule_utils import calculate_las_status, calculate_las_tags, clean_display_notes, classify_schedule_load, sort_standard_schedule_loads
+from schedule_utils import calculate_las_status, calculate_las_tags, clean_display_notes, classify_schedule_load, sort_standard_schedule_loads, get_profile_historical_tonnage_map
 
 # Create the Blueprint
 schedule_bp = Blueprint('schedule_bp', __name__)
@@ -53,10 +53,11 @@ def schedule_portal():
  
                    END AS profile_status, 
                    p.special_handling,
-                   p.voc_percentage AS profile_voc_percentage
+                   p.voc_percentage AS profile_voc_percentage,
+                   p.est_tons_per_load AS profile_est_tons_per_load
             FROM daily_schedule ds
             LEFT JOIN (
-                SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status, special_handling, voc_percentage, is_user_modified
+                SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status, special_handling, voc_percentage, is_user_modified, est_tons_per_load
 
                 FROM profiles
                 WHERE rowid IN (SELECT MAX(rowid) FROM profiles GROUP BY TRIM(UPPER(profile_number)))
@@ -209,10 +210,19 @@ def schedule_portal():
         if nso:
             sched_so_by_prof.setdefault(np, set()).add(nso)
 
+    scheduled_profs = [r['profile_number'] for r in daily_loads_raw if r['profile_number']]
+    with closing(get_db_connection()) as hist_conn:
+        hist_tonnage_map = get_profile_historical_tonnage_map(hist_conn, scheduled_profs)
+
     seen_first_prof_row = set()
     daily_loads = []
     total_loads = 0
     unit35_loads = 0
+
+    unit_est_tons = {'UNIT35': 0.0, 'UNIT31': 0.0, 'STU': 0.0, 'DRUM': 0.0, 'SITE': 0.0, 'total': 0.0}
+    unit_est_remaining = {'UNIT35': 0.0, 'UNIT31': 0.0, 'STU': 0.0, 'DRUM': 0.0, 'SITE': 0.0, 'total': 0.0}
+    new_profile_loads = 0
+    new_profile_count = 0
 
     for row in daily_loads_raw:
         load = dict(row)
@@ -289,6 +299,59 @@ def schedule_portal():
             for t in row_tickets
         ]
 
+        # Resolve Estimated Tonnage per load
+        row_est_val = load.get('est_tons_per_load')
+        try:
+            row_est_val = float(row_est_val) if row_est_val is not None else 0.0
+        except (ValueError, TypeError):
+            row_est_val = 0.0
+
+        p_est_val = load.get('profile_est_tons_per_load')
+        try:
+            p_est_val = float(p_est_val) if p_est_val is not None else 0.0
+        except (ValueError, TypeError):
+            p_est_val = 0.0
+
+        hist_info = hist_tonnage_map.get(norm_p, {'hist_loads': 0, 'hist_avg_tons': 0.0, 'last_date': ''})
+        h_loads = hist_info['hist_loads']
+        h_avg = hist_info['hist_avg_tons']
+
+        if row_est_val > 0:
+            est_source = 'manual'
+            est_per_ld = row_est_val
+        elif h_loads > 0 and h_avg > 0:
+            est_source = 'history'
+            est_per_ld = h_avg
+        elif p_est_val > 0:
+            est_source = 'profile_est'
+            est_per_ld = p_est_val
+        else:
+            est_source = 'none'
+            est_per_ld = 0.0
+
+        load['hist_loads'] = h_loads
+        load['hist_avg_tons'] = h_avg
+        load['est_source'] = est_source
+        load['est_tons_per_load'] = round(est_per_ld, 2)
+        load['est_total_tons'] = round(count * est_per_ld, 2)
+        rem_count = max(0, count - load['received_count'])
+        load['est_remaining_tons'] = round(rem_count * est_per_ld, 2)
+
+        e_tons = load['est_total_tons']
+        e_rem = load['est_remaining_tons']
+        unit_est_tons[load_bucket] = round(unit_est_tons.get(load_bucket, 0.0) + e_tons, 2)
+        unit_est_tons['total'] = round(unit_est_tons.get('total', 0.0) + e_tons, 2)
+        unit_est_remaining[load_bucket] = round(unit_est_remaining.get(load_bucket, 0.0) + e_rem, 2)
+        unit_est_remaining['total'] = round(unit_est_remaining.get('total', 0.0) + e_rem, 2)
+
+        if load_bucket != 'UNIT31':
+            unit_est_tons['SITE'] = round(unit_est_tons.get('SITE', 0.0) + e_tons, 2)
+            unit_est_remaining['SITE'] = round(unit_est_remaining.get('SITE', 0.0) + e_rem, 2)
+
+        if est_source == 'none':
+            new_profile_loads += count
+            new_profile_count += 1
+
         daily_loads.append(load)
 
     walkin_profiles = [
@@ -353,7 +416,13 @@ def schedule_portal():
         site_avg_voc_ppm=site_avg_voc_ppm,
         site_arithmetic_avg_voc=site_arithmetic_avg_voc,
         site_received_truck_count=site_recv_count,
-        walkin_profiles=walkin_profiles
+        walkin_profiles=walkin_profiles,
+        est_tons_totals=unit_est_tons,
+        est_remaining_totals=unit_est_remaining,
+        site_estimated_tons=unit_est_tons['SITE'],
+        u31_estimated_tons=unit_est_tons['UNIT31'],
+        new_profile_loads=new_profile_loads,
+        new_profile_count=new_profile_count
     )
 
 
@@ -535,20 +604,37 @@ def add_schedule():
         else:
             calc_voc = submitted_voc
 
+        raw_est = request.form.get('est_tons_per_load', '').strip()
+        try:
+            est_tons = float(raw_est) if raw_est else None
+            if est_tons is not None and (est_tons < 0 or est_tons > 200):
+                est_tons = None
+        except (ValueError, TypeError):
+            est_tons = None
+
         for date_str in final_dates:
             conn.execute('''
                 INSERT INTO daily_schedule (
                     schedule_date, start_time, end_time, profile_number, load_count, 
-                    generator, waste_type, sales_order, routing_code, scheduler_initials, special_notes, voc_level, order_index, is_pinned, series_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+                    generator, waste_type, sales_order, routing_code, scheduler_initials, special_notes, voc_level, order_index, is_pinned, series_id, est_tons_per_load
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
             ''', (
                 date_str, 'TBD', 'TBD', 
                 profile_number, int(request.form.get('load_count', 1)),
                 generator, waste_type,
                 sales_order, routing_code,
                 scheduler_initials, special_notes,
-                calc_voc, series_id
+                calc_voc, series_id,
+                est_tons
             ))
+
+        if est_tons is not None and est_tons > 0:
+            conn.execute('''
+                UPDATE profiles 
+                SET est_tons_per_load = ? 
+                WHERE TRIM(UPPER(profile_number)) = ? 
+                  AND (est_tons_per_load IS NULL OR est_tons_per_load = 0)
+            ''', (est_tons, profile_number))
         for date_str in final_dates:
             SCHEDULE_UPDATES[date_str] = time.time()
             socketio.emit('schedule_update', {'date': date_str})
@@ -641,12 +727,20 @@ def edit_schedule(id):
 
         new_order_index = old_entry['order_index'] if (old_entry and new_date == fallback_date) else 0
 
+        raw_est = request.form.get('est_tons_per_load', '').strip()
+        try:
+            est_tons = float(raw_est) if raw_est else None
+            if est_tons is not None and (est_tons < 0 or est_tons > 200):
+                est_tons = None
+        except (ValueError, TypeError):
+            est_tons = None
+
         if apply_to_series and old_entry and old_entry['series_id']:
             conn.execute('''
                 UPDATE daily_schedule 
-                SET special_notes = ?, scheduler_initials = ?, voc_level = ?, profile_number = ?, load_count = ?, waste_type = ?, sales_order = ?, generator = ?, routing_code = ?, order_index = ?
+                SET special_notes = ?, scheduler_initials = ?, voc_level = ?, profile_number = ?, load_count = ?, waste_type = ?, sales_order = ?, generator = ?, routing_code = ?, order_index = ?, est_tons_per_load = ?
                 WHERE series_id = ?
-            ''', (notes, initials, voc_level, profile_number, load_count, waste_type, sales_order, generator, routing_code, new_order_index, old_entry['series_id']))
+            ''', (notes, initials, voc_level, profile_number, load_count, waste_type, sales_order, generator, routing_code, new_order_index, est_tons, old_entry['series_id']))
             
             conn.execute('''
                 UPDATE daily_schedule 
@@ -656,9 +750,17 @@ def edit_schedule(id):
         else:
             conn.execute('''
                 UPDATE daily_schedule 
-                SET schedule_date = ?, special_notes = ?, scheduler_initials = ?, voc_level = ?, profile_number = ?, load_count = ?, waste_type = ?, sales_order = ?, generator = ?, routing_code = ?, order_index = ?
+                SET schedule_date = ?, special_notes = ?, scheduler_initials = ?, voc_level = ?, profile_number = ?, load_count = ?, waste_type = ?, sales_order = ?, generator = ?, routing_code = ?, order_index = ?, est_tons_per_load = ?
                 WHERE id = ?
-            ''', (new_date, notes, initials, voc_level, profile_number, load_count, waste_type, sales_order, generator, routing_code, new_order_index, id))
+            ''', (new_date, notes, initials, voc_level, profile_number, load_count, waste_type, sales_order, generator, routing_code, new_order_index, est_tons, id))
+
+        if est_tons is not None and est_tons > 0:
+            conn.execute('''
+                UPDATE profiles 
+                SET est_tons_per_load = ? 
+                WHERE TRIM(UPPER(profile_number)) = ? 
+                  AND (est_tons_per_load IS NULL OR est_tons_per_load = 0)
+            ''', (est_tons, profile_number))
             
         SCHEDULE_UPDATES['GLOBAL'] = time.time()
         SCHEDULE_UPDATES[new_date] = time.time()
@@ -689,6 +791,7 @@ def inline_edit_schedule(schedule_id):
         'load_count': 'load_count',
         'sales_order': 'sales_order',
         'special_notes': 'special_notes',
+        'est_tons_per_load': 'est_tons_per_load',
     }
     if field not in allowed_columns:
         return jsonify({'status': 'error', 'message': f'Unsupported inline edit field: {field}'}), 400
@@ -700,6 +803,16 @@ def inline_edit_schedule(schedule_id):
             return jsonify({'status': 'error', 'message': 'Load count must be a whole number.'}), 400
         if norm_val < 1 or norm_val > 999:
             return jsonify({'status': 'error', 'message': 'Load count must be between 1 and 999.'}), 400
+    elif field == 'est_tons_per_load':
+        if raw_value is None or str(raw_value).strip().lower() in ('', 'none', 'null', '0', '-'):
+            norm_val = None
+        else:
+            try:
+                norm_val = round(float(raw_value), 2)
+                if norm_val < 0 or norm_val > 200:
+                    return jsonify({'status': 'error', 'message': 'Estimated tons per load must be between 0 and 200.'}), 400
+            except (ValueError, TypeError):
+                return jsonify({'status': 'error', 'message': 'Invalid number for estimated tons.'}), 400
     else:
         norm_val = str(raw_value if raw_value is not None else '').strip().upper()
 
@@ -708,7 +821,7 @@ def inline_edit_schedule(schedule_id):
 
     with closing(get_db_connection()) as conn:
         row = conn.execute(
-            'SELECT id, schedule_date, series_id FROM daily_schedule WHERE id = ?',
+            'SELECT id, schedule_date, series_id, profile_number, load_count FROM daily_schedule WHERE id = ?',
             (schedule_id,)
         ).fetchone()
         if not row:
@@ -743,6 +856,14 @@ def inline_edit_schedule(schedule_id):
                 f'UPDATE daily_schedule SET {col_sql} = ? WHERE id = ?',
                 (norm_val, schedule_id)
             )
+            if field == 'est_tons_per_load' and norm_val is not None and norm_val > 0:
+                p_clean = str(row['profile_number'] or '').strip().upper()
+                conn.execute('''
+                    UPDATE profiles 
+                    SET est_tons_per_load = ? 
+                    WHERE TRIM(UPPER(profile_number)) = ? 
+                      AND (est_tons_per_load IS NULL OR est_tons_per_load = 0)
+                ''', (norm_val, p_clean))
             conn.commit()
             SCHEDULE_UPDATES[target_date] = new_ts
             SCHEDULE_UPDATES['GLOBAL'] = new_ts
@@ -755,6 +876,8 @@ def inline_edit_schedule(schedule_id):
         'field': field,
         'value': norm_val,
         'clean_notes': clean_display_notes(norm_val) if field == 'special_notes' else None,
+        'est_tons_per_load': norm_val if field == 'est_tons_per_load' else None,
+        'est_total_tons': round((int(row['load_count'] or 1) * (norm_val or 0.0)), 2) if (field == 'est_tons_per_load' and norm_val is not None) else None,
         'schedule_date': target_date,
         'series_id': series_id if series_count > 1 else '',
         'series_count': series_count,
@@ -1000,8 +1123,9 @@ def copy_schedule_day():
                     INSERT INTO daily_schedule (
                         schedule_date, start_time, end_time, profile_number, load_count,
                         generator, waste_type, sales_order, routing_code, scheduler_initials,
-                        special_notes, voc_level, order_index, is_pinned, series_id, is_unscheduled
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0)
+                        special_notes, voc_level, order_index, is_pinned, series_id, is_unscheduled,
+                        est_tons_per_load
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0, ?)
                 ''', (
                     t_date,
                     row['start_time'] or 'TBD',
@@ -1015,7 +1139,8 @@ def copy_schedule_day():
                     scheduler_initials or row['scheduler_initials'] or '',
                     row['special_notes'] or '',
                     row['voc_level'] or '0',
-                    series_id
+                    series_id,
+                    row['est_tons_per_load'] if ('est_tons_per_load' in row.keys() and row['est_tons_per_load'] is not None) else None
                 ))
                 copied_count += 1
                 

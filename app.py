@@ -295,6 +295,8 @@ def upgrade_db():
             cursor.execute('ALTER TABLE profiles ADD COLUMN is_user_modified INTEGER DEFAULT 0')
         if not column_exists(cursor, 'profiles', 'last_modified_date'):
             cursor.execute('ALTER TABLE profiles ADD COLUMN last_modified_date DATETIME')
+        if not column_exists(cursor, 'profiles', 'est_tons_per_load'):
+            cursor.execute('ALTER TABLE profiles ADD COLUMN est_tons_per_load REAL')
 
         # 3. DAILY SCHEDULE 
         cursor.execute('''
@@ -309,10 +311,7 @@ def upgrade_db():
         if not column_exists(cursor, 'daily_schedule', 'order_index'): cursor.execute('ALTER TABLE daily_schedule ADD COLUMN order_index INTEGER DEFAULT 0')
         if not column_exists(cursor, 'daily_schedule', 'series_id'): cursor.execute('ALTER TABLE daily_schedule ADD COLUMN series_id TEXT')
         if not column_exists(cursor, 'daily_schedule', 'is_pinned'): cursor.execute('ALTER TABLE daily_schedule ADD COLUMN is_pinned INTEGER DEFAULT 0')
-        if not column_exists(cursor, 'daily_schedule', 'order_index'):
-            cursor.execute('ALTER TABLE daily_schedule ADD COLUMN order_index INTEGER DEFAULT 0')
-        if not column_exists(cursor, 'daily_schedule', 'is_pinned'):
-            cursor.execute('ALTER TABLE daily_schedule ADD COLUMN is_pinned INTEGER DEFAULT 0')
+        if not column_exists(cursor, 'daily_schedule', 'est_tons_per_load'): cursor.execute('ALTER TABLE daily_schedule ADD COLUMN est_tons_per_load REAL')
 
         # 4. CREATE STU DRUM INVENTORY TABLE
         cursor.execute('''

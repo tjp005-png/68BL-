@@ -686,14 +686,15 @@
                             </div>
 
                             <!-- Site Tonnage (Solid Waste / Excl. U31) -->
-                            <div class="border-start ps-3" title="Counts toward site solid landfill tonnage (Unit 35 + STU + Drums). Excludes Unit 31 liquid.">
+                            <div class="border-start ps-3" id="siteTonnageRibbonBlock" title="Actual scale receipts vs. estimated scheduled solid tonnage (Unit 35 + STU + Drums, excl. Unit 31 liquid). Remaining unreceived estimate: ~{{ '%.1f'|format(est_remaining_totals.SITE|default(0) if est_remaining_totals is defined else 0) }} t">
                                 <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Site Tonnage <span class="fw-semibold text-secondary">(Excl. U31)</span></div>
                                 <div class="d-flex align-items-baseline gap-2">
                                     {% set s_tons = site_received_tons|default(received_tons_totals.SITE|default(0) if received_tons_totals is defined else 0) %}
+                                    {% set est_s = site_estimated_tons|default(est_tons_totals.SITE|default(0) if est_tons_totals is defined else 0) %}
                                     {% set u35_t = received_tons_totals.UNIT35|default(0) if received_tons_totals is defined else 0 %}
                                     {% set stu_t = received_tons_totals.STU|default(0) if received_tons_totals is defined else 0 %}
                                     {% set drm_t = received_tons_totals.DRUM|default(0) if received_tons_totals is defined else 0 %}
-                                    <span id="count-site-tons" class="mono-num fw-bold fs-6 text-dark">{{ "%.2f"|format(s_tons) }} <span class="text-muted fw-normal small">t</span></span>
+                                    <span id="count-site-tons" class="mono-num fw-bold fs-6 text-dark">{{ "%.2f"|format(s_tons) }} <span class="text-muted fw-normal" style="font-size: 0.8rem;">/ ~<span id="count-site-est-tons">{{ "%.1f"|format(est_s) }}</span>t est</span></span>
                                     <span class="mono-num text-muted" style="font-size: 0.72rem;">
                                         {% if stu_t > 0 or drm_t > 0 %}
                                             (U35: <span class="fw-semibold text-dark" id="count-u35-tons">{{ "%.1f"|format(u35_t) }}t</span>{% if stu_t > 0 %} &bull; STU: <span class="fw-semibold text-dark">{{ "%.1f"|format(stu_t) }}t</span>{% endif %}{% if drm_t > 0 %} &bull; Drum: <span class="fw-semibold text-dark">{{ "%.1f"|format(drm_t) }}t</span>{% endif %})
@@ -701,15 +702,19 @@
                                             (<span class="fw-semibold text-secondary" id="count-u35-tons">Unit 35</span>)
                                         {% endif %}
                                     </span>
+                                    {% if new_profile_loads is defined and new_profile_loads > 0 %}
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;" id="badgeNewProfLoads" title="{{ new_profile_loads }} scheduled load(s) have no scale history or sales estimate yet">+{{ new_profile_loads }} ld new</span>
+                                    {% endif %}
                                 </div>
                             </div>
 
                             <!-- Unit 31 Liquid (Non-Site Tonnage) -->
-                            <div class="border-start ps-3" title="Unit 31 Liquid Pond — liquid waste does NOT count toward the site's solid landfill tonnage">
+                            <div class="border-start ps-3" id="u31TonnageRibbonBlock" title="Unit 31 Liquid Pond — actual receipts vs. estimated scheduled tonnage. Remaining unreceived estimate: ~{{ '%.1f'|format(est_remaining_totals.UNIT31|default(0) if est_remaining_totals is defined else 0) }} t">
                                 <div class="fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px; color: #0369A1;">Unit 31 Liquid <span class="fw-normal text-muted">(Non-Site)</span></div>
                                 <div class="d-flex align-items-baseline gap-2">
                                     {% set u31_t = u31_received_tons|default(received_tons_totals.UNIT31|default(0) if received_tons_totals is defined else 0) %}
-                                    <span id="count-u31-tons" class="mono-num fw-bold fs-6" style="color: #0369A1;">{{ "%.2f"|format(u31_t) }} <span class="fw-normal small" style="color: #0284C7;">t</span></span>
+                                    {% set est_u31 = u31_estimated_tons|default(est_tons_totals.UNIT31|default(0) if est_tons_totals is defined else 0) %}
+                                    <span id="count-u31-tons" class="mono-num fw-bold fs-6" style="color: #0369A1;">{{ "%.2f"|format(u31_t) }} <span class="fw-normal small" style="color: #0284C7;">/ ~<span id="count-u31-est-tons">{{ "%.1f"|format(est_u31) }}</span>t est</span></span>
                                     <span class="badge mono-num" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.65rem;">Excl.</span>
                                 </div>
                             </div>
@@ -777,7 +782,7 @@
                                     <th style="width: 65px;">VOC</th>
                                     <th class="d-print-none" style="width: 65px;">Init</th>
                                     <th>Notes / Flags</th>
-                                    <th class="d-print-none text-end pe-3" style="width: 134px;" title="Actual Net Tonnage Received (Unit 31 liquid rows are marked and excluded from Site Tonnage)">Tons Recv</th>
+                                    <th class="d-print-none text-end pe-3" style="width: 150px;" title="Actual Net Tonnage Received vs. Estimated Scheduled Tonnage (click estimate or ✏️ to enter sales expected tons/load)">Tons (Recv / Est)</th>
                                 </tr>
                             </thead>
 
@@ -796,7 +801,7 @@
                                         data-initials="{{ load.scheduler_initials }}"
                                         data-notes="{{ load.special_notes }}"
                                         data-clean-notes="{{ load.clean_notes or '' }}"
-                                        data-unit="{% if 'DRUM' in load.profile_number|upper or 'DRUM' in load.routing_code|upper %}DRUM{% elif 'CCS' in load.profile_number|upper or 'CCS' in load.routing_code|upper or 'CSS' in load.profile_number|upper or 'CSS' in load.routing_code|upper %}STU{% elif 'CNOS' in load.profile_number|upper or 'CNOS' in load.routing_code|upper or 'CBPS' in load.profile_number|upper or 'CBPS' in load.routing_code|upper %}U31{% else %}U35{% endif %}"
+                                        data-unit="{% if 'DRUM' in load.profile_number|upper or 'DRUM' in load.routing_code|upper %}DRUM{% elif 'CCS' in load.profile_number|upper or 'CCS' in load.routing_code|upper or 'CSS' in load.profile_number|upper or 'CSS' in load.routing_code|upper %}STU{% elif 'CNOS' in load.profile_number|upper or 'CNOS' in load.routing_code|upper or 'CBPS' in load.profile_number|upper or 'CBPS' in load.routing_code|upper %}U31{% else %}U35{% endif %}" data-est-tons-per-load="{{ '%.2f'|format(load.est_tons_per_load|default(0)) }}" data-est-total-tons="{{ '%.2f'|format(load.est_total_tons|default(0)) }}" data-est-source="{{ load.est_source|default('none') }}" data-hist-avg="{{ '%.2f'|format(load.hist_avg_tons|default(0)) }}" data-hist-loads="{{ load.hist_loads|default(0) }}"
                                         onclick="if(!event.target.closest('.inline-edit-zone, .pin-btn, .drag-handle, .tons-ticket-trigger')) populateEditModal(this);"
                                         class="clickable-row border-bottom 
                                                {% if load.is_pinned == 1 %}pinned-row{% endif %} 
@@ -901,6 +906,9 @@
                                             {% set r_cnt = load.received_count|default(0) %}
                                             {% set r_yard = load.in_yard_count|default(0) %}
                                             {% set is_u31 = load.is_u31_liquid|default(false) %}
+                                            {% set e_per_ld = load.est_tons_per_load|default(0) %}
+                                            {% set e_tot = load.est_total_tons|default(0) %}
+                                            {% set e_src = load.est_source|default('none') %}
                                             {% if r_cnt > 0 or r_tons > 0 %}
                                                 <div class="d-inline-block text-end px-2 py-1 rounded tons-ticket-trigger {% if is_u31 %}tons-ticket-trigger-u31{% endif %}"
                                                      onclick="event.stopPropagation(); openScaleTicketsModal(this.closest('tr'));"
@@ -909,15 +917,12 @@
                                                     <div class="mono-num fw-bold lh-sm" style="font-size: 0.88rem; color: {{ '#0369A1' if is_u31 else '#0F172A' }};">
                                                         {{ "%.2f"|format(r_tons) }} <span class="fw-normal" style="font-size: 0.72rem; color: {{ '#0284C7' if is_u31 else '#64748B' }};">t</span>
                                                     </div>
-                                                    {% if is_u31 %}
-                                                        <div class="mono-num fw-semibold lh-1 mt-1" style="font-size: 0.65rem; color: #0369A1;">
-                                                            U31 Liq{% if r_cnt > 0 and r_tons > 0 %} &bull; ~{{ "%.1f"|format(r_tons / r_cnt) }}{% endif %}
-                                                        </div>
-                                                    {% elif r_cnt > 0 and r_tons > 0 %}
-                                                        <div class="mono-num text-muted lh-1 mt-1" style="font-size: 0.67rem;">
-                                                            ~{{ "%.1f"|format(r_tons / r_cnt) }} t/ld
-                                                        </div>
-                                                    {% endif %}
+                                                    <div class="d-flex align-items-center justify-content-end gap-1 mt-1">
+                                                        <span class="mono-num text-muted lh-1" style="font-size: 0.67rem;" title="Scheduled estimate: {{ '%.1f'|format(e_tot) }} t (@ {{ '%.1f'|format(e_per_ld) }} t/ld)">
+                                                            / ~{{ "%.1f"|format(e_tot) }}t
+                                                        </span>
+                                                        <span class="inline-edit-zone inline-est-trigger cursor-pointer text-muted opacity-75 hover-opacity-100" onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);" title="Click to adjust Est. Tons / Load" style="font-size: 0.68rem;">✏️</span>
+                                                    </div>
                                                     {% if r_yard > 0 %}
                                                         <div class="mono-num text-primary fw-semibold lh-1 mt-1" style="font-size: 0.67rem;">
                                                             +{{ r_yard }} on scale
@@ -925,7 +930,26 @@
                                                     {% endif %}
                                                 </div>
                                             {% else %}
-                                                <span class="mono-num text-muted opacity-50">&mdash;</span>
+                                                <div class="d-inline-block text-end px-2 py-1 rounded inline-edit-zone inline-est-zone"
+                                                     onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);"
+                                                     style="cursor: pointer;"
+                                                     title="{% if e_src == 'manual' %}Sales estimate override: {{ '%.2f'|format(e_per_ld) }} t/ld — click to edit{% elif e_src == 'history' %}Historical average: {{ '%.2f'|format(e_per_ld) }} t/ld (across {{ load.hist_loads|default(0) }} loads) — click to edit{% elif e_src == 'profile_est' %}Profile default estimate: {{ '%.2f'|format(e_per_ld) }} t/ld — click to edit{% else %}New profile with no prior scale history — click to enter expected Tons / Load{% endif %}">
+                                                    {% if e_tot > 0 %}
+                                                        <div class="mono-num fw-bold lh-sm text-dark" style="font-size: 0.85rem;">
+                                                            ~<span class="row-est-tot-val">{{ "%.1f"|format(e_tot) }}</span> <span class="fw-normal text-muted small">t est</span>
+                                                        </div>
+                                                        <div class="mono-num text-muted lh-1 mt-1 small" style="font-size: 0.67rem;">
+                                                            @ <span class="row-est-per-val">{{ "%.1f"|format(e_per_ld) }}</span> t/ld{% if e_src == 'manual' %} <span class="badge bg-secondary-subtle text-secondary border px-1" style="font-size: 0.6rem;">sales</span>{% endif %}
+                                                        </div>
+                                                    {% else %}
+                                                        <div class="mono-num lh-sm text-secondary fst-italic" style="font-size: 0.78rem;">
+                                                            New / No Hist
+                                                        </div>
+                                                        <div class="mono-num lh-1 mt-1 small text-primary fw-semibold" style="font-size: 0.67rem;">
+                                                            + Est t/ld
+                                                        </div>
+                                                    {% endif %}
+                                                </div>
                                             {% endif %}
                                         </td>
                                     </tr>
@@ -967,7 +991,7 @@
                                             <th style="width: 65px;">VOC</th>
                                             <th class="d-print-none" style="width: 65px;">Init</th>
                                             <th>Notes / Flags</th>
-                                            <th class="d-print-none text-end pe-3" style="width: 134px;" title="Actual Net Tonnage Received">Tons Recv</th>
+                                            <th class="d-print-none text-end pe-3" style="width: 150px;" title="Actual Net Tonnage Received vs. Estimated Scheduled Tonnage">Tons (Recv / Est)</th>
                                         </tr>
                                     </thead>
                                     <tbody id="blcb-schedule" class="bg-light">
@@ -985,7 +1009,7 @@
                                             data-initials="{{ load.scheduler_initials }}"
                                             data-notes="{{ load.special_notes }}"
                                             data-clean-notes="{{ load.clean_notes or '' }}"
-                                            data-unit="U35"
+                                            data-unit="U35" data-est-tons-per-load="{{ '%.2f'|format(load.est_tons_per_load|default(0)) }}" data-est-total-tons="{{ '%.2f'|format(load.est_total_tons|default(0)) }}" data-est-source="{{ load.est_source|default('none') }}" data-hist-avg="{{ '%.2f'|format(load.hist_avg_tons|default(0)) }}" data-hist-loads="{{ load.hist_loads|default(0) }}"
                                             onclick="if(!event.target.closest('.inline-edit-zone, .tons-ticket-trigger')) populateEditModal(this);"
                                             style="cursor: pointer;"
                                             class="clickable-row border-bottom text-muted {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}so-pending-row{% endif %}">
@@ -1068,6 +1092,9 @@
                                             <td class="d-print-none text-end pe-3" style="vertical-align: middle;">
                                                 {% set r_tons = load.received_tons|default(0) %}
                                                 {% set r_cnt = load.received_count|default(0) %}
+                                                {% set e_per_ld = load.est_tons_per_load|default(0) %}
+                                                {% set e_tot = load.est_total_tons|default(0) %}
+                                                {% set e_src = load.est_source|default('none') %}
                                                 {% if r_cnt > 0 or r_tons > 0 %}
                                                     <div class="d-inline-block text-end px-2 py-1 rounded tons-ticket-trigger"
                                                          onclick="event.stopPropagation(); openScaleTicketsModal(this.closest('tr'));"
@@ -1076,14 +1103,34 @@
                                                         <div class="mono-num fw-bold text-dark lh-sm" style="font-size: 0.88rem;">
                                                             {{ "%.2f"|format(r_tons) }} <span class="text-muted fw-normal" style="font-size: 0.72rem;">t</span>
                                                         </div>
-                                                        {% if r_cnt > 0 and r_tons > 0 %}
-                                                            <div class="mono-num text-muted lh-1 mt-1" style="font-size: 0.67rem;">
-                                                                ~{{ "%.1f"|format(r_tons / r_cnt) }} t/ld
+                                                        <div class="d-flex align-items-center justify-content-end gap-1 mt-1">
+                                                            <span class="mono-num text-muted lh-1" style="font-size: 0.67rem;" title="Scheduled estimate: {{ '%.1f'|format(e_tot) }} t (@ {{ '%.1f'|format(e_per_ld) }} t/ld)">
+                                                                / ~{{ "%.1f"|format(e_tot) }}t
+                                                            </span>
+                                                            <span class="inline-edit-zone inline-est-trigger cursor-pointer text-muted opacity-75 hover-opacity-100" onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);" title="Click to adjust Est. Tons / Load" style="font-size: 0.68rem;">✏️</span>
+                                                        </div>
+                                                    </div>
+                                                {% else %}
+                                                    <div class="d-inline-block text-end px-2 py-1 rounded inline-edit-zone inline-est-zone"
+                                                         onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);"
+                                                         style="cursor: pointer;"
+                                                         title="{% if e_src == 'manual' %}Sales estimate override: {{ '%.2f'|format(e_per_ld) }} t/ld — click to edit{% elif e_src == 'history' %}Historical average: {{ '%.2f'|format(e_per_ld) }} t/ld (across {{ load.hist_loads|default(0) }} loads) — click to edit{% elif e_src == 'profile_est' %}Profile default estimate: {{ '%.2f'|format(e_per_ld) }} t/ld — click to edit{% else %}New profile with no prior scale history — click to enter expected Tons / Load{% endif %}">
+                                                        {% if e_tot > 0 %}
+                                                            <div class="mono-num fw-bold lh-sm text-dark" style="font-size: 0.85rem;">
+                                                                ~<span class="row-est-tot-val">{{ "%.1f"|format(e_tot) }}</span> <span class="fw-normal text-muted small">t est</span>
+                                                            </div>
+                                                            <div class="mono-num text-muted lh-1 mt-1 small" style="font-size: 0.67rem;">
+                                                                @ <span class="row-est-per-val">{{ "%.1f"|format(e_per_ld) }}</span> t/ld{% if e_src == 'manual' %} <span class="badge bg-secondary-subtle text-secondary border px-1" style="font-size: 0.6rem;">sales</span>{% endif %}
+                                                            </div>
+                                                        {% else %}
+                                                            <div class="mono-num lh-sm text-secondary fst-italic" style="font-size: 0.78rem;">
+                                                                New / No Hist
+                                                            </div>
+                                                            <div class="mono-num lh-1 mt-1 small text-primary fw-semibold" style="font-size: 0.67rem;">
+                                                                + Est t/ld
                                                             </div>
                                                         {% endif %}
                                                     </div>
-                                                {% else %}
-                                                    <span class="mono-num text-muted opacity-50">&mdash;</span>
                                                 {% endif %}
                                             </td>
                                         </tr>
@@ -1423,6 +1470,17 @@
                                     </div>
                                 </div>
                                 <div class="mb-3">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label text-muted small fw-bold mb-0">Est. Tons / Load</label>
+                                        <span id="addHistTonsBadge" class="badge bg-light text-secondary border fw-normal" style="font-size: 0.7rem;">Auto from history</span>
+                                    </div>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" step="0.01" min="0" max="200" class="form-control border-secondary px-2" id="est_tons_per_load" name="est_tons_per_load" placeholder="Auto from history (or enter sales est)">
+                                        <span class="input-group-text bg-light text-muted">t/ld</span>
+                                    </div>
+                                    <div class="form-text text-muted" style="font-size: 0.7rem;" id="addEstTotalHint">Total est: ~0.0 t</div>
+                                </div>
+                                <div class="mb-3">
                                     <label class="form-label text-muted small fw-bold mb-1">Generator</label>
                                     <input type="text" class="form-control border-secondary bg-light" id="generator" name="generator" required readonly tabindex="-1">
                                 </div>
@@ -1481,6 +1539,17 @@
                         <div class="row mb-2">
                             <div class="col-6"><label class="fw-bold small">Loads</label><input type="number" class="form-control" id="edit_count" name="load_count" required></div>
                             <div class="col-6"><label class="fw-bold small">VOC</label><input type="text" class="form-control bg-light text-uppercase" id="edit_voc" name="voc_level" readonly></div>
+                        </div>
+                        <div class="mb-2">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="fw-bold small mb-0">Est. Tons / Load</label>
+                                <span id="editHistTonsBadge" class="badge bg-light text-secondary border fw-normal" style="font-size: 0.7rem;"></span>
+                            </div>
+                            <div class="input-group input-group-sm">
+                                <input type="number" step="0.01" min="0" max="200" class="form-control px-2" id="edit_est_tons" name="est_tons_per_load" placeholder="Historical average or sales est">
+                                <span class="input-group-text bg-light text-muted">t/ld</span>
+                            </div>
+                            <div class="form-text text-muted" style="font-size: 0.7rem;" id="editEstTotalHint"></div>
                         </div>
                         <div class="mb-2"><label class="fw-bold small">Generator</label><input type="text" class="form-control bg-light text-uppercase" id="edit_generator" name="generator" readonly></div>
                         <div class="mb-2"><label class="fw-bold small">Requestor</label><input type="text" class="form-control text-uppercase" id="edit_waste" name="waste_type"></div>
@@ -1911,6 +1980,12 @@
             let tonsU31 = 0.0;
             let tonsSTU = 0.0;
             let tonsDrum = 0.0;
+
+            let estTonsU35 = 0.0;
+            let estTonsU31 = 0.0;
+            let estTonsSTU = 0.0;
+            let estTonsDrum = 0.0;
+
             let vocWtSumSite = 0.0;
             let vocWtSumTotal = 0.0;
 
@@ -1927,15 +2002,25 @@
                 visRecv += parseInt(row.getAttribute('data-received')) || 0;
 
                 const unit = row.getAttribute('data-unit') || 'U35';
-                if (unit === 'DRUM') rowsDrum += 1;
-                else if (unit === 'STU') rowsSTU += 1;
-                else if (unit === 'U31') rowsU31 += 1;
-                else rowsU35 += 1;
+                const rowEst = parseFloat(row.getAttribute('data-est-total-tons')) || 0.0;
 
-                tonsU35 += parseFloat(row.getAttribute('data-tons-u35')) || 0.0;
-                tonsU31 += parseFloat(row.getAttribute('data-tons-u31')) || 0.0;
-                tonsSTU += parseFloat(row.getAttribute('data-tons-stu')) || 0.0;
-                tonsDrum += parseFloat(row.getAttribute('data-tons-drum')) || 0.0;
+                if (unit === 'DRUM') {
+                    rowsDrum += 1;
+                    tonsDrum += parseFloat(row.getAttribute('data-tons-drum')) || 0.0;
+                    estTonsDrum += rowEst;
+                } else if (unit === 'STU') {
+                    rowsSTU += 1;
+                    tonsSTU += parseFloat(row.getAttribute('data-tons-stu')) || 0.0;
+                    estTonsSTU += rowEst;
+                } else if (unit === 'U31') {
+                    rowsU31 += 1;
+                    tonsU31 += parseFloat(row.getAttribute('data-tons-u31')) || 0.0;
+                    estTonsU31 += rowEst;
+                } else {
+                    rowsU35 += 1;
+                    tonsU35 += parseFloat(row.getAttribute('data-tons-u35')) || 0.0;
+                    estTonsU35 += rowEst;
+                }
 
                 const rowVocSum = parseFloat(row.getAttribute('data-voc-wt-sum')) || 0.0;
                 vocWtSumTotal += rowVocSum;
@@ -1945,6 +2030,7 @@
             });
 
             const siteTons = tonsU35 + tonsSTU + tonsDrum;
+            const estSiteTons = estTonsU35 + estTonsSTU + estTonsDrum;
 
             const footLoads = document.getElementById('footVisibleLoads');
             const footLabel = document.getElementById('footVisibleLabel');
@@ -1962,9 +2048,9 @@
                 if (isFiltered) {
                     const unitNames = { U35: 'Unit 35', U31: 'Unit 31 Liquid', STU: 'STU', DRUM: 'Drums' };
                     const unitTag = activeUnitFilter !== 'ALL' ? ` [${unitNames[activeUnitFilter] || activeUnitFilter}]` : '';
-                    footLabel.innerText = `Filtered Summation — ${visRows} of ${totalRows} row(s)${unitTag}`;
+                    footLabel.innerText = `Filtered Summation • ${visRows} of ${totalRows} row(s)${unitTag}`;
                 } else {
-                    footLabel.innerText = `Per-Unit Tonnage Summation — ${totalRows} scheduled row(s)`;
+                    footLabel.innerText = `Per-Unit Tonnage Summation • ${totalRows} scheduled row(s)`;
                 }
             }
 
@@ -1973,27 +2059,27 @@
                 if (activeUnitFilter === 'ALL' || activeUnitFilter === 'U35' || tonsU35 > 0 || rowsU35 > 0) {
                     if (activeUnitFilter === 'ALL' || activeUnitFilter === 'U35') {
                         pills.push(
-                            `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Unit 35 Direct Landfill — counts toward Site Tonnage">` +
-                            `<span class="text-muted fw-semibold">Unit 35:</span> <strong class="text-dark">${tonsU35.toFixed(2)} t</strong></span>`
+                            `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Unit 35 Direct Landfill — counts toward Site Tonnage (Actual: ${tonsU35.toFixed(2)} t / Est: ~${estTonsU35.toFixed(1)} t)">` +
+                            `<span class="text-muted fw-semibold">Unit 35:</span> <strong class="text-dark">${tonsU35.toFixed(2)} t</strong> <span class="text-muted" style="font-size: 0.68rem;">/ ~${estTonsU35.toFixed(1)}t est</span></span>`
                         );
                     }
                 }
                 if (activeUnitFilter === 'STU' || tonsSTU > 0 || rowsSTU > 0) {
                     pills.push(
-                        `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Stabilization Treatment Unit — stabilized solids count toward Site Tonnage">` +
-                        `<span class="text-muted fw-semibold">STU:</span> <strong class="text-dark">${tonsSTU.toFixed(2)} t</strong></span>`
+                        `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Stabilization Treatment Unit — counts toward Site Tonnage (Actual: ${tonsSTU.toFixed(2)} t / Est: ~${estTonsSTU.toFixed(1)} t)">` +
+                        `<span class="text-muted fw-semibold">STU:</span> <strong class="text-dark">${tonsSTU.toFixed(2)} t</strong> <span class="text-muted" style="font-size: 0.68rem;">/ ~${estTonsSTU.toFixed(1)}t est</span></span>`
                     );
                 }
                 if (activeUnitFilter === 'DRUM' || tonsDrum > 0 || rowsDrum > 0) {
                     pills.push(
-                        `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Drum Loads — landfilled drums count toward Site Tonnage">` +
-                        `<span class="text-muted fw-semibold">Drums:</span> <strong class="text-dark">${tonsDrum.toFixed(2)} t</strong></span>`
+                        `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Drum Loads — counts toward Site Tonnage (Actual: ${tonsDrum.toFixed(2)} t / Est: ~${estTonsDrum.toFixed(1)} t)">` +
+                        `<span class="text-muted fw-semibold">Drums:</span> <strong class="text-dark">${tonsDrum.toFixed(2)} t</strong> <span class="text-muted" style="font-size: 0.68rem;">/ ~${estTonsDrum.toFixed(1)}t est</span></span>`
                     );
                 }
-                if (activeUnitFilter === 'ALL' || activeUnitFilter === 'U31' || tonsU31 > 0) {
+                if (activeUnitFilter === 'ALL' || activeUnitFilter === 'U31' || tonsU31 > 0 || rowsU31 > 0) {
                     pills.push(
-                        `<span class="px-2 py-1 rounded" style="font-size: 0.74rem; background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;" title="Unit 31 Liquid Pond — liquid waste does NOT count toward the site's solid tonnage">` +
-                        `<span class="fw-semibold">Unit 31 (Liquid &bull; Excl.):</span> <strong>${tonsU31.toFixed(2)} t</strong></span>`
+                        `<span class="px-2 py-1 rounded" style="font-size: 0.74rem; background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;" title="Unit 31 Liquid Pond — excluded from Site Tonnage (Actual: ${tonsU31.toFixed(2)} t / Est: ~${estTonsU31.toFixed(1)} t)">` +
+                        `<span class="fw-semibold">Unit 31 (Liquid &bull; Excl.):</span> <strong>${tonsU31.toFixed(2)} t</strong> <span class="opacity-75" style="font-size: 0.68rem;">/ ~${estTonsU31.toFixed(1)}t est</span></span>`
                     );
                 }
 
@@ -2016,25 +2102,32 @@
                 const onlyU31Visible = (activeUnitFilter === 'U31') || (visRows > 0 && rowsU31 === visRows && siteTons === 0);
                 if (onlyU31Visible) {
                     footTons.innerHTML =
-                        `<div class="fw-bold lh-sm" style="font-size: 0.92rem; color: #0369A1;">${tonsU31.toFixed(2)} <span class="fw-normal small">t</span></div>` +
+                        `<div class="fw-bold lh-sm" style="font-size: 0.92rem; color: #0369A1;">${tonsU31.toFixed(2)} <span class="fw-normal small">t</span> <span class="fw-normal" style="font-size: 0.75rem; color: #0284C7;">/ ~${estTonsU31.toFixed(1)}t est</span></div>` +
                         `<div class="fw-semibold lh-1" style="font-size: 0.65rem; color: #0284C7;">U31 Liquid (Non-Site)</div>`;
                 } else if (activeUnitFilter === 'U35') {
                     footTons.innerHTML =
-                        `<div class="fw-bold text-dark lh-sm" style="font-size: 0.92rem;">${tonsU35.toFixed(2)} <span class="text-muted fw-normal small">t</span></div>` +
+                        `<div class="fw-bold text-dark lh-sm" style="font-size: 0.92rem;">${tonsU35.toFixed(2)} <span class="text-muted fw-normal small">t</span> <span class="text-muted fw-normal" style="font-size: 0.75rem;">/ ~${estTonsU35.toFixed(1)}t est</span></div>` +
                         `<div class="text-muted fw-semibold lh-1" style="font-size: 0.65rem;">Unit 35 Site Tons</div>`;
                 } else if (activeUnitFilter === 'STU') {
                     footTons.innerHTML =
-                        `<div class="fw-bold text-dark lh-sm" style="font-size: 0.92rem;">${tonsSTU.toFixed(2)} <span class="text-muted fw-normal small">t</span></div>` +
+                        `<div class="fw-bold text-dark lh-sm" style="font-size: 0.92rem;">${tonsSTU.toFixed(2)} <span class="text-muted fw-normal small">t</span> <span class="text-muted fw-normal" style="font-size: 0.75rem;">/ ~${estTonsSTU.toFixed(1)}t est</span></div>` +
                         `<div class="text-muted fw-semibold lh-1" style="font-size: 0.65rem;">STU Site Tons</div>`;
                 } else if (activeUnitFilter === 'DRUM') {
                     footTons.innerHTML =
-                        `<div class="fw-bold text-dark lh-sm" style="font-size: 0.92rem;">${tonsDrum.toFixed(2)} <span class="text-muted fw-normal small">t</span></div>` +
+                        `<div class="fw-bold text-dark lh-sm" style="font-size: 0.92rem;">${tonsDrum.toFixed(2)} <span class="text-muted fw-normal small">t</span> <span class="text-muted fw-normal" style="font-size: 0.75rem;">/ ~${estTonsDrum.toFixed(1)}t est</span></div>` +
                         `<div class="text-muted fw-semibold lh-1" style="font-size: 0.65rem;">Drum Site Tons</div>`;
                 } else {
                     footTons.innerHTML =
-                        `<div class="fw-bold text-dark lh-sm" style="font-size: 0.92rem;">${siteTons.toFixed(2)} <span class="text-muted fw-normal small">t</span></div>` +
+                        `<div class="fw-bold text-dark lh-sm" style="font-size: 0.92rem;">${siteTons.toFixed(2)} <span class="text-muted fw-normal small">t</span> <span class="text-muted fw-normal" style="font-size: 0.75rem;">/ ~${estSiteTons.toFixed(1)}t est</span></div>` +
                         `<div class="text-muted fw-semibold lh-1" style="font-size: 0.65rem;" title="Excludes ${tonsU31.toFixed(2)} t of Unit 31 Liquid">Site Tons (Excl. U31)</div>`;
                 }
+            }
+
+            if (!isFiltered) {
+                const countSiteEst = document.getElementById('count-site-est-tons');
+                if (countSiteEst) countSiteEst.innerText = estSiteTons.toFixed(1);
+                const countU31Est = document.getElementById('count-u31-est-tons');
+                if (countU31Est) countU31Est.innerText = estTonsU31.toFixed(1);
             }
         }
 
@@ -2454,6 +2547,15 @@
                     const notesEl = document.getElementById('special_notes');
                     applyProfileSpecialInstructionsToNotes('', notesEl);
                     checkLastWorkDayWarning();
+                    const addEst = document.getElementById('est_tons_per_load');
+                    const addBadge = document.getElementById('addHistTonsBadge');
+                    const addHint = document.getElementById('addEstTotalHint');
+                    if (addEst) addEst.value = '';
+                    if (addBadge) {
+                        addBadge.className = 'badge bg-light text-secondary border fw-normal';
+                        addBadge.innerText = 'Auto from history';
+                    }
+                    if (addHint) addHint.innerText = 'Total est: ~0.0 t';
                     return;
                 }
                 fetch(`/api/get_profile_details/${encodeURIComponent(val.trim())}`)
@@ -2465,6 +2567,37 @@
                             const notesEl = document.getElementById('special_notes');
                             applyProfileSpecialInstructionsToNotes(data.special_instructions, notesEl);
                             checkLastWorkDayWarning();
+
+                            const addEst = document.getElementById('est_tons_per_load');
+                            const addBadge = document.getElementById('addHistTonsBadge');
+                            const addHint = document.getElementById('addEstTotalHint');
+                            const cnt = parseInt(document.querySelector('#addScheduleForm input[name="load_count"]')?.value) || 1;
+
+                            if (addEst) {
+                                if (data.est_tons_per_load !== null && data.est_tons_per_load !== undefined && data.est_tons_per_load !== '') {
+                                    addEst.value = Number(data.est_tons_per_load).toFixed(2);
+                                } else if (data.hist_avg_tons > 0) {
+                                    addEst.value = Number(data.hist_avg_tons).toFixed(2);
+                                } else {
+                                    addEst.value = '';
+                                }
+                            }
+                            const curEstVal = parseFloat(addEst?.value) || 0;
+                            if (addHint) {
+                                addHint.innerText = curEstVal > 0 ? `Total est: ~${(cnt * curEstVal).toFixed(1)} t` : 'Total est: ~0.0 t';
+                            }
+                            if (addBadge) {
+                                if (data.hist_loads > 0 && data.hist_avg_tons > 0) {
+                                    addBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-normal';
+                                    addBadge.innerText = `Hist avg: ${Number(data.hist_avg_tons).toFixed(1)} t/ld (${data.hist_loads} lds)`;
+                                } else if (data.est_tons_per_load > 0) {
+                                    addBadge.className = 'badge bg-info-subtle text-info border border-info-subtle fw-normal';
+                                    addBadge.innerText = `Saved est: ${Number(data.est_tons_per_load).toFixed(1)} t/ld`;
+                                } else {
+                                    addBadge.className = 'badge bg-warning-subtle text-dark border border-warning-subtle fw-normal';
+                                    addBadge.innerText = 'New profile (no history)';
+                                }
+                            }
                         }
                     });
             }
@@ -2765,6 +2898,16 @@
                     ratioSpan.className = 'sched-recv-ratio ' + (rec >= newCount ? 'text-success fw-bold' : (rec > 0 ? 'text-primary fw-bold' : ''));
                 }
             }
+
+            // Recalculate row's total estimated tonnage when load count changes
+            const estPerLd = parseFloat(tr.getAttribute('data-est-tons-per-load')) || 0;
+            if (estPerLd > 0) {
+                const newEstTotal = (newCount * estPerLd).toFixed(2);
+                tr.setAttribute('data-est-total-tons', newEstTotal);
+                const rowEstTotVal = tr.querySelector('.row-est-tot-val');
+                if (rowEstTotVal) rowEstTotVal.innerText = (newCount * estPerLd).toFixed(1);
+            }
+            updateVisibleFooterTotals();
         }
 
         function checkInlineU35CapacityConfirm(tr, oldCount, newCount) {
@@ -3006,6 +3149,204 @@
             input.addEventListener('blur', () => finish(true));
         }
 
+        function renderRowTonsCell(tr) {
+            const tonsTd = tr.querySelector('td.text-end.pe-3') || tr.cells[tr.cells.length - 1];
+            if (!tonsTd) return;
+
+            const rTons = (parseFloat(tr.getAttribute('data-tons-u35')) || 0) +
+                          (parseFloat(tr.getAttribute('data-tons-u31')) || 0) +
+                          (parseFloat(tr.getAttribute('data-tons-stu')) || 0) +
+                          (parseFloat(tr.getAttribute('data-tons-drum')) || 0);
+            const rCnt = parseInt(tr.getAttribute('data-received')) || 0;
+            const unit = tr.getAttribute('data-unit') || 'U35';
+            const isU31 = unit === 'U31';
+            const ePerLd = parseFloat(tr.getAttribute('data-est-tons-per-load')) || 0;
+            const eTot = parseFloat(tr.getAttribute('data-est-total-tons')) || 0;
+            const eSrc = tr.getAttribute('data-est-source') || 'none';
+            const histLoads = parseInt(tr.getAttribute('data-hist-loads')) || 0;
+            const profNum = tr.getAttribute('data-profile') || '';
+
+            if (rCnt > 0 || rTons > 0) {
+                const titleText = isU31
+                    ? `Unit 31 Liquid (excluded from Site Tonnage) — click to inspect ${rCnt} scale ticket(s)`
+                    : `Counts toward Site Tonnage — click to inspect ${rCnt} scale ticket(s) for ${profNum}`;
+                const colorStyle = isU31 ? 'color: #0369A1;' : 'color: #0F172A;';
+                const subColorStyle = isU31 ? 'color: #0284C7;' : 'color: #64748B;';
+                const triggerClass = isU31 ? 'tons-ticket-trigger tons-ticket-trigger-u31' : 'tons-ticket-trigger';
+
+                tonsTd.innerHTML = `
+                    <div class="d-inline-block text-end px-2 py-1 rounded ${triggerClass}"
+                         onclick="event.stopPropagation(); openScaleTicketsModal(this.closest('tr'));"
+                         title="${escapeHtml(titleText)}"
+                         style="cursor: pointer;">
+                        <div class="mono-num fw-bold lh-sm" style="font-size: 0.88rem; ${colorStyle}">
+                            ${rTons.toFixed(2)} <span class="fw-normal" style="font-size: 0.72rem; ${subColorStyle}">t</span>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-end gap-1 mt-1">
+                            <span class="mono-num text-muted lh-1" style="font-size: 0.67rem;" title="Scheduled estimate: ${eTot.toFixed(1)} t (@ ${ePerLd.toFixed(1)} t/ld)">
+                                / ~<span class="row-est-tot-val">${eTot.toFixed(1)}</span>t
+                            </span>
+                            <span class="inline-edit-zone inline-est-trigger cursor-pointer text-muted opacity-75 hover-opacity-100" onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);" title="Click to adjust Est. Tons / Load" style="font-size: 0.68rem;">✏️</span>
+                        </div>
+                    </div>
+                `;
+            } else {
+                let titleText = '';
+                if (eSrc === 'manual') {
+                    titleText = `Sales estimate override: ${ePerLd.toFixed(2)} t/ld — click to edit`;
+                } else if (eSrc === 'history') {
+                    titleText = `Historical average: ${ePerLd.toFixed(2)} t/ld (across ${histLoads} loads) — click to edit`;
+                } else if (eSrc === 'profile_est') {
+                    titleText = `Profile default estimate: ${ePerLd.toFixed(2)} t/ld — click to edit`;
+                } else {
+                    titleText = 'New profile with no prior scale history — click to enter expected Tons / Load';
+                }
+
+                if (eTot > 0) {
+                    tonsTd.innerHTML = `
+                        <div class="d-inline-block text-end px-2 py-1 rounded inline-edit-zone inline-est-zone"
+                             onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);"
+                             style="cursor: pointer;"
+                             title="${escapeHtml(titleText)}">
+                            <div class="mono-num fw-bold lh-sm text-dark" style="font-size: 0.85rem;">
+                                ~<span class="row-est-tot-val">${eTot.toFixed(1)}</span> <span class="fw-normal text-muted small">t est</span>
+                            </div>
+                            <div class="mono-num text-muted lh-1 mt-1 small" style="font-size: 0.67rem;">
+                                @ <span class="row-est-per-val">${ePerLd.toFixed(1)}</span> t/ld${eSrc === 'manual' ? ' <span class="badge bg-secondary-subtle text-secondary border px-1" style="font-size: 0.6rem;">sales</span>' : ''}
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    tonsTd.innerHTML = `
+                        <div class="d-inline-block text-end px-2 py-1 rounded inline-edit-zone inline-est-zone"
+                             onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);"
+                             style="cursor: pointer;"
+                             title="${escapeHtml(titleText)}">
+                            <div class="mono-num lh-sm text-secondary fst-italic" style="font-size: 0.78rem;">
+                                New / No Hist
+                            </div>
+                            <div class="mono-num lh-1 mt-1 small text-primary fw-semibold" style="font-size: 0.67rem;">
+                                + Est t/ld
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+        }
+
+        function startInlineEstEdit(tr, event) {
+            if (event) event.stopPropagation();
+            const tonsTd = tr.querySelector('td.text-end.pe-3') || tr.cells[tr.cells.length - 1];
+            if (!tonsTd || tonsTd.classList.contains('inline-edit-active')) return;
+
+            const curEstPerLd = tr.getAttribute('data-est-tons-per-load') || '';
+            const histAvg = parseFloat(tr.getAttribute('data-hist-avg')) || 0;
+            const schedCount = parseInt(tr.getAttribute('data-count')) || 1;
+
+            tonsTd.classList.add('inline-edit-active');
+            const origHtml = tonsTd.innerHTML;
+
+            const container = document.createElement('div');
+            container.className = 'd-inline-flex flex-column align-items-end gap-1 p-1 bg-white border rounded shadow-sm';
+            container.style.minWidth = '110px';
+            container.onclick = (e) => e.stopPropagation();
+
+            const inputRow = document.createElement('div');
+            inputRow.className = 'd-flex align-items-center gap-1';
+
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.step = '0.1';
+            input.min = '0';
+            input.max = '999';
+            input.value = curEstPerLd;
+            input.placeholder = 't/ld';
+            input.className = 'form-control form-control-sm text-end fw-bold mono-num inline-edit-input';
+            input.style.cssText = 'width: 68px; padding: 1px 4px; font-size: 0.84rem;';
+
+            const unitSpan = document.createElement('span');
+            unitSpan.className = 'small text-muted';
+            unitSpan.style.fontSize = '0.7rem';
+            unitSpan.innerText = 't/ld';
+
+            inputRow.appendChild(input);
+            inputRow.appendChild(unitSpan);
+            container.appendChild(inputRow);
+
+            const hintRow = document.createElement('div');
+            hintRow.className = 'd-flex align-items-center justify-content-between w-100 gap-1';
+            hintRow.style.fontSize = '0.65rem';
+
+            if (histAvg > 0) {
+                const histBtn = document.createElement('button');
+                histBtn.type = 'button';
+                histBtn.className = 'btn btn-xs btn-outline-secondary py-0 px-1 border-0';
+                histBtn.style.fontSize = '0.62rem';
+                histBtn.innerText = `Hist: ${histAvg.toFixed(1)}`;
+                histBtn.title = `Reset to historical average of ${histAvg.toFixed(2)} t/ld`;
+                histBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    input.value = histAvg.toFixed(2);
+                    updateTotHint();
+                    input.focus();
+                };
+                hintRow.appendChild(histBtn);
+            }
+
+            const calcTotSpan = document.createElement('span');
+            calcTotSpan.className = 'text-muted ms-auto';
+            calcTotSpan.innerText = `~${(schedCount * (parseFloat(curEstPerLd) || 0)).toFixed(1)}t`;
+            hintRow.appendChild(calcTotSpan);
+            container.appendChild(hintRow);
+
+            tonsTd.innerHTML = '';
+            tonsTd.appendChild(container);
+            input.focus();
+            input.select();
+
+            function updateTotHint() {
+                const val = parseFloat(input.value) || 0;
+                calcTotSpan.innerText = `~${(schedCount * val).toFixed(1)}t`;
+            }
+            input.addEventListener('input', updateTotHint);
+
+            let finished = false;
+            const finish = (commit) => {
+                if (finished) return;
+                finished = true;
+                tonsTd.classList.remove('inline-edit-active');
+                if (!commit) {
+                    tonsTd.innerHTML = origHtml;
+                    return;
+                }
+                const rawVal = input.value.trim();
+                const nextVal = rawVal === '' ? null : Math.max(0, parseFloat(rawVal));
+                if (nextVal === null) {
+                    tr.setAttribute('data-est-tons-per-load', '');
+                    tr.setAttribute('data-est-total-tons', '0.00');
+                    tr.setAttribute('data-est-source', histAvg > 0 ? 'history' : 'none');
+                } else {
+                    tr.setAttribute('data-est-tons-per-load', nextVal.toFixed(2));
+                    tr.setAttribute('data-est-total-tons', (schedCount * nextVal).toFixed(2));
+                    tr.setAttribute('data-est-source', 'manual');
+                }
+                renderRowTonsCell(tr);
+                updateVisibleFooterTotals();
+
+                const prevNum = parseFloat(curEstPerLd) || 0;
+                const nextNum = nextVal !== null ? nextVal : 0;
+                if (Math.abs(prevNum - nextNum) > 0.001 || (curEstPerLd === '' && nextVal !== null)) {
+                    saveInlineScheduleField(tr, 'est_tons_per_load', nextVal !== null ? nextVal : '', curEstPerLd, tonsTd);
+                }
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+                else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+            });
+            input.addEventListener('blur', () => finish(true));
+        }
+
         function saveInlineScheduleField(tr, field, value, prevValue, flashTarget) {
             const rowId = tr.getAttribute('data-id');
             if (!rowId) return;
@@ -3036,11 +3377,21 @@
                         renderInlineNotesZone(z, body.clean_notes, Boolean(tr.closest('#blcb-schedule')));
                         flashTarget = z.querySelector('.inline-notes-text') || z;
                     }
+                } else if (field === 'est_tons_per_load') {
+                    if (body.est_tons_per_load !== undefined && body.est_tons_per_load !== null) {
+                        tr.setAttribute('data-est-tons-per-load', Number(body.est_tons_per_load).toFixed(2));
+                    }
+                    if (body.est_total_tons !== undefined && body.est_total_tons !== null) {
+                        tr.setAttribute('data-est-total-tons', Number(body.est_total_tons).toFixed(2));
+                    }
+                    renderRowTonsCell(tr);
+                    updateVisibleFooterTotals();
+                    flashTarget = tr.querySelector('td.text-end.pe-3') || flashTarget;
                 }
                 flashInlineSaved(flashTarget);
 
                 if (body.series_count && body.series_count > 1 && !body.applied_to_series) {
-                    const fieldLabels = { load_count: 'Loads', sales_order: 'SO #', special_notes: 'Notes' };
+                    const fieldLabels = { load_count: 'Loads', sales_order: 'SO #', special_notes: 'Notes', est_tons_per_load: 'Est. Tons/Load' };
                     lastInlineSeriesEdit = {
                         id: rowId,
                         field: field,
@@ -3079,6 +3430,13 @@
                     tr.setAttribute('data-clean-notes', prevValue || '');
                     const z = tr.querySelector('.inline-notes-zone');
                     if (z) renderInlineNotesZone(z, prevValue || '', Boolean(tr.closest('#blcb-schedule')));
+                } else if (field === 'est_tons_per_load') {
+                    tr.setAttribute('data-est-tons-per-load', prevValue || '');
+                    const schedCount = parseInt(tr.getAttribute('data-count')) || 1;
+                    const prevPerLd = parseFloat(prevValue) || 0;
+                    tr.setAttribute('data-est-total-tons', (schedCount * prevPerLd).toFixed(2));
+                    renderRowTonsCell(tr);
+                    updateVisibleFooterTotals();
                 }
                 alert('❌ Could not save inline change: ' + err.message);
             });
@@ -3166,6 +3524,36 @@
             const editNotesEl = document.getElementById('edit_notes');
             editNotesEl.value = row.getAttribute('data-notes');
             editNotesEl.dataset.autoProfileInst = '';
+            // Est Tons / Load in Edit Modal
+            const editEstInput = document.getElementById('edit_est_tons');
+            const editEstBadge = document.getElementById('editHistTonsBadge');
+            const editEstHint = document.getElementById('editEstTotalHint');
+            const rowEstPerLd = row.getAttribute('data-est-tons-per-load');
+            const rowHistAvg = parseFloat(row.getAttribute('data-hist-avg')) || 0;
+            const rowHistLoads = parseInt(row.getAttribute('data-hist-loads')) || 0;
+            const rowEstSrc = row.getAttribute('data-est-source') || 'none';
+            const rowCount = parseInt(row.getAttribute('data-count')) || 1;
+
+            if (editEstInput) {
+                editEstInput.value = (rowEstPerLd !== null && rowEstPerLd !== '') ? rowEstPerLd : (rowHistAvg > 0 ? rowHistAvg.toFixed(2) : '');
+            }
+            if (editEstHint) {
+                const curV = parseFloat(editEstInput?.value) || 0;
+                editEstHint.innerText = curV > 0 ? `Total scheduled estimate: ~${(rowCount * curV).toFixed(1)} t` : 'No tonnage estimate entered';
+            }
+            if (editEstBadge) {
+                if (rowHistLoads > 0 && rowHistAvg > 0) {
+                    editEstBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-normal';
+                    editEstBadge.innerText = `Hist avg: ${rowHistAvg.toFixed(1)} t/ld (${rowHistLoads} lds)`;
+                } else if (rowEstSrc === 'manual') {
+                    editEstBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle fw-normal';
+                    editEstBadge.innerText = 'Sales override';
+                } else {
+                    editEstBadge.className = 'badge bg-light text-secondary border fw-normal';
+                    editEstBadge.innerText = 'No prior scale history';
+                }
+            }
+
             let sid = row.getAttribute('data-series');
             document.getElementById('seriesCheckboxWrapper').classList.toggle('d-none', !sid || sid === 'None');
             document.getElementById('unscheduledForm').action = '/toggle_unscheduled/' + row.getAttribute('data-id');
@@ -3176,6 +3564,33 @@
             checkEditLastWorkDayWarning();
         }
 
+        // Live hint listeners for edit modal est tons
+        document.getElementById('edit_est_tons')?.addEventListener('input', function() {
+            const v = parseFloat(this.value) || 0;
+            const cnt = parseInt(document.getElementById('edit_count')?.value) || 1;
+            const hint = document.getElementById('editEstTotalHint');
+            if (hint) hint.innerText = v > 0 ? `Total scheduled estimate: ~${(cnt * v).toFixed(1)} t` : 'No tonnage estimate entered';
+        });
+        document.getElementById('edit_count')?.addEventListener('input', function() {
+            const cnt = parseInt(this.value) || 1;
+            const v = parseFloat(document.getElementById('edit_est_tons')?.value) || 0;
+            const hint = document.getElementById('editEstTotalHint');
+            if (hint) hint.innerText = v > 0 ? `Total scheduled estimate: ~${(cnt * v).toFixed(1)} t` : 'No tonnage estimate entered';
+        });
+
+        // Live hint listeners for add form est tons
+        document.getElementById('est_tons_per_load')?.addEventListener('input', function() {
+            const v = parseFloat(this.value) || 0;
+            const cnt = parseInt(document.querySelector('#addScheduleForm input[name="load_count"]')?.value) || 1;
+            const hint = document.getElementById('addEstTotalHint');
+            if (hint) hint.innerText = v > 0 ? `Total est: ~${(cnt * v).toFixed(1)} t` : 'Total est: ~0.0 t';
+        });
+        document.querySelector('#addScheduleForm input[name="load_count"]')?.addEventListener('input', function() {
+            const cnt = parseInt(this.value) || 1;
+            const v = parseFloat(document.getElementById('est_tons_per_load')?.value) || 0;
+            const hint = document.getElementById('addEstTotalHint');
+            if (hint) hint.innerText = v > 0 ? `Total est: ~${(cnt * v).toFixed(1)} t` : 'Total est: ~0.0 t';
+        });
         // Attach listeners for Edit Modal fields
         document.getElementById('edit_date').addEventListener('change', checkEditLastWorkDayWarning);
         document.getElementById('edit_profile').addEventListener('input', checkEditLastWorkDayWarning);
@@ -3833,7 +4248,8 @@
                                     <div class="mb-2"><strong>Expiration Date:</strong> <span class="text-danger fw-bold">${p.expiration_date || 'None'}</span></div>
                                     <div class="mb-2"><strong>WIN Routing Code:</strong> <span class="badge bg-dark fs-6">${p.win_code || '---'}</span></div>
                                     <div class="mb-2"><strong>Container Type:</strong> ${p.shipping_container_type || 'Bulk Solid'}</div>
-                                    <div class="mb-0"><strong>Master VOC:</strong> <span class="badge bg-secondary">${vocDisplay}</span></div>
+                                    <div class="mb-2"><strong>Master VOC:</strong> <span class="badge bg-secondary">${vocDisplay}</span></div>
+                                    <div class="mb-0"><strong>Hist Avg Load:</strong> ${p.hist_loads > 0 ? `<strong class="text-primary">${Number(p.hist_avg_tons).toFixed(1)} t/ld</strong> <span class="text-muted small">(${p.hist_loads} scale receipts)</span>` : '<span class="text-muted small fst-italic">No prior scale history</span>'}</div>
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -4001,6 +4417,36 @@
                         document.getElementById('edit_voc').value = data.voc_percentage !== undefined ? String(data.voc_percentage) : '0';
                         const editNotesEl = document.getElementById('edit_notes');
                         applyProfileSpecialInstructionsToNotes(data.special_instructions, editNotesEl);
+
+                        const editEst = document.getElementById('edit_est_tons');
+                        const editBadge = document.getElementById('editHistTonsBadge');
+                        const editHint = document.getElementById('editEstTotalHint');
+                        const editCnt = parseInt(document.getElementById('edit_count')?.value) || 1;
+
+                        if (editEst && (!editEst.value || editEst.value === '0')) {
+                            if (data.est_tons_per_load !== null && data.est_tons_per_load !== undefined && data.est_tons_per_load !== '') {
+                                editEst.value = Number(data.est_tons_per_load).toFixed(2);
+                            } else if (data.hist_avg_tons > 0) {
+                                editEst.value = Number(data.hist_avg_tons).toFixed(2);
+                            }
+                        }
+                        const curV = parseFloat(editEst?.value) || 0;
+                        if (editHint) {
+                            editHint.innerText = curV > 0 ? `Total scheduled estimate: ~${(editCnt * curV).toFixed(1)} t` : 'No tonnage estimate entered';
+                        }
+                        if (editBadge) {
+                            if (data.hist_loads > 0 && data.hist_avg_tons > 0) {
+                                editBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-normal';
+                                editBadge.innerText = `Hist avg: ${Number(data.hist_avg_tons).toFixed(1)} t/ld (${data.hist_loads} lds)`;
+                            } else if (data.est_tons_per_load > 0) {
+                                editBadge.className = 'badge bg-info-subtle text-info border border-info-subtle fw-normal';
+                                editBadge.innerText = `Saved est: ${Number(data.est_tons_per_load).toFixed(1)} t/ld`;
+                            } else {
+                                editBadge.className = 'badge bg-light text-secondary border fw-normal';
+                                editBadge.innerText = 'No prior scale history';
+                            }
+                        }
+
                         if (statusEl) statusEl.innerHTML = '<span class="text-success">✓ Master Approved</span>';
                         checkEditLastWorkDayWarning();
                     } else {

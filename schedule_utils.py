@@ -237,3 +237,103 @@ def sort_standard_schedule_loads(loads, force_auto_sort_unpinned=False):
 
     return result
 
+
+
+def get_profile_historical_tonnage_map(conn, profile_numbers):
+    """
+    Given an iterable of profile numbers, returns a dict mapping
+    clean_prof -> {
+        'hist_loads': int,
+        'hist_avg_tons': float,
+        'last_date': str
+    }
+    Queries completed scale loads from truck_logs (excluding REJECTED/VOID/VOIDED and zero-ton in-yard loads).
+    Falls back to drum_inventory shipments for containerized drum profiles without scale receipts.
+    """
+    if not profile_numbers:
+        return {}
+    clean_profs = list({str(p).strip().upper() for p in profile_numbers if p and str(p).strip()})
+    if not clean_profs:
+        return {}
+
+    placeholders = ','.join(['?'] * len(clean_profs))
+
+    truck_rows = conn.execute(f'''
+        SELECT 
+            TRIM(UPPER(profile_number)) as prof,
+            COUNT(*) as load_cnt,
+            AVG(
+                CASE
+                    WHEN net_weight > 500 THEN net_weight / 2000.0
+                    WHEN net_weight > 0 THEN net_weight
+                    WHEN gross_weight > exit_weight AND exit_weight > 0 THEN (gross_weight - exit_weight) / 2000.0
+                    ELSE NULL
+                END
+            ) as avg_tons,
+            MAX(COALESCE(date_received, '')) as last_date
+        FROM truck_logs
+        WHERE TRIM(UPPER(profile_number)) IN ({placeholders})
+          AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+          AND (
+              (net_weight IS NOT NULL AND net_weight > 0)
+              OR (gross_weight > exit_weight AND exit_weight > 0)
+          )
+        GROUP BY TRIM(UPPER(profile_number))
+    ''', clean_profs).fetchall()
+
+    res = {}
+    for r in truck_rows:
+        if hasattr(r, 'keys'):
+            pk = r['prof']
+            cnt = int(r['load_cnt'] or 0)
+            avg_t = round(float(r['avg_tons'] or 0.0), 2) if r['avg_tons'] is not None else 0.0
+            last_d = str(r['last_date'] or '')
+        else:
+            pk = r[0]
+            cnt = int(r[1] or 0)
+            avg_t = round(float(r[2] or 0.0), 2) if r[2] is not None else 0.0
+            last_d = str(r[3] or '')
+        res[pk] = {
+            'hist_loads': cnt,
+            'hist_avg_tons': avg_t,
+            'last_date': last_d
+        }
+
+    missing_profs = [p for p in clean_profs if p not in res or res[p]['hist_loads'] == 0]
+    if missing_profs:
+        d_placeholders = ','.join(['?'] * len(missing_profs))
+        drum_rows = conn.execute(f'''
+            SELECT prof, COUNT(*) as load_cnt, AVG(shipment_tons) as avg_tons, MAX(import_date) as last_date FROM (
+                SELECT 
+                    TRIM(UPPER(inb_prof)) as prof,
+                    SUM(COALESCE(weight, 0)) / 2000.0 as shipment_tons,
+                    MAX(import_date) as import_date
+                FROM drum_inventory
+                WHERE TRIM(UPPER(inb_prof)) IN ({d_placeholders})
+                GROUP BY TRIM(UPPER(inb_prof)), COALESCE(job_id, manifest), import_date
+                HAVING SUM(COALESCE(weight, 0)) > 0
+            )
+            GROUP BY prof
+        ''', missing_profs).fetchall()
+        for r in drum_rows:
+            if hasattr(r, 'keys'):
+                pk = r['prof']
+                cnt = int(r['load_cnt'] or 0)
+                avg_t = round(float(r['avg_tons'] or 0.0), 2) if r['avg_tons'] is not None else 0.0
+                last_d = str(r['last_date'] or '')
+            else:
+                pk = r[0]
+                cnt = int(r[1] or 0)
+                avg_t = round(float(r[2] or 0.0), 2) if r[2] is not None else 0.0
+                last_d = str(r[3] or '')
+            res[pk] = {
+                'hist_loads': cnt,
+                'hist_avg_tons': avg_t,
+                'last_date': last_d
+            }
+
+    for p in clean_profs:
+        if p not in res:
+            res[p] = {'hist_loads': 0, 'hist_avg_tons': 0.0, 'last_date': ''}
+
+    return res
