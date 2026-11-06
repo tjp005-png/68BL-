@@ -200,6 +200,11 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('openProfileHistoryModal', text)
         self.assertIn('id="profileHistoryModal"', text)
         self.assertIn('📜 History', text)
+        self.assertIn('phmAvgLoadWeightTons', text)
+        self.assertIn('phmAvgLoadWeightLbs', text)
+        self.assertIn('phmTableFoot', text)
+        self.assertNotIn('/voc_audit', text)
+        self.assertNotIn('<th class="text-center">pH</th>', text)
 
         # EOD email modal and buttons
         self.assertIn('openEodEmailModal', text)

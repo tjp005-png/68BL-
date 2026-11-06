@@ -286,9 +286,6 @@
                             <a href="/compliance" class="side-subtab-link text-decoration-none py-1">
                                 Compliance Portal
                             </a>
-                            <a href="/voc_audit?date={{ selected_date }}" class="side-subtab-link text-decoration-none py-1">
-                                VOC Audit
-                            </a>
                         </div>
                     </div>
 
@@ -370,9 +367,6 @@
                             </div>
                             <a href="/compliance" class="side-subtab-link text-decoration-none">
                                 Compliance Portal
-                            </a>
-                            <a href="/voc_audit?date={{ selected_date }}" class="side-subtab-link text-decoration-none">
-                                VOC Audit
                             </a>
                         </div>
                     </div>
@@ -473,7 +467,6 @@
                                 <li><button type="button" class="dropdown-item py-1 fw-medium" onclick="downloadPDFReport()">Download PDF Snapshot</button></li>
                                 <li><hr class="dropdown-divider my-1"></li>
                                 <li><h6 class="dropdown-header text-uppercase fw-bold" style="font-size: 0.65rem; letter-spacing: 0.05em;">Audits &amp; Compliance</h6></li>
-                                <li><a class="dropdown-item py-1 fw-medium" href="/voc_audit?date={{ selected_date }}">VOC Audit</a></li>
                                 <li><a class="dropdown-item py-1 fw-medium" href="/compliance">Compliance Portal</a></li>
                             </ul>
                         </div>
@@ -2221,7 +2214,9 @@
 
             document.getElementById('phmProfNum').textContent = cleanProf;
             document.getElementById('phmSubtitle').textContent = `Loading historical shipments & master specifications for ${cleanProf}...`;
-            document.getElementById('phmTableBody').innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Loading shipment logs...</td></tr>';
+            document.getElementById('phmTableBody').innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Loading shipment logs...</td></tr>';
+            const tfootInit = document.getElementById('phmTableFoot');
+            if (tfootInit) tfootInit.style.display = 'none';
 
             const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             modal.show();
@@ -2263,7 +2258,7 @@
 
                     const tbody = document.getElementById('phmTableBody');
                     if (loads.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No historical shipments recorded for this profile.</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No historical shipments recorded for this profile.</td></tr>';
                     } else {
                         lastDate = loads[0].import_date || '---';
                         let rowsHtml = '';
@@ -2290,7 +2285,6 @@
                                     <td><span class="badge bg-light text-dark border">${l.load_source || 'Bulk'}</span> <small class="text-muted">${l.process_type || ''}</small></td>
                                     <td class="text-end mono-num">${Math.round(wLbs).toLocaleString()}</td>
                                     <td class="text-end mono-num fw-bold">${wTons.toFixed(2)}</td>
-                                    <td class="text-center mono-num">${l.ph !== null && l.ph !== undefined ? l.ph : '---'}</td>
                                     <td class="text-end pe-3 mono-num fw-bold ${v > 0 ? 'text-danger' : 'text-muted'}">${!isNaN(v) ? v.toFixed(1) : '---'}</td>
                                 </tr>
                             `;
@@ -2299,20 +2293,47 @@
                     }
 
                     const totalTons = totalLbs / 2000.0;
+                    const avgLbs = loads.length > 0 ? (totalLbs / loads.length) : 0;
                     const avgTons = loads.length > 0 ? (totalTons / loads.length) : 0;
                     const avgVoc = vocCnt > 0 ? (vocSum / vocCnt) : 0;
 
                     document.getElementById('phmTotalLoads').textContent = loads.length;
                     document.getElementById('phmDrumVsBulk').textContent = `${bulkCnt} Bulk / ${drumCnt} Drum`;
                     document.getElementById('phmTotalTons').textContent = totalTons.toFixed(2);
-                    document.getElementById('phmAvgTonsPerLoad').textContent = `${avgTons.toFixed(2)} T/load`;
+                    const subLbsEl = document.getElementById('phmTotalLbsSub');
+                    if (subLbsEl) subLbsEl.textContent = `${Math.round(totalLbs).toLocaleString()} lbs total`;
+
+                    const avgTonsEl = document.getElementById('phmAvgLoadWeightTons');
+                    if (avgTonsEl) avgTonsEl.textContent = `${avgTons.toFixed(2)} T`;
+                    const avgLbsEl = document.getElementById('phmAvgLoadWeightLbs');
+                    if (avgLbsEl) avgLbsEl.textContent = `${Math.round(avgLbs).toLocaleString()} lbs / load`;
+                    const oldAvgTonsEl = document.getElementById('phmAvgTonsPerLoad');
+                    if (oldAvgTonsEl) oldAvgTonsEl.textContent = `${avgTons.toFixed(2)} T/load`;
+
                     document.getElementById('phmAvgVoc').textContent = avgVoc.toFixed(1);
                     document.getElementById('phmMaxVoc').textContent = maxVoc.toFixed(1);
                     document.getElementById('phmLastReceived').textContent = lastDate;
                     document.getElementById('phmShipmentsBadge').textContent = `${loads.length} records`;
+
+                    const tfoot = document.getElementById('phmTableFoot');
+                    if (tfoot) {
+                        if (loads.length > 0) {
+                            tfoot.style.display = '';
+                            const fLbs = document.getElementById('phmFootTotalLbs');
+                            if (fLbs) fLbs.textContent = `${Math.round(totalLbs).toLocaleString()} (avg ${Math.round(avgLbs).toLocaleString()})`;
+                            const fTons = document.getElementById('phmFootTotalTons');
+                            if (fTons) fTons.textContent = `${totalTons.toFixed(2)} (avg ${avgTons.toFixed(2)})`;
+                            const fVoc = document.getElementById('phmFootAvgVoc');
+                            if (fVoc) fVoc.textContent = avgVoc.toFixed(1);
+                        } else {
+                            tfoot.style.display = 'none';
+                        }
+                    }
                 })
                 .catch(err => {
-                    document.getElementById('phmTableBody').innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Error loading history: ${err}</td></tr>`;
+                    document.getElementById('phmTableBody').innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Error loading history: ${err}</td></tr>`;
+                    const tfootErr = document.getElementById('phmTableFoot');
+                    if (tfootErr) tfootErr.style.display = 'none';
                 });
         }
 
@@ -2483,11 +2504,19 @@
                                 <div class="small text-muted" id="phmDrumVsBulk">0 Bulk / 0 Drum</div>
                             </div>
                         </div>
-                        <div class="col-md-3 col-4">
+                        <div class="col-md-2 col-4">
                             <div class="card border-0 shadow-sm p-2 bg-white text-center">
                                 <div class="text-muted small fw-bold">CUMULATIVE TONS</div>
                                 <div class="fs-4 fw-bold text-dark my-1" id="phmTotalTons">0.00</div>
-                                <div class="small text-muted" id="phmAvgTonsPerLoad">0.00 T/load</div>
+                                <div class="small text-muted" id="phmTotalLbsSub">0 lbs total</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-4">
+                            <div class="card border-0 shadow-sm p-2 bg-white text-center">
+                                <div class="text-muted small fw-bold">AVG LOAD WEIGHT</div>
+                                <div class="fs-4 fw-bold text-dark my-1" id="phmAvgLoadWeightTons">0.00 T</div>
+                                <div class="small text-muted" id="phmAvgLoadWeightLbs">0 lbs / load</div>
+                                <span id="phmAvgTonsPerLoad" class="d-none">0.00 T/load</span>
                             </div>
                         </div>
                         <div class="col-md-2 col-4">
@@ -2497,14 +2526,14 @@
                                 <div class="small text-muted">ppm</div>
                             </div>
                         </div>
-                        <div class="col-md-2 col-6">
+                        <div class="col-md-2 col-4">
                             <div class="card border-0 shadow-sm p-2 bg-white text-center">
                                 <div class="text-muted small fw-bold">MAX VOC</div>
                                 <div class="fs-4 fw-bold text-danger my-1" id="phmMaxVoc">0.0</div>
                                 <div class="small text-muted">ppm recorded</div>
                             </div>
                         </div>
-                        <div class="col-md-3 col-6">
+                        <div class="col-md-2 col-4">
                             <div class="card border-0 shadow-sm p-2 bg-white text-center">
                                 <div class="text-muted small fw-bold">LAST RECEIVED</div>
                                 <div class="fs-5 fw-bold text-success my-1" id="phmLastReceived">---</div>
@@ -2529,13 +2558,20 @@
                                         <th>Source / Type</th>
                                         <th class="text-end">Weight (lbs)</th>
                                         <th class="text-end">Tons</th>
-                                        <th class="text-center">pH</th>
                                         <th class="text-end pe-3">VOC (ppm)</th>
                                     </tr>
                                 </thead>
                                 <tbody id="phmTableBody">
-                                    <tr><td colspan="8" class="text-center text-muted py-4">Loading shipment logs...</td></tr>
+                                    <tr><td colspan="7" class="text-center text-muted py-4">Loading shipment logs...</td></tr>
                                 </tbody>
+                                <tfoot id="phmTableFoot" class="table-light fw-bold border-top" style="display: none;">
+                                    <tr>
+                                        <td colspan="4" class="ps-3 text-muted">Total / Average:</td>
+                                        <td class="text-end mono-num" id="phmFootTotalLbs">0</td>
+                                        <td class="text-end mono-num" id="phmFootTotalTons">0.00</td>
+                                        <td class="text-end pe-3 mono-num" id="phmFootAvgVoc">0.0</td>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
                     </div>
