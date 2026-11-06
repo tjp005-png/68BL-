@@ -424,24 +424,24 @@
                 </div>
 
                 <!-- Row 2: Telemetry KPI & Status Strip -->
-                <div class="px-3 py-2 border-top bg-light d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.76rem;">
+                <div class="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.88rem; background-color: #F8FAFC;">
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge bg-dark text-white px-2 py-1 mono-num">{{ logs|length }} Ticket(s) Logged</span>
-                        <span class="badge bg-white text-dark border px-2 py-1 mono-num"><span class="text-muted">Total Scale Tonnage:</span> <strong id="kpiTotalTons">{{ '%.2f'|format(total_tons|default(0)) }} t</strong></span>
-                        <span class="badge bg-white text-dark border px-2 py-1 mono-num"><span class="text-muted">Unit 35 Direct:</span> <strong>{{ unit35_count|default(0) }}</strong></span>
-                        <span class="badge bg-white text-dark border px-2 py-1 mono-num"><span class="text-muted">STU Stabilization:</span> <strong>{{ stu_count|default(0) }}</strong></span>
-                        <span class="badge px-2 py-1 mono-num" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;" title="Unit 31 Liquid Pond - excluded from solid site tonnage"><span class="opacity-75">U31 Liquid (Excl.):</span> <strong>{{ u31_count|default(0) }}</strong></span>
+                        <span class="badge bg-dark text-white px-3 py-1.5 mono-num fw-bold shadow-xs" style="font-size: 0.88rem;">{{ logs|length }} Ticket(s) Logged</span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.86rem;"><span class="text-secondary fw-semibold">Total Scale Tonnage:</span> <strong id="kpiTotalTons" class="text-dark ms-1" style="font-size: 0.95rem;">{{ '%.2f'|format(total_tons|default(0)) }} t</strong></span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.86rem;"><span class="text-secondary fw-semibold">Unit 35 Direct:</span> <strong class="text-dark ms-1" style="font-size: 0.95rem;">{{ unit35_count|default(0) }}</strong></span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.86rem;"><span class="text-secondary fw-semibold">STU Stabilization:</span> <strong class="text-dark ms-1" style="font-size: 0.95rem;">{{ stu_count|default(0) }}</strong></span>
+                        <span class="badge px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.86rem; background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;" title="Unit 31 Liquid Pond - excluded from solid site tonnage"><span class="opacity-80 fw-semibold">U31 Liquid (Excl.):</span> <strong class="ms-1" style="font-size: 0.95rem;">{{ u31_count|default(0) }}</strong></span>
                         {% if drum_count and drum_count > 0 %}
-                            <span class="badge bg-white text-dark border px-2 py-1 mono-num"><span class="text-muted">Drums:</span> <strong>{{ drum_count }}</strong></span>
+                            <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.86rem;"><span class="text-secondary fw-semibold">Drums:</span> <strong class="text-dark ms-1" style="font-size: 0.95rem;">{{ drum_count }}</strong></span>
                         {% endif %}
                         {% if missing_lab_count and missing_lab_count > 0 %}
-                            <span class="badge bg-warning text-dark border border-warning px-2 py-1">⚠️ {{ missing_lab_count }} Missing Lab Readings</span>
+                            <span class="badge bg-warning text-dark border border-warning px-3 py-1.5 shadow-xs" style="font-size: 0.86rem;">⚠️ {{ missing_lab_count }} Missing Lab Readings</span>
                         {% endif %}
                     </div>
-                    <div class="d-flex align-items-center gap-2 text-muted mono-num" style="font-size: 0.72rem;">
-                        <span>Workstation Prefix: <strong class="text-dark cursor-pointer" id="kpiPrefixTrigger" onclick="document.getElementById('ticketPrefixBadge')?.click();" title="Click to change workstation prefix">{{ default_ticket_prefix }}</strong></span>
+                    <div class="d-flex align-items-center gap-3 text-secondary mono-num" style="font-size: 0.84rem;">
+                        <span>Workstation Prefix: <strong class="text-dark cursor-pointer px-2 py-0.5 rounded bg-white border ms-1" id="kpiPrefixTrigger" onclick="document.getElementById('ticketPrefixBadge')?.click();" title="Click to change workstation prefix" style="font-size: 0.9rem;">{{ default_ticket_prefix }}</strong></span>
                         {% if default_grid %}
-                            <span>&bull; Last Grid: <strong class="text-dark">{{ default_grid }}</strong></span>
+                            <span>&bull; Last Grid: <strong class="text-dark px-2 py-0.5 rounded bg-white border ms-1" style="font-size: 0.9rem;">{{ default_grid }}</strong></span>
                         {% endif %}
                     </div>
                 </div>
