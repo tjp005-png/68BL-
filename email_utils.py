@@ -450,6 +450,9 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     q1_q3_actual = 298962.68
     q4_initial_cap = 53137.32
     db_inc_sat = 0
+    buffer_space_tons = 0.0
+    month_alloc_key = f"month_alloc_{yr}_{month:02d}"
+    custom_month_target = None
     try:
         for c_row in conn.execute("SELECT config_key, config_val FROM tonnage_q4_config").fetchall():
             k = c_row['config_key']
@@ -458,6 +461,8 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
             elif k == 'q1_q3_actual': q1_q3_actual = v
             elif k == 'q4_initial_cap_space': q4_initial_cap = v
             elif k == 'include_saturdays': db_inc_sat = int(v)
+            elif k == 'buffer_space_tons': buffer_space_tons = max(0.0, v)
+            elif k == month_alloc_key: custom_month_target = max(0.0, v)
     except Exception:
         pass
 
@@ -514,7 +519,25 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         prior_q4_u35, _ = _calc_tons(prior_q4_rows)
 
         cap_at_start_of_month = max(0.0, q4_initial_cap - prior_q4_u35)
-        month_safe_target = round(cap_at_start_of_month / remaining_months, 2)
+        auto_month_target = round(cap_at_start_of_month / remaining_months, 2)
+        if custom_month_target is not None and custom_month_target > 0:
+            month_safe_target = round(custom_month_target, 2)
+            is_custom_alloc = True
+            future_reserve = max(0.0, cap_at_start_of_month - month_safe_target)
+            if remaining_months > 1:
+                month_alloc_subtext = f"Custom target ({future_reserve:,.1f}t reserved for remaining months)"
+            else:
+                month_alloc_subtext = f"Custom target ({month_safe_target:,.1f}t final month cap)"
+        elif buffer_space_tons > 0:
+            is_custom_alloc = False
+            cap_pool = max(0.0, cap_at_start_of_month - buffer_space_tons)
+            month_safe_target = round(cap_pool / remaining_months, 2)
+            month_alloc_subtext = f"Even split ({buffer_space_tons:,.0f}t buffer reserved)"
+        else:
+            is_custom_alloc = False
+            month_safe_target = auto_month_target
+            month_alloc_subtext = f"Even split across {remaining_months} remaining months in {yr}"
+
         month_remaining = round(month_safe_target - mtd_u35_tons, 2)
         month_pct = round((mtd_u35_tons / month_safe_target) * 100, 1) if month_safe_target > 0 else 0.0
 
@@ -537,7 +560,25 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         prior_year_u35, _ = _calc_tons(prior_year_rows)
 
         cap_at_start_of_month = max(0.0, annual_cap - prior_year_u35)
-        month_safe_target = round(cap_at_start_of_month / remaining_months, 2)
+        auto_month_target = round(cap_at_start_of_month / remaining_months, 2)
+        if custom_month_target is not None and custom_month_target > 0:
+            month_safe_target = round(custom_month_target, 2)
+            is_custom_alloc = True
+            future_reserve = max(0.0, cap_at_start_of_month - month_safe_target)
+            if remaining_months > 1:
+                month_alloc_subtext = f"Custom target ({future_reserve:,.1f}t reserved for remaining months)"
+            else:
+                month_alloc_subtext = f"Custom target ({month_safe_target:,.1f}t final month cap)"
+        elif buffer_space_tons > 0:
+            is_custom_alloc = False
+            cap_pool = max(0.0, cap_at_start_of_month - buffer_space_tons)
+            month_safe_target = round(cap_pool / remaining_months, 2)
+            month_alloc_subtext = f"Even split ({buffer_space_tons:,.0f}t buffer reserved)"
+        else:
+            is_custom_alloc = False
+            month_safe_target = auto_month_target
+            month_alloc_subtext = f"Even split across {remaining_months} remaining months in {yr}"
+
         month_remaining = round(month_safe_target - mtd_u35_tons, 2)
         month_pct = round((mtd_u35_tons / month_safe_target) * 100, 1) if month_safe_target > 0 else 0.0
 
@@ -568,10 +609,16 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     remaining_operating_days = max(1, remaining_operating_days)
     remaining_operating_days_after_today = max(1, remaining_operating_days_after_today)
 
-    cap_before_today = max(0.0, ytd_cap_remaining + u35_tons)
+    if buffer_space_tons > 0:
+        cap_before_today = max(0.0, (ytd_cap_remaining - buffer_space_tons) + u35_tons)
+        forward_cap = max(0.0, ytd_cap_remaining - buffer_space_tons)
+    else:
+        cap_before_today = max(0.0, ytd_cap_remaining + u35_tons)
+        forward_cap = max(0.0, ytd_cap_remaining)
+
     daily_safe_pace = round(cap_before_today / remaining_operating_days, 1)
     today_pace_diff = round(u35_tons - daily_safe_pace, 1)
-    forward_daily_safe_pace = round(max(0.0, ytd_cap_remaining) / remaining_operating_days_after_today, 1)
+    forward_daily_safe_pace = round(forward_cap / remaining_operating_days_after_today, 1)
 
     workweek_label = "6-Day (Mon–Sat)" if include_saturdays else "5-Day (Mon–Fri)"
     schedule_mode = "6day" if include_saturdays else "5day"
@@ -680,6 +727,13 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         'month_name': month_name,
         'remaining_months': remaining_months,
         'month_safe_target': month_safe_target,
+        'auto_month_target': auto_month_target,
+        'cap_at_start_of_month': round(cap_at_start_of_month, 2),
+        'is_custom_alloc': is_custom_alloc,
+        'custom_month_target': round(custom_month_target, 2) if is_custom_alloc and custom_month_target is not None else None,
+        'buffer_space_tons': round(buffer_space_tons, 2),
+        'month_alloc_subtext': month_alloc_subtext,
+        'target_date': target_date,
         'month_remaining': month_remaining,
         'month_pct': month_pct,
         'mtd_u35_tons': mtd_u35_tons,
@@ -766,13 +820,19 @@ def build_eod_digest_html(target_date=None, metrics=None):
     h.append("<h3 style='margin:20px 0 12px 0; color:#00126b; font-size:16px; border-bottom:2px solid #00126b; padding-bottom:6px;'>2. 📈 Permit Cap Burndown, Safe Daily Operating Pace & Annual Limit</h3>")
     h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:12px;'>")
     h.append("<tr style='background-color:#f8f9fa;'>")
+    month_subtext = m.get('month_alloc_subtext')
+    if not month_subtext:
+        target_yr = str(m.get('target_date', ''))[:4] or '2026'
+        rem_m = m.get('remaining_months', 2)
+        month_subtext = f"Even split across {rem_m} remaining months in {target_yr}"
+
     h.append(
         f"<td style='padding:12px; border:1px solid #dee2e6; width:33.3%; vertical-align:top;'>"
         f"<div style='font-weight:bold; color:#00126b; margin-bottom:4px;'>📅 {m.get('month_name', 'Month')} Cap Allocation</div>"
         f"<div>Month Actuals: <strong>{m['mtd_u35_tons']:,.2f} Tons</strong></div>"
         f"<div>Safe Allowance: <strong>{m.get('month_safe_target', m['monthly_budget']):,.2f} Tons</strong></div>"
         f"<div style='margin-top:4px;'>Utilized: <strong>{m.get('month_pct', m['mtd_pct'])}%</strong> | Rem: <strong style='color:#198754;'>{m.get('month_remaining', m['mtd_remaining']):,.2f} T</strong></div>"
-        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Even split across {m.get('remaining_months', 2)} remaining months in {m.get('target_date', '')[:4]}</div>"
+        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>{month_subtext}</div>"
         "</td>"
     )
     h.append(

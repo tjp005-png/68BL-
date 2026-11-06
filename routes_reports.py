@@ -1120,6 +1120,39 @@ def api_cap_config():
             inc_val = 1.0 if str(inc_sat).lower() in ('1', 'true', 'yes') else 0.0
             conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('include_saturdays', ?, 'Whether 6-day Mon-Sat workweek is active (1) or 5-day Mon-Fri (0)')", (inc_val,))
 
+        # Month Cap Allocation & Buffer Space Handling
+        try:
+            dt_obj = datetime.strptime(target_date, "%Y-%m-%d")
+        except Exception:
+            dt_obj = date.today()
+        month_alloc_key = f"month_alloc_{dt_obj.year}_{dt_obj.month:02d}"
+
+        reset_alloc = data.get('reset_month_alloc')
+        if reset_alloc:
+            conn.execute("DELETE FROM tonnage_q4_config WHERE config_key = ?", (month_alloc_key,))
+            if data.get('reset_buffer', True):
+                conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('buffer_space_tons', 0.0, 'Contingency Buffer Space Tons')")
+        else:
+            if 'month_alloc_target' in data:
+                raw_alloc = data.get('month_alloc_target')
+                if raw_alloc is not None and str(raw_alloc).strip() != '':
+                    try:
+                        val_alloc = max(0.0, float(raw_alloc))
+                        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES (?, ?, 'Custom Month Cap Allocation Target')", (month_alloc_key, val_alloc))
+                    except (ValueError, TypeError):
+                        pass
+                else:
+                    conn.execute("DELETE FROM tonnage_q4_config WHERE config_key = ?", (month_alloc_key,))
+
+            if 'buffer_space_tons' in data:
+                raw_buf = data.get('buffer_space_tons')
+                if raw_buf is not None and str(raw_buf).strip() != '':
+                    try:
+                        val_buf = max(0.0, float(raw_buf))
+                        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('buffer_space_tons', ?, 'Contingency Buffer Space Tons')", (val_buf,))
+                    except (ValueError, TypeError):
+                        pass
+
         conn.commit()
 
         # Recompute metrics

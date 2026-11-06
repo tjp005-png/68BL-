@@ -322,6 +322,56 @@ class TestReportsAndEodDigest(unittest.TestCase):
             'include_saturdays': 0
         })
 
+    def test_cap_allocation_and_buffer_space(self):
+        # 1. Baseline: Auto Even Split
+        res = self.client.get('/api/reports/live_metrics?date=2026-11-04')
+        self.assertEqual(res.status_code, 200)
+        base_m = res.get_json()['metrics']
+        base_target = base_m['month_safe_target']
+        base_cap_start = base_m['cap_at_start_of_month']
+        self.assertFalse(base_m['is_custom_alloc'])
+        self.assertEqual(base_m['buffer_space_tons'], 0.0)
+
+        # 2. Configure Contingency Buffer Space = 2,000 Tons
+        res = self.client.post('/api/reports/cap_config', json={
+            'date': '2026-11-04',
+            'buffer_space_tons': 2000.0
+        })
+        self.assertEqual(res.status_code, 200)
+        buf_m = res.get_json()['metrics']
+        self.assertFalse(buf_m['is_custom_alloc'])
+        self.assertEqual(buf_m['buffer_space_tons'], 2000.0)
+        # Target should be (cap_at_start - 2000) / 2
+        expected_target = round((base_cap_start - 2000.0) / 2, 2)
+        self.assertEqual(buf_m['month_safe_target'], expected_target)
+        self.assertIn("2,000t buffer reserved", buf_m['month_alloc_subtext'])
+        # Daily safe pace should be strictly lower than baseline due to reserved buffer
+        self.assertLess(buf_m['daily_safe_pace'], base_m['daily_safe_pace'])
+
+        # 3. Configure Custom Month Target = 14,500 Tons
+        res = self.client.post('/api/reports/cap_config', json={
+            'date': '2026-11-04',
+            'month_alloc_target': 14500.0
+        })
+        self.assertEqual(res.status_code, 200)
+        custom_m = res.get_json()['metrics']
+        self.assertTrue(custom_m['is_custom_alloc'])
+        self.assertEqual(custom_m['month_safe_target'], 14500.0)
+        self.assertEqual(custom_m['custom_month_target'], 14500.0)
+        self.assertIn("Custom target", custom_m['month_alloc_subtext'])
+
+        # 4. Reset to Auto Even Split
+        res = self.client.post('/api/reports/cap_config', json={
+            'date': '2026-11-04',
+            'reset_month_alloc': True
+        })
+        self.assertEqual(res.status_code, 200)
+        reset_m = res.get_json()['metrics']
+        self.assertFalse(reset_m['is_custom_alloc'])
+        self.assertEqual(reset_m['buffer_space_tons'], 0.0)
+        self.assertEqual(reset_m['month_safe_target'], base_target)
+        self.assertEqual(reset_m['daily_safe_pace'], base_m['daily_safe_pace'])
+
     def test_rolling_date_math(self):
         from database import get_db_connection
         from email_utils import compute_daily_eod_metrics

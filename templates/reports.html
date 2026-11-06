@@ -556,12 +556,20 @@
                     <div class="col-xl-3 col-md-6 instrument-panel">
                         <div>
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span id="kpiMonthAllocHeader" class="instrument-label">{{ eod_metrics.month_name }} Cap Allocation</span>
-                                <span id="kpiMonthAllocBadge" class="badge {% if eod_metrics.month_pct > 100 %}bg-danger-subtle text-danger border border-danger-subtle{% else %}bg-light text-secondary border{% endif %} fw-bold mono-num" style="font-size: 0.68rem;">{{ eod_metrics.month_pct }}%</span>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span id="kpiMonthAllocHeader" class="instrument-label">{{ eod_metrics.month_name }} Cap Allocation</span>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 fw-semibold d-inline-flex align-items-center" onclick="openMonthAllocModal()" title="Edit Monthly Allocation & Buffer Space" style="font-size: 0.65rem; border-color: #CBD5E1; line-height: 1.2;">
+                                        ✏️ Edit
+                                    </button>
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span id="kpiMonthBufferBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle {% if not eod_metrics.is_custom_alloc and eod_metrics.buffer_space_tons <= 0 %}d-none{% endif %}" style="font-size: 0.64rem;">{% if eod_metrics.is_custom_alloc %}CUSTOM{% else %}BUFFER: {{ "%.0f"|format(eod_metrics.buffer_space_tons) }}t{% endif %}</span>
+                                    <span id="kpiMonthAllocBadge" class="badge {% if eod_metrics.month_pct > 100 %}bg-danger-subtle text-danger border border-danger-subtle{% else %}bg-light text-secondary border{% endif %} fw-bold mono-num" style="font-size: 0.68rem;">{{ eod_metrics.month_pct }}%</span>
+                                </div>
                             </div>
                             <div class="fs-5 fw-bold text-dark my-1 mono-num">
                                 <span id="kpiMonthActuals">{{ "%.2f"|format(eod_metrics.mtd_u35_tons) }}</span>
-                                <span class="fs-6 fw-normal text-muted">/ <span id="kpiMonthTarget">{{ "%.2f"|format(eod_metrics.month_safe_target) }}</span> t</span>
+                                <span class="fs-6 fw-normal text-muted">/ <span id="kpiMonthTarget" style="cursor: pointer; border-bottom: 1px dashed #94A3B8;" onclick="openMonthAllocModal()" title="Click to edit cap allocation & buffer space">{{ "%.2f"|format(eod_metrics.month_safe_target) }}</span> t</span>
                             </div>
                             <div class="progress my-2" style="height: 4px; background-color: #E2E8F0;">
                                 <div id="kpiMonthProgressBar" class="progress-bar" role="progressbar" style="width: {{ [eod_metrics.month_pct, 100]|min }}%; background-color: {% if eod_metrics.month_pct > 100 %}#DC2626{% else %}#334155{% endif %};"></div>
@@ -572,7 +580,7 @@
                                 <span>Remaining Allowance</span>
                                 <b id="kpiMonthRemaining" class="mono-num {% if eod_metrics.month_remaining < 0 %}text-danger{% else %}text-dark{% endif %}">{{ "%.2f"|format(eod_metrics.month_remaining) }} Tons</b>
                             </div>
-                            <div id="kpiMonthSubtext" class="text-muted mt-1" style="font-size: 0.7rem;">Even split across {{ eod_metrics.remaining_months }} remaining months in {{ eod_metrics.target_date[:4] }}</div>
+                            <div id="kpiMonthSubtext" class="text-muted mt-1" style="font-size: 0.7rem;">{{ eod_metrics.month_alloc_subtext|default("Even split across " ~ eod_metrics.remaining_months ~ " remaining months in " ~ eod_metrics.target_date[:4]) }}</div>
                         </div>
                     </div>
 
@@ -1490,12 +1498,22 @@
                     }
 
                     // Panel 1: Month Cap Allocation
+                    currentEodMetrics = m;
                     const elMonthHdr = document.getElementById('kpiMonthAllocHeader');
                     if (elMonthHdr) elMonthHdr.textContent = `${m.month_name} Cap Allocation`;
                     const elMonthBdg = document.getElementById('kpiMonthAllocBadge');
                     if (elMonthBdg) {
                         elMonthBdg.className = `badge ${m.month_pct > 100 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-light text-secondary border'} fw-bold mono-num`;
                         elMonthBdg.textContent = `${m.month_pct}%`;
+                    }
+                    const elBufferBdg = document.getElementById('kpiMonthBufferBadge');
+                    if (elBufferBdg) {
+                        if (m.is_custom_alloc || (m.buffer_space_tons && m.buffer_space_tons > 0)) {
+                            elBufferBdg.classList.remove('d-none');
+                            elBufferBdg.textContent = m.is_custom_alloc ? 'CUSTOM' : `BUFFER: ${m.buffer_space_tons.toFixed(0)}t`;
+                        } else {
+                            elBufferBdg.classList.add('d-none');
+                        }
                     }
                     const elMonthAct = document.getElementById('kpiMonthActuals');
                     if (elMonthAct) elMonthAct.textContent = m.mtd_u35_tons.toFixed(2);
@@ -1512,7 +1530,7 @@
                         elMonthRem.textContent = `${m.month_remaining.toFixed(2)} Tons`;
                     }
                     const elMonthSub = document.getElementById('kpiMonthSubtext');
-                    if (elMonthSub) elMonthSub.textContent = `Even split across ${m.remaining_months} remaining months in ${targetDate.substring(0, 4)}`;
+                    if (elMonthSub) elMonthSub.textContent = m.month_alloc_subtext || `Even split across ${m.remaining_months} remaining months in ${targetDate.substring(0, 4)}`;
 
                     // Panel 2: Safe Pace
                     const elSafePace = document.getElementById('kpiDailySafePace');
@@ -1615,15 +1633,191 @@
             .catch(err => console.error("Error setting workweek mode:", err));
         }
 
+        let currentEodMetrics = null;
+
+        function openMonthAllocModal() {
+            fetch(`/api/reports/live_metrics?date={{ selected_date }}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success && data.metrics) {
+                        currentEodMetrics = data.metrics;
+                        const m = data.metrics;
+                        const titleEl = document.getElementById('monthAllocModalTitle');
+                        if (titleEl) titleEl.textContent = `${m.month_name} Cap Allocation & Buffer Space`;
+
+                        const baseCapEl = document.getElementById('allocBaseCapStart');
+                        if (baseCapEl) baseCapEl.textContent = `${(m.cap_at_start_of_month || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
+
+                        const autoTgtEl = document.getElementById('allocAutoTarget');
+                        if (autoTgtEl) autoTgtEl.textContent = `${(m.auto_month_target || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
+
+                        const mtdEl = document.getElementById('allocMtdReceived');
+                        if (mtdEl) mtdEl.textContent = `${(m.mtd_u35_tons || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
+
+                        const tgtInput = document.getElementById('cfgMonthAllocTarget');
+                        if (tgtInput) {
+                            tgtInput.value = m.is_custom_alloc ? m.month_safe_target : '';
+                            tgtInput.placeholder = `${(m.auto_month_target || 0).toFixed(2)} (Auto Even Split)`;
+                        }
+
+                        const bufInput = document.getElementById('cfgBufferSpace');
+                        if (bufInput) {
+                            bufInput.value = (m.buffer_space_tons && m.buffer_space_tons > 0) ? m.buffer_space_tons : '';
+                        }
+
+                        updateMonthAllocPreview();
+                    }
+                    const modal = new bootstrap.Modal(document.getElementById('monthAllocModal'));
+                    modal.show();
+                })
+                .catch(err => {
+                    console.error("Error opening month alloc modal:", err);
+                    const modal = new bootstrap.Modal(document.getElementById('monthAllocModal'));
+                    modal.show();
+                });
+        }
+
+        function updateMonthAllocPreview() {
+            if (!currentEodMetrics) return;
+            const m = currentEodMetrics;
+            const customTgt = parseFloat(document.getElementById('cfgMonthAllocTarget').value);
+            const bufSpace = Math.max(0, parseFloat(document.getElementById('cfgBufferSpace').value) || 0);
+
+            let effectiveTarget = 0.0;
+            let futureReserve = 0.0;
+
+            const baseCap = m.cap_at_start_of_month || 0;
+            const remMonths = m.remaining_months || 1;
+
+            if (!isNaN(customTgt) && customTgt > 0) {
+                effectiveTarget = customTgt;
+                futureReserve = Math.max(0, baseCap - customTgt);
+            } else if (bufSpace > 0) {
+                const pool = Math.max(0, baseCap - bufSpace);
+                effectiveTarget = Math.round((pool / remMonths) * 100) / 100;
+                futureReserve = bufSpace;
+            } else {
+                effectiveTarget = m.auto_month_target || 0;
+                futureReserve = 0;
+            }
+
+            const remainingAllowance = effectiveTarget - (m.mtd_u35_tons || 0);
+
+            const simTgtEl = document.getElementById('simEffectiveTarget');
+            if (simTgtEl) simTgtEl.textContent = `${effectiveTarget.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
+
+            const simRemEl = document.getElementById('simRemainingAllowance');
+            if (simRemEl) {
+                simRemEl.className = `mono-num ${remainingAllowance < 0 ? 'text-danger' : 'text-success'}`;
+                simRemEl.textContent = `${remainingAllowance.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
+            }
+
+            const simFutEl = document.getElementById('simFutureReserve');
+            if (simFutEl) {
+                simFutEl.textContent = `${futureReserve.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
+            }
+        }
+
+        function saveMonthAllocConfig() {
+            const tgtInput = document.getElementById('cfgMonthAllocTarget').value.trim();
+            const bufInput = document.getElementById('cfgBufferSpace').value.trim();
+            const btn = document.getElementById('btnSaveMonthAlloc');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+            }
+
+            const payload = {
+                date: '{{ selected_date }}',
+                month_alloc_target: tgtInput === '' ? '' : parseFloat(tgtInput),
+                buffer_space_tons: bufInput === '' ? 0.0 : parseFloat(bufInput)
+            };
+
+            fetch('/api/reports/cap_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Save Allocation';
+                }
+                if (data.success) {
+                    const modalEl = document.getElementById('monthAllocModal');
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                    refreshLiveMetrics('{{ selected_date }}');
+                } else {
+                    alert('Error saving allocation: ' + (data.message || 'Unknown error'));
+                }
+            })
+            .catch(err => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Save Allocation';
+                }
+                alert('Network error saving allocation: ' + err);
+            });
+        }
+
+        function resetMonthAllocToAuto() {
+            if (!confirm("Reset cap allocation for this month back to the default mathematical split and clear reserve buffer?")) {
+                return;
+            }
+
+            const btn = document.getElementById('btnSaveMonthAlloc');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Resetting...';
+            }
+
+            fetch('/api/reports/cap_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    date: '{{ selected_date }}',
+                    reset_month_alloc: true,
+                    reset_buffer: true
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Save Allocation';
+                }
+                if (data.success) {
+                    const modalEl = document.getElementById('monthAllocModal');
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                    refreshLiveMetrics('{{ selected_date }}');
+                } else {
+                    alert('Error resetting allocation: ' + (data.message || 'Unknown error'));
+                }
+            })
+            .catch(err => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Save Allocation';
+                }
+                alert('Network error resetting allocation: ' + err);
+            });
+        }
+
         function openCapConfigModal() {
             fetch(`/api/reports/live_metrics?date={{ selected_date }}`)
                 .then(r => r.json())
                 .then(data => {
                     if (data.success && data.metrics) {
                         const m = data.metrics;
+                        currentEodMetrics = m;
                         document.getElementById('cfgAnnualCap').value = m.annual_cap;
                         document.getElementById('cfgQ1Q3Actual').value = m.q1_q3_actual;
                         document.getElementById('cfgIncludeSaturdays').value = m.include_saturdays ? "1" : "0";
+                        const bufEl = document.getElementById('cfgBufferSpaceGeneral');
+                        if (bufEl) bufEl.value = (m.buffer_space_tons && m.buffer_space_tons > 0) ? m.buffer_space_tons : '';
                         updateCapModalPreview();
                     }
                     const modal = new bootstrap.Modal(document.getElementById('capConfigModal'));
@@ -1647,6 +1841,9 @@
             const annual = parseFloat(document.getElementById('cfgAnnualCap').value);
             const q1q3 = parseFloat(document.getElementById('cfgQ1Q3Actual').value);
             const incSat = parseInt(document.getElementById('cfgIncludeSaturdays').value, 10);
+            const bufEl = document.getElementById('cfgBufferSpaceGeneral');
+            const bufGeneral = bufEl ? (parseFloat(bufEl.value) || 0.0) : 0.0;
+
             const saveBtn = document.getElementById('btnSaveCapConfig');
             if (saveBtn) {
                 saveBtn.disabled = true;
@@ -1660,7 +1857,8 @@
                     date: '{{ selected_date }}',
                     annual_cap: annual,
                     q1_q3_actual: q1q3,
-                    include_saturdays: incSat
+                    include_saturdays: incSat,
+                    buffer_space_tons: bufGeneral
                 })
             })
             .then(r => r.json())
@@ -2681,11 +2879,105 @@
                             </select>
                             <small class="text-muted">Determines remaining operating days used for Daily Safe Pace calculation</small>
                         </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase mb-1">Contingency Buffer Space (Unit 35 Tons)</label>
+                            <div class="input-group">
+                                <input type="number" step="0.01" id="cfgBufferSpaceGeneral" class="form-control fw-bold border-secondary" placeholder="0.00" oninput="updateCapModalPreview()">
+                                <span class="input-group-text bg-white border-secondary text-muted">Tons</span>
+                            </div>
+                            <small class="text-muted">Safety margin tonnage held back from permit cap burn</small>
+                        </div>
                     </form>
                 </div>
                 <div class="modal-footer bg-white border-top py-2">
                     <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" id="btnSaveCapConfig" class="btn btn-primary fw-bold px-4" onclick="saveCapConfig()">Save Changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 📅 EDIT MONTH CAP ALLOCATION & BUFFER SPACE MODAL -->
+    <div class="modal fade d-print-none" id="monthAllocModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-md modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header text-white" style="background-color: #0F172A; border-bottom: 2px solid #E11D48;">
+                    <div>
+                        <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
+                            <span>📅</span> <span id="monthAllocModalTitle">Monthly Cap Allocation & Buffer Space</span>
+                        </h5>
+                        <small class="text-white-50">Custom monthly limit & safety buffer space allocation</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 bg-light">
+                    <!-- Baseline Info Pill -->
+                    <div class="p-3 bg-white rounded border mb-3">
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                            <span class="text-muted fw-semibold">Available Cap at Month Start:</span>
+                            <span id="allocBaseCapStart" class="mono-num fw-bold text-dark">-- Tons</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                            <span class="text-muted fw-semibold">Auto Even Split Target:</span>
+                            <span id="allocAutoTarget" class="mono-num fw-bold text-primary">-- Tons</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small">
+                            <span class="text-muted fw-semibold">Month-to-Date Received (MTD):</span>
+                            <span id="allocMtdReceived" class="mono-num fw-bold text-secondary">-- Tons</span>
+                        </div>
+                    </div>
+
+                    <form id="monthAllocForm" onsubmit="event.preventDefault(); saveMonthAllocConfig();">
+                        <!-- Option 1: Custom Monthly Cap Target -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase mb-1">
+                                Custom Month Allocation Target (Unit 35 Tons)
+                            </label>
+                            <div class="input-group">
+                                <input type="number" step="0.01" id="cfgMonthAllocTarget" class="form-control fw-bold border-secondary" placeholder="Leave empty for auto split" oninput="updateMonthAllocPreview()">
+                                <span class="input-group-text bg-white border-secondary text-muted">Tons</span>
+                            </div>
+                            <small class="text-muted">Directly overrides the safe allocation limit for this month. Leave blank to use mathematical even split.</small>
+                        </div>
+
+                        <!-- Option 2: Contingency Buffer Space -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase mb-1">
+                                Reserve Buffer Space (Tons Held in Reserve)
+                            </label>
+                            <div class="input-group">
+                                <input type="number" step="0.01" id="cfgBufferSpace" class="form-control fw-bold border-secondary" placeholder="0.00" oninput="updateMonthAllocPreview()">
+                                <span class="input-group-text bg-white border-secondary text-muted">Tons</span>
+                            </div>
+                            <small class="text-muted">Contingency buffer withheld from permit burn. Protects safety headroom in both monthly and daily safe pace.</small>
+                        </div>
+
+                        <!-- Live Impact Simulation Card -->
+                        <div class="p-3 rounded border" style="background-color: #F8FAFC; border-color: #E2E8F0;">
+                            <div class="small fw-bold text-uppercase text-secondary mb-2" style="font-size: 0.7rem; letter-spacing: 0.05em;">Live Impact Simulation</div>
+                            <div class="d-flex justify-content-between align-items-center small mb-1">
+                                <span class="text-muted">Effective Month Target:</span>
+                                <strong id="simEffectiveTarget" class="mono-num text-dark fs-6">-- Tons</strong>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center small mb-1">
+                                <span class="text-muted">Remaining Month Allowance:</span>
+                                <strong id="simRemainingAllowance" class="mono-num text-success">-- Tons</strong>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center small">
+                                <span class="text-muted">Reserve for Future Months / Buffer:</span>
+                                <span id="simFutureReserve" class="mono-num fw-semibold text-secondary">-- Tons</span>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer bg-white border-top py-2 d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" onclick="resetMonthAllocToAuto()">
+                        ↺ Reset to Auto Even Split
+                    </button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" id="btnSaveMonthAlloc" class="btn btn-crimson btn-sm fw-bold px-3" onclick="saveMonthAllocConfig()">Save Allocation</button>
+                    </div>
                 </div>
             </div>
         </div>
