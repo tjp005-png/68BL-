@@ -92,7 +92,7 @@ class TestYellowEntryDesign(unittest.TestCase):
         self.assertIn('Workstation Prefix:', html)
 
     def test_03_refined_add_yellow_entry_form(self):
-        """Verifies modernized form styling, clean sections, .btn-crimson, and scale calculations."""
+        """Verifies modernized form styling, basic entry fields matching live server, .btn-crimson, and scale calculations."""
         res = self.client.get(f'/yellow_entry?date={self.TEST_DATE}')
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
@@ -103,24 +103,20 @@ class TestYellowEntryDesign(unittest.TestCase):
         self.assertIn('btn-crimson', html)
         self.assertNotIn('border-top: 4px solid #ffc107', html) # Old harsh yellow border gone
 
-        # Fields & Validations
+        # Basic Entry Fields & Validations matching live server
+        self.assertIn('name="ticket_number"', html)
         self.assertIn('id="ticketNumberInput"', html)
         self.assertIn('id="ticketPrefixBadge"', html)
-        self.assertIn('id="profile-search"', html)
-        self.assertIn('id="generator_name"', html)
-        self.assertIn('id="cell_location"', html)
-        self.assertIn('id="grid_location"', html)
-        self.assertIn('id="gross_weight"', html)
-        self.assertIn('id="exit_weight"', html)
-        self.assertIn('id="net_weight"', html)
+        self.assertIn('name="manifest_number"', html)
+        self.assertIn('name="weight"', html)
+        self.assertIn('name="weight_unit"', html)
         self.assertIn('id="tonsBadge"', html)
-        self.assertIn('name="measured_ph"', html)
-        self.assertIn('name="measured_flashpoint"', html)
-        self.assertIn('name="measured_voc"', html)
+        self.assertIn('name="profile_number"', html)
+        self.assertIn('id="profile-search"', html)
         self.assertIn('name="specific_gravity"', html)
-        self.assertIn('name="measured_sulfides"', html)
-        self.assertIn('name="measured_cyanide"', html)
-        self.assertIn('name="measured_free_liquids"', html)
+        self.assertIn('name="cell_location"', html)
+        self.assertIn('name="grid_location"', html)
+        self.assertIn('name="voc_percentage"', html)
 
     def test_04_industrial_log_table_and_filtering(self):
         """Verifies dark slate industrial table headers, search and unit filters, Shift+Click selection, and summary footer."""

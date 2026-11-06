@@ -478,164 +478,100 @@
                             </button>
                         </div>
                         <div class="card-body p-3">
+                            {% if error_msg %}
+                                <div class="alert alert-danger py-2 px-3 small mb-3 shadow-sm fw-bold border-2 border-danger">
+                                    ⚠️ {{ error_msg }}
+                                </div>
+                            {% endif %}
                             <form action="/submit_yellow_entry" method="POST" id="yellowEntryForm">
                                 <input type="hidden" name="sort_mode" value="{{ sort_mode }}">
                                 
-                                <!-- Section 1: Ticket & Date -->
-                                <div class="row g-2 mb-2">
-                                    <div class="col-6">
-                                        <label class="form-label text-muted small fw-bold mb-1">DATE RECEIVED</label>
-                                        <input type="date" name="date_received" value="{{ selected_date }}" class="form-control form-control-sm border-secondary mono-num" required>
-                                    </div>
-                                    <div class="col-6">
-                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <label class="form-label text-muted small fw-bold mb-0">WEIGHT TICKET #</label>
-                                            <span id="ticketPrefixBadge" class="badge bg-secondary cursor-pointer text-white fw-normal mono-num" style="font-size: 0.65rem;" title="Workstation 3-digit prefix. Click to configure.">
-                                                Pref: {{ default_ticket_prefix }} ⚙️
-                                            </span>
-                                        </div>
-                                        <div class="position-relative">
-                                            <input type="text" id="ticketNumberInput" name="truck_id" class="form-control form-control-sm border-secondary fw-bold mono-num pe-4" placeholder="{{ default_ticket_prefix }}..." autocomplete="off" required>
-                                            <button type="button" id="clearTicketBtn" class="btn btn-sm btn-link text-muted position-absolute top-50 end-0 translate-middle-y me-1 p-0 text-decoration-none" style="display: none; font-size: 0.85rem;" title="Clear input">&times;</button>
-                                        </div>
-                                        <div id="ticketDuplicateAlert" class="text-danger small mt-1 fw-bold" style="display: none; font-size: 0.72rem;">
-                                            ⚠️ Ticket already exists on this date!
-                                        </div>
-                                        <div id="ticketNextSuggestion" class="text-muted small mt-1 mono-num" style="font-size: 0.7rem;"></div>
-                                    </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-dark small fw-bold mb-1">DATE RECEIVED <span class="text-danger">*</span></label>
+                                    <input type="date" class="form-control border-secondary fw-bold mono-num" name="date_received" value="{{ selected_date }}" required>
                                 </div>
 
-                                <!-- Section 2: Profile & Generator -->
-                                <div class="mb-2">
+                                <div class="mb-3">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <label class="form-label text-muted small fw-bold mb-0">PROFILE #</label>
-                                        <span id="profile_info_badge" class="badge bg-light text-secondary border fw-normal" style="font-size: 0.7rem;"></span>
+                                        <label class="form-label text-dark small fw-bold mb-0">WEIGHT TICKET # <span class="text-danger">*</span></label>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <span id="ticketPrefixBadge" class="badge bg-light text-secondary border border-secondary py-1 px-2 mono-num" style="font-size: 0.72rem; cursor: pointer;" title="Active 3-digit prefix (Click to edit or change)">
+                                                🔒 Prefix: <b id="prefixDisplay">{{ default_ticket_prefix or '543' }}</b> <span class="text-primary text-decoration-underline ms-1">Edit</span>
+                                            </span>
+                                            <button type="button" id="nextTicketPill" class="btn btn-xs btn-outline-warning text-dark fw-bold py-0 px-2 d-none mono-num" style="font-size: 0.72rem;" title="Fill next sequential ticket (+1)">
+                                                ⚡ Next: <span id="nextTicketNum"></span>
+                                            </button>
+                                        </div>
                                     </div>
-                                    <select id="profile-search" name="profile_number" class="form-select form-select-sm" required></select>
-                                </div>
-
-                                <div class="mb-2">
-                                    <label class="form-label text-muted small fw-bold mb-1">GENERATOR</label>
-                                    <input type="text" id="generator_name" name="generator_name" class="form-control form-control-sm border-secondary bg-light" readonly placeholder="Auto-populated from Profile">
-                                </div>
-
-                                <!-- Section 3: Manifest & Load # -->
-                                <div class="row g-2 mb-2">
-                                    <div class="col-6">
-                                        <label class="form-label text-muted small fw-bold mb-1">MANIFEST #</label>
-                                        <input type="text" name="manifest_number" class="form-control form-control-sm border-secondary text-uppercase mono-num" placeholder="e.g. 012345678JJK" required>
+                                    <div class="input-group">
+                                        <input type="text" class="form-control border-secondary text-uppercase fw-bold font-monospace fs-5" name="ticket_number" id="ticketNumberInput" placeholder="e.g. 543521" required autofocus autocomplete="off">
+                                        <button class="btn btn-outline-secondary" type="button" id="clearTicketBtn" title="Clear ticket input" style="display: none;">✕</button>
                                     </div>
-                                    <div class="col-6">
-                                        <label class="form-label text-muted small fw-bold mb-1">LOAD / LINE #</label>
-                                        <input type="text" name="load_number" class="form-control form-control-sm border-secondary text-uppercase mono-num" placeholder="e.g. 1">
+                                    <div id="ticketDuplicateWarning" class="alert alert-danger py-1 px-2 small mt-1 mb-0 fw-bold d-none shadow-sm border-2 border-danger">
+                                        ⚠️ <span id="duplicateWarningText">Ticket already entered today!</span>
                                     </div>
                                 </div>
 
-                                <!-- Section 4: Unit & Grid Location -->
-                                <div class="row g-2 mb-2">
+                                <div class="mb-3">
+                                    <label class="form-label text-dark small fw-bold mb-1">MANIFEST # <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control border-secondary text-uppercase fw-bold mono-num" name="manifest_number" placeholder="e.g. 012345678JKM" required>
+                                </div>
+
+                                <div class="row mb-3">
+                                    <div class="col-8">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <label class="form-label text-dark small fw-bold mb-0">NET WEIGHT <span class="text-danger">*</span></label>
+                                            <span id="tonsBadge" class="badge bg-light text-dark border mono-num" style="font-size: 0.7rem;">0.00 t</span>
+                                        </div>
+                                        <input type="number" step="0.01" class="form-control border-secondary fw-bold mono-num" name="weight" id="netWeightInput" placeholder="e.g. 45000" required>
+                                    </div>
+                                    <div class="col-4">
+                                        <label class="form-label text-dark small fw-bold mb-1">UNIT</label>
+                                        <select class="form-select border-secondary fw-bold" name="weight_unit" id="weightUnitSelect">
+                                            <option value="LBS" selected>LBS</option>
+                                            <option value="TONS">TONS</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label text-dark small fw-bold mb-1">PROFILE # <span class="text-danger">*</span></label>
+                                    <select id="profile-search" name="profile_number" placeholder="Search or type Profile..." required></select>
+                                </div>
+
+                                <div id="profile_info_badge" class="alert alert-warning py-2 px-3 small mb-3 d-none shadow-sm text-uppercase">
+                                    <!-- Profile info dynamically populated here -->
+                                </div>
+
+                                <div id="sg_container" class="mb-3 d-none p-3 border rounded border-danger bg-light">
+                                    <label class="form-label text-danger small fw-bold mb-1">SPECIFIC GRAVITY (SG) <span class="text-danger">*</span></label>
+                                    <input type="number" step="0.001" class="form-control border-danger fw-bold mono-num" name="specific_gravity" id="specific_gravity" placeholder="e.g. 1.05">
+                                    <small class="text-danger fw-bold d-block mt-1">⚠️ Required for Bulk Liquid (CBPS / CNOS) profiles</small>
+                                </div>
+                                
+                                <div class="row mb-3">
                                     <div class="col-6">
-                                        <label class="form-label text-muted small fw-bold mb-1">DESTINATION UNIT</label>
-                                        <input type="text" id="cell_location" name="cell_location" class="form-control form-control-sm border-secondary text-uppercase mono-num" placeholder="e.g. U35, STU, U31" required>
+                                        <label class="form-label text-dark small fw-bold mb-1">UNIT</label>
+                                        <input type="text" class="form-control border-secondary text-uppercase fw-bold mono-num" name="cell_location" id="cell_location" placeholder="e.g. 31 or STU">
                                     </div>
                                     <div class="col-6">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <label class="form-label text-muted small fw-bold mb-0">CELL / GRID / BAY</label>
+                                            <label class="form-label text-dark small fw-bold mb-0">GRID / BAY</label>
                                             {% if default_grid %}
                                                 <span class="text-muted mono-num" style="font-size: 0.65rem;" title="Last entered grid">Last: {{ default_grid }}</span>
                                             {% endif %}
                                         </div>
-                                        <input type="text" id="grid_location" name="grid_location" class="form-control form-control-sm border-secondary text-uppercase mono-num" placeholder="e.g. G-12, BAY 4" value="{{ default_grid or '' }}">
+                                        <input type="text" class="form-control border-secondary text-uppercase fw-bold mono-num" name="grid_location" id="grid_location" value="{{ default_grid or '' }}" placeholder="e.g. A-4 or Bay 1">
                                     </div>
                                 </div>
 
-                                <!-- Section 5: Weights -->
-                                <div class="p-2 mb-2 rounded bg-light border">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.72rem;">Scale Weights (lbs)</span>
-                                        <span id="tonsBadge" class="badge bg-white text-dark border mono-num fw-bold" style="font-size: 0.75rem;">0.00 t</span>
-                                    </div>
-                                    <div class="row g-2">
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">GROSS</label>
-                                            <input type="number" step="any" id="gross_weight" name="gross_weight" class="form-control form-control-sm border-secondary text-end mono-num" placeholder="0">
-                                        </div>
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">TARE / EXIT</label>
-                                            <input type="number" step="any" id="exit_weight" name="exit_weight" class="form-control form-control-sm border-secondary text-end mono-num" placeholder="0">
-                                        </div>
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">NET (LBS)</label>
-                                            <input type="number" step="any" id="net_weight" name="net_weight" class="form-control form-control-sm border-secondary text-end mono-num fw-bold" placeholder="0" required>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Section 6: Laboratory Bench Sheet Results -->
-                                <div class="p-2 mb-3 rounded bg-light border">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="small fw-bold text-muted text-uppercase" style="font-size: 0.72rem;">Laboratory Bench Sheet Readings</span>
-                                        <span class="text-muted" style="font-size: 0.68rem;">QC Specs</span>
-                                    </div>
-                                    <div class="row g-2 mb-1">
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">MEASURED pH</label>
-                                            <input type="number" step="any" name="measured_ph" class="form-control form-control-sm border-secondary mono-num" placeholder="e.g. 7.5">
-                                        </div>
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">FLASH POINT (&deg;F)</label>
-                                            <input type="text" name="measured_flashpoint" class="form-control form-control-sm border-secondary mono-num" placeholder=">140">
-                                        </div>
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">VOC (PPM)</label>
-                                            <input type="number" step="any" name="measured_voc" class="form-control form-control-sm border-secondary mono-num" placeholder="0">
-                                        </div>
-                                    </div>
-                                    <div class="row g-2 mb-1">
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">SPECIFIC GRAVITY</label>
-                                            <input type="number" step="any" name="specific_gravity" class="form-control form-control-sm border-secondary mono-num" placeholder="1.0">
-                                        </div>
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">SULFIDES</label>
-                                            <select name="measured_sulfides" class="form-select form-select-sm border-secondary">
-                                                <option value="NEG">NEG</option>
-                                                <option value="POS">POS</option>
-                                                <option value="N/A">N/A</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-4">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">CYANIDE</label>
-                                            <select name="measured_cyanide" class="form-select form-select-sm border-secondary">
-                                                <option value="NEG">NEG</option>
-                                                <option value="POS">POS</option>
-                                                <option value="N/A">N/A</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="row g-2">
-                                        <div class="col-6">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">FREE LIQUIDS</label>
-                                            <select name="measured_free_liquids" class="form-select form-select-sm border-secondary">
-                                                <option value="PASS">PASS (None)</option>
-                                                <option value="FAIL">FAIL (Liquids)</option>
-                                                <option value="N/A">N/A</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-6">
-                                            <label class="form-label text-muted small mb-0" style="font-size: 0.68rem;">CONTAINER / MODE</label>
-                                            <input type="text" name="shipping_mode" class="form-control form-control-sm border-secondary text-uppercase" placeholder="e.g. End Dump, Rolloff">
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Section 7: Notes -->
                                 <div class="mb-3">
-                                    <label class="form-label text-muted small fw-bold mb-1">SPECIAL NOTES / INSTRUCTIONS</label>
-                                    <textarea name="notes" class="form-control form-control-sm border-secondary text-uppercase" rows="2" placeholder="Scale notes, offloading comments, bay directions..."></textarea>
+                                    <label class="form-label text-dark small fw-bold mb-1">VOC PPM <span class="text-muted fw-normal">(Optional)</span></label>
+                                    <input type="number" step="0.1" class="form-control border-secondary fw-bold mono-num" name="voc_percentage" id="voc_percentage" placeholder="Default: Master VOC">
                                 </div>
 
-                                <button type="submit" class="btn btn-crimson fw-bold w-100 py-2 shadow-sm d-flex align-items-center justify-content-center gap-2">
-                                    <span>💾</span> <span>Save Yellow Entry Ticket</span>
+                                <button type="submit" class="btn btn-crimson w-100 py-2 text-white fw-bold shadow-sm fs-6 mt-2">
+                                    💾 Save Yellow Entry Ticket
                                 </button>
                             </form>
                         </div>
@@ -861,63 +797,70 @@
     <!-- MODAL 1: EDIT YELLOW ENTRY MODAL           -->
     <!-- ========================================== -->
     <div class="modal fade" id="editYellowModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content border-0 shadow-lg">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
                 <form id="editYellowForm" method="POST">
+                    <input type="hidden" name="sort_mode" value="{{ sort_mode }}">
                     <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%);">
                         <div class="d-flex align-items-center gap-2">
                             <span class="fs-5">✏️</span>
-                            <h5 class="modal-title fw-bold mb-0" id="editModalTitle">Edit Ticket Details</h5>
+                            <h5 class="modal-title fw-bold mb-0" id="editModalTitle">Edit Yellow Entry Ticket</h5>
                         </div>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body p-4 bg-light">
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label class="form-label text-muted small fw-bold mb-1">WEIGHT TICKET #</label>
-                                <input type="text" id="edit_truck_id" name="truck_id" class="form-control form-control-sm border-secondary fw-bold mono-num" required>
+                        <div class="mb-3">
+                            <label class="form-label text-dark small fw-bold mb-1">DATE RECEIVED</label>
+                            <input type="date" class="form-control border-secondary fw-bold mono-num" name="date_received" id="edit_date_received" required>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <label class="form-label text-dark small fw-bold mb-1">TICKET # (LOAD #)</label>
+                                <input type="text" class="form-control border-secondary text-uppercase fw-bold font-monospace" name="ticket_number" id="edit_ticket_number" required>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label text-muted small fw-bold mb-1">MANIFEST #</label>
-                                <input type="text" id="edit_manifest_number" name="manifest_number" class="form-control form-control-sm border-secondary text-uppercase mono-num" required>
+                            <div class="col-6">
+                                <label class="form-label text-dark small fw-bold mb-1">MANIFEST #</label>
+                                <input type="text" class="form-control border-secondary text-uppercase fw-bold mono-num" name="manifest_number" id="edit_manifest_number" required>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label text-muted small fw-bold mb-1">PROFILE #</label>
-                                <input type="text" id="edit_profile_number" name="profile_number" class="form-control form-control-sm border-secondary mono-num" required>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <label class="form-label text-dark small fw-bold mb-1">PROFILE #</label>
+                                <input type="text" class="form-control border-secondary text-uppercase fw-bold font-monospace" name="profile_number" id="edit_profile_number" required>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label text-muted small fw-bold mb-1">DESTINATION UNIT</label>
-                                <input type="text" id="edit_cell_location" name="cell_location" class="form-control form-control-sm border-secondary text-uppercase mono-num" required>
+                            <div class="col-6">
+                                <label class="form-label text-dark small fw-bold mb-1">NET WEIGHT (LBS)</label>
+                                <input type="number" step="0.01" class="form-control border-secondary fw-bold text-end mono-num" name="weight" id="edit_weight" required>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label text-muted small fw-bold mb-1">CELL / GRID / BAY</label>
-                                <input type="text" id="edit_grid_location" name="grid_location" class="form-control form-control-sm border-secondary text-uppercase mono-num">
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <label class="form-label text-dark small fw-bold mb-1">UNIT</label>
+                                <input type="text" class="form-control border-secondary text-uppercase fw-bold mono-num" name="cell_location" id="edit_cell_location">
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label text-muted small fw-bold mb-1">NET WEIGHT (LBS)</label>
-                                <input type="number" step="any" id="edit_net_weight" name="net_weight" class="form-control form-control-sm border-secondary mono-num text-end fw-bold" required>
+                            <div class="col-6">
+                                <label class="form-label text-dark small fw-bold mb-1">GRID / BAY</label>
+                                <input type="text" class="form-control border-secondary text-uppercase fw-bold mono-num" name="grid_location" id="edit_grid_location">
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label text-muted small fw-bold mb-1">MEASURED pH</label>
-                                <input type="number" step="any" id="edit_measured_ph" name="measured_ph" class="form-control form-control-sm border-secondary mono-num">
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <label class="form-label text-dark small fw-bold mb-1">VOC PPM</label>
+                                <input type="number" step="0.1" class="form-control border-secondary fw-bold mono-num" name="voc_percentage" id="edit_voc_percentage">
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label text-muted small fw-bold mb-1">FLASH POINT (&deg;F)</label>
-                                <input type="text" id="edit_measured_flashpoint" name="measured_flashpoint" class="form-control form-control-sm border-secondary mono-num">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label text-muted small fw-bold mb-1">VOC (PPM)</label>
-                                <input type="number" step="any" id="edit_measured_voc" name="measured_voc" class="form-control form-control-sm border-secondary mono-num">
+                            <div class="col-6">
+                                <label class="form-label text-dark small fw-bold mb-1">SPECIFIC GRAVITY (SG)</label>
+                                <input type="number" step="0.001" class="form-control border-secondary fw-bold mono-num" name="specific_gravity" id="edit_specific_gravity">
                             </div>
                         </div>
                     </div>
                     <div class="modal-footer bg-white border-top py-2 d-flex justify-content-between">
-                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDeleteFromEditModal()">
-                            🗑️ Void Ticket
-                        </button>
+                        <div>
+                            <button type="button" class="btn btn-outline-danger fw-bold btn-sm" onclick="confirmDeleteFromEditModal()">🗑️ Void Ticket</button>
+                        </div>
                         <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn btn-sm btn-crimson fw-bold">Save Changes</button>
+                            <button type="button" class="btn btn-secondary fw-bold btn-sm" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-crimson fw-bold btn-sm text-white" id="btnSaveEditYellow">💾 Save Changes</button>
                         </div>
                     </div>
                 </form>
@@ -1195,96 +1138,139 @@
             }
         }
 
-        // --- 3. Workstation Prefix & Ticket Auto-Suggestion Logic ---
-        let activePrefix = localStorage.getItem('yellow_ticket_prefix') || '{{ default_ticket_prefix }}';
-        let duplicateCheckTimeout = null;
+        // --- 3. Workstation Prefix & Multi-User Duplicate Check Logic ---
+        const defaultServerPrefix = '{{ default_ticket_prefix or "543" }}';
+        let activePrefix = localStorage.getItem('yellow_ticket_prefix') || defaultServerPrefix;
+        let dupCheckTimer = null;
 
         function updatePrefixDisplay() {
-            const badge = document.getElementById('ticketPrefixBadge');
+            const displayEl = document.getElementById('prefixDisplay');
             const kpiTrigger = document.getElementById('kpiPrefixTrigger');
-            const text = activePrefix ? `Pref: ${activePrefix} ⚙️` : 'Pref: None ⚙️';
-            if (badge) badge.innerText = text;
-            if (kpiTrigger) kpiTrigger.innerText = activePrefix || 'None';
+            if (displayEl) displayEl.textContent = activePrefix || 'None';
+            if (kpiTrigger) kpiTrigger.textContent = activePrefix || 'None';
         }
 
         function initTicketNumberField() {
-            const input = document.getElementById('ticketNumberInput');
-            if (!input) return;
+            const ticketInput = document.getElementById('ticketNumberInput');
+            if (!ticketInput) return;
 
             updatePrefixDisplay();
 
-            if (activePrefix && (!input.value || input.value.trim() === '')) {
-                input.value = activePrefix;
-                input.setSelectionRange(activePrefix.length, activePrefix.length);
+            // Auto pre-fill active prefix if field is empty
+            if (!ticketInput.value.trim() && activePrefix) {
+                ticketInput.value = activePrefix;
+                setTimeout(() => {
+                    ticketInput.focus();
+                    if (ticketInput.setSelectionRange) {
+                        ticketInput.setSelectionRange(activePrefix.length, activePrefix.length);
+                    }
+                }, 50);
+            }
+
+            const clearBtn = document.getElementById('clearTicketBtn');
+            if (clearBtn) {
+                clearBtn.style.display = ticketInput.value ? 'block' : 'none';
             }
 
             updateNextTicketSuggestion();
         }
 
         function updateNextTicketSuggestion() {
-            const el = document.getElementById('ticketNextSuggestion');
-            if (!el) return;
+            const nextPill = document.getElementById('nextTicketPill');
+            const nextSpan = document.getElementById('nextTicketNum');
+            if (!nextPill || !nextSpan) return;
 
-            const rows = document.querySelectorAll('#yellowLogTable tbody tr.ticket-row');
-            if (!rows.length || !activePrefix) {
-                el.innerText = '';
-                return;
+            const tableBody = document.querySelector('#yellowLogTable tbody');
+            if (!tableBody) return;
+            const rows = Array.from(tableBody.querySelectorAll('tr'));
+            let latestNumericTicket = null;
+
+            for (const row of rows) {
+                if (row.classList.contains('table-secondary') || row.getAttribute('data-status') === 'VOID') continue;
+                const tid = (row.dataset.ticket || '').trim();
+                const match = tid.match(/\d+/);
+                if (match) {
+                    latestNumericTicket = parseInt(match[0], 10);
+                    break;
+                }
             }
 
-            let maxSuffix = -1;
-            rows.forEach(tr => {
-                const t = (tr.dataset.ticket || '').trim();
-                if (t.startsWith(activePrefix)) {
-                    const suffix = t.substring(activePrefix.length);
-                    const num = parseInt(suffix, 10);
-                    if (!isNaN(num) && num > maxSuffix) {
-                        maxSuffix = num;
+            if (latestNumericTicket && latestNumericTicket > 0) {
+                const nextNum = String(latestNumericTicket + 1);
+                nextSpan.textContent = nextNum;
+                nextPill.classList.remove('d-none');
+                nextPill.onclick = function() {
+                    const ticketInput = document.getElementById('ticketNumberInput');
+                    if (ticketInput) {
+                        ticketInput.value = nextNum;
+                        ticketInput.focus();
+                        validateTicketDuplicate(nextNum);
+                        const clearBtn = document.getElementById('clearTicketBtn');
+                        if (clearBtn) clearBtn.style.display = 'block';
                     }
-                }
-            });
-
-            if (maxSuffix >= 0) {
-                const nextSuffix = String(maxSuffix + 1).padStart(3, '0');
-                const nextTicket = activePrefix + nextSuffix;
-                el.innerHTML = `Suggested next: <span class="fw-bold text-primary cursor-pointer" onclick="document.getElementById('ticketNumberInput').value='${nextTicket}'; validateTicketDuplicate('${nextTicket}'); document.getElementById('ticketNumberInput').focus();" title="Click to fill">${nextTicket}</span>`;
+                };
             } else {
-                el.innerText = '';
+                nextPill.classList.add('d-none');
             }
         }
 
         function validateTicketDuplicate(ticketVal) {
-            clearTimeout(duplicateCheckTimeout);
-            const alertEl = document.getElementById('ticketDuplicateAlert');
+            const warnBox = document.getElementById('ticketDuplicateWarning');
+            const warnText = document.getElementById('duplicateWarningText');
             const input = document.getElementById('ticketNumberInput');
             const submitBtn = document.querySelector('#yellowEntryForm button[type="submit"]');
+            if (!warnBox || !warnText) return;
 
-            const cleanTicket = (ticketVal || '').trim().toUpperCase();
-            if (!cleanTicket || cleanTicket.length < 4) {
-                if (alertEl) alertEl.style.display = 'none';
+            const trimmed = (ticketVal || '').trim().toUpperCase();
+            if (!trimmed || trimmed.length < 3) {
+                warnBox.classList.add('d-none');
                 if (input) input.classList.remove('is-invalid');
                 if (submitBtn) submitBtn.disabled = false;
                 return;
             }
 
-            duplicateCheckTimeout = setTimeout(() => {
-                fetch(`/api/check_ticket_duplicate?ticket=${encodeURIComponent(cleanTicket)}&date={{ selected_date }}`)
+            // 1. Immediate client-side check against today\'s table
+            let clientDupFound = false;
+            let dupManifest = '';
+            const rows = document.querySelectorAll('#yellowLogTable tbody tr.ticket-row');
+            for (const r of rows) {
+                if (r.classList.contains('table-secondary') || r.getAttribute('data-status') === 'VOID') continue;
+                const rowTicket = (r.dataset.ticket || '').trim().toUpperCase();
+                if (rowTicket === trimmed) {
+                    clientDupFound = true;
+                    dupManifest = r.dataset.manifest || '';
+                    break;
+                }
+            }
+
+            if (clientDupFound) {
+                warnText.textContent = `Ticket #${trimmed} is already entered in today\'s log${dupManifest ? ' (Manifest ' + dupManifest + ')' : ''}!`;
+                warnBox.classList.remove('d-none');
+                if (input) input.classList.add('is-invalid');
+                if (submitBtn) submitBtn.disabled = true;
+                return;
+            }
+
+            // 2. Server-side check for concurrent users who entered it recently
+            clearTimeout(dupCheckTimer);
+            dupCheckTimer = setTimeout(() => {
+                const selectedDate = document.querySelector('input[name="date_received"]')?.value || '{{ selected_date }}';
+                fetch(`/api/check_ticket_duplicate?ticket=${encodeURIComponent(trimmed)}&date=${encodeURIComponent(selectedDate)}`)
                     .then(res => res.json())
                     .then(data => {
                         if (data && data.exists) {
-                            if (alertEl) {
-                                alertEl.innerText = `⚠️ Ticket ${cleanTicket} is already logged on {{ selected_date }}!`;
-                                alertEl.style.display = 'block';
-                            }
+                            warnText.textContent = `Ticket #${trimmed} was entered by another user today!`;
+                            warnBox.classList.remove('d-none');
                             if (input) input.classList.add('is-invalid');
                             if (submitBtn) submitBtn.disabled = true;
                         } else {
-                            if (alertEl) alertEl.style.display = 'none';
+                            warnBox.classList.add('d-none');
                             if (input) input.classList.remove('is-invalid');
                             if (submitBtn) submitBtn.disabled = false;
                         }
                     })
                     .catch(() => {});
-            }, 250);
+            }, 300);
         }
 
         // --- 4. Horizontal Scroll Synchronization ---
@@ -1374,29 +1360,19 @@
 
         // --- 5. Scale Weights Calculations ---
         function calculateNetAndTons() {
-            const grossEl = document.getElementById('gross_weight');
-            const tareEl = document.getElementById('exit_weight');
-            const netEl = document.getElementById('net_weight');
+            const netEl = document.getElementById('netWeightInput');
+            const unitEl = document.getElementById('weightUnitSelect');
             const badgeEl = document.getElementById('tonsBadge');
+            if (!netEl || !badgeEl) return;
 
-            const g = parseFloat(grossEl?.value) || 0;
-            const t = parseFloat(tareEl?.value) || 0;
-
-            if (g > 0 && t > 0 && g >= t) {
-                const net = g - t;
-                if (netEl) netEl.value = net;
-            }
-
-            const netVal = parseFloat(netEl?.value) || 0;
-            const tons = (netVal > 500) ? (netVal / 2000.0) : netVal;
-            if (badgeEl) {
-                badgeEl.innerText = `${tons.toFixed(2)} t`;
-            }
+            const w = parseFloat(netEl.value) || 0;
+            const u = unitEl ? unitEl.value : 'LBS';
+            const tons = (u === 'TONS') ? w : (w / 2000.0);
+            badgeEl.innerText = `${tons.toFixed(2)} t`;
         }
 
-        document.getElementById('gross_weight')?.addEventListener('input', calculateNetAndTons);
-        document.getElementById('exit_weight')?.addEventListener('input', calculateNetAndTons);
-        document.getElementById('net_weight')?.addEventListener('input', calculateNetAndTons);
+        document.getElementById('netWeightInput')?.addEventListener('input', calculateNetAndTons);
+        document.getElementById('weightUnitSelect')?.addEventListener('change', calculateNetAndTons);
 
         // --- 6. Table Search & Unit Filtering ---
         let activeUnitFilter = 'ALL';
@@ -1635,53 +1611,60 @@
         }
 
         // --- 10. Edit Modal Population ---
-        let globalTomSelect = null;
+        let currentEditLog = null;
 
         function openEditYellowModal(log) {
             if (!log) return;
+            currentEditLog = log;
             const form = document.getElementById('editYellowForm');
             if (form) form.action = `/edit_yellow_entry/${log.id}`;
 
-            const fields = {
-                'edit_truck_id': log.truck_id || '',
-                'edit_manifest_number': log.manifest_number || '',
-                'edit_profile_number': log.profile_number || '',
-                'edit_cell_location': log.cell_location || '',
-                'edit_grid_location': log.grid_location || '',
-                'edit_net_weight': log.net_weight || '',
-                'edit_measured_ph': log.measured_ph !== null && log.measured_ph !== undefined ? log.measured_ph : '',
-                'edit_measured_flashpoint': log.measured_flashpoint || '',
-                'edit_measured_voc': log.measured_voc !== null && log.measured_voc !== undefined ? log.measured_voc : ''
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.value = (val !== null && val !== undefined) ? val : '';
             };
 
-            for (const [id, val] of Object.entries(fields)) {
-                const el = document.getElementById(id);
-                if (el) el.value = val;
-            }
-
+            setVal('edit_date_received', log.date_received || '{{ selected_date }}');
+            setVal('edit_ticket_number', log.truck_id || '');
+            setVal('edit_manifest_number', log.manifest_number || '');
+            setVal('edit_profile_number', log.profile_number || '');
+            setVal('edit_weight', log.gross_weight || log.net_weight || 0);
+            setVal('edit_cell_location', log.cell_location || '');
+            setVal('edit_grid_location', log.grid_location || '');
             toggleGridForUnit('edit_cell_location', 'edit_grid_location');
 
+            setVal('edit_voc_percentage', (log.measured_voc !== null && log.measured_voc !== undefined) ? log.measured_voc : (log.voc_percentage || 0));
+            setVal('edit_specific_gravity', log.specific_gravity || '');
+
             const titleEl = document.getElementById('editModalTitle');
-            if (titleEl) titleEl.innerText = `Edit Ticket #${log.truck_id || log.id}`;
+            if (titleEl) titleEl.innerText = `✏️ Edit Yellow Entry Ticket #${log.truck_id || log.id}`;
 
             const modalEl = document.getElementById('editYellowModal');
             if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
 
         function confirmDeleteFromEditModal() {
-            const form = document.getElementById('editYellowForm');
-            if (!form) return;
-            const action = form.action;
-            const idMatch = action.match(/\/edit_yellow_entry\/(\d+)/);
-            if (idMatch && idMatch[1]) {
-                const logId = idMatch[1];
-                if (confirm('⚠️ Are you sure you want to VOID this ticket?')) {
-                    const voidForm = document.createElement('form');
-                    voidForm.method = 'POST';
-                    voidForm.action = `/void_yellow_entry/${logId}`;
-                    document.body.appendChild(voidForm);
-                    voidForm.submit();
-                }
+            if (!currentEditLog) return;
+            const ticketIdStr = currentEditLog.truck_id || currentEditLog.manifest_number || '';
+            if (confirm(`⚠️ Are you sure you want to VOID ticket ${ticketIdStr}?`)) {
+                const voidForm = document.createElement('form');
+                voidForm.method = 'POST';
+                voidForm.action = `/void_yellow_entry/${currentEditLog.id}`;
+
+                const dateInput = document.createElement('input');
+                dateInput.type = 'hidden';
+                dateInput.name = 'date_received';
+                dateInput.value = '{{ selected_date }}';
+                voidForm.appendChild(dateInput);
+
+                const sortInput = document.createElement('input');
+                sortInput.type = 'hidden';
+                sortInput.name = 'sort_mode';
+                sortInput.value = '{{ sort_mode }}';
+                voidForm.appendChild(sortInput);
+
+                document.body.appendChild(voidForm);
+                voidForm.submit();
             }
         }
 
@@ -2123,36 +2106,63 @@
                         .then(res => res.json())
                         .then(data => {
                             const badge = document.getElementById('profile_info_badge');
-                            const submitBtn = document.querySelector('#yellowEntryForm button[type="submit"]');
 
                             if (data && data.error) {
                                 if (badge) {
-                                    badge.className = 'badge bg-danger text-white';
-                                    badge.innerText = '❌ Not Found';
+                                    badge.className = 'alert alert-danger py-2 px-3 small mb-3 shadow-sm text-uppercase';
+                                    badge.classList.remove('d-none');
+                                    badge.innerHTML = `<strong>⚠️ ${val} Not Found in Active Database</strong> - Will be accepted as unverified profile.`;
                                 }
                                 return;
                             }
 
                             if (badge) {
-                                let statusClass = 'bg-secondary';
-                                if (data.status === 'ACTIVE') statusClass = 'bg-success';
-                                else if (data.status === 'EXPIRED') statusClass = 'bg-danger';
-                                else if ((data.status || '').includes('PENDING')) statusClass = 'bg-warning text-dark';
+                                let statusClass = 'alert-info';
+                                if (data.status === 'EXPIRED') statusClass = 'alert-danger';
+                                else if ((data.status || '').includes('PENDING')) statusClass = 'alert-warning';
+                                else if (data.status === 'ACTIVE') statusClass = 'alert-success';
 
-                                badge.className = `badge ${statusClass} text-white`;
-                                badge.innerText = `${data.status || 'ACTIVE'}${data.expiration_date ? ' • Exp: ' + data.expiration_date : ''}`;
+                                badge.className = `alert ${statusClass} py-2 px-3 small mb-3 shadow-sm text-uppercase`;
+                                badge.classList.remove('d-none');
+                                badge.innerHTML = `
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <strong>${data.profile_number || val} — ${data.generator || 'Unknown Generator'}</strong>
+                                        <span class="badge ${data.status === 'ACTIVE' ? 'bg-success' : 'bg-danger'}">${data.status || 'ACTIVE'}</span>
+                                    </div>
+                                    <div class="small mt-1 text-muted">
+                                        WIN: <span class="fw-bold">${data.win_code || '---'}</span> | 
+                                        VOC: <span class="fw-bold">${data.voc_percentage !== null ? data.voc_percentage + ' PPM' : '---'}</span> | 
+                                        Exp: <span class="fw-bold">${data.expiration_date || '---'}</span>
+                                    </div>
+                                `;
                             }
 
-                            const genInput = document.getElementById('generator_name');
-                            if (genInput) genInput.value = data.generator || '';
+                            // Show or hide Specific Gravity field
+                            const sgContainer = document.getElementById('sg_container');
+                            const sgInput = document.getElementById('specific_gravity');
+                            const winCode = (data.win_code || '').toUpperCase();
+                            const isLiquidProfile = winCode.includes('CBPS') || winCode.includes('CNOS') || (data.physical_state && data.physical_state.toUpperCase().includes('LIQUID'));
 
+                            if (isLiquidProfile) {
+                                if (sgContainer) sgContainer.classList.remove('d-none');
+                                if (sgInput) sgInput.setAttribute('required', 'required');
+                            } else {
+                                if (sgContainer) sgContainer.classList.add('d-none');
+                                if (sgInput) sgInput.removeAttribute('required');
+                            }
+
+                            // Smart autofill cell/unit if known
                             const winInput = document.querySelector('input[name="cell_location"]');
-                            if (winInput && (!winInput.value || winInput.value === 'U35')) {
-                                const w = (data.win_code || '').toUpperCase();
-                                if (w.includes('CNOS') || w.includes('CBPS')) winInput.value = 'U31';
-                                else if (w.includes('CCS') || w.includes('CSS')) winInput.value = 'STU';
-                                else if (w.includes('DRUM')) winInput.value = 'DRUM';
-                                else winInput.value = 'U35';
+                            if (winInput && (!winInput.value || winInput.value === '35' || winInput.value === 'U35')) {
+                                if (winCode.includes('CNOS') || winCode.includes('CBPS')) {
+                                    winInput.value = '31';
+                                } else if (winCode.includes('CCS') || winCode.includes('CSS')) {
+                                    winInput.value = 'STU';
+                                } else if (winCode.includes('DRUM')) {
+                                    winInput.value = 'DRUM';
+                                } else {
+                                    winInput.value = '35';
+                                }
                                 toggleGridForUnit('cell_location', 'grid_location');
                             }
                         })
