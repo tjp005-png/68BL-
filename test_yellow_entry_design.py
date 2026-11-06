@@ -18,6 +18,19 @@ class TestYellowEntryDesign(unittest.TestCase):
     def setUpClass(cls):
         cls.client = app.test_client()
         cls.TEST_DATE = '2026-11-04'
+        with get_db_connection() as conn:
+            conn.execute('''
+                INSERT INTO truck_logs (truck_id, manifest_number, profile_number, cell_location, grid_location, net_weight, gross_weight, date_received, test_status)
+                VALUES ('544991', 'MANU31', 'CH530741B-01', '31', '', 45000, 45000, '2026-11-04', 'COMPLETE'),
+                       ('544992', 'MANU35', 'CH2546079', '35-7', '54-M-13', 52000, 52000, '2026-11-04', 'COMPLETE')
+            ''')
+            conn.commit()
+
+    @classmethod
+    def tearDownClass(cls):
+        with get_db_connection() as conn:
+            conn.execute("DELETE FROM truck_logs WHERE truck_id IN ('544991', '544992')")
+            conn.commit()
 
     def test_01_workbench_shell_and_drawers(self):
         """Verifies that the page renders the universal 68BL Workbench layout shell, offcanvas drawer, and docked sidebar."""
@@ -136,6 +149,8 @@ class TestYellowEntryDesign(unittest.TestCase):
         self.assertIn('data-unit="U35"', html)
         self.assertIn('data-unit="STU"', html)
         self.assertIn('data-unit="U31"', html)
+        self.assertIn('data-bucket="U31"', html)
+        self.assertIn('data-bucket="U35"', html)
 
         # Selection & Shift-Click
         self.assertIn('id="checkAllTickets"', html)

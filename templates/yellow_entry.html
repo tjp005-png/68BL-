@@ -654,10 +654,29 @@
                                         {% if logs %}
                                             {% for log in logs %}
                                                 {% set is_void = log.test_status == 'VOID' %}
-                                                {% set u_raw = (log.cell_location or log.shipping_mode or log.job_type or '') | upper %}
-                                                {% set is_u31 = 'U31' in u_raw or 'CNOS' in (log.profile_number or '')|upper or 'CBPS' in (log.profile_number or '')|upper %}
+                                                {% set cell_upper = (log.cell_location or '') | upper %}
+                                                {% set prof_upper = (log.profile_number or '') | upper %}
+                                                {% set win_upper = (log.win_code or '') | upper %}
+                                                {% set mode_upper = (log.shipping_mode or log.container_type or log.job_type or '') | upper %}
+                                                
+                                                {% set is_drum = 'DRUM' in cell_upper or 'DRUM' in prof_upper or 'DRUM' in win_upper or 'DRUM' in mode_upper or 'TOTE' in mode_upper or 'BOX' in mode_upper %}
+                                                {% set is_stu = 'STU' in cell_upper or cell_upper.startswith('34') or 'CCS' in prof_upper or 'CSS' in prof_upper or 'CCS' in win_upper or 'CSS' in win_upper %}
+                                                {% set is_u31 = ('31' in cell_upper) or ('U31' in cell_upper) or ('CNOS' in prof_upper) or ('CBPS' in prof_upper) or ('CNOS' in win_upper) or ('CBPS' in win_upper) or ('TANKER' in mode_upper) or ('VAC' in mode_upper) %}
+                                                {% set is_u35 = not is_drum and not is_stu and not is_u31 %}
+
+                                                {% if is_drum %}
+                                                    {% set row_unit_bucket = 'DRUM' %}
+                                                {% elif is_stu %}
+                                                    {% set row_unit_bucket = 'STU' %}
+                                                {% elif is_u31 %}
+                                                    {% set row_unit_bucket = 'U31' %}
+                                                {% else %}
+                                                    {% set row_unit_bucket = 'U35' %}
+                                                {% endif %}
+
                                                 <tr class="{% if is_void %}table-secondary text-muted opacity-75{% endif %} ticket-row"
                                                     data-id="{{ log.id }}"
+                                                    data-bucket="{{ row_unit_bucket }}"
                                                     data-profile="{{ log.profile_number or '' }}" 
                                                     data-manifest="{{ log.manifest_number or '' }}" 
                                                     data-unit="{{ log.cell_location or '' }}" 
@@ -724,15 +743,14 @@
                                                         {{ log.measured_flashpoint if log.measured_flashpoint else '<span class="text-muted">&mdash;</span>'|safe }}
                                                     </td>
                                                     <td class="text-center text-nowrap">
-                                                        {% set u_tag = (log.cell_location or '-') | upper %}
-                                                        {% if 'U31' in u_tag %}
-                                                            <span class="badge px-2 py-1" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;">U31</span>
-                                                        {% elif 'STU' in u_tag %}
-                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">STU</span>
-                                                        {% elif 'DRUM' in u_tag %}
-                                                            <span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1">DRUM</span>
+                                                        {% if row_unit_bucket == 'U31' %}
+                                                            <span class="badge px-2 py-1 fw-bold" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;" title="Unit 31 Evaporation Pond (Liquid)">U31</span>
+                                                        {% elif row_unit_bucket == 'STU' %}
+                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fw-bold" title="STU Stabilization">STU</span>
+                                                        {% elif row_unit_bucket == 'DRUM' %}
+                                                            <span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1 fw-bold" title="Containerized / Drum Processing">DRUM</span>
                                                         {% else %}
-                                                            <span class="badge bg-light text-dark border px-2 py-1">{{ u_tag }}</span>
+                                                            <span class="badge bg-light text-dark border px-2 py-1" title="Unit 35 Direct Landfill">{{ log.cell_location or 'U35' }}</span>
                                                         {% endif %}
                                                     </td>
                                                     <td class="text-center text-nowrap mono-num">
@@ -1395,6 +1413,7 @@
             let vocTonsSum = 0.0;
 
             rows.forEach(tr => {
+                const bucket = tr.dataset.bucket || '';
                 const unitAttr = (tr.dataset.unit || '').toUpperCase();
                 const profAttr = (tr.dataset.profile || '').toUpperCase();
                 const ticketAttr = (tr.dataset.ticket || '').toLowerCase();
@@ -1402,14 +1421,16 @@
                 const text = tr.innerText.toLowerCase();
 
                 let unitMatch = true;
-                if (activeUnitFilter === 'U35') {
-                    unitMatch = unitAttr.includes('U35') || (!unitAttr.includes('STU') && !unitAttr.includes('U31') && !unitAttr.includes('DRUM'));
-                } else if (activeUnitFilter === 'STU') {
-                    unitMatch = unitAttr.includes('STU') || profAttr.includes('CCS') || profAttr.includes('CSS');
+                if (activeUnitFilter === 'ALL') {
+                    unitMatch = true;
                 } else if (activeUnitFilter === 'U31') {
-                    unitMatch = unitAttr.includes('U31') || profAttr.includes('CNOS') || profAttr.includes('CBPS');
+                    unitMatch = (bucket === 'U31') || unitAttr.includes('31') || profAttr.includes('CNOS') || profAttr.includes('CBPS');
+                } else if (activeUnitFilter === 'STU') {
+                    unitMatch = (bucket === 'STU') || unitAttr.includes('STU') || unitAttr.startsWith('34') || profAttr.includes('CCS') || profAttr.includes('CSS');
                 } else if (activeUnitFilter === 'DRUM') {
-                    unitMatch = unitAttr.includes('DRUM') || profAttr.includes('DRUM');
+                    unitMatch = (bucket === 'DRUM') || unitAttr.includes('DRUM') || profAttr.includes('DRUM');
+                } else if (activeUnitFilter === 'U35') {
+                    unitMatch = (bucket === 'U35') || (!unitAttr.includes('31') && !unitAttr.includes('STU') && !unitAttr.includes('DRUM') && !profAttr.includes('CNOS') && !profAttr.includes('CBPS') && !profAttr.includes('CCS') && !profAttr.includes('CSS'));
                 }
 
                 let textMatch = !searchVal || text.includes(searchVal) || ticketAttr.includes(searchVal) || manifestAttr.includes(searchVal);

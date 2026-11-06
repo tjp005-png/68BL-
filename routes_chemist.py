@@ -1492,29 +1492,37 @@ def yellow_entry():
         prev_date = selected_date
         next_date = selected_date
 
-    total_tons = sum(
-        ((r.get('net_weight') or 0.0) / 2000.0 if (r.get('net_weight') or 0.0) > 500 else (r.get('net_weight') or 0.0))
-        for r in logs if str(r.get('test_status') or '').upper() not in ('VOID', 'VOIDED', 'REJECTED')
-    )
     unit35_count = 0
     stu_count = 0
     u31_count = 0
     drum_count = 0
     missing_lab_count = 0
+    total_tons = 0.0
+
     for r in logs:
         if str(r.get('test_status') or '').upper() in ('VOID', 'VOIDED', 'REJECTED'):
             continue
-        u = str(r.get('shipping_mode') or r.get('job_type') or r.get('container_type') or '').upper()
-        prof = str(r.get('profile_number') or '').upper()
-        win = str(r.get('win_code') or '').upper()
-        if 'DRUM' in u or 'DRUM' in prof or 'DRUM' in win:
+        cell = str(r.get('cell_location') or '').strip().upper()
+        prof = str(r.get('profile_number') or '').strip().upper()
+        win = str(r.get('win_code') or '').strip().upper()
+        mode = str(r.get('shipping_mode') or r.get('container_type') or r.get('job_type') or '').strip().upper()
+
+        nw = r.get('net_weight') or 0.0
+        tons = (nw / 2000.0) if nw > 500 else nw
+
+        if 'DRUM' in cell or 'DRUM' in prof or 'DRUM' in win or 'DRUM' in mode or 'TOTE' in mode or 'BOX' in mode:
             drum_count += 1
-        elif 'STU' in u or 'CCS' in prof or 'CCS' in win or 'CSS' in prof or 'CSS' in win:
+            total_tons += tons
+        elif 'STU' in cell or cell.startswith('34') or 'CCS' in prof or 'CSS' in prof or 'CCS' in win or 'CSS' in win:
             stu_count += 1
-        elif 'U31' in u or 'CNOS' in prof or 'CNOS' in win or 'CBPS' in prof or 'CBPS' in win:
+            total_tons += tons
+        elif ('31' in cell) or ('U31' in cell) or ('CNOS' in prof) or ('CBPS' in prof) or ('CNOS' in win) or ('CBPS' in win) or ('TANKER' in mode) or ('VAC' in mode):
             u31_count += 1
+            # Note: U31 is liquid pond (evaporation) and excluded from solid site landfill tonnage
         else:
             unit35_count += 1
+            total_tons += tons
+
         if r.get('measured_voc') is None and r.get('measured_ph') is None:
             missing_lab_count += 1
 
