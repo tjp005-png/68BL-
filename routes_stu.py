@@ -15,6 +15,38 @@ import re as _re
 
 stu_bp = Blueprint('stu_bp', __name__)
 
+def _get_default_processed_date(conn, ref_date=None):
+    from datetime import date, timedelta, datetime
+    from email_utils import get_facility_holidays
+    if ref_date is None:
+        cur = date.today()
+    elif isinstance(ref_date, str):
+        try:
+            cur = datetime.strptime(ref_date, "%Y-%m-%d").date()
+        except Exception:
+            cur = date.today()
+    else:
+        cur = ref_date
+
+    db_inc_sat = 0
+    try:
+        r = conn.execute("SELECT config_val FROM tonnage_q4_config WHERE config_key = 'include_saturdays'").fetchone()
+        if r and r[0] is not None:
+            db_inc_sat = int(float(r[0]))
+    except Exception:
+        pass
+
+    max_weekday = 5 if db_inc_sat else 4
+    holidays = get_facility_holidays(cur.year)
+
+    test_dt = cur - timedelta(days=1)
+    while True:
+        if test_dt.year != cur.year:
+            holidays = get_facility_holidays(test_dt.year)
+        if test_dt.weekday() <= max_weekday and test_dt.isoformat() not in holidays:
+            return test_dt.isoformat()
+        test_dt -= timedelta(days=1)
+
 def _get_packet_filepath(job_id):
     safe_job = _re.sub(r'[^A-Za-z0-9._-]', '_', str(job_id or '').strip())
     return os.path.join('uploads', 'drum_packets', f"Drum_Sampling_{safe_job}.zip")
@@ -222,6 +254,44 @@ def stu_hub():
             
             las_trucks.append(t)
         
+    default_processed_date = _get_default_processed_date(conn)
+    first_of_month = date.today().strftime('%Y-%m-01')
+    today_iso = date.today().isoformat()
+    try:
+        mtd_row = conn.execute('''
+            SELECT 
+                COUNT(CASE WHEN item_category='DRUM' THEN 1 END) as drum_cnt,
+                COALESCE(SUM(CASE WHEN item_category='DRUM' THEN weight_tons ELSE 0 END), 0.0) as drum_tons,
+                COUNT(CASE WHEN item_category='PUT_PILE' THEN 1 END) as pile_cnt,
+                COALESCE(SUM(CASE WHEN item_category='PUT_PILE' THEN weight_tons ELSE 0 END), 0.0) as pile_tons,
+                COUNT(1) as total_cnt,
+                COALESCE(SUM(weight_tons), 0.0) as total_tons
+            FROM vpi_disposal_log 
+            WHERE processed_date >= ? AND processed_date <= ?
+        ''', (first_of_month, today_iso)).fetchone()
+        mtd_disposals = dict(mtd_row) if mtd_row else {}
+    except Exception as me:
+        mtd_disposals = {}
+
+    try:
+        recent_batches_raw = conn.execute('''
+            SELECT 
+                batch_id, processed_date, upload_timestamp, vpi_filename,
+                COUNT(1) as total_items,
+                COUNT(CASE WHEN item_category='DRUM' THEN 1 END) as drum_count,
+                COALESCE(SUM(CASE WHEN item_category='DRUM' THEN weight_tons ELSE 0 END), 0.0) as drum_tons,
+                COUNT(CASE WHEN item_category='PUT_PILE' THEN 1 END) as pile_count,
+                COALESCE(SUM(CASE WHEN item_category='PUT_PILE' THEN weight_tons ELSE 0 END), 0.0) as pile_tons,
+                COALESCE(SUM(weight_tons), 0.0) as total_tons
+            FROM vpi_disposal_log
+            GROUP BY batch_id, processed_date, upload_timestamp, vpi_filename
+            ORDER BY upload_timestamp DESC
+            LIMIT 20
+        ''').fetchall()
+        recent_vpi_batches = [dict(r) for r in recent_batches_raw]
+    except Exception as be:
+        recent_vpi_batches = []
+
     return render_template('stu_hub.html', 
                            pipeline_loads=pipeline_loads, 
                            drums=drums, 
@@ -231,7 +301,10 @@ def stu_hub():
                            las_trucks=las_trucks,
                            process_types=process_types,
                            locations=locations,
-                           vpi_summary=vpi_summary)
+                           vpi_summary=vpi_summary,
+                           default_processed_date=default_processed_date,
+                           mtd_disposals=mtd_disposals,
+                           recent_vpi_batches=recent_vpi_batches)
 
 @stu_bp.route('/stu/inventory')
 def stu_inventory():
@@ -578,6 +651,109 @@ def upload_vpi():
                 )])
                 cleared_count = max(0, cleared_count - preserved_count)
 
+            # VPI Landfill Disposal Logging & Reconciliation
+            raw_proc_date = request.form.get('processed_date', '').strip()
+            processed_date = raw_proc_date if raw_proc_date else _get_default_processed_date(conn)
+            batch_id = f"VPI_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+            now_iso = datetime.now().isoformat()
+
+            # Self-healing reconciliation: if any container previously marked as disposed reappears in WIN VPI,
+            # remove it from vpi_disposal_log so it is never double-counted.
+            reconciled_returned = 0
+            try:
+                conn.execute("CREATE TEMP TABLE IF NOT EXISTS _tmp_vpi_imported (track_no TEXT PRIMARY KEY)")
+                conn.execute("DELETE FROM _tmp_vpi_imported")
+                conn.executemany("INSERT OR IGNORE INTO _tmp_vpi_imported (track_no) VALUES (?)", [(t,) for t in imported_tracks_upper])
+                rec_row = conn.execute("SELECT COUNT(1) FROM vpi_disposal_log v JOIN _tmp_vpi_imported t ON TRIM(UPPER(v.track_no)) = t.track_no").fetchone()
+                reconciled_returned = rec_row[0] if rec_row else 0
+                if reconciled_returned > 0:
+                    conn.execute("DELETE FROM vpi_disposal_log WHERE TRIM(UPPER(track_no)) IN (SELECT track_no FROM _tmp_vpi_imported)")
+                conn.execute("DROP TABLE IF EXISTS _tmp_vpi_imported")
+            except Exception as rx:
+                print(f"Warning during VPI self-healing reconciliation: {rx}")
+
+            # Capture qualifying removed containers and put piles
+            removed_tracks = existing_tracks_upper - imported_tracks_upper
+            disposed_records = []
+            disposed_drums_count = 0
+            disposed_drums_tons = 0.0
+            disposed_piles_count = 0
+            disposed_piles_tons = 0.0
+
+            for track_upper in removed_tracks:
+                p = existing_map[track_upper]
+                # Check if preserved in pipeline
+                if preserve_pipeline:
+                    job_id = p.get('job_id')
+                    status_val = p.get('status')
+                    if status_val != 'DELETED':
+                        is_pending_sampling = str(p.get('process_type', '')).strip().upper() == 'PENDING SAMPLING'
+                        is_active_pipeline = bool(is_pending_sampling or (job_id and job_id in active_job_ids))
+                        is_flagged_status = status_val in ('MISSING', 'RESAMPLE')
+                        if is_active_pipeline or is_flagged_status:
+                            continue  # Retained in facility drum inventory, not disposed
+
+                # Exclude REJECTED and DELETED
+                status_val = str(p.get('status') or '').strip().upper()
+                if status_val in ('REJECTED', 'DELETED'):
+                    continue
+
+                # Exclude weight <= 0
+                try:
+                    wt_lbs = float(p.get('weight') or 0.0)
+                except (ValueError, TypeError):
+                    wt_lbs = 0.0
+                if wt_lbs <= 0.0:
+                    continue
+
+                pt = str(p.get('process_type') or '').strip().upper()
+                item_cat = 'PUT_PILE' if 'PUT' in pt else 'DRUM'
+                wt_tons = round(wt_lbs / 2000.0, 4)
+
+                try:
+                    voc_ppm = float(p.get('voc_ppm') or 0.0)
+                except (ValueError, TypeError):
+                    voc_ppm = 0.0
+                if voc_ppm <= 0.0:
+                    prof_key = str(p.get('inb_prof') or '').strip().upper()
+                    voc_ppm = float(voc_dict.get(prof_key, 0.0) or 0.0)
+                voc_product = round(voc_ppm * wt_tons, 4)
+
+                disposed_records.append((
+                    batch_id,
+                    str(p.get('track_no') or track_upper).strip(),
+                    processed_date,
+                    now_iso,
+                    p.get('inb_prof'),
+                    p.get('manifest'),
+                    p.get('job_id'),
+                    p.get('process_type'),
+                    item_cat,
+                    wt_lbs,
+                    wt_tons,
+                    voc_ppm,
+                    voc_product,
+                    p.get('location'),
+                    file.filename
+                ))
+
+                if item_cat == 'DRUM':
+                    disposed_drums_count += 1
+                    disposed_drums_tons += wt_tons
+                else:
+                    disposed_piles_count += 1
+                    disposed_piles_tons += wt_tons
+
+            if disposed_records:
+                conn.executemany('''
+                    INSERT OR REPLACE INTO vpi_disposal_log (
+                        batch_id, track_no, processed_date, upload_timestamp,
+                        inb_prof, manifest, job_id, process_type,
+                        item_category, weight_lbs, weight_tons, voc_ppm,
+                        voc_weight_product, last_location, vpi_filename
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', disposed_records)
+
             total_active = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE status != 'DELETED'").fetchone()[0]
             session['vpi_import_summary'] = {
                 'total_imported': len(df),
@@ -585,10 +761,28 @@ def upload_vpi():
                 'merged_pipeline': merged_pipeline_count,
                 'cleared_drums': cleared_count,
                 'preserved_pipeline': preserved_count,
-                'total_active': total_active
+                'total_active': total_active,
+                'disposed_drums_count': disposed_drums_count,
+                'disposed_drums_tons': round(disposed_drums_tons, 2),
+                'disposed_piles_count': disposed_piles_count,
+                'disposed_piles_tons': round(disposed_piles_tons, 2),
+                'disposed_total_tons': round(disposed_drums_tons + disposed_piles_tons, 2),
+                'processed_date': processed_date,
+                'reconciled_returned': reconciled_returned,
+                'batch_id': batch_id
             }
                 
             conn.commit()
+
+            try:
+                from shared_state import socketio
+                socketio.emit('truck_update', {
+                    'date': processed_date,
+                    'action': 'vpi_disposal_logged',
+                    'disposed_tons': round(disposed_drums_tons + disposed_piles_tons, 2)
+                })
+            except Exception:
+                pass
     except Exception as e: 
         return f"Critical Error processing file: {e}", 500
     
@@ -878,4 +1072,77 @@ def api_clear_load():
             'job_ids': job_ids
         })
     return redirect(request.referrer or url_for('stu_bp.stu_hub', view='pipeline'))
+
+@stu_bp.route('/api/stu/vpi_disposals/update_date', methods=['POST'])
+def api_stu_vpi_disposals_update_date():
+    data = request.get_json(silent=True) or request.form
+    batch_id = (data.get('batch_id') or '').strip()
+    new_date = (data.get('new_date') or '').strip()
+    if not batch_id or not new_date:
+        return jsonify({'success': False, 'error': 'batch_id and new_date are required'}), 400
+    try:
+        datetime.strptime(new_date, '%Y-%m-%d')
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Invalid date format. Use YYYY-MM-DD'}), 400
+
+    with closing(get_db_connection()) as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE vpi_disposal_log SET processed_date = ? WHERE batch_id = ?", (new_date, batch_id))
+        affected = cursor.rowcount
+        conn.commit()
+
+    if affected == 0:
+        return jsonify({'success': False, 'error': 'Batch not found'}), 404
+
+    try:
+        from shared_state import socketio
+        socketio.emit('truck_update', {'date': new_date, 'action': 'vpi_disposal_date_updated', 'batch_id': batch_id})
+    except Exception:
+        pass
+
+    return jsonify({'success': True, 'affected_items': affected, 'new_date': new_date})
+
+
+@stu_bp.route('/api/stu/vpi_disposals/delete_batch', methods=['POST'])
+def api_stu_vpi_disposals_delete_batch():
+    data = request.get_json(silent=True) or request.form
+    batch_id = (data.get('batch_id') or '').strip()
+    if not batch_id:
+        return jsonify({'success': False, 'error': 'batch_id is required'}), 400
+
+    with closing(get_db_connection()) as conn:
+        cursor = conn.cursor()
+        # Fetch date prior to deletion so we can notify reports
+        row = cursor.execute("SELECT processed_date FROM vpi_disposal_log WHERE batch_id = ? LIMIT 1", (batch_id,)).fetchone()
+        proc_date = row[0] if row else None
+        cursor.execute("DELETE FROM vpi_disposal_log WHERE batch_id = ?", (batch_id,))
+        affected = cursor.rowcount
+        conn.commit()
+
+    if affected == 0:
+        return jsonify({'success': False, 'error': 'Batch not found'}), 404
+
+    try:
+        from shared_state import socketio
+        socketio.emit('truck_update', {'date': proc_date, 'action': 'vpi_disposal_deleted', 'batch_id': batch_id})
+    except Exception:
+        pass
+
+    return jsonify({'success': True, 'deleted_items': affected, 'batch_id': batch_id})
+
+
+@stu_bp.route('/api/stu/vpi_disposals/batch_details/<batch_id>', methods=['GET'])
+def api_stu_vpi_disposals_batch_details(batch_id):
+    batch_id = (batch_id or '').strip()
+    with closing(get_db_connection()) as conn:
+        rows = conn.execute('''
+            SELECT id, track_no, processed_date, upload_timestamp, inb_prof, manifest, 
+                   job_id, process_type, item_category, weight_lbs, weight_tons, voc_ppm, 
+                   voc_weight_product, last_location, vpi_filename
+            FROM vpi_disposal_log
+            WHERE batch_id = ?
+            ORDER BY item_category DESC, weight_lbs DESC
+        ''', (batch_id,)).fetchall()
+        items = [dict(r) for r in rows]
+    return jsonify({'batch_id': batch_id, 'total_items': len(items), 'items': items})
 

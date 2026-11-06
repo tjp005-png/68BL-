@@ -634,6 +634,32 @@ def upgrade_db():
         except Exception as lie:
             print(f"Warning initializing lab inventory tables: {lie}")
 
+        # 16. VPI Disposal & Landfill Estimation Log (Drums & Put Piles removed from VPI)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS vpi_disposal_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_id TEXT NOT NULL,
+                track_no TEXT NOT NULL UNIQUE,
+                processed_date TEXT NOT NULL,
+                upload_timestamp TEXT NOT NULL,
+                inb_prof TEXT,
+                manifest TEXT,
+                job_id TEXT,
+                process_type TEXT,
+                item_category TEXT NOT NULL,
+                weight_lbs REAL DEFAULT 0.0,
+                weight_tons REAL DEFAULT 0.0,
+                voc_ppm REAL DEFAULT 0.0,
+                voc_weight_product REAL DEFAULT 0.0,
+                last_location TEXT,
+                vpi_filename TEXT
+            )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_vpi_disp_date ON vpi_disposal_log (processed_date)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_vpi_disp_batch ON vpi_disposal_log (batch_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_vpi_disp_track ON vpi_disposal_log (TRIM(UPPER(track_no)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_vpi_disp_prof ON vpi_disposal_log (TRIM(UPPER(inb_prof)))")
+
         conn.commit()
 
 print("[DEBUG] 3. Running upgrade_db()...")

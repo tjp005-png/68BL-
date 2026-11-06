@@ -397,6 +397,75 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
             s['las_tags'] = tags
             scheduled_unreceived.append(s)
 
+    # Unit 35 Bulk vs VPI Drum/Put Pile Split
+    u35_bulk_tons = u35_tons
+    u35_bulk_loads = u35_loads
+
+    vpi_drum_tons = 0.0
+    vpi_drum_count = 0
+    vpi_put_pile_tons = 0.0
+    vpi_put_pile_count = 0
+    try:
+        vpi_rows = conn.execute('''
+            SELECT item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product, inb_prof, process_type
+            FROM vpi_disposal_log
+            WHERE processed_date = ?
+        ''', (target_date,)).fetchall()
+
+        for vr in vpi_rows:
+            cat = str(vr['item_category'] or '').strip().upper()
+            w_tons = float(vr['weight_tons'] or 0.0)
+            v_ppm = float(vr['voc_ppm'] or 0.0)
+            v_prod = float(vr['voc_weight_product'] or (w_tons * v_ppm))
+            prof = str(vr['inb_prof'] or '').strip().upper()
+            if not prof:
+                prof = 'STU-PUT-PILE' if cat == 'PUT_PILE' else 'WIN-DRUM'
+
+            if cat == 'PUT_PILE':
+                vpi_put_pile_count += 1
+                vpi_put_pile_tons += w_tons
+            else:
+                vpi_drum_count += 1
+                vpi_drum_tons += w_tons
+
+            u35_tons += w_tons
+            if v_ppm > 0:
+                u35_voc_tons += w_tons
+                u35_voc_loads += 1
+            else:
+                u35_non_voc_tons += w_tons
+                u35_non_voc_loads += 1
+
+            u35_voc_x_tons += v_prod
+            prof_voc_prod[prof] = prof_voc_prod.get(prof, 0.0) + v_prod
+            prof_u35_tons[prof] = prof_u35_tons.get(prof, 0.0) + w_tons
+            prof_u35_loads[prof] = prof_u35_loads.get(prof, 0) + 1
+
+            if prof not in prof_daily_agg:
+                prof_daily_agg[prof] = {
+                    'profile_number': prof,
+                    'generator': profile_gen_map.get(prof, 'STU Cell 34 Put Pile' if cat == 'PUT_PILE' else 'WIN Drum Inventory'),
+                    'win_code': profile_win_map.get(prof, vr['process_type'] or 'DRUM'),
+                    'loads': 0,
+                    'total_tons': 0.0,
+                    'u35_tons': 0.0,
+                    'u31_tons': 0.0,
+                    'stu_tons': 0.0,
+                    'gallons': 0.0,
+                    'voc_prod_sum': 0.0,
+                    'default_voc': v_ppm
+                }
+            pa = prof_daily_agg[prof]
+            pa['loads'] += 1
+            pa['total_tons'] += w_tons
+            pa['u35_tons'] += w_tons
+            pa['voc_prod_sum'] += v_prod
+    except Exception as vpx:
+        print(f"Warning calculating VPI daily disposal metrics: {vpx}")
+
+    vpi_total_est_tons = round(vpi_drum_tons + vpi_put_pile_tons, 4)
+    vpi_items_count = vpi_drum_count + vpi_put_pile_count
+
     # Unit 35 VOC & Top Drivers
     u35_weighted_voc_ppm = round(u35_voc_x_tons / u35_tons, 2) if u35_tons > 0 else 0.0
     u31_avg_sg = round(u31_sg_tons_sum / u31_tons, 2) if u31_tons > 0 else 1.0
@@ -503,8 +572,15 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
           AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
     ''', (first_of_month, target_date)).fetchall()
     mtd_u35_tons, mtd_site_tons = _calc_tons(mtd_rows)
-    mtd_u35_tons = round(mtd_u35_tons, 2)
-    mtd_site_tons = round(mtd_site_tons, 2)
+
+    try:
+        r_mtd = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date <= ?", (first_of_month, target_date)).fetchone()
+        vpi_mtd_tons = float(r_mtd[0] or 0.0) if r_mtd else 0.0
+    except Exception:
+        vpi_mtd_tons = 0.0
+
+    mtd_u35_tons = round(mtd_u35_tons + vpi_mtd_tons, 2)
+    mtd_site_tons = round(mtd_site_tons + vpi_mtd_tons, 2)
 
     remaining_months = max(1, 12 - month + 1)
 
@@ -517,6 +593,11 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
               AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
         ''', (q4_start_date, first_of_month)).fetchall()
         prior_q4_u35, _ = _calc_tons(prior_q4_rows)
+        try:
+            r_pq4 = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date < ?", (q4_start_date, first_of_month)).fetchone()
+            prior_q4_u35 += float(r_pq4[0] or 0.0) if r_pq4 else 0.0
+        except Exception:
+            pass
 
         cap_at_start_of_month = max(0.0, q4_initial_cap - prior_q4_u35)
         auto_month_target = round(cap_at_start_of_month / remaining_months, 2)
@@ -558,6 +639,11 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
               AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
         ''', (year_start_date, first_of_month)).fetchall()
         prior_year_u35, _ = _calc_tons(prior_year_rows)
+        try:
+            r_pyr = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date < ?", (year_start_date, first_of_month)).fetchone()
+            prior_year_u35 += float(r_pyr[0] or 0.0) if r_pyr else 0.0
+        except Exception:
+            pass
 
         cap_at_start_of_month = max(0.0, annual_cap - prior_year_u35)
         auto_month_target = round(cap_at_start_of_month / remaining_months, 2)
@@ -633,9 +719,22 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     ''', (target_date,)).fetchall()
 
     historical_dates = sorted([r['date_received'] for r in active_dates_rows if r['date_received']])
+    try:
+        vpi_dates = conn.execute('''
+            SELECT DISTINCT processed_date FROM vpi_disposal_log
+            WHERE processed_date <= ?
+            ORDER BY processed_date DESC LIMIT 30
+        ''', (target_date,)).fetchall()
+        for vd in vpi_dates:
+            d_val = vd['processed_date']
+            if d_val and d_val not in historical_dates:
+                historical_dates.append(d_val)
+    except Exception:
+        pass
+
     if target_date not in historical_dates:
         historical_dates.append(target_date)
-        historical_dates.sort()
+    historical_dates = sorted(historical_dates)[-30:]
 
     historical_trend = []
     if historical_dates:
@@ -688,6 +787,16 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
                         v_num = profile_voc_map.get(p_clean, 0.0)
                     d_voc_prod += (v_num * lt)
 
+            try:
+                vpi_d_items = conn.execute("SELECT weight_tons, voc_weight_product FROM vpi_disposal_log WHERE processed_date = ?", (d,)).fetchall()
+                for vi in vpi_d_items:
+                    vt = float(vi['weight_tons'] or 0.0)
+                    vp = float(vi['voc_weight_product'] or 0.0)
+                    d_u35 += vt
+                    d_voc_prod += vp
+            except Exception:
+                pass
+
             cum_u35 += d_u35
             d_voc_ppm = round(d_voc_prod / d_u35, 2) if d_u35 > 0 else 0.0
             historical_trend.append({
@@ -710,6 +819,14 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         'void_count': void_count,
         'u35_tons': round(u35_tons, 2),
         'u35_loads': u35_loads,
+        'u35_bulk_tons': round(u35_bulk_tons, 2),
+        'u35_bulk_loads': u35_bulk_loads,
+        'vpi_drum_tons': round(vpi_drum_tons, 2),
+        'vpi_drum_count': vpi_drum_count,
+        'vpi_put_pile_tons': round(vpi_put_pile_tons, 2),
+        'vpi_put_pile_count': vpi_put_pile_count,
+        'vpi_total_est_tons': round(vpi_total_est_tons, 2),
+        'vpi_items_count': vpi_items_count,
         'u31_tons': round(u31_tons, 2),
         'u31_loads': u31_loads,
         'u31_gallons': round(u31_gallons, 1),
@@ -811,7 +928,13 @@ def build_eod_digest_html(target_date=None, metrics=None):
     h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:13px;'>")
     h.append("<tr style='background-color:#f8f9fa;'>")
     h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>Total Site Fulfillment</div><div style='font-size:20px; font-weight:bold; color:#198754; margin:4px 0;'>{m['total_received_loads']} <span style='font-size:13px; color:#6c757d;'>/ {m['total_scheduled_loads']} sched</span></div><div style='font-size:12px; color:#495057;'><strong>{m['total_site_tons']:,.2f}</strong> Total Tons ({m['void_count']} voids)</div></td>")
-    h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>Unit 35 Landfill</div><div style='font-size:20px; font-weight:bold; color:#00126b; margin:4px 0;'>{m['u35_tons']:,.2f} <span style='font-size:13px; color:#6c757d;'>tons</span></div><div style='font-size:12px; color:#495057;'><strong>{m['u35_loads']}</strong> loads received</div></td>")
+    u35_sub = f"<strong>{m['u35_loads']}</strong> loads received"
+    if m.get('vpi_total_est_tons', 0) > 0:
+        u35_sub = (
+            f"<div><strong>{m['u35_bulk_loads']}</strong> bulk scale ({m['u35_bulk_tons']:,.2f} t)</div>"
+            f"<div style='font-size:11px; color:#6c757d; margin-top:2px;'>~{m['vpi_total_est_tons']:,.2f} t Est. ({m['vpi_drum_count']} drums, {m['vpi_put_pile_count']} piles)</div>"
+        )
+    h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>Unit 35 Landfill</div><div style='font-size:20px; font-weight:bold; color:#00126b; margin:4px 0;'>{m['u35_tons']:,.2f} <span style='font-size:13px; color:#6c757d;'>tons</span></div><div style='font-size:12px; color:#495057;'>{u35_sub}</div></td>")
     h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>Unit 31 Pond Liquids</div><div style='font-size:20px; font-weight:bold; color:#0d6efd; margin:4px 0;'>{m['u31_gallons']:,.0f} <span style='font-size:13px; color:#6c757d;'>gal</span></div><div style='font-size:12px; color:#495057;'>{m['u31_tons']:,.2f} T ({m['u31_loads']} loads, Avg SG {m['u31_avg_sg']})</div></td>")
     h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>STU / Treatment Bays</div><div style='font-size:20px; font-weight:bold; color:#6f42c1; margin:4px 0;'>{m['stu_tons']:,.2f} <span style='font-size:13px; color:#6c757d;'>tons</span></div><div style='font-size:12px; color:#495057;'><strong>{m['stu_loads']}</strong> loads received</div></td>")
     h.append("</tr></table>")

@@ -495,10 +495,18 @@
 
                         <!-- 2. Unit 35 Landfill & VOC Split -->
                         <div class="border-start ps-3">
-                            <div class="instrument-label">Unit 35 Landfill</div>
+                            <div class="d-flex align-items-center gap-1">
+                                <div class="instrument-label">Unit 35 Landfill</div>
+                                <span id="kpiU35EstBadge" class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num" style="font-size: 0.65rem; {% if not eod_metrics.vpi_total_est_tons or eod_metrics.vpi_total_est_tons <= 0 %}display:none;{% endif %}" title="Includes VPI estimated drums and put piles removed from WIN VPI (~Est.)">
+                                    ~<span id="kpiU35EstTons">{{ "%.2f"|format(eod_metrics.vpi_total_est_tons or 0.0) }}</span>t Est.
+                                </span>
+                            </div>
                             <div class="d-flex align-items-baseline gap-2">
                                 <span class="mono-num fw-bold fs-6 text-dark"><span id="kpiU35Tons">{{ "%.2f"|format(eod_metrics.u35_tons) }}</span> <span class="text-muted fw-normal small">t</span></span>
                                 <span class="mono-num text-muted" style="font-size: 0.72rem;">(<span id="kpiU35Loads" class="fw-semibold text-dark">{{ eod_metrics.u35_loads }}</span> ld &bull; VOC: <strong class="text-dark" id="kpiU35VocTons">{{ "%.2f"|format(eod_metrics.u35_voc_tons) }}</strong>t/<span id="kpiU35VocLoads">{{ eod_metrics.u35_voc_loads }}</span> &bull; Non-VOC: <strong class="text-dark" id="kpiU35NonVocTons">{{ "%.2f"|format(eod_metrics.u35_non_voc_tons) }}</strong>t/<span id="kpiU35NonVocLoads">{{ eod_metrics.u35_non_voc_loads }}</span>)</span>
+                            </div>
+                            <div class="mono-num text-muted" style="font-size: 0.68rem;" id="kpiU35SplitSubtext">
+                                Bulk: <strong class="text-dark"><span id="kpiU35BulkTons">{{ "%.2f"|format(eod_metrics.u35_bulk_tons or eod_metrics.u35_tons) }}</span>t</strong> (<span id="kpiU35BulkLoads">{{ eod_metrics.u35_bulk_loads or eod_metrics.u35_loads }}</span> ld){% if eod_metrics.vpi_total_est_tons and eod_metrics.vpi_total_est_tons > 0 %} &bull; Est. Drums: <strong class="text-danger">~{{ "%.2f"|format(eod_metrics.vpi_drum_tons or 0.0) }}t</strong> ({{ eod_metrics.vpi_drum_count or 0 }}) &bull; Est. Piles: <strong class="text-danger">~{{ "%.2f"|format(eod_metrics.vpi_put_pile_tons or 0.0) }}t</strong> ({{ eod_metrics.vpi_put_pile_count or 0 }}){% endif %}
                             </div>
                         </div>
 
@@ -731,33 +739,43 @@
                             {% endif %}
                         {% endfor %}
                         
-                        <tr data-bs-toggle="collapse" data-bs-target="#collapse-{{ loop.index }}" data-profile="{{ prof }}" class="clickable-row border-bottom summary-profile-row {% if ns.has_grid_issue %}table-danger{% endif %}" style="cursor: pointer;">
-                            <td class="fw-bold text-primary ps-3 mono-num">
-                                {% if trucks|length > 0 %}
+                        <tr {% if not row.is_estimated_vpi %}data-bs-toggle="collapse" data-bs-target="#collapse-{{ loop.index }}"{% endif %} data-profile="{{ prof }}" class="clickable-row border-bottom summary-profile-row {% if row.is_estimated_vpi %}table-warning-subtle{% elif ns.has_grid_issue %}table-danger{% endif %}" style="cursor: pointer;">
+                            <td class="fw-bold {% if row.is_estimated_vpi %}text-danger{% else %}text-primary{% endif %} ps-3 mono-num">
+                                {% if row.is_estimated_vpi %}
+                                    <span class="badge bg-danger text-white me-1">~Est.</span>
+                                {% elif trucks|length > 0 %}
                                     <span class="row-chevron">▸</span>
                                 {% else %}
                                     <span class="row-chevron" style="opacity:0.35;">–</span>
                                 {% endif %}
                                 {{ prof }}
                             </td>
-                            <td class="text-truncate text-muted small" style="max-width: 220px;" title="{{ row.generator }}">{{ row.generator }}</td>
+                            <td class="text-truncate {% if row.is_estimated_vpi %}text-dark fw-semibold{% else %}text-muted small{% endif %}" style="max-width: 220px;" title="{{ row.generator }}">{{ row.generator }}</td>
                             <td class="text-center text-muted fw-bold mono-num">{{ row.scheduled }}</td>
                             <td class="text-center fw-bold mono-num">{{ row.total_trucks }}</td>
                             <td class="text-center fw-bold mono-num">
                                 {% if row.variance < 0 %}
                                     <span class="text-danger">{{ row.variance }}</span>
                                 {% elif row.variance > 0 %}
-                                    <span class="text-success">+{{ row.variance }}</span>
+                                    <span class="{% if row.is_estimated_vpi %}text-dark{% else %}text-success{% endif %}">+{{ row.variance }}</span>
                                 {% else %}
                                     <span class="text-muted">0</span>
                                 {% endif %}
                             </td>
-                            <td class="text-end fw-bold mono-num">{{ "%.2f"|format(row.total_tons) }} tons</td>
+                            <td class="text-end fw-bold mono-num {% if row.is_estimated_vpi %}text-danger{% endif %}">
+                                {% if row.is_estimated_vpi %}~{{ "%.2f"|format(row.total_tons) }} t Est.{% else %}{{ "%.2f"|format(row.total_tons) }} tons{% endif %}
+                            </td>
                             <td class="text-end text-muted mono-num">{{ "%.2f"|format(row.avg_voc_ppm) }}</td>
                             <td class="text-center pe-3" onclick="event.stopPropagation();">
+                                {% if row.is_estimated_vpi %}
+                                <button type="button" class="btn btn-xs btn-outline-danger fw-semibold py-1 px-2" style="font-size: 0.72rem;" onclick="event.stopPropagation(); const el = document.getElementById('collapseVpiDisposals'); if(el){ el.scrollIntoView({behavior:'smooth'}); }">
+                                    View Items
+                                </button>
+                                {% else %}
                                 <button type="button" class="btn btn-xs btn-outline-secondary fw-semibold py-1 px-2 text-dark bg-white" style="font-size: 0.72rem; border-color: #CBD5E1;" onclick="openProfileHistoryModal('{{ prof }}')">
                                     History<span class="d-none">📜 History</span>
                                 </button>
+                                {% endif %}
                             </td>
                         </tr>
 
@@ -879,6 +897,67 @@
                             </table>
                         </div>
                     </div>
+
+                    {% if vpi_disposals %}
+                    <!-- Collapsible VPI Processed Containers & Put Piles Card -->
+                    <div class="card shadow-sm border-0 mb-4 bg-white overflow-hidden screen-card">
+                        <div class="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fs-5">🏗️</span>
+                                <div>
+                                    <h6 class="mb-0 fw-bold text-dark">VPI Processed Containers & Put Piles (~Estimated Landfill Disposal)</h6>
+                                    <small class="text-muted">Containers removed from WIN VPI uploads attributed to Unit 35 Landfill on {{ selected_date }}</small>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num fw-bold">
+                                    {{ vpi_disposals|length }} Items &bull; ~{{ "%.2f"|format(eod_metrics.vpi_total_est_tons or 0.0) }} t Est.
+                                </span>
+                                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#collapseVpiDisposals" aria-expanded="true" aria-controls="collapseVpiDisposals">
+                                    Toggle Table
+                                </button>
+                            </div>
+                        </div>
+                        <div class="collapse show" id="collapseVpiDisposals">
+                            <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                                <table class="table table-hover align-middle mb-0 schedule-table">
+                                    <thead class="sticky-top">
+                                        <tr>
+                                            <th class="ps-4">Track #</th>
+                                            <th>Item Type</th>
+                                            <th>Profile #</th>
+                                            <th>Manifest #</th>
+                                            <th>Process Type</th>
+                                            <th class="text-end">Weight (lbs)</th>
+                                            <th class="text-end">Weight (~Est. Tons)</th>
+                                            <th class="text-center">VOC (ppm)</th>
+                                            <th class="pe-4">Last Yard Location</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for v in vpi_disposals %}
+                                        <tr>
+                                            <td class="ps-4 fw-bold mono-num">{{ v.track_no or '---' }}</td>
+                                            <td>
+                                                <span class="badge {{ 'bg-warning text-dark' if v.item_category == 'PUT_PILE' else 'bg-primary' }}">
+                                                    {{ v.item_category }}
+                                                </span>
+                                            </td>
+                                            <td class="mono-num fw-semibold">{{ v.inb_prof or '---' }}</td>
+                                            <td class="mono-num text-muted">{{ v.manifest or '---' }}</td>
+                                            <td>{{ v.process_type or '---' }}</td>
+                                            <td class="text-end mono-num">{{ "{:,.0f}".format(v.weight_lbs or 0) }}</td>
+                                            <td class="text-end mono-num fw-bold text-danger">~{{ "%.2f"|format(v.weight_tons or 0.0) }} t Est.</td>
+                                            <td class="text-center mono-num">{{ v.voc_ppm or 0 }}</td>
+                                            <td class="pe-4 text-muted small">{{ v.last_location or '---' }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
                 </div> <!-- End of summary-tab-pane -->
 
                 <!-- Tab 2 Pane: Flat Detailed Logs -->
@@ -1427,6 +1506,27 @@
                     if (elU35T) elU35T.textContent = m.u35_tons.toFixed(2);
                     const elU35L = document.getElementById('kpiU35Loads');
                     if (elU35L) elU35L.textContent = m.u35_loads;
+
+                    const elU35EstBdg = document.getElementById('kpiU35EstBadge');
+                    const elU35EstT = document.getElementById('kpiU35EstTons');
+                    const vpiEst = m.vpi_total_est_tons || 0;
+                    if (elU35EstBdg && elU35EstT) {
+                        elU35EstT.textContent = vpiEst.toFixed(2);
+                        elU35EstBdg.style.display = vpiEst > 0 ? 'inline-block' : 'none';
+                    }
+
+                    const elSplit = document.getElementById('kpiU35SplitSubtext');
+                    if (elSplit) {
+                        const bulkT = (m.u35_bulk_tons !== undefined ? m.u35_bulk_tons : m.u35_tons).toFixed(2);
+                        const bulkL = (m.u35_bulk_loads !== undefined ? m.u35_bulk_loads : m.u35_loads);
+                        let splitHtml = `Bulk: <strong class="text-dark">${bulkT}t</strong> (${bulkL} ld)`;
+                        if (vpiEst > 0) {
+                            const d_tons = (m.vpi_drum_tons || 0).toFixed(2);
+                            const p_tons = (m.vpi_put_pile_tons || 0).toFixed(2);
+                            splitHtml += ` &bull; Est. Drums: <strong class="text-danger">~${d_tons}t</strong> (${m.vpi_drum_count || 0}) &bull; Est. Piles: <strong class="text-danger">~${p_tons}t</strong> (${m.vpi_put_pile_count || 0})`;
+                        }
+                        elSplit.innerHTML = splitHtml;
+                    }
 
                     const elU31G = document.getElementById('kpiU31Gallons');
                     if (elU31G) elU31G.textContent = Math.round(m.u31_gallons).toLocaleString();

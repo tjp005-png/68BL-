@@ -871,6 +871,15 @@ def generate_daily_styled_excel(selected_date=None):
         ''', (selected_date,)).fetchall()
         rec_map = {r['profile']: dict(r) for r in rec_rows if r['profile']}
 
+        vpi_rows = conn.execute('''
+            SELECT id, track_no, manifest, inb_prof, process_type, item_category,
+                   weight_lbs, weight_tons, voc_ppm, voc_weight_product, last_location, vpi_filename
+            FROM vpi_disposal_log
+            WHERE processed_date = ?
+            ORDER BY item_category DESC, weight_lbs DESC
+        ''', (selected_date,)).fetchall()
+        vpi_items = [dict(r) for r in vpi_rows]
+
     trucks = [dict(r) for r in trucks_raw]
     
     # Merge distinct profiles from schedule & receiving
@@ -932,6 +941,38 @@ def generate_daily_styled_excel(selected_date=None):
         else:
             # Priority 5: Unscheduled Arrival — largest received volume first
             return (5, -rec, p['profile_number'])
+
+    if vpi_items:
+        drum_vpi = [x for x in vpi_items if x['item_category'] == 'DRUM']
+        pile_vpi = [x for x in vpi_items if x['item_category'] == 'PUT_PILE']
+        if drum_vpi:
+            d_lbs = sum(float(x['weight_lbs'] or 0) for x in drum_vpi)
+            d_prod = sum(float(x['voc_weight_product'] or 0) for x in drum_vpi)
+            d_tons = d_lbs / 2000.0
+            combined_profiles.append({
+                'profile_number': '~EST. VPI DRUMS',
+                'generator': 'WIN VPI Removed Containers (~Est. Landfill)',
+                'win_code': 'DRUM',
+                'scheduled': 0,
+                'received': len(drum_vpi),
+                'variance': len(drum_vpi),
+                'total_lbs': d_lbs,
+                'avg_voc': round(d_prod / d_tons, 1) if d_tons > 0 else 0.0
+            })
+        if pile_vpi:
+            p_lbs = sum(float(x['weight_lbs'] or 0) for x in pile_vpi)
+            p_prod = sum(float(x['voc_weight_product'] or 0) for x in pile_vpi)
+            p_tons = p_lbs / 2000.0
+            combined_profiles.append({
+                'profile_number': '~EST. PUT PILES',
+                'generator': 'STU Cell 34 Put Piles (~Est. Landfill)',
+                'win_code': 'PUT PILE',
+                'scheduled': 0,
+                'received': len(pile_vpi),
+                'variance': len(pile_vpi),
+                'total_lbs': p_lbs,
+                'avg_voc': round(p_prod / p_tons, 1) if p_tons > 0 else 0.0
+            })
 
     combined_profiles.sort(key=get_variance_sort_key)
 
@@ -1371,8 +1412,88 @@ def generate_daily_styled_excel(selected_date=None):
         for col in [1, 2, 3, 10, 11]:
             ws2.cell(row=tot_row2, column=col).border = summary_border
 
-    # Auto-fit column widths for both sheets
-    for sheet in [ws1, ws2]:
+    all_sheets = [ws1, ws2]
+
+    # ----------------------------------------------------
+    # TAB 3: ESTIMATED VPI DRUM & PUT PILE DISPOSALS
+    # ----------------------------------------------------
+    if vpi_items:
+        ws3 = wb.create_sheet(title="Est. VPI Disposals")
+        ws3.views.sheetView[0].showGridLines = True
+
+        ws3.merge_cells("A1:J1")
+        ws3["A1"] = "CLEAN HARBORS - BUTTONWILLOW FACILITY"
+        ws3["A1"].font = title_font
+        ws3["A1"].fill = dark_red_fill
+        ws3["A1"].alignment = align_center
+        ws3.row_dimensions[1].height = 30
+
+        ws3.merge_cells("A2:J2")
+        ws3["A2"] = f"ESTIMATED VPI DRUM & PUT PILE LANDFILL DISPOSALS — {selected_date}"
+        ws3["A2"].font = subtitle_font
+        ws3["A2"].fill = slate_fill
+        ws3["A2"].alignment = align_center
+        ws3.row_dimensions[2].height = 22
+
+        headers3 = [
+            ("Track No", align_center),
+            ("Item Type", align_center),
+            ("Profile #", align_center),
+            ("Manifest #", align_center),
+            ("Process Type", align_left),
+            ("Weight (lbs)", align_right),
+            ("Weight (~Est. Tons)", align_right),
+            ("VOC (ppm)", align_center),
+            ("Last Location", align_center),
+            ("Source WIN File", align_left)
+        ]
+        ws3.row_dimensions[4].height = 26
+        for col_idx, (hdr_text, alignment) in enumerate(headers3, start=1):
+            cell = ws3.cell(row=4, column=col_idx, value=hdr_text)
+            cell.font = tbl_hdr_font
+            cell.fill = dark_red_fill
+            cell.alignment = alignment
+            cell.border = cell_border
+
+        for idx, vi in enumerate(vpi_items):
+            r_num = 5 + idx
+            ws3.row_dimensions[r_num].height = 20
+            c1 = ws3.cell(row=r_num, column=1, value=vi.get('track_no') or '---')
+            c1.font = bold_font; c1.alignment = align_center; c1.border = cell_border
+            c2 = ws3.cell(row=r_num, column=2, value=vi.get('item_category') or 'DRUM')
+            c2.font = bold_font; c2.alignment = align_center; c2.border = cell_border
+            c3 = ws3.cell(row=r_num, column=3, value=vi.get('inb_prof') or '---')
+            c3.font = bold_font; c3.alignment = align_center; c3.border = cell_border
+            c4 = ws3.cell(row=r_num, column=4, value=vi.get('manifest') or '---')
+            c4.font = regular_font; c4.alignment = align_center; c4.border = cell_border
+            c5 = ws3.cell(row=r_num, column=5, value=vi.get('process_type') or '---')
+            c5.font = regular_font; c5.alignment = align_left; c5.border = cell_border
+            c6 = ws3.cell(row=r_num, column=6, value=vi.get('weight_lbs') or 0)
+            c6.font = regular_font; c6.alignment = align_right; c6.number_format = '#,##0'; c6.border = cell_border
+            c7 = ws3.cell(row=r_num, column=7, value=vi.get('weight_tons') or 0.0)
+            c7.font = bold_font; c7.alignment = align_right; c7.number_format = '#,##0.00'; c7.border = cell_border
+            c8 = ws3.cell(row=r_num, column=8, value=vi.get('voc_ppm') or 0)
+            c8.font = regular_font; c8.alignment = align_center; c8.number_format = '#,##0'; c8.border = cell_border
+            c9 = ws3.cell(row=r_num, column=9, value=vi.get('last_location') or '---')
+            c9.font = regular_font; c9.alignment = align_center; c9.border = cell_border
+            c10 = ws3.cell(row=r_num, column=10, value=vi.get('vpi_filename') or '---')
+            c10.font = regular_font; c10.alignment = align_left; c10.border = cell_border
+
+        tot_row3 = 4 + len(vpi_items) + 1
+        ws3.row_dimensions[tot_row3].height = 24
+        c_lbl = ws3.cell(row=tot_row3, column=5, value="TOTAL ESTIMATED VPI DISPOSALS")
+        c_lbl.font = bold_font; c_lbl.alignment = align_right; c_lbl.border = summary_border
+        c_tot_lbs3 = ws3.cell(row=tot_row3, column=6, value=f"=SUM(F5:F{tot_row3-1})")
+        c_tot_lbs3.font = bold_font; c_tot_lbs3.alignment = align_right; c_tot_lbs3.number_format = '#,##0'; c_tot_lbs3.border = summary_border
+        c_tot_tons3 = ws3.cell(row=tot_row3, column=7, value=f"=SUM(G5:G{tot_row3-1})")
+        c_tot_tons3.font = bold_font; c_tot_tons3.alignment = align_right; c_tot_tons3.number_format = '#,##0.00'; c_tot_tons3.border = summary_border
+        for col in [1, 2, 3, 4, 8, 9, 10]:
+            ws3.cell(row=tot_row3, column=col).border = summary_border
+
+        all_sheets.append(ws3)
+
+    # Auto-fit column widths for all sheets
+    for sheet in all_sheets:
         for col in sheet.columns:
             max_len = 0
             col_letter = get_column_letter(col[0].column)

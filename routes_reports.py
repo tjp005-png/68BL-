@@ -434,9 +434,62 @@ def reports():
             })
             
     master_report.sort(key=lambda x: (x['scheduled'], x['total_trucks']), reverse=True)
-            
-    # Calculate Final Tonnage-Weighted Average
-    final_avg_voc = (voc_x_tons_sum / unit_35_total_tons) if unit_35_total_tons > 0 else 0.0
+
+    # Fetch VPI Disposals for selected_date to display alongside bulk tickets
+    vpi_items = []
+    try:
+        with closing(get_db_connection()) as conn_vpi:
+            vpi_rows = conn_vpi.execute('''
+                SELECT id, batch_id, track_no, processed_date, upload_timestamp, inb_prof, 
+                       manifest, job_id, process_type, item_category, weight_lbs, weight_tons, 
+                       voc_ppm, voc_weight_product, last_location, vpi_filename
+                FROM vpi_disposal_log
+                WHERE processed_date = ?
+                ORDER BY item_category DESC, weight_lbs DESC
+            ''', (selected_date,)).fetchall()
+            vpi_items = [dict(r) for r in vpi_rows]
+    except Exception as vex:
+        print(f"Warning fetching vpi_disposals for reports: {vex}")
+
+    if vpi_items:
+        drum_items = [x for x in vpi_items if x['item_category'] == 'DRUM']
+        pile_items = [x for x in vpi_items if x['item_category'] == 'PUT_PILE']
+        
+        if drum_items:
+            d_tons = round(sum(x['weight_tons'] for x in drum_items), 2)
+            d_voc_prod = sum(x['voc_weight_product'] for x in drum_items)
+            d_avg_voc = round(d_voc_prod / d_tons, 2) if d_tons > 0 else 0.0
+            master_report.append({
+                'profile_number': '~EST. VPI DRUMS',
+                'generator': 'WIN VPI Removed Containers (Estimated Landfill)',
+                'win_code': 'DRUM',
+                'total_trucks': len(drum_items),
+                'total_tons': d_tons,
+                'avg_voc_ppm': d_avg_voc,
+                'scheduled': 0,
+                'variance': len(drum_items),
+                'is_estimated_vpi': True
+            })
+        if pile_items:
+            p_tons = round(sum(x['weight_tons'] for x in pile_items), 2)
+            p_voc_prod = sum(x['voc_weight_product'] for x in pile_items)
+            p_avg_voc = round(p_voc_prod / p_tons, 2) if p_tons > 0 else 0.0
+            master_report.append({
+                'profile_number': '~EST. PUT PILES',
+                'generator': 'STU Cell 34 Put Piles (Estimated Landfill)',
+                'win_code': 'PUT PILE',
+                'total_trucks': len(pile_items),
+                'total_tons': p_tons,
+                'avg_voc_ppm': p_avg_voc,
+                'scheduled': 0,
+                'variance': len(pile_items),
+                'is_estimated_vpi': True
+            })
+
+    # Calculate Final Tonnage-Weighted Average & Grand Totals
+    final_avg_voc = eod_metrics['u35_weighted_voc_ppm'] if eod_metrics else ((voc_x_tons_sum / unit_35_total_tons) if unit_35_total_tons > 0 else 0.0)
+    grand_tons = eod_metrics['u35_tons'] if eod_metrics else grand_tons
+    grand_trucks = grand_trucks + (len(vpi_items) if vpi_items else 0)
     
     grand_totals = {
         'grand_trucks': grand_trucks, 
@@ -523,7 +576,8 @@ def reports():
                            today_str=today_str, 
                            trucks_by_profile=trucks_by_profile, 
                            all_trucks=filled_trucks,
-                           eod_metrics=eod_metrics)
+                           eod_metrics=eod_metrics,
+                           vpi_disposals=vpi_items)
 
 
 @reports_bp.route('/compliance')
