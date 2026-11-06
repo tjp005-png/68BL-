@@ -24,6 +24,7 @@ from schedule_utils import get_profile_historical_tonnage_map
 class TestScheduleEstimatedTonnage(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.orig_db_path = shared_state.DB_PATH
         cls.test_db_path = 'test_est_tonnage.db'
         if os.path.exists(cls.test_db_path):
             os.remove(cls.test_db_path)
@@ -150,6 +151,9 @@ class TestScheduleEstimatedTonnage(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        if hasattr(cls, 'orig_db_path') and cls.orig_db_path:
+            shared_state.DB_PATH = cls.orig_db_path
+            os.environ['DB_PATH'] = cls.orig_db_path
         if os.path.exists(cls.test_db_path):
             try:
                 os.remove(cls.test_db_path)

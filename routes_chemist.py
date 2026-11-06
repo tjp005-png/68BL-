@@ -1,6 +1,6 @@
 from profile_services import parse_ph_range, get_voc_ppm
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify, flash, send_file
-from datetime import date
+from datetime import date, datetime, timedelta
 from contextlib import closing
 import re
 import os
@@ -1484,22 +1484,56 @@ def yellow_entry():
 
     error_msg = request.args.get('error', '').strip()
 
-    return render_template('yellow_entry.html', 
+    try:
+        cur_d = datetime.strptime(selected_date, '%Y-%m-%d').date()
+        prev_date = (cur_d - timedelta(days=1)).isoformat()
+        next_date = (cur_d + timedelta(days=1)).isoformat()
+    except Exception:
+        prev_date = selected_date
+        next_date = selected_date
 
-                           logs=logs, 
+    total_tons = sum(
+        ((r.get('net_weight') or 0.0) / 2000.0 if (r.get('net_weight') or 0.0) > 500 else (r.get('net_weight') or 0.0))
+        for r in logs if str(r.get('test_status') or '').upper() not in ('VOID', 'VOIDED', 'REJECTED')
+    )
+    unit35_count = 0
+    stu_count = 0
+    u31_count = 0
+    drum_count = 0
+    missing_lab_count = 0
+    for r in logs:
+        if str(r.get('test_status') or '').upper() in ('VOID', 'VOIDED', 'REJECTED'):
+            continue
+        u = str(r.get('shipping_mode') or r.get('job_type') or r.get('container_type') or '').upper()
+        prof = str(r.get('profile_number') or '').upper()
+        win = str(r.get('win_code') or '').upper()
+        if 'DRUM' in u or 'DRUM' in prof or 'DRUM' in win:
+            drum_count += 1
+        elif 'STU' in u or 'CCS' in prof or 'CCS' in win or 'CSS' in prof or 'CSS' in win:
+            stu_count += 1
+        elif 'U31' in u or 'CNOS' in prof or 'CNOS' in win or 'CBPS' in prof or 'CBPS' in win:
+            u31_count += 1
+        else:
+            unit35_count += 1
+        if r.get('measured_voc') is None and r.get('measured_ph') is None:
+            missing_lab_count += 1
 
+    return render_template('yellow_entry.html',
+                           logs=logs,
                            selected_date=selected_date,
-
+                           prev_date=prev_date,
+                           next_date=next_date,
                            sort_mode=sort_mode,
-
                            error_msg=error_msg,
-
                            today_str=date.today().isoformat(),
-
                            default_ticket_prefix=default_ticket_prefix,
-
-                           default_grid=default_grid)
-
+                           default_grid=default_grid,
+                           total_tons=total_tons,
+                           unit35_count=unit35_count,
+                           stu_count=stu_count,
+                           u31_count=u31_count,
+                           drum_count=drum_count,
+                           missing_lab_count=missing_lab_count)
 @chemist_bp.route('/api/check_ticket_duplicate')
 
 def check_ticket_duplicate():
