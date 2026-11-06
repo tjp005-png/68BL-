@@ -695,7 +695,7 @@ def compliance_data():
                 '2026-11-27',  # Day after Thanksgiving
                 '2026-12-24',  # Christmas Eve
                 '2026-12-25',  # Christmas Day
-                '2026-12-31',  # New Year's Eve
+                '2026-12-26',  # Day after Christmas
             }
             exclude_holidays = request.args.get('exclude_holidays', 'false').lower() == 'true'
             

@@ -294,7 +294,7 @@ class TestReportsAndEodDigest(unittest.TestCase):
         m = data['metrics']
         self.assertEqual(m['include_saturdays'], 0)
         self.assertEqual(m['schedule_mode'], '5day')
-        self.assertEqual(m['remaining_operating_days'], 37) # 37 days Mon-Fri Nov 4 - Dec 31 2026
+        self.assertEqual(m['remaining_operating_days'], 38) # 38 days Mon-Fri Nov 4 - Dec 31 2026 (closed Nov 26-27, Dec 24-25; open Dec 31)
 
         # 3. Adjust annual cap and verify Q4 cap space recalculation
         res = self.client.post('/api/reports/cap_config', json={

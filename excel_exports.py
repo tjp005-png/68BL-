@@ -1416,7 +1416,7 @@ def generate_compliance_excel(report_type='variance', start_str=None, end_str=No
     FACILITY_HOLIDAYS = {
         '2026-01-01', '2026-01-02', '2026-05-25', '2026-05-26',
         '2026-07-03', '2026-07-04', '2026-09-07', '2026-11-26',
-        '2026-11-27', '2026-12-24', '2026-12-25', '2026-12-31'
+        '2026-11-27', '2026-12-24', '2026-12-25', '2026-12-26'
     }
 
     with closing(get_db_connection()) as conn:

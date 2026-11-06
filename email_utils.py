@@ -136,7 +136,7 @@ def get_facility_holidays(year):
     return {
         f'{year}-01-01', f'{year}-01-02', f'{year}-05-25', f'{year}-05-26',
         f'{year}-07-03', f'{year}-07-04', f'{year}-09-07', f'{year}-11-26',
-        f'{year}-11-27', f'{year}-12-24', f'{year}-12-25', f'{year}-12-31'
+        f'{year}-11-27', f'{year}-12-24', f'{year}-12-25', f'{year}-12-26'
     }
 
 def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
