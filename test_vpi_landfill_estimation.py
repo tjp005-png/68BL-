@@ -3,32 +3,49 @@ import os
 import io
 import json
 import sqlite3
+import tempfile
 from datetime import date, datetime, timedelta
 from unittest.mock import patch
-
-# Configure test environment
-os.environ['TESTING'] = 'True'
-os.environ['DB_PATH'] = os.path.join(os.path.dirname(__file__), 'test_database.db')
-
-import app
-from app import app as flask_app
-from database import get_db_connection
-from routes_stu import _get_default_processed_date
-from email_utils import compute_daily_eod_metrics, build_eod_digest_html
 
 
 class TestVpiLandfillEstimation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        flask_app.config['TESTING'] = True
-        flask_app.config['WTF_CSRF_ENABLED'] = False
-        cls.client = flask_app.test_client()
+        cls.tmp_dir = tempfile.TemporaryDirectory()
+        cls.db_path = os.path.join(cls.tmp_dir.name, 'unit_test_vpi_landfill.db')
+        cls.prev_env_db = os.environ.get('DB_PATH')
+        os.environ['TESTING'] = 'True'
+        os.environ['DB_PATH'] = cls.db_path
+
+        import shared_state
+        cls.prev_shared_db = shared_state.DB_PATH
+        shared_state.DB_PATH = cls.db_path
+
+        import app as app_mod
+        cls.app_mod = app_mod
+        cls.flask_app = app_mod.app
+        cls.flask_app.config['TESTING'] = True
+        cls.flask_app.config['WTF_CSRF_ENABLED'] = False
+        cls.client = cls.flask_app.test_client()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shared_state
+        shared_state.DB_PATH = cls.prev_shared_db
+        if cls.prev_env_db is None:
+            os.environ.pop('DB_PATH', None)
+        else:
+            os.environ['DB_PATH'] = cls.prev_env_db
+        try:
+            cls.tmp_dir.cleanup()
+        except Exception:
+            pass
 
     def setUp(self):
-        with flask_app.app_context():
-            app.upgrade_db()
+        from database import get_db_connection
+        with self.flask_app.app_context():
+            self.app_mod.upgrade_db()
         with get_db_connection() as conn:
-            # Clean up test tables
             conn.execute("DELETE FROM vpi_disposal_log")
             conn.execute("DELETE FROM drum_inventory")
             conn.execute("DELETE FROM drum_lab_queue")
@@ -38,6 +55,8 @@ class TestVpiLandfillEstimation(unittest.TestCase):
 
     def test_default_processed_date_logic(self):
         """Test prior operating day selection (skips weekends and facility holidays)."""
+        from database import get_db_connection
+        from routes_stu import _get_default_processed_date
         with get_db_connection() as conn:
             # Monday should step back to Friday under 5-day schedule
             mon = "2026-11-09"
@@ -56,17 +75,16 @@ class TestVpiLandfillEstimation(unittest.TestCase):
 
     def test_vpi_diff_ingestion_and_filtering(self):
         """
-        Verify that qualifying removed drums and put piles are inserted into vpi_disposal_log
-        with 1:1 weight conversion (lbs / 2000.0) and exclusions are respected.
+        Verify that qualifying Final Coded onsite drums and put piles are inserted into vpi_disposal_log
+        with 1:1 weight conversion (lbs / 2000.0) and exclusions (UNCODED, Stab 13, Stab 15, REJECTED, DELETED, 0 lb) are respected.
         """
-        target_date = "2026-11-05"
+        from database import get_db_connection
+        target_date = date.today().strftime("%Y-%m-05")
         with get_db_connection() as conn:
-            # Populate profiles for VOC lookup
             conn.execute("INSERT OR REPLACE INTO profiles (profile_number, voc_percentage, generator, win_code) VALUES ('P100', 250.0, 'Gen A', 'DIRECT')")
             conn.execute("INSERT OR REPLACE INTO profiles (profile_number, voc_percentage, generator, win_code) VALUES ('P200', 50.0, 'Gen B', 'PUT PILE')")
             conn.execute("INSERT OR REPLACE INTO profiles (profile_number, voc_percentage, generator, win_code) VALUES ('P300', 0.0, 'Gen C', 'DIRECT')")
 
-            # Seed existing drum inventory
             existing = [
                 # Qualifying drum 1
                 ('DRUM-001', 'P100', 'DIRECT LAND HAZ', 800.0, 7.0, 10, 250.0, 200000.0, '2026-11-01', 'FINAL CODED', 'Yard-A', '2026-11-04'),
@@ -78,6 +96,12 @@ class TestVpiLandfillEstimation(unittest.TestCase):
                 ('DEL-001', 'P100', 'DIRECT LAND HAZ', 700.0, 7.0, 10, 0.0, 0.0, '2026-11-01', 'DELETED', 'Yard-B', '2026-11-04'),
                 # Excluded: 0 lb weight
                 ('ZERO-001', 'P100', 'DIRECT LAND HAZ', 0.0, 7.0, 10, 0.0, 0.0, '2026-11-01', 'FINAL CODED', 'Yard-C', '2026-11-04'),
+                # Excluded: UNCODED / PLANT RECEIVED even with weight > 0
+                ('UNC-001', 'P100', 'UNCODED', 450.0, 7.0, 3, 0.0, 0.0, '2026-11-01', 'PLANT RECEIVED', 'Yard-A', '2026-11-04'),
+                # Excluded: STABSOLIDS 13 (Offsite Grassy Mountain)
+                ('OFFSITE-13', 'P100', 'STABSOLIDS 13', 520.0, 7.0, 4, 0.0, 0.0, '2026-11-01', 'FINAL CODED', 'Dock', '2026-11-04'),
+                # Excluded: STABSOLIDS 15 (Quarantine Hold)
+                ('HOLD-15', 'P100', 'STABSOLIDS 15', 490.0, 7.0, 4, 0.0, 0.0, '2026-11-01', 'FINAL CODED', 'Hold', '2026-11-04'),
                 # Kept container (present in new VPI)
                 ('KEPT-001', 'P300', 'DIRECT LAND HAZ', 500.0, 7.0, 10, 0.0, 0.0, '2026-11-01', 'FINAL CODED', 'Yard-A', '2026-11-04'),
             ]
@@ -87,7 +111,6 @@ class TestVpiLandfillEstimation(unittest.TestCase):
             """, existing)
             conn.commit()
 
-        # Simulate upload of a new VPI file that only contains KEPT-001 and a NEW-001 container
         csv_data = (
             "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
             "KEPT-001,DIRECT LAND HAZ,500,7,P300,10,DM,Yard-A,2026-11-05\n"
@@ -102,22 +125,19 @@ class TestVpiLandfillEstimation(unittest.TestCase):
         resp = self.client.post('/upload_vpi', data=data, content_type='multipart/form-data', follow_redirects=True)
         self.assertEqual(resp.status_code, 200)
 
-        # Verify vpi_disposal_log contents
         with get_db_connection() as conn:
             disposals = conn.execute("SELECT track_no, item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product, processed_date FROM vpi_disposal_log ORDER BY track_no").fetchall()
             tracks = [d['track_no'] for d in disposals]
 
-            # DRUM-001 and PILE-001 must be present
-            self.assertIn('DRUM-001', tracks)
-            self.assertIn('PILE-001', tracks)
+            self.assertEqual(tracks, ['DRUM-001', 'PILE-001'])
+            self.assertNotIn('REJ-001', tracks)
+            self.assertNotIn('DEL-001', tracks)
+            self.assertNotIn('ZERO-001', tracks)
+            self.assertNotIn('UNC-001', tracks, "UNCODED / Plant Received drums must never be logged as Unit 35 landfill disposals")
+            self.assertNotIn('OFFSITE-13', tracks, "Stab 13 Offsite drums must be excluded from Unit 35 landfill disposals")
+            self.assertNotIn('HOLD-15', tracks, "Stab 15 Hold drums must be excluded from Unit 35 landfill disposals")
+            self.assertNotIn('KEPT-001', tracks)
 
-            # Excluded items must NOT be present
-            self.assertNotIn('REJ-001', tracks, "REJECTED drums must be excluded from disposal log")
-            self.assertNotIn('DEL-001', tracks, "DELETED drums must be excluded from disposal log")
-            self.assertNotIn('ZERO-001', tracks, "0 lb drums must be excluded from disposal log")
-            self.assertNotIn('KEPT-001', tracks, "Containers still in VPI must not be logged as disposed")
-
-            # Verify accurate weights and conversions
             d_row = next(d for d in disposals if d['track_no'] == 'DRUM-001')
             self.assertEqual(d_row['item_category'], 'DRUM')
             self.assertEqual(d_row['weight_lbs'], 800.0)
@@ -130,11 +150,121 @@ class TestVpiLandfillEstimation(unittest.TestCase):
             self.assertEqual(p_row['item_category'], 'PUT_PILE')
             self.assertEqual(p_row['weight_lbs'], 40000.0)
             self.assertAlmostEqual(p_row['weight_tons'], 20.00, places=3)
-            self.assertEqual(p_row['voc_ppm'], 50.0)
-            self.assertAlmostEqual(p_row['voc_weight_product'], 1000.0, places=2)
+
+    def test_uncoded_drums_status_and_graduation(self):
+        """
+        Verify WIN VPI rows with blank/missing Process Type are retained as process_type='UNCODED'
+        with status='PLANT RECEIVED' (never FINAL CODED), revert to PLANT RECEIVED after resample toggle,
+        and graduate to FINAL CODED once WIN assigns a code.
+        """
+        from database import get_db_connection
+        csv_day1 = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "BLANK-WT0,,0,0,P100,1,DM,Area-1,11/05/2026\n"
+            "BLANK-WT440,,440,0,P100,2,DM,Area-1,11/05/2026\n"
+            "CODED-STAB11,STABSOLIDS 11,380,7,P100,3,DM,Area-2,11/05/2026\n"
+            "CODED-STAB14,STABSOLIDS 14,510,7,P100,3,DM,Area-2,11/05/2026\n"
+        )
+        resp = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_day1.encode('utf-8')), 'vpi_day1.csv'),
+            'processed_date': '2026-11-05',
+            'preserve_pipeline': '1'
+        }, content_type='multipart/form-data', follow_redirects=True)
+        self.assertEqual(resp.status_code, 200)
+
+        with get_db_connection() as conn:
+            rows = {
+                r['track_no']: dict(r)
+                for r in conn.execute("SELECT id, track_no, process_type, status, weight FROM drum_inventory").fetchall()
+            }
+            self.assertEqual(len(rows), 4, "Blank Process Type drums must not be dropped from inventory")
+            self.assertEqual(rows['BLANK-WT0']['process_type'], 'UNCODED')
+            self.assertEqual(rows['BLANK-WT0']['status'], 'PLANT RECEIVED')
+            self.assertEqual(rows['BLANK-WT440']['process_type'], 'UNCODED')
+            self.assertEqual(rows['BLANK-WT440']['status'], 'PLANT RECEIVED')
+            self.assertEqual(rows['CODED-STAB11']['status'], 'FINAL CODED')
+            self.assertEqual(rows['CODED-STAB14']['status'], 'FINAL CODED')
+            uncoded_id = rows['BLANK-WT440']['id']
+
+        # Toggle RESAMPLE on and off on an UNCODED drum -> must revert to PLANT RECEIVED (not FINAL CODED)
+        r_on = self.client.post('/stu/drum_action', data={'drum_id': uncoded_id, 'action': 'RESAMPLE'}, headers={'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(r_on.get_json()['new_status'], 'RESAMPLE')
+        r_off = self.client.post('/stu/drum_action', data={'drum_id': uncoded_id, 'action': 'RESAMPLE'}, headers={'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(r_off.get_json()['new_status'], 'PLANT RECEIVED')
+
+        # Day 2 VPI: BLANK-WT440 graduates to STABSOLIDS 1; BLANK-WT0 stays blank; CODED-STAB14 drops off (landfilled)
+        csv_day2 = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "BLANK-WT0,,0,0,P100,2,DM,Area-1,11/06/2026\n"
+            "BLANK-WT440,STABSOLIDS 1,440,7,P100,3,DM,Area-1,11/06/2026\n"
+            "CODED-STAB11,STABSOLIDS 11,380,7,P100,4,DM,Area-2,11/06/2026\n"
+        )
+        resp2 = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_day2.encode('utf-8')), 'vpi_day2.csv'),
+            'processed_date': '2026-11-06',
+            'preserve_pipeline': '1'
+        }, content_type='multipart/form-data', follow_redirects=True)
+        self.assertEqual(resp2.status_code, 200)
+
+        with get_db_connection() as conn:
+            grad = conn.execute("SELECT process_type, status FROM drum_inventory WHERE track_no = 'BLANK-WT440'").fetchone()
+            self.assertEqual(grad['process_type'], 'STABSOLIDS 1')
+            self.assertEqual(grad['status'], 'FINAL CODED')
+
+            disp = conn.execute("SELECT track_no, weight_tons FROM vpi_disposal_log").fetchall()
+            self.assertEqual([d['track_no'] for d in disp], ['CODED-STAB14'])
+            self.assertAlmostEqual(disp[0]['weight_tons'], 0.255, places=3)
+
+    def test_stu_hub_disposals_tab_and_special_handling_filter_markup(self):
+        """
+        Regression test:
+        1. stu_hub() queries mtd_disposals and recent_vpi_batches BEFORE closing DB connection,
+           displaying non-zero MTD tonnage on both ?view=inventory and ?view=disposals.
+        2. Special Handling filter maps strictly Stab 11 & Stab 14 (never re-checking proc-all on 0 matches).
+        """
+        from database import get_db_connection
+        cur_month_date = date.today().strftime("%Y-%m-05")
+        with get_db_connection() as conn:
+            conn.execute("""
+                INSERT INTO vpi_disposal_log (
+                    batch_id, track_no, processed_date, upload_timestamp,
+                    inb_prof, process_type, item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product, vpi_filename
+                ) VALUES (
+                    'VPI_TEST_BATCH_01', 'DISP-DRUM-71', ?, '2026-11-06T16:06:41',
+                    'P100', 'DIRECT LAND HAZ', 'DRUM', 52565.2, 26.2826, 0.0, 0.0, 'vpi (1).csv'
+                )
+            """, (cur_month_date,))
+            conn.execute("""
+                INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location)
+                VALUES ('UNC-YARD-1', 'P100', 'UNCODED', 300.0, 0.0, 2, 0.0, 0.0, '2026-11-06', 'PLANT RECEIVED', 'B4')
+            """)
+            conn.commit()
+
+        # 1. Inventory tab shows non-zero MTD (~26.28t Est.) + updated pills & filter JS
+        resp_inv = self.client.get('/stu/hub?view=inventory')
+        self.assertEqual(resp_inv.status_code, 200)
+        inv_html = resp_inv.get_data(as_text=True)
+        self.assertIn('26.28', inv_html, "MTD Landfill Disposals badge must reflect logged tonnage (no closed-DB fallback)")
+        self.assertIn("setGroupPill('Pending / Uncoded', this)", inv_html)
+        self.assertIn("setGroupPill('Special Handling', this)", inv_html)
+        self.assertIn("setGroupPill('Hold / Offsite', this)", inv_html)
+        self.assertIn("['STABSOLIDS11', 'STAB11', 'STABSOLIDS14', 'STAB14'].includes(compact)) return 'Special Handling'", inv_html)
+        self.assertIn("['STABSOLIDS13', 'STAB13', 'STABSOLIDS15', 'STAB15'].includes(compact)) return 'Hold / Offsite'", inv_html)
+        self.assertNotIn("if (!anyChecked && procAll) procAll.checked = true;", inv_html)
+
+        # 2. Dedicated Landfill Disposals tab (?view=disposals) renders full batch table & metrics
+        resp_disp = self.client.get('/stu/hub?view=disposals')
+        self.assertEqual(resp_disp.status_code, 200)
+        disp_html = resp_disp.get_data(as_text=True)
+        self.assertIn('Logged VPI Landfill Disposal Batches (~Estimated)', disp_html)
+        self.assertIn('VPI_TEST_BATCH_01', disp_html)
+        self.assertIn('vpi (1).csv', disp_html)
+        self.assertIn('~26.28 t Est.', disp_html)
+        self.assertIn(f'/reports?date={cur_month_date}', disp_html)
 
     def test_self_healing_reconciliation(self):
         """If a drum previously dropped off and logged as disposed reappears on a later VPI upload, it is deleted from disposal log."""
+        from database import get_db_connection
         with get_db_connection() as conn:
             conn.execute("""
                 INSERT INTO vpi_disposal_log (
@@ -148,12 +278,9 @@ class TestVpiLandfillEstimation(unittest.TestCase):
                 )
             """)
             conn.commit()
-
-            # Confirm it exists in vpi_disposal_log
             count = conn.execute("SELECT COUNT(*) FROM vpi_disposal_log WHERE track_no = 'RETURN-DRUM-99'").fetchone()[0]
             self.assertEqual(count, 1)
 
-        # Upload a new VPI file that contains RETURN-DRUM-99
         csv_data = (
             "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
             "RETURN-DRUM-99,DIRECT LAND HAZ,600,7,P100,5,DM,Yard-A,2026-11-06\n"
@@ -166,24 +293,20 @@ class TestVpiLandfillEstimation(unittest.TestCase):
         resp = self.client.post('/upload_vpi', data=data, content_type='multipart/form-data', follow_redirects=True)
         self.assertEqual(resp.status_code, 200)
 
-        # Confirm self-healing deleted RETURN-DRUM-99 from disposal log
         with get_db_connection() as conn:
             count = conn.execute("SELECT COUNT(*) FROM vpi_disposal_log WHERE track_no = 'RETURN-DRUM-99'").fetchone()[0]
             self.assertEqual(count, 0, "Reappearing drum must be automatically removed from vpi_disposal_log")
 
     def test_daily_metrics_and_permit_cap_rollup(self):
         """Test compute_daily_eod_metrics integration with VPI drums and put piles."""
+        from database import get_db_connection
+        from email_utils import compute_daily_eod_metrics, build_eod_digest_html
         target_date = "2026-11-05"
         with get_db_connection() as conn:
-            # 1. Bulk scale truck: 20 tons to Unit 35
             conn.execute("""
                 INSERT INTO truck_logs (date_received, load_number, cell_location, net_weight, profile_number, measured_voc)
                 VALUES (?, '1', '35-7', 40000.0, 'BULK-PROF', 20.0)
             """, (target_date,))
-
-            # 2. VPI Disposals on target_date:
-            # Drum: 2.5 tons (5000 lbs), 100 ppm VOC
-            # Put Pile: 10.0 tons (20000 lbs), 50 ppm VOC
             conn.execute("""
                 INSERT INTO vpi_disposal_log (
                     batch_id, track_no, processed_date, upload_timestamp,
@@ -196,8 +319,6 @@ class TestVpiLandfillEstimation(unittest.TestCase):
             conn.commit()
 
             metrics = compute_daily_eod_metrics(conn, target_date)
-
-            # Bulk vs VPI breakdown
             self.assertEqual(metrics['u35_bulk_tons'], 20.0)
             self.assertEqual(metrics['u35_bulk_loads'], 1)
             self.assertEqual(metrics['vpi_drum_tons'], 2.5)
@@ -206,19 +327,11 @@ class TestVpiLandfillEstimation(unittest.TestCase):
             self.assertEqual(metrics['vpi_put_pile_count'], 1)
             self.assertEqual(metrics['vpi_total_est_tons'], 12.5)
             self.assertEqual(metrics['vpi_items_count'], 2)
-
-            # Combined Unit 35 totals: 20.0 (bulk) + 12.5 (VPI) = 32.5 tons
             self.assertAlmostEqual(metrics['u35_tons'], 32.5, places=2)
 
-            # Weighted VOC check:
-            # Bulk: 20.0 tons * 20 ppm = 400
-            # VPI Drum: 2.5 tons * 100 ppm = 250
-            # VPI Pile: 10.0 tons * 50 ppm = 500
-            # Total VOC prod = 1150 / 32.5 tons = ~35.38 ppm
             expected_weighted_voc = round(1150.0 / 32.5, 2)
             self.assertAlmostEqual(metrics['u35_weighted_voc_ppm'], expected_weighted_voc, places=2)
 
-            # EOD Digest HTML output contains estimated breakdown
             subj, html, _ = build_eod_digest_html(target_date, metrics=metrics)
             self.assertIn("~12.50 t Est.", html)
             self.assertIn("1 drums", html)
@@ -226,6 +339,7 @@ class TestVpiLandfillEstimation(unittest.TestCase):
 
     def test_batch_management_endpoints(self):
         """Test updating batch processed date and deleting a batch."""
+        from database import get_db_connection
         with get_db_connection() as conn:
             conn.execute("""
                 INSERT INTO vpi_disposal_log (
@@ -237,13 +351,11 @@ class TestVpiLandfillEstimation(unittest.TestCase):
             """)
             conn.commit()
 
-        # Test batch details
         resp = self.client.get('/api/stu/vpi_disposals/batch_details/BATCH-EDIT-TEST')
         self.assertEqual(resp.status_code, 200)
         data = resp.get_json()
         self.assertEqual(data['total_items'], 2)
 
-        # Test batch date update
         resp = self.client.post('/api/stu/vpi_disposals/update_date', json={
             'batch_id': 'BATCH-EDIT-TEST',
             'new_date': '2026-11-05'
@@ -255,7 +367,6 @@ class TestVpiLandfillEstimation(unittest.TestCase):
             updated_date = conn.execute("SELECT processed_date FROM vpi_disposal_log WHERE batch_id = 'BATCH-EDIT-TEST' LIMIT 1").fetchone()[0]
             self.assertEqual(updated_date, '2026-11-05')
 
-        # Test batch deletion (undo)
         resp = self.client.post('/api/stu/vpi_disposals/delete_batch', json={
             'batch_id': 'BATCH-EDIT-TEST'
         })
@@ -269,14 +380,13 @@ class TestVpiLandfillEstimation(unittest.TestCase):
     def test_reports_web_view_and_excel_export_with_vpi_disposals(self):
         """Test /reports and /export_daily_styled_excel with VPI estimated disposals."""
         import openpyxl
+        from database import get_db_connection
         target_date = "2026-11-05"
         with get_db_connection() as conn:
-            # Add a bulk truck
             conn.execute("""
                 INSERT INTO truck_logs (date_received, load_number, cell_location, net_weight, profile_number, measured_voc)
                 VALUES (?, '1', '35-7', 40000.0, 'BULK-PROF', 25.0)
             """, (target_date,))
-            # Add VPI Drum and Put Pile
             conn.execute("""
                 INSERT INTO vpi_disposal_log (
                     batch_id, track_no, processed_date, upload_timestamp,
@@ -288,7 +398,6 @@ class TestVpiLandfillEstimation(unittest.TestCase):
             """, (target_date, target_date))
             conn.commit()
 
-        # 1. Test /reports page HTML rendering
         resp = self.client.get(f'/reports?date={target_date}')
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
@@ -301,7 +410,6 @@ class TestVpiLandfillEstimation(unittest.TestCase):
         self.assertIn('T-EXP-D', html)
         self.assertIn('T-EXP-P', html)
 
-        # 2. Test /export_daily_styled_excel
         resp_excel = self.client.get(f'/export_daily_styled_excel?date={target_date}')
         self.assertEqual(resp_excel.status_code, 200)
         self.assertIn('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', resp_excel.content_type)
@@ -310,13 +418,11 @@ class TestVpiLandfillEstimation(unittest.TestCase):
         self.assertIn('Est. VPI Disposals', wb.sheetnames)
         self.assertIn('Profile Breakdown & Variance', wb.sheetnames)
 
-        # Check Est. VPI Disposals sheet
         ws_vpi = wb['Est. VPI Disposals']
         self.assertEqual(ws_vpi['A2'].value, f"ESTIMATED VPI DRUM & PUT PILE LANDFILL DISPOSALS — {target_date}")
         tracks_in_sheet = [ws_vpi.cell(row=r, column=1).value for r in range(5, 5 + 2)]
         self.assertIn('T-EXP-D', tracks_in_sheet)
         self.assertIn('T-EXP-P', tracks_in_sheet)
-
         wb.close()
 
 

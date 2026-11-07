@@ -51,9 +51,64 @@ def _get_packet_filepath(job_id):
     safe_job = _re.sub(r'[^A-Za-z0-9._-]', '_', str(job_id or '').strip())
     return os.path.join('uploads', 'drum_packets', f"Drum_Sampling_{safe_job}.zip")
 
+
+_NON_LANDFILL_COMPACT_CODES = {
+    'UNCODED',
+    'PENDINGSAMPLING',
+    'TESTED',
+    'STABSOLIDS13',
+    'STAB13',
+    'STABSOLIDS15',
+    'STAB15',
+}
+
+
+def _normalize_vpi_process_type(raw_val) -> str:
+    """Normalize WIN VPI Process Type safely across Pandas 1.x/2.x/3.x (nullable StringDtype / NaN)."""
+    if raw_val is None:
+        return 'UNCODED'
+    try:
+        if pd.isna(raw_val):
+            return 'UNCODED'
+    except Exception:
+        pass
+    cleaned = ' '.join(str(raw_val).strip().upper().split())
+    if cleaned in ('', 'NAN', 'NONE', 'NULL', '<NA>', 'UNCODED'):
+        return 'UNCODED'
+    return cleaned
+
+
+def _default_status_for_process_type(raw_val) -> str:
+    """Uncoded, pending sampling, or lab-tested-pending-WIN drums default to PLANT RECEIVED."""
+    pt = _normalize_vpi_process_type(raw_val)
+    if pt in ('UNCODED', 'PENDING SAMPLING', 'TESTED'):
+        return 'PLANT RECEIVED'
+    return 'FINAL CODED'
+
+
+def _is_eligible_for_landfill_disposal(drum_dict: dict) -> bool:
+    """
+    Return True only for Final Coded onsite drums & put piles with weight > 0.
+    Excludes UNCODED / Plant Received, Stab 13 (Offsite), Stab 15 (Hold), Rejected, Deleted, Missing, Resample.
+    """
+    status_val = str(drum_dict.get('status') or '').strip().upper()
+    if status_val not in ('FINAL CODED', 'PASS', 'FAIL'):
+        return False
+    pt = _normalize_vpi_process_type(drum_dict.get('process_type'))
+    pt_compact = _re.sub(r'[\s_-]+', '', pt)
+    if pt_compact in _NON_LANDFILL_COMPACT_CODES:
+        return False
+    try:
+        wt_lbs = float(drum_dict.get('weight') or 0.0)
+    except (ValueError, TypeError):
+        wt_lbs = 0.0
+    return wt_lbs > 0.0
+
 @stu_bp.route('/stu/hub')
 def stu_hub():
-    view = request.args.get('view', 'pipeline')  # 'pipeline' or 'inventory'
+    view = request.args.get('view', 'pipeline')  # 'pipeline', 'inventory', or 'disposals'
+    if view not in ('pipeline', 'inventory', 'disposals'):
+        view = 'pipeline'
     category = request.args.get('category', 'All')
     vpi_summary = session.pop('vpi_import_summary', None)
     
@@ -121,6 +176,10 @@ def stu_hub():
         today = date.today()
         for row in drums_raw:
             d = dict(row)
+            norm_pt = _normalize_vpi_process_type(d.get('process_type'))
+            d['process_type'] = norm_pt
+            if norm_pt == 'UNCODED' and str(d.get('status') or '').strip().upper() in ('', 'FINAL CODED'):
+                d['status'] = 'PLANT RECEIVED'
             d['generator'] = prof_gen_map.get(str(d.get('inb_prof') or '').strip().upper(), '')
             d['last_scan_date_display'] = d.get('last_scan_date') or 'N/A'
             d['days_since_scanned'] = 'N/A'
@@ -253,44 +312,45 @@ def stu_hub():
             t['default_flashpoint'] = fp
             
             las_trucks.append(t)
-        
-    default_processed_date = _get_default_processed_date(conn)
-    first_of_month = date.today().strftime('%Y-%m-01')
-    today_iso = date.today().isoformat()
-    try:
-        mtd_row = conn.execute('''
-            SELECT 
-                COUNT(CASE WHEN item_category='DRUM' THEN 1 END) as drum_cnt,
-                COALESCE(SUM(CASE WHEN item_category='DRUM' THEN weight_tons ELSE 0 END), 0.0) as drum_tons,
-                COUNT(CASE WHEN item_category='PUT_PILE' THEN 1 END) as pile_cnt,
-                COALESCE(SUM(CASE WHEN item_category='PUT_PILE' THEN weight_tons ELSE 0 END), 0.0) as pile_tons,
-                COUNT(1) as total_cnt,
-                COALESCE(SUM(weight_tons), 0.0) as total_tons
-            FROM vpi_disposal_log 
-            WHERE processed_date >= ? AND processed_date <= ?
-        ''', (first_of_month, today_iso)).fetchone()
-        mtd_disposals = dict(mtd_row) if mtd_row else {}
-    except Exception as me:
-        mtd_disposals = {}
 
-    try:
-        recent_batches_raw = conn.execute('''
-            SELECT 
-                batch_id, processed_date, upload_timestamp, vpi_filename,
-                COUNT(1) as total_items,
-                COUNT(CASE WHEN item_category='DRUM' THEN 1 END) as drum_count,
-                COALESCE(SUM(CASE WHEN item_category='DRUM' THEN weight_tons ELSE 0 END), 0.0) as drum_tons,
-                COUNT(CASE WHEN item_category='PUT_PILE' THEN 1 END) as pile_count,
-                COALESCE(SUM(CASE WHEN item_category='PUT_PILE' THEN weight_tons ELSE 0 END), 0.0) as pile_tons,
-                COALESCE(SUM(weight_tons), 0.0) as total_tons
-            FROM vpi_disposal_log
-            GROUP BY batch_id, processed_date, upload_timestamp, vpi_filename
-            ORDER BY upload_timestamp DESC
-            LIMIT 20
-        ''').fetchall()
-        recent_vpi_batches = [dict(r) for r in recent_batches_raw]
-    except Exception as be:
-        recent_vpi_batches = []
+        default_processed_date = _get_default_processed_date(conn)
+        month_prefix = date.today().strftime('%Y-%m-') + '%'
+        try:
+            mtd_row = conn.execute('''
+                SELECT 
+                    COUNT(CASE WHEN item_category='DRUM' THEN 1 END) as drum_cnt,
+                    COALESCE(SUM(CASE WHEN item_category='DRUM' THEN weight_tons ELSE 0 END), 0.0) as drum_tons,
+                    COUNT(CASE WHEN item_category='PUT_PILE' THEN 1 END) as pile_cnt,
+                    COALESCE(SUM(CASE WHEN item_category='PUT_PILE' THEN weight_tons ELSE 0 END), 0.0) as pile_tons,
+                    COUNT(1) as total_cnt,
+                    COALESCE(SUM(weight_tons), 0.0) as total_tons
+                FROM vpi_disposal_log 
+                WHERE processed_date LIKE ?
+            ''', (month_prefix,)).fetchone()
+            mtd_disposals = dict(mtd_row) if mtd_row else {}
+        except Exception as me:
+            print(f"Warning loading mtd_disposals: {me}")
+            mtd_disposals = {}
+
+        try:
+            recent_batches_raw = conn.execute('''
+                SELECT 
+                    batch_id, processed_date, upload_timestamp, vpi_filename,
+                    COUNT(1) as total_items,
+                    COUNT(CASE WHEN item_category='DRUM' THEN 1 END) as drum_count,
+                    COALESCE(SUM(CASE WHEN item_category='DRUM' THEN weight_tons ELSE 0 END), 0.0) as drum_tons,
+                    COUNT(CASE WHEN item_category='PUT_PILE' THEN 1 END) as pile_count,
+                    COALESCE(SUM(CASE WHEN item_category='PUT_PILE' THEN weight_tons ELSE 0 END), 0.0) as pile_tons,
+                    COALESCE(SUM(weight_tons), 0.0) as total_tons
+                FROM vpi_disposal_log
+                GROUP BY batch_id, processed_date, upload_timestamp, vpi_filename
+                ORDER BY processed_date DESC, upload_timestamp DESC
+                LIMIT 50
+            ''').fetchall()
+            recent_vpi_batches = [dict(r) for r in recent_batches_raw]
+        except Exception as be:
+            print(f"Warning loading recent_vpi_batches: {be}")
+            recent_vpi_batches = []
 
     return render_template('stu_hub.html', 
                            pipeline_loads=pipeline_loads, 
@@ -485,16 +545,17 @@ def upload_vpi():
         if not all(col in df.columns for col in required): 
             return "Error: Uploaded file is missing required columns from WIN.", 400
             
-        df['Process Type'] = df['Process Type'].astype(str).str.strip().str.upper()
-        df['Inb Prof'] = df['Inb Prof'].astype(str).str.strip().str.upper()
-        df['Type'] = df['Type'].astype(str).str.strip().str.upper()
-        df['Track No'] = df['Track No'].astype(str).str.strip().str.upper()
+        df['Track No'] = df['Track No'].fillna('').astype(str).str.strip().str.upper()
+        df = df[~df['Track No'].isin(['', '=', 'NAN', 'NONE', '<NA>'])]
+
+        raw_pt_upper = df['Process Type'].fillna('').astype(str).str.strip().str.upper()
+        df = df[raw_pt_upper != '=']
+        df['Process Type'] = [_normalize_vpi_process_type(v) for v in df['Process Type']]
+        df['Inb Prof'] = df['Inb Prof'].fillna('').astype(str).str.strip().str.upper()
+        df['Type'] = df['Type'].fillna('').astype(str).str.strip().str.upper()
         
         with closing(get_db_connection()) as conn:
             df['Weight'] = pd.to_numeric(df['Weight'], errors='coerce').fillna(0)
-            
-            # Apply exclusions and filtering
-            df = df[~df['Process Type'].isin(['=', 'NAN', '', 'NONE'])]
             
             # Exclude bulk loads (weight > 5000 lbs) EXCEPT if it is a put pile
             is_heavy = df['Weight'] > 5000
@@ -535,17 +596,18 @@ def upload_vpi():
             df['voc_weight'] = df['Weight'] * df['voc_ppm']
             
             if 'Area' in df.columns:
-                df['location'] = df['Area'].astype(str).str.strip().str.replace("'", "")
-                df['location'] = df['location'].replace({'nan': None, 'None': None, '': None, 'NAN': None})
+                raw_locs = df['Area'].fillna('').astype(str).str.strip().str.replace("'", "")
+                df['location'] = [v if v and v.upper() not in ('NAN', 'NONE', '<NA>') else None for v in raw_locs]
             else:
                 df['location'] = None
 
             if 'Last Scan Date' in df.columns:
-                df['last_scan_date'] = df['Last Scan Date'].astype(str).str.strip().str.replace("nan", "").str.replace("NAN", "")
+                raw_scans = df['Last Scan Date'].fillna('').astype(str).str.strip()
+                df['last_scan_date'] = [v if v and v.upper() not in ('NAN', 'NONE', '<NA>') else '' for v in raw_scans]
             else:
                 df['last_scan_date'] = None
                 
-            statuses = ['PLANT RECEIVED' if str(pt).strip().upper() == 'PENDING SAMPLING' else 'FINAL CODED' for pt in df['Process Type']]
+            statuses = [_default_status_for_process_type(pt) for pt in df['Process Type']]
             cleaned_data = list(zip(df['Track No'], df['Inb Prof'], df['Process Type'], df['Weight'], df['pH'], df['Age'], df['voc_ppm'], df['voc_weight'], [date.today().isoformat()]*len(df), statuses, df['location'], df['last_scan_date']))
             conn.executemany("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", cleaned_data)
             
@@ -571,8 +633,8 @@ def upload_vpi():
                             final_ph = prev_ph if (curr_ph == 0 and prev_ph > 0) else curr_ph
                             final_voc = prev_voc if (prev_voc > 0 and (prev_pt == 'TESTED' or p.get('job_id'))) else curr_voc
                             final_voc_wt = curr_wt * final_voc
-                            # Keep TESTED process_type if WIN still shows PENDING SAMPLING
-                            final_pt = 'TESTED' if (prev_pt == 'TESTED' and curr_pt == 'PENDING SAMPLING') else curr_pt
+                            # Keep TESTED process_type if WIN still shows PENDING SAMPLING or UNCODED
+                            final_pt = 'TESTED' if (prev_pt == 'TESTED' and curr_pt in ('PENDING SAMPLING', 'UNCODED')) else curr_pt
                             conn.execute("""
                                 UPDATE drum_inventory 
                                 SET job_id = COALESCE(?, job_id),
@@ -597,12 +659,14 @@ def upload_vpi():
                             UPDATE drum_inventory SET status = ? WHERE TRIM(UPPER(track_no)) = ?
                         """, (prev_status, track_upper))
                     elif prev_status in ('RESAMPLE', 'MISSING'):
-                        # If drum was pending sampling and has now transitioned to a coded WIN process type,
+                        # If drum was uncoded / pending sampling and has now transitioned to a coded WIN process type,
                         # allow it to graduate to FINAL CODED; otherwise keep the RESAMPLE/MISSING flag.
                         curr_row = conn.execute("SELECT process_type FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ?", (track_upper,)).fetchone()
-                        curr_pt = str(curr_row[0] or '').strip().upper() if curr_row else ''
-                        prev_pt = str(p.get('process_type') or '').strip().upper()
-                        if not (prev_pt == 'PENDING SAMPLING' and curr_pt != 'PENDING SAMPLING'):
+                        curr_pt = _normalize_vpi_process_type(curr_row[0]) if curr_row else 'UNCODED'
+                        prev_pt = _normalize_vpi_process_type(p.get('process_type'))
+                        was_uncoded = prev_pt in ('PENDING SAMPLING', 'UNCODED', 'TESTED')
+                        is_now_coded = curr_pt not in ('PENDING SAMPLING', 'UNCODED', 'TESTED')
+                        if not (was_uncoded and is_now_coded):
                             conn.execute("""
                                 UPDATE drum_inventory SET status = ? WHERE TRIM(UPPER(track_no)) = ?
                             """, (prev_status, track_upper))
@@ -693,20 +757,13 @@ def upload_vpi():
                         if is_active_pipeline or is_flagged_status:
                             continue  # Retained in facility drum inventory, not disposed
 
-                # Exclude REJECTED and DELETED
-                status_val = str(p.get('status') or '').strip().upper()
-                if status_val in ('REJECTED', 'DELETED'):
+                # Only Final Coded onsite drums & put piles with weight > 0 qualify for Unit 35 landfill estimation
+                # (Excludes UNCODED / Plant Received, Stab 13 Offsite, Stab 15 Hold, Rejected, Deleted, Missing, Resample)
+                if not _is_eligible_for_landfill_disposal(p):
                     continue
 
-                # Exclude weight <= 0
-                try:
-                    wt_lbs = float(p.get('weight') or 0.0)
-                except (ValueError, TypeError):
-                    wt_lbs = 0.0
-                if wt_lbs <= 0.0:
-                    continue
-
-                pt = str(p.get('process_type') or '').strip().upper()
+                wt_lbs = float(p.get('weight') or 0.0)
+                pt = _normalize_vpi_process_type(p.get('process_type'))
                 item_cat = 'PUT_PILE' if 'PUT' in pt else 'DRUM'
                 wt_tons = round(wt_lbs / 2000.0, 4)
 
@@ -902,7 +959,7 @@ def drum_action():
             drum = conn.execute("SELECT status, process_type FROM drum_inventory WHERE id = ?", (drum_id,)).fetchone()
             if drum:
                 if drum['status'] == 'RESAMPLE':
-                    new_status = 'PLANT RECEIVED' if str(drum['process_type']).strip().upper() == 'PENDING SAMPLING' else 'FINAL CODED'
+                    new_status = _default_status_for_process_type(drum['process_type'])
                 else:
                     new_status = 'RESAMPLE'
                 conn.execute("UPDATE drum_inventory SET status = ? WHERE id = ?", (new_status, drum_id))
@@ -976,7 +1033,7 @@ def bulk_resample():
                 process_type = drum['process_type']
                 
                 if current_status == 'RESAMPLE':
-                    new_status = 'PLANT RECEIVED' if str(process_type).strip().upper() == 'PENDING SAMPLING' else 'FINAL CODED'
+                    new_status = _default_status_for_process_type(process_type)
                 else:
                     new_status = 'RESAMPLE'
                     

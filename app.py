@@ -660,6 +660,29 @@ def upgrade_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_vpi_disp_track ON vpi_disposal_log (TRIM(UPPER(track_no)))")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_vpi_disp_prof ON vpi_disposal_log (TRIM(UPPER(inb_prof)))")
 
+        # Normalize any legacy uncoded VPI drums (NULL / blank / NaN process_type) to UNCODED + PLANT RECEIVED
+        cursor.execute("""
+            UPDATE drum_inventory
+            SET process_type = 'UNCODED',
+                status = CASE
+                    WHEN status IS NULL OR TRIM(UPPER(status)) = 'FINAL CODED' THEN 'PLANT RECEIVED'
+                    ELSE status
+                END
+            WHERE process_type IS NULL
+               OR TRIM(UPPER(process_type)) IN ('', 'NAN', 'NONE', 'NULL', '<NA>', 'UNCODED')
+        """)
+
+        # Safeguard: ensure uncoded or offsite/hold containers are never counted in Unit 35 landfill estimation
+        cursor.execute("""
+            DELETE FROM vpi_disposal_log
+            WHERE process_type IS NULL
+               OR TRIM(UPPER(process_type)) IN (
+                   '', 'NAN', 'NONE', 'NULL', '<NA>', 'UNCODED', 'PENDING SAMPLING', 'TESTED',
+                   'STABSOLIDS 13', 'STABSOLIDS13', 'STAB 13', 'STAB13',
+                   'STABSOLIDS 15', 'STABSOLIDS15', 'STAB 15', 'STAB15'
+               )
+        """)
+
         conn.commit()
 
 print("[DEBUG] 3. Running upgrade_db()...")
