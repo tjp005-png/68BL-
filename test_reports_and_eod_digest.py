@@ -571,5 +571,35 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('btnSubmitTransfer', html)
         self.assertIn('executeTransferYellowTickets', html)
 
+    def test_las_report_email_skips_saturday_and_sunday(self):
+        from datetime import datetime
+        from unittest.mock import patch
+        from routes_backups import should_trigger_scheduled_las_digest
+        from email_utils import is_weekend_date, generate_and_send_las_digest
+
+        # Friday 2026-11-06 @ 16:45 -> triggers once
+        fri_1645 = datetime(2026, 11, 6, 16, 45)
+        self.assertTrue(should_trigger_scheduled_las_digest(fri_1645, None))
+        self.assertFalse(should_trigger_scheduled_las_digest(fri_1645, '2026-11-06'))
+
+        # Saturday 2026-11-07 @ 16:45 & Sunday 2026-11-08 @ 16:45 -> must NOT trigger
+        sat_1645 = datetime(2026, 11, 7, 16, 45)
+        sun_1645 = datetime(2026, 11, 8, 16, 45)
+        self.assertFalse(should_trigger_scheduled_las_digest(sat_1645, None))
+        self.assertFalse(should_trigger_scheduled_las_digest(sun_1645, None))
+        self.assertTrue(is_weekend_date('2026-11-07'))
+        self.assertTrue(is_weekend_date('2026-11-08'))
+        self.assertFalse(is_weekend_date('2026-11-09'))
+
+        # Monday 2026-11-09 @ 16:45 -> triggers
+        mon_1645 = datetime(2026, 11, 9, 16, 45)
+        self.assertTrue(should_trigger_scheduled_las_digest(mon_1645, '2026-11-06'))
+
+        # Direct call with skip_weekends=True on Saturday/Sunday returns False without sending
+        with patch('email_utils.send_email_alert') as mock_send:
+            self.assertFalse(generate_and_send_las_digest(target_date='2026-11-07', skip_weekends=True))
+            self.assertFalse(generate_and_send_las_digest(target_date='2026-11-08', skip_weekends=True))
+            mock_send.assert_not_called()
+
 if __name__ == '__main__':
     unittest.main()

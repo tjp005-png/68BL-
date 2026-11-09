@@ -198,6 +198,20 @@ def run_restore_logic(filename):
     except Exception as e:
         return False, str(e)
 
+def should_trigger_scheduled_las_digest(now_dt: datetime, last_digest_date: str = None) -> bool:
+    """
+    Return True only on Monday–Friday (weekday < 5) at or after 4:45 PM (16:45)
+    when the daily LAS/EOD digest has not yet been sent for that calendar date.
+    Explicitly skips Saturday (weekday == 5) and Sunday (weekday == 6).
+    """
+    if now_dt.weekday() >= 5:
+        return False
+    today_str = now_dt.strftime('%Y-%m-%d')
+    if last_digest_date == today_str:
+        return False
+    return now_dt.hour == 16 and now_dt.minute >= 45
+
+
 def start_backup_scheduler(app):
     import sys
     # Prevent duplicate background threads in Flask debug auto-reloader mode
@@ -228,14 +242,18 @@ def start_backup_scheduler(app):
                     except Exception as e:
                         app.logger.error(f"Error running automatic backup: {e}")
 
-            # Check for 4:45 PM (16:45) Daily LAS Summary Digest trigger
+            # Check for 4:45 PM (16:45) Daily LAS Summary Digest trigger (Mon-Fri only; off on Sat/Sun)
             with app.app_context():
                 try:
                     now = datetime.now()
                     today_str = now.strftime('%Y-%m-%d')
-                    if now.hour == 16 and now.minute >= 45 and last_digest_date != today_str:
+                    if should_trigger_scheduled_las_digest(now, last_digest_date):
                         from email_utils import generate_and_send_las_digest
-                        generate_and_send_las_digest(target_date=today_str, recipient='pereira.taylor@cleanharbors.com, pruett.jacob@cleanharbors.com')
+                        generate_and_send_las_digest(
+                            target_date=today_str,
+                            recipient='pereira.taylor@cleanharbors.com, pruett.jacob@cleanharbors.com',
+                            skip_weekends=True,
+                        )
                         last_digest_date = today_str
                 except Exception as digest_err:
                     app.logger.error(f"Error running 4:45PM LAS digest: {digest_err}")

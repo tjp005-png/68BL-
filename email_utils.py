@@ -1078,16 +1078,36 @@ def build_eod_digest_html(target_date=None, metrics=None):
     html_body = "".join(h)
     return subject, html_body, m
 
-def generate_and_send_las_digest(target_date=None, recipient=None):
+def is_weekend_date(dt_or_str=None) -> bool:
+    """Return True if the given date (or today if None) falls on Saturday (5) or Sunday (6)."""
+    if dt_or_str is None:
+        dt = datetime.now().date()
+    elif isinstance(dt_or_str, str):
+        try:
+            dt = datetime.strptime(dt_or_str.strip()[:10], '%Y-%m-%d').date()
+        except Exception:
+            dt = datetime.now().date()
+    elif hasattr(dt_or_str, 'weekday'):
+        dt = dt_or_str
+    else:
+        dt = datetime.now().date()
+    return dt.weekday() >= 5
+
+
+def generate_and_send_las_digest(target_date=None, recipient=None, skip_weekends=False):
     """
     Generates and sends the daily Operations & LAS summary digest covering:
     1. Multi-unit operations, tonnage, volumes, and VOC compliance
     2. MTD and YTD permit limits
     3. Daily profile summaries
     4. Received untested LAS loads and scheduled unreceived loads
+    When skip_weekends=True (used by the automated 4:45 PM scheduler), skips Saturday and Sunday.
     """
     if not target_date:
         target_date = datetime.now().strftime('%Y-%m-%d')
+    if skip_weekends and (is_weekend_date(target_date) or is_weekend_date()):
+        print(f"[EMAIL DIGEST] Skipping automated LAS/EOD digest on weekend ({target_date}).")
+        return False
     if not recipient:
         recipient = DEFAULT_RECIPIENT
 
