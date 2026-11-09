@@ -105,13 +105,13 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('openShiftNoteEditor()', html)
         self.assertIn('id="shiftBulletinText"', html)
 
-    def test_03_at_a_glance_schedule_and_wvi_inspector(self):
-        """Verifies the side-by-side Today's Inbound Schedule & Tonnage Progress panel and Quick Profile & WVI Inspector."""
+    def test_03_at_a_glance_schedule_and_tonnage_progress(self):
+        """Verifies the full-width Today's Inbound Schedule & Tonnage Progress panel (and absence of Quick Profile inspector)."""
         res = self.client.get('/')
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
 
-        # Left Panel: Today's Inbound Schedule & Tonnage Progress
+        # Full-Width Panel: Today's Inbound Schedule & Tonnage Progress
         self.assertIn('id="homeSchedulePanel"', html)
         self.assertIn("Today's Inbound Schedule &amp; Tonnage Progress", html)
         self.assertIn('Loads (Recv / Sched)', html)
@@ -121,18 +121,9 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('filterHomeSchedule(', html)
         self.assertIn('id="homeScheduleTable"', html)
 
-        # Right Panel: Quick Profile & WVI Inspector
-        self.assertIn('id="homeProfileInspector"', html)
-        self.assertIn('Quick Profile &amp; WVI Inspector', html)
-        self.assertIn('id="homeProfileSearchInput"', html)
-        self.assertIn('id="inspectorCardBody"', html)
-        self.assertIn('id="inspProfileNum"', html)
-        self.assertIn('id="inspPh"', html)
-        self.assertIn('id="inspFlash"', html)
-        self.assertIn('id="inspVoc"', html)
-        self.assertIn('id="inspHandling"', html)
-        self.assertIn('selectHomeProfile(', html)
-        self.assertIn('executeHomeProfileSearch()', html)
+        # Quick Profile & WVI Inspector card is removed
+        self.assertNotIn('id="homeProfileInspector"', html)
+        self.assertNotIn('Quick Profile &amp; WVI Inspector', html)
 
     def test_04_safety_bulletin_api_save(self):
         """Verifies that POST /api/home/safety-bulletin persists the shift bulletin."""
