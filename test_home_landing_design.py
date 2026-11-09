@@ -105,48 +105,34 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('openShiftNoteEditor()', html)
         self.assertIn('id="shiftBulletinText"', html)
 
-    def test_03_four_department_panels(self):
-        """Verifies that all 4 department cards are rendered as clean operational launchers with descriptions and Open links (no counts)."""
+    def test_03_at_a_glance_schedule_and_wvi_inspector(self):
+        """Verifies the side-by-side Today's Inbound Schedule & Tonnage Progress panel and Quick Profile & WVI Inspector."""
         res = self.client.get('/')
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
 
-        # Verify no counts / tables in department panels
-        self.assertNotIn('<table class="dept-stat-table"', html)
-        self.assertNotIn('1177', html)
-        self.assertIn('Open &rarr;', html)
+        # Left Panel: Today's Inbound Schedule & Tonnage Progress
+        self.assertIn('id="homeSchedulePanel"', html)
+        self.assertIn("Today's Inbound Schedule &amp; Tonnage Progress", html)
+        self.assertIn('Loads (Recv / Sched)', html)
+        self.assertIn('Tonnage (Actual / Est.)', html)
+        self.assertIn('Remaining Expected', html)
+        self.assertIn('LAS / Flagged Streams', html)
+        self.assertIn('filterHomeSchedule(', html)
+        self.assertIn('id="homeScheduleTable"', html)
 
-        # Dept 1: Logistics & Receiving
-        self.assertIn('Logistics &amp; Receiving', html)
-        self.assertIn('SCALE / SCHED', html)
-        self.assertIn('/schedule?date=', html)
-        self.assertIn('/reports?date=', html)
-        self.assertIn('/receiving', html)
-        self.assertIn('Inbound bulk and container scheduling', html)
-
-        # Dept 2: Drum Processing
-        self.assertIn('Drum Processing', html)
-        self.assertIn('STU / VPI', html)
-        self.assertIn('/stu/hub', html)
-        self.assertIn('/stu/hub?view=disposals', html)
-        self.assertIn('/stu/sampling', html)
-        self.assertIn('STU container inventory tracking', html)
-
-        # Dept 3: Laboratory
-        self.assertIn('Laboratory', html)
-        self.assertIn('ANALYTICAL', html)
-        self.assertIn('/yellow_entry?date=', html)
-        self.assertIn('/lab/inventory', html)
-        self.assertIn('/profiles', html)
-        self.assertIn('Chemist bulk fingerprint testing', html)
-
-        # Dept 4: Acceptance & Approvals
-        self.assertIn('Acceptance &amp; Approvals', html)
-        self.assertIn('LAS / WVI', html)
-        self.assertIn('/approvals', html)
-        self.assertIn('/wvi', html)
-        self.assertIn('/backups', html)
-        self.assertIn('Land disposal restriction (LAS) sign-offs', html)
+        # Right Panel: Quick Profile & WVI Inspector
+        self.assertIn('id="homeProfileInspector"', html)
+        self.assertIn('Quick Profile &amp; WVI Inspector', html)
+        self.assertIn('id="homeProfileSearchInput"', html)
+        self.assertIn('id="inspectorCardBody"', html)
+        self.assertIn('id="inspProfileNum"', html)
+        self.assertIn('id="inspPh"', html)
+        self.assertIn('id="inspFlash"', html)
+        self.assertIn('id="inspVoc"', html)
+        self.assertIn('id="inspHandling"', html)
+        self.assertIn('selectHomeProfile(', html)
+        self.assertIn('executeHomeProfileSearch()', html)
 
     def test_04_safety_bulletin_api_save(self):
         """Verifies that POST /api/home/safety-bulletin persists the shift bulletin."""

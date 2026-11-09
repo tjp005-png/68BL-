@@ -707,6 +707,342 @@ print("[DEBUG] 4. upgrade_db() completed successfully.")
 #        ROUTES (PORTAL / HUB)
 # ==========================================
 
+def _build_home_schedule_snapshot(conn, today_str):
+    """Build today's inbound schedule progress and initial WVI inspector profile for the home page."""
+    from schedule_utils import (
+        calculate_las_tags,
+        clean_display_notes,
+        classify_schedule_load,
+        get_profile_historical_tonnage_map,
+    )
+
+    daily_loads_raw = conn.execute('''
+        SELECT ds.*,
+               COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date,
+               CASE
+                   WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
+                   WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
+                   WHEN w.status IN ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS') THEN 'S'
+                   WHEN w.status IN ('Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
+                   WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
+                   WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
+                   ELSE COALESCE(p.status, 'ACTIVE')
+               END AS profile_status,
+               p.generator AS p_generator,
+               p.waste_description AS p_waste_description,
+               p.win_code AS p_win_code,
+               p.ph_range AS p_ph_range,
+               p.flash_point AS p_flash_point,
+               p.voc_percentage AS profile_voc_percentage,
+               p.sulfide AS p_sulfide,
+               p.cyanide AS p_cyanide,
+               p.free_liquids AS p_free_liquids,
+               p.physical_appearance AS p_physical_appearance,
+               p.special_handling,
+               p.treatment_recipe AS p_treatment_recipe,
+               p.shipping_container_type AS p_container_type,
+               p.est_tons_per_load AS profile_est_tons_per_load,
+               pw.unloading_instructions AS wvi_unloading_instructions,
+               pw.notes_revisions AS wvi_notes_revisions,
+               pw.treatment_information AS wvi_treatment_information
+        FROM daily_schedule ds
+        LEFT JOIN (
+            SELECT TRIM(UPPER(profile_number)) AS norm_prof,
+                   generator, waste_description, win_code, expiration_date, status,
+                   ph_range, flash_point, voc_percentage, sulfide, cyanide, free_liquids,
+                   physical_appearance, special_handling, treatment_recipe,
+                   shipping_container_type, is_user_modified, est_tons_per_load
+            FROM profiles
+            WHERE rowid IN (SELECT MAX(rowid) FROM profiles GROUP BY TRIM(UPPER(profile_number)))
+        ) p ON TRIM(UPPER(ds.profile_number)) = p.norm_prof
+        LEFT JOIN (
+            SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status
+            FROM waste_acceptance_log
+            WHERE COALESCE(is_archived, 0) = 0
+              AND id IN (
+                  SELECT MAX(id) FROM waste_acceptance_log
+                  WHERE COALESCE(is_archived, 0) = 0
+                  GROUP BY TRIM(UPPER(profile_number))
+              )
+        ) w ON TRIM(UPPER(ds.profile_number)) = w.norm_prof
+        LEFT JOIN (
+            SELECT TRIM(UPPER(profile)) AS norm_prof,
+                   unloading_instructions, notes_revisions, treatment_information
+            FROM profile_wvi
+            WHERE rowid IN (SELECT MAX(rowid) FROM profile_wvi GROUP BY TRIM(UPPER(profile)))
+        ) pw ON TRIM(UPPER(ds.profile_number)) = pw.norm_prof
+        WHERE ds.schedule_date = ?
+        ORDER BY ds.order_index ASC, ds.id ASC
+    ''', (today_str,)).fetchall()
+
+    received_rows = conn.execute('''
+        SELECT id,
+               TRIM(UPPER(profile_number)) AS norm_prof,
+               TRIM(UPPER(COALESCE(sales_order, ''))) AS norm_so,
+               gross_weight,
+               exit_weight,
+               net_weight,
+               test_status
+        FROM truck_logs
+        WHERE date_received = ?
+          AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+        ORDER BY id ASC
+    ''', (today_str,)).fetchall()
+
+    tickets_by_profile = {}
+    actual_tons_total = 0.0
+    in_yard_count = 0
+
+    for r in received_rows:
+        p_num = r['norm_prof'] or ''
+        try:
+            net_val = float(r['net_weight'] or 0.0)
+        except (ValueError, TypeError):
+            net_val = 0.0
+        try:
+            gross_val = float(r['gross_weight'] or 0.0)
+        except (ValueError, TypeError):
+            gross_val = 0.0
+        try:
+            exit_val = float(r['exit_weight'] or 0.0)
+        except (ValueError, TypeError):
+            exit_val = 0.0
+
+        if net_val > 500:
+            tons = net_val / 2000.0
+        elif net_val > 0:
+            tons = net_val
+        elif exit_val > 0 and gross_val > exit_val:
+            tons = (gross_val - exit_val) / 2000.0
+        else:
+            tons = 0.0
+
+        status_upper = str(r['test_status'] or '').strip().upper()
+        if status_upper == 'WEIGHED IN' or (tons <= 0 and gross_val > 0 and exit_val <= 0 and status_upper != 'COMPLETED'):
+            in_yard_count += 1
+
+        actual_tons_total += tons
+        tickets_by_profile.setdefault(p_num, []).append({
+            'id': r['id'],
+            'tons': round(tons, 2),
+            'so': r['norm_so'] or '',
+            'claimed': False,
+        })
+
+    prof_sched_counts = {}
+    sched_so_by_prof = {}
+    for row in daily_loads_raw:
+        np = str(row['profile_number'] or '').strip().upper()
+        nso = str(row['sales_order'] or '').strip().upper()
+        prof_sched_counts[np] = prof_sched_counts.get(np, 0) + 1
+        if nso:
+            sched_so_by_prof.setdefault(np, set()).add(nso)
+
+    scheduled_profs = [r['profile_number'] for r in daily_loads_raw if r['profile_number']]
+    hist_tonnage_map = get_profile_historical_tonnage_map(conn, scheduled_profs) if scheduled_profs else {}
+
+    seen_first_prof_row = set()
+    schedule_rows = []
+    sched_loads_total = 0
+    sched_recv_loads = 0
+    est_tons_total = 0.0
+    rem_tons_total = 0.0
+    las_flagged_count = 0
+    profile_specs_map = {}
+
+    for row in daily_loads_raw:
+        load = dict(row)
+        try:
+            count = int(load.get('load_count') or 1)
+        except Exception:
+            count = 1
+        sched_loads_total += count
+
+        norm_p = str(load.get('profile_number') or '').strip().upper()
+        norm_so = str(load.get('sales_order') or '').strip().upper()
+        load_bucket = classify_schedule_load(load)
+
+        # Resolve VOC level
+        voc_val = str(load.get('voc_level') or '').strip().upper()
+        p_voc = load.get('profile_voc_percentage')
+        p_voc_str = str(p_voc).strip().upper() if p_voc is not None else ''
+        win_str = str(load.get('routing_code') or load.get('p_win_code') or '').strip().upper()
+        is_cnia = ('CNIA' in win_str) or ('CNIA' in norm_p)
+
+        if voc_val in ['NONE', '', '?', 'TBD', 'NULL']:
+            if p_voc_str not in ['', 'NONE', 'NAN', 'NULL', 'TBD', '?']:
+                try:
+                    load['voc_level'] = str(int(round(float(p_voc))))
+                except (ValueError, TypeError):
+                    load['voc_level'] = '0' if is_cnia else 'TBD'
+            else:
+                load['voc_level'] = '0' if is_cnia else 'TBD'
+        else:
+            load['voc_level'] = voc_val
+
+        las_tags = calculate_las_tags(load)
+        is_las = len(las_tags) > 0
+        if is_las or str(load.get('profile_status') or 'ACTIVE').upper() != 'ACTIVE':
+            las_flagged_count += 1
+
+        all_prof_tickets = tickets_by_profile.get(norm_p, [])
+        if prof_sched_counts.get(norm_p, 0) <= 1:
+            row_tickets = all_prof_tickets
+        else:
+            known_sos = sched_so_by_prof.get(norm_p, set())
+            is_first_for_prof = norm_p not in seen_first_prof_row
+            seen_first_prof_row.add(norm_p)
+            row_tickets = []
+            for t in all_prof_tickets:
+                if t['claimed']:
+                    continue
+                if norm_so and t['so'] == norm_so:
+                    t['claimed'] = True
+                    row_tickets.append(t)
+                elif is_first_for_prof and (not t['so'] or t['so'] not in known_sos):
+                    t['claimed'] = True
+                    row_tickets.append(t)
+
+        recv_cnt = len(row_tickets)
+        sched_recv_loads += min(count, recv_cnt)
+        recv_tons = round(sum(t['tons'] for t in row_tickets), 2)
+        rem_cnt = max(0, count - recv_cnt)
+
+        # Estimate tons per load
+        try:
+            row_est = float(load.get('est_tons_per_load') or 0.0)
+        except (ValueError, TypeError):
+            row_est = 0.0
+        try:
+            p_est = float(load.get('profile_est_tons_per_load') or 0.0)
+        except (ValueError, TypeError):
+            p_est = 0.0
+
+        hist_info = hist_tonnage_map.get(norm_p, {'hist_loads': 0, 'hist_avg_tons': 0.0})
+        if row_est > 0:
+            est_per_ld = row_est
+        elif hist_info['hist_loads'] > 0 and hist_info['hist_avg_tons'] > 0:
+            est_per_ld = hist_info['hist_avg_tons']
+        elif p_est > 0:
+            est_per_ld = p_est
+        else:
+            est_per_ld = 0.0
+
+        row_est_total = round(count * est_per_ld, 2)
+        row_est_rem = round(rem_cnt * est_per_ld, 2)
+        est_tons_total += row_est_total
+        rem_tons_total += row_est_rem
+
+        gen_display = (load.get('generator') or load.get('p_generator') or load.get('customer_name') or 'Unknown Generator').strip()
+        waste_display = (load.get('p_waste_description') or load.get('waste_type') or '').strip()
+        clean_notes = clean_display_notes(load.get('special_notes'))
+
+        spec = {
+            'profile_number': norm_p,
+            'generator': (load.get('p_generator') or gen_display),
+            'waste_description': (load.get('p_waste_description') or waste_display or 'N/A'),
+            'win_code': (load.get('p_win_code') or win_str or 'CBP'),
+            'status': str(load.get('profile_status') or 'ACTIVE').upper(),
+            'expiration_date': (load.get('expiration_date') or 'N/A'),
+            'ph_range': (load.get('p_ph_range') or 'N/A'),
+            'flash_point': (load.get('p_flash_point') or 'N/A'),
+            'voc_percentage': load.get('profile_voc_percentage') if load.get('profile_voc_percentage') is not None else load.get('voc_level', 'N/A'),
+            'sulfide': (load.get('p_sulfide') or 'No'),
+            'cyanide': (load.get('p_cyanide') or 'No'),
+            'free_liquids': (load.get('p_free_liquids') or 'No'),
+            'physical_appearance': (load.get('p_physical_appearance') or 'Standard solid / debris stream'),
+            'special_handling': (load.get('special_handling') or clean_notes or 'Standard PPE (Hard Hat, Safety Glasses, Steel Toes)'),
+            'treatment_recipe': (load.get('wvi_treatment_information') or load.get('p_treatment_recipe') or 'None required'),
+            'shipping_container_type': (load.get('p_container_type') or load_bucket),
+            'est_tons_per_load': round(est_per_ld, 2),
+            'las_tags': las_tags,
+        }
+        if norm_p and norm_p not in profile_specs_map:
+            profile_specs_map[norm_p] = spec
+
+        schedule_rows.append({
+            'id': load.get('id'),
+            'profile_number': norm_p,
+            'generator': gen_display,
+            'waste_description': waste_display,
+            'routing_code': (win_str or load_bucket),
+            'load_bucket': load_bucket,
+            'load_count': count,
+            'received_count': recv_cnt,
+            'remaining_count': rem_cnt,
+            'is_complete': recv_cnt >= count,
+            'est_tons_per_load': round(est_per_ld, 2),
+            'est_total_tons': row_est_total,
+            'received_tons': recv_tons,
+            'est_remaining_tons': row_est_rem,
+            'profile_status': str(load.get('profile_status') or 'ACTIVE').upper(),
+            'expiration_date': (load.get('expiration_date') or ''),
+            'las_tags': las_tags,
+            'is_las': is_las,
+            'clean_notes': clean_notes,
+        })
+
+    recv_loads_total = len(received_rows)
+    rem_loads_total = max(0, sched_loads_total - sched_recv_loads)
+    loads_pct = min(100, int(round((recv_loads_total / sched_loads_total) * 100))) if sched_loads_total > 0 else (100 if recv_loads_total > 0 else 0)
+    tons_pct = min(100, int(round((actual_tons_total / est_tons_total) * 100))) if est_tons_total > 0 else (100 if actual_tons_total > 0 else 0)
+
+    summary = {
+        'sched_loads': sched_loads_total,
+        'recv_loads': recv_loads_total,
+        'rem_loads': rem_loads_total,
+        'loads_pct': loads_pct,
+        'est_tons': round(est_tons_total, 1),
+        'recv_tons': round(actual_tons_total, 1),
+        'rem_tons': round(rem_tons_total, 1),
+        'tons_pct': tons_pct,
+        'las_flagged_count': las_flagged_count,
+        'in_yard_count': in_yard_count,
+        'line_items_count': len(schedule_rows),
+    }
+
+    initial_profile = None
+    if schedule_rows:
+        first_p = schedule_rows[0]['profile_number']
+        initial_profile = profile_specs_map.get(first_p)
+
+    if not initial_profile:
+        fallback_row = conn.execute('''
+            SELECT p.*, w.treatment_information AS wvi_treatment_information
+            FROM profiles p
+            LEFT JOIN profile_wvi w ON TRIM(UPPER(p.profile_number)) = TRIM(UPPER(w.profile))
+            WHERE COALESCE(p.status, '') != 'NOT FOUND'
+            ORDER BY p.rowid DESC LIMIT 1
+        ''').fetchone()
+        if fallback_row:
+            fb = dict(fallback_row)
+            p_key = str(fb.get('profile_number') or '').strip().upper()
+            initial_profile = {
+                'profile_number': p_key,
+                'generator': fb.get('generator') or 'Unknown Generator',
+                'waste_description': fb.get('waste_description') or 'N/A',
+                'win_code': fb.get('win_code') or 'CBP',
+                'status': str(fb.get('status') or 'ACTIVE').upper(),
+                'expiration_date': fb.get('expiration_date') or 'N/A',
+                'ph_range': fb.get('ph_range') or 'N/A',
+                'flash_point': fb.get('flash_point') or 'N/A',
+                'voc_percentage': fb.get('voc_percentage') if fb.get('voc_percentage') is not None else 'N/A',
+                'sulfide': fb.get('sulfide') or 'No',
+                'cyanide': fb.get('cyanide') or 'No',
+                'free_liquids': fb.get('free_liquids') or 'No',
+                'physical_appearance': fb.get('physical_appearance') or 'Standard solid / debris stream',
+                'special_handling': fb.get('special_handling') or 'Standard PPE',
+                'treatment_recipe': fb.get('wvi_treatment_information') or fb.get('treatment_recipe') or 'None required',
+                'shipping_container_type': fb.get('shipping_container_type') or 'Bulk Solid',
+                'est_tons_per_load': fb.get('est_tons_per_load') or 0.0,
+                'las_tags': [],
+            }
+            if p_key:
+                profile_specs_map[p_key] = initial_profile
+
+    return schedule_rows, summary, profile_specs_map, initial_profile
+
+
 @app.route('/')
 def portal_hub(): 
     today_str = date.today().isoformat()
@@ -717,12 +1053,18 @@ def portal_hub():
         bulletin_row = conn.execute("SELECT value, updated_at FROM app_settings WHERE key = 'shift_safety_bulletin'").fetchone()
         shift_safety_bulletin = bulletin_row['value'] if bulletin_row and bulletin_row['value'] else "Contractors working near Scale 2 until 14:00 — use spotters when backing roll-offs."
         shift_safety_updated = bulletin_row['updated_at'] if bulletin_row and bulletin_row['updated_at'] else "Today"
-        
+
+        schedule_rows, schedule_summary, profile_specs_map, initial_profile = _build_home_schedule_snapshot(conn, today_str)
+
     return render_template('index.html', 
                            today_str=today_str,
                            today_display=today_display,
                            shift_safety_bulletin=shift_safety_bulletin,
-                           shift_safety_updated=shift_safety_updated)
+                           shift_safety_updated=shift_safety_updated,
+                           schedule_rows=schedule_rows,
+                           schedule_summary=schedule_summary,
+                           profile_specs_map=profile_specs_map,
+                           initial_profile=initial_profile)
 
 @app.route('/api/home/safety-bulletin', methods=['POST'])
 def save_safety_bulletin():
