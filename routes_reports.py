@@ -456,20 +456,38 @@ def reports():
         pile_items = [x for x in vpi_items if x['item_category'] == 'PUT_PILE']
         
         if drum_items:
-            d_tons = round(sum(x['weight_tons'] for x in drum_items), 2)
-            d_voc_prod = sum(x['voc_weight_product'] for x in drum_items)
-            d_avg_voc = round(d_voc_prod / d_tons, 2) if d_tons > 0 else 0.0
-            master_report.append({
-                'profile_number': '~EST. VPI DRUMS',
-                'generator': 'WIN VPI Removed Containers (Estimated Landfill)',
-                'win_code': 'DRUM',
-                'total_trucks': len(drum_items),
-                'total_tons': d_tons,
-                'avg_voc_ppm': d_avg_voc,
-                'scheduled': 0,
-                'variance': len(drum_items),
-                'is_estimated_vpi': True
-            })
+            report_drums = [x for x in drum_items if x.get('inb_prof') == 'STU-DRUMS' or 'TONNAGE-REPORT' in str(x.get('batch_id', ''))]
+            onsite_drums = [x for x in drum_items if x not in report_drums]
+
+            if report_drums:
+                r_tons = round(sum(x['weight_tons'] for x in report_drums), 2)
+                master_report.append({
+                    'profile_number': '~STU DRUMS TO 35',
+                    'generator': 'STU Drum Transfer to Landfill 35 (Tonnage Report)',
+                    'win_code': 'DRUM',
+                    'total_trucks': len(report_drums),
+                    'total_tons': r_tons,
+                    'avg_voc_ppm': 0.0,
+                    'scheduled': 0,
+                    'variance': len(report_drums),
+                    'is_estimated_vpi': True
+                })
+
+            if onsite_drums:
+                d_tons = round(sum(x['weight_tons'] for x in onsite_drums), 2)
+                d_voc_prod = sum(x['voc_weight_product'] for x in onsite_drums)
+                d_avg_voc = round(d_voc_prod / d_tons, 2) if d_tons > 0 else 0.0
+                master_report.append({
+                    'profile_number': '~EST. VPI DRUMS',
+                    'generator': 'WIN VPI Removed Containers (Estimated Landfill)',
+                    'win_code': 'DRUM',
+                    'total_trucks': len(onsite_drums),
+                    'total_tons': d_tons,
+                    'avg_voc_ppm': d_avg_voc,
+                    'scheduled': 0,
+                    'variance': len(onsite_drums),
+                    'is_estimated_vpi': True
+                })
         if pile_items:
             p_tons = round(sum(x['weight_tons'] for x in pile_items), 2)
             p_voc_prod = sum(x['voc_weight_product'] for x in pile_items)
@@ -1143,7 +1161,7 @@ def api_cap_config():
     with closing(get_db_connection()) as conn:
         # Check current config values
         cur_annual = 352100.0
-        cur_q1_q3 = 298962.68
+        cur_q1_q3 = 300142.77
         for row in conn.execute("SELECT config_key, config_val FROM tonnage_q4_config").fetchall():
             if row['config_key'] == 'annual_cap': cur_annual = float(row['config_val'])
             elif row['config_key'] == 'q1_q3_actual': cur_q1_q3 = float(row['config_val'])
@@ -1224,5 +1242,30 @@ def api_cap_config():
         'success': True,
         'message': 'Permit cap and schedule configuration updated successfully.',
         'date': target_date,
+        'metrics': metrics
+    })
+
+@reports_bp.route('/api/tonnage/sync_report', methods=['POST'])
+@reports_bp.route('/api/reports/sync_tonnage_report', methods=['POST'])
+def api_sync_tonnage_report():
+    data = request.get_json(silent=True) or request.form.to_dict() or {}
+    report_path = data.get('report_path')
+    target_date = data.get('date', date.today().isoformat())
+
+    from tonnage_services import sync_tonnage_from_excel_report
+    try:
+        summary = sync_tonnage_from_excel_report(report_path=report_path)
+    except FileNotFoundError as fnf:
+        return jsonify({'success': False, 'error': str(fnf)}), 404
+    except Exception as ex:
+        return jsonify({'success': False, 'error': f"Failed to sync tonnage report: {str(ex)}"}), 500
+
+    with closing(get_db_connection()) as conn:
+        metrics = compute_daily_eod_metrics(conn, target_date)
+
+    return jsonify({
+        'success': True,
+        'message': f"Synchronized {summary['total_stu_records']} STU drum disposal records ({summary['total_stu_tons']:,.2f} Tons) and baseline actuals from {summary['report_filename']}.",
+        'summary': summary,
         'metrics': metrics
     })

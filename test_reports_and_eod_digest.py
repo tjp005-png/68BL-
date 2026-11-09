@@ -318,7 +318,7 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.client.post('/api/reports/cap_config', json={
             'date': '2026-11-04',
             'annual_cap': 352100.0,
-            'q1_q3_actual': 298962.68,
+            'q1_q3_actual': 300142.77,
             'include_saturdays': 0
         })
 

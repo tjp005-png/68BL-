@@ -1937,6 +1937,48 @@
             if (prevEl) prevEl.textContent = `${q4Space.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} Tons`;
         }
 
+
+        function syncTonnageReport() {
+            const btn = document.getElementById('btnSyncTonnageReport');
+            const spinner = document.getElementById('syncReportSpinner');
+            const resultEl = document.getElementById('syncReportResult');
+            if (btn) btn.disabled = true;
+            if (spinner) spinner.classList.remove('d-none');
+            if (resultEl) resultEl.innerHTML = '<span class="text-primary">⏳ Reading 2026 Tonnage Report Excel sheets and updating baseline & drum records...</span>';
+
+            fetch('/api/tonnage/sync_report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ date: '{{ selected_date }}' })
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (btn) btn.disabled = false;
+                if (spinner) spinner.classList.add('d-none');
+                if (res.success) {
+                    const s = res.summary;
+                    if (document.getElementById('cfgAnnualCap')) document.getElementById('cfgAnnualCap').value = s.annual_cap;
+                    if (document.getElementById('cfgQ1Q3Actual')) document.getElementById('cfgQ1Q3Actual').value = s.q1_q3_actual;
+                    updateCapModalPreview();
+                    if (resultEl) {
+                        resultEl.innerHTML = `<span class="badge bg-success text-white me-1">Synced</span> <strong>${s.total_stu_records} STU drum days</strong> (${s.total_stu_tons.toLocaleString()}t) synced! Q1–Q3 Baseline: <strong>${s.q1_q3_actual.toLocaleString()}t</strong> | Oct STU: <strong>${(s.monthly_stu_totals['OCT']||0).toLocaleString()}t</strong> | Nov STU: <strong>${(s.monthly_stu_totals['NOV']||0).toLocaleString()}t</strong>.`;
+                    }
+                    if (typeof refreshLiveMetrics === 'function') {
+                        refreshLiveMetrics('{{ selected_date }}');
+                    } else {
+                        setTimeout(() => { window.location.reload(); }, 1200);
+                    }
+                } else {
+                    if (resultEl) resultEl.innerHTML = `<span class="badge bg-danger text-white me-1">Error</span> ${res.error || 'Sync failed'}`;
+                }
+            })
+            .catch(err => {
+                if (btn) btn.disabled = false;
+                if (spinner) spinner.classList.add('d-none');
+                if (resultEl) resultEl.innerHTML = `<span class="badge bg-danger text-white me-1">Error</span> ${err.message || 'Sync failed'}`;
+            });
+        }
+
         function saveCapConfig() {
             const annual = parseFloat(document.getElementById('cfgAnnualCap').value);
             const q1q3 = parseFloat(document.getElementById('cfgQ1Q3Actual').value);
@@ -2948,6 +2990,24 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4 bg-light">
+                        <!-- Official Tonnage Report Sync Card -->
+                        <div class="card border-primary border-opacity-25 bg-white p-3 mb-3 shadow-sm">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="fw-bold text-dark d-flex align-items-center gap-1">
+                                        <span>📊</span> Official 2026 Tonnage Report
+                                    </div>
+                                    <small class="text-muted d-block" style="font-size: 11px;">Sync baseline actuals & STU drum transfers directly from official Excel report</small>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-bold px-3 text-nowrap" id="btnSyncTonnageReport" onclick="syncTonnageReport()">
+                                    <span class="spinner-border spinner-border-sm d-none me-1" id="syncReportSpinner"></span>
+                                    🔄 Sync from Report
+                                </button>
+                            </div>
+                            <div id="syncReportResult" class="small mt-2 text-muted" style="font-size: 11px;">
+                                Source: <code>BUTTONWILLOW 2026 Tonnage Report.xlsx</code>
+                            </div>
+                        </div>
                     <form id="capConfigForm" onsubmit="event.preventDefault(); saveCapConfig();">
                         <div class="mb-3">
                             <label class="form-label small fw-bold text-muted text-uppercase mb-1">Annual Permit Cap (Unit 35 Tons)</label>
@@ -2963,12 +3023,12 @@
                                 <input type="number" step="0.01" id="cfgQ1Q3Actual" class="form-control fw-bold border-secondary" required oninput="updateCapModalPreview()">
                                 <span class="input-group-text bg-white border-secondary text-muted">Tons</span>
                             </div>
-                            <small class="text-muted">Total Unit 35 processed Jan 1 – Sep 30: 298,962.68 Tons</small>
+                            <small class="text-muted">Total Unit 35 processed Jan 1 – Sep 30: 300,142.77 Tons</small>
                         </div>
                         <div class="p-3 bg-white rounded border mb-3">
                             <div class="d-flex justify-content-between align-items-center">
                                 <span class="small fw-bold text-muted">Calculated Q4 Cap Space:</span>
-                                <strong id="cfgQ4SpacePreview" class="text-primary fs-5">53,137.32 Tons</strong>
+                                <strong id="cfgQ4SpacePreview" class="text-primary fs-5">51,957.23 Tons</strong>
                             </div>
                         </div>
                         <div class="mb-3">

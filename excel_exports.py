@@ -946,19 +946,36 @@ def generate_daily_styled_excel(selected_date=None):
         drum_vpi = [x for x in vpi_items if x['item_category'] == 'DRUM']
         pile_vpi = [x for x in vpi_items if x['item_category'] == 'PUT_PILE']
         if drum_vpi:
-            d_lbs = sum(float(x['weight_lbs'] or 0) for x in drum_vpi)
-            d_prod = sum(float(x['voc_weight_product'] or 0) for x in drum_vpi)
-            d_tons = d_lbs / 2000.0
-            combined_profiles.append({
-                'profile_number': '~EST. VPI DRUMS',
-                'generator': 'WIN VPI Removed Containers (~Est. Landfill)',
-                'win_code': 'DRUM',
-                'scheduled': 0,
-                'received': len(drum_vpi),
-                'variance': len(drum_vpi),
-                'total_lbs': d_lbs,
-                'avg_voc': round(d_prod / d_tons, 1) if d_tons > 0 else 0.0
-            })
+            rep_drums = [x for x in drum_vpi if x.get('inb_prof') == 'STU-DRUMS' or 'TONNAGE-REPORT' in str(x.get('batch_id', ''))]
+            ons_drums = [x for x in drum_vpi if x not in rep_drums]
+
+            if rep_drums:
+                r_lbs = sum(float(x['weight_lbs'] or 0) for x in rep_drums)
+                combined_profiles.append({
+                    'profile_number': '~STU DRUMS TO 35',
+                    'generator': 'STU Drum Transfer to Landfill 35 (Tonnage Report)',
+                    'win_code': 'DRUM',
+                    'scheduled': 0,
+                    'received': len(rep_drums),
+                    'variance': len(rep_drums),
+                    'total_lbs': r_lbs,
+                    'avg_voc': 0.0
+                })
+
+            if ons_drums:
+                d_lbs = sum(float(x['weight_lbs'] or 0) for x in ons_drums)
+                d_prod = sum(float(x['voc_weight_product'] or 0) for x in ons_drums)
+                d_tons = d_lbs / 2000.0
+                combined_profiles.append({
+                    'profile_number': '~EST. VPI DRUMS',
+                    'generator': 'WIN VPI Removed Containers (~Est. Landfill)',
+                    'win_code': 'DRUM',
+                    'scheduled': 0,
+                    'received': len(ons_drums),
+                    'variance': len(ons_drums),
+                    'total_lbs': d_lbs,
+                    'avg_voc': round(d_prod / d_tons, 1) if d_tons > 0 else 0.0
+                })
         if pile_vpi:
             p_lbs = sum(float(x['weight_lbs'] or 0) for x in pile_vpi)
             p_prod = sum(float(x['voc_weight_product'] or 0) for x in pile_vpi)

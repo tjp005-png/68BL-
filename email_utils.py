@@ -516,8 +516,8 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     q4_start_date = f"{yr}-10-01"
 
     annual_cap = 352100.0
-    q1_q3_actual = 298962.68
-    q4_initial_cap = 53137.32
+    q1_q3_actual = 300142.77
+    q4_initial_cap = 51957.23
     db_inc_sat = 0
     buffer_space_tons = 0.0
     month_alloc_key = f"month_alloc_{yr}_{month:02d}"
@@ -973,7 +973,7 @@ def build_eod_digest_html(target_date=None, metrics=None):
         f"<div>YTD Processed: <strong>{m['ytd_u35_tons']:,.2f} Tons</strong> ({m['ytd_cap_pct']}%)</div>"
         f"<div>Annual Permit Limit: <strong>{m['annual_cap']:,.1f} Tons</strong></div>"
         f"<div style='margin-top:4px;'>Remaining 2026 Cap Space: <strong style='color:#198754;'>{m['ytd_cap_remaining']:,.2f} Tons</strong></div>"
-        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Q4 Burndown: {m.get('q4_u35_tons', 0):,.2f} / {m.get('q4_initial_cap', 53137.32):,.2f} T ({m.get('q4_burned_pct', 0)}%)</div>"
+        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Q4 Burndown: {m.get('q4_u35_tons', 0):,.2f} / {m.get('q4_initial_cap', 51957.23):,.2f} T ({m.get('q4_burned_pct', 0)}%)</div>"
         "</td>"
     )
     h.append("</tr></table>")

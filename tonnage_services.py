@@ -89,8 +89,8 @@ def init_tonnage_budget_tables(conn=None):
         row_cnt = cursor.execute("SELECT COUNT(*) FROM tonnage_budget_groups").fetchone()[0]
         if row_cnt == 0:
             cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('annual_cap', 352100.0, 'Unit 35 2026 Annual Permit Cap')")
-            cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q1_q3_actual', 298962.68, 'Total processed Unit 35 Q1-Q3')")
-            cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q4_initial_cap_space', 53137.32, 'Remaining Q4 Cap Space (352100 - 298962.68)')")
+            cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q1_q3_actual', 300142.77, 'Total processed Unit 35 Q1-Q3')")
+            cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q4_initial_cap_space', 51957.23, 'Remaining Q4 Cap Space (352100 - 300142.77)')")
             cursor.execute("INSERT OR IGNORE INTO tonnage_q4_config VALUES ('include_saturdays', 0.0, 'Whether 6-day Mon-Sat workweek is active (1) or 5-day Mon-Fri (0)')")
             _seed_from_excel_or_defaults(cursor)
 
@@ -615,8 +615,17 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
 
         # 11. Compute Executive Q4 KPIs
         annual_cap = 352100.0
-        q1_q3_actual = 298962.68
-        q4_initial_cap = 53137.32
+        q1_q3_actual = 300142.77
+        q4_initial_cap = 51957.23
+        try:
+            for c_row in conn.execute("SELECT config_key, config_val FROM tonnage_q4_config").fetchall():
+                ck = c_row['config_key'] if hasattr(c_row, 'keys') else c_row[0]
+                cv = float(c_row['config_val'] if hasattr(c_row, 'keys') else c_row[1])
+                if ck == 'annual_cap': annual_cap = cv
+                elif ck == 'q1_q3_actual': q1_q3_actual = cv
+                elif ck == 'q4_initial_cap_space': q4_initial_cap = cv
+        except Exception:
+            pass
         month_grand_total = round(sum(daily_col_totals.values()), 2)
         q4_cap_space_remaining = round(q4_initial_cap - month_grand_total, 2)
 
@@ -938,3 +947,205 @@ def export_tonnage_excel(year_month=None, include_carryover=True):
     wb.save(output)
     output.seek(0)
     return output
+
+
+DEFAULT_TONNAGE_REPORT_PATH = r'I:\Buttonwillow\VOCs and TONNAGE  by YEAR\2026VOC\BUTTONWILLOW 2026 Tonnage Report.xlsx'
+
+def sync_tonnage_from_excel_report(report_path=None, conn=None):
+    """
+    Synchronizes facility permit baseline actuals and daily STU drum transfer tonnage
+    from the official BUTTONWILLOW Tonnage Report Excel workbook.
+
+    Updates:
+      - tonnage_q4_config:
+          'annual_cap' -> 352,100.00 (from sheet)
+          'q1_q3_actual' -> sum of Q1-Q3 Total Tonnage to 35 (300,142.77)
+          'q4_initial_cap_space' -> annual_cap - q1_q3_actual (51,957.23)
+          'last_report_sync' -> timestamp & sync summary
+      - vpi_disposal_log:
+          Inserts all daily STU drum tonnage rows across all monthly sheets (e.g. 565.41t in Oct, 46.38t in Nov)
+          tagged with batch_id 'TONNAGE-REPORT-2026' and vpi_filename 'BUTTONWILLOW 2026 Tonnage Report.xlsx'.
+    """
+    if not report_path:
+        report_path = DEFAULT_TONNAGE_REPORT_PATH
+
+    if not os.path.exists(report_path):
+        raise FileNotFoundError(f"Tonnage report file not found at: {report_path}")
+
+    wb = openpyxl.load_workbook(report_path, data_only=True)
+
+    # 1. Inspect '2026 Year to Date'
+    ytd_sheet_name = '2026 Year to Date'
+    if ytd_sheet_name not in wb.sheetnames:
+        # Fallback to any sheet with 'Year to Date'
+        candidates = [s for s in wb.sheetnames if 'year to date' in s.lower()]
+        if not candidates:
+            raise ValueError(f"Could not find '2026 Year to Date' sheet in {report_path}")
+        ytd_sheet_name = candidates[0]
+
+    ws_ytd = wb[ytd_sheet_name]
+    ytd_rows = list(ws_ytd.iter_rows(values_only=True))
+
+    annual_cap = 352100.0
+    report_total_processed = 0.0
+    report_subtotal_remaining = 0.0
+
+    # Locate cap and reported totals if present in table annotations
+    for r in ytd_rows:
+        num_candidates = [c for c in r if isinstance(c, (int, float))]
+        for cell in r:
+            if isinstance(cell, str):
+                clower = cell.strip().lower()
+                if 'total capacity 35' in clower:
+                    val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
+                    if val is not None: annual_cap = float(val)
+                elif 'total processed 35' in clower:
+                    val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
+                    if val is not None: report_total_processed = float(val)
+                elif 'subtotal remaining tonnage' in clower or 'total remaining tonnage' in clower:
+                    val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
+                    if val is not None and report_subtotal_remaining == 0.0: report_subtotal_remaining = float(val)
+
+    # Monthly breakdown from YTD sheet
+    q1_q3_actual = 0.0
+    q1_q3_direct = 0.0
+    q1_q3_stu = 0.0
+    q1_q3_months = ['JAN', 'FEB', 'MAR', 'APRIL', 'APR', 'MAY', 'JUNE', 'JUN', 'JULY', 'JUL', 'AUGUST', 'AUG', 'SEPT', 'SEP']
+
+    for r in ytd_rows[3:]:
+        if not r or r[0] is None:
+            continue
+        m_label = str(r[0]).strip().upper()
+        if m_label == 'TOTAL TO DATE' or m_label == 'TOTALS':
+            break
+        if any(m_label == qm or m_label.startswith(qm) for qm in q1_q3_months):
+            direct_t = float(r[1] or 0.0) if len(r) > 1 and r[1] is not None else 0.0
+            stu_t = float(r[2] or 0.0) if len(r) > 2 and r[2] is not None else 0.0
+            tot_t = float(r[3] or 0.0) if len(r) > 3 and r[3] is not None else (direct_t + stu_t)
+            q1_q3_direct += direct_t
+            q1_q3_stu += stu_t
+            q1_q3_actual += tot_t
+
+    q1_q3_actual = round(q1_q3_actual, 2)
+    q4_initial_cap = round(annual_cap - q1_q3_actual, 2)
+
+    # 2. Extract daily STU drum transfers from monthly sheets
+    monthly_sheet_keys = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+    stu_records = []
+    monthly_stu_totals = {}
+    now_iso = datetime.now().isoformat()
+    filename_base = os.path.basename(report_path)
+
+    for ms_name in monthly_sheet_keys:
+        if ms_name not in wb.sheetnames:
+            continue
+        ws_m = wb[ms_name]
+        m_rows = list(ws_m.iter_rows(values_only=True))
+        m_stu_sum = 0.0
+
+        for r in m_rows[3:]:
+            if not r or r[0] is None:
+                continue
+            date_cell = r[0]
+            if str(date_cell).strip().upper() == 'TOTALS':
+                break
+
+            if isinstance(date_cell, datetime):
+                d_str = date_cell.strftime('%Y-%m-%d')
+            else:
+                d_str = str(date_cell).strip()[:10]
+
+            # Validate date format YYYY-MM-DD
+            if len(d_str) == 10 and d_str[4] == '-' and d_str[7] == '-':
+                stu_tons = float(r[2] or 0.0) if len(r) > 2 and r[2] is not None else 0.0
+                if stu_tons > 0:
+                    stu_tons = round(stu_tons, 2)
+                    m_stu_sum += stu_tons
+                    stu_records.append((
+                        f'TONNAGE-REPORT-2026',
+                        f'STU-DRUMS-{d_str}',
+                        d_str,
+                        now_iso,
+                        'STU-DRUMS',
+                        '2026-TONNAGE-REPORT',
+                        'STU-DISPOSAL',
+                        'STU Drum Transfer to 35',
+                        'DRUM',
+                        round(stu_tons * 2000.0, 2),
+                        stu_tons,
+                        0.0,
+                        0.0,
+                        'STU',
+                        filename_base
+                    ))
+
+        monthly_stu_totals[ms_name] = round(m_stu_sum, 2)
+
+    # 3. Persist to Database
+    should_close = False
+    if conn is None:
+        from database import get_db_connection
+        conn = get_db_connection()
+        should_close = True
+
+    try:
+        # Update tonnage_q4_config
+        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('annual_cap', ?, 'Unit 35 2026 Annual Permit Cap')", (annual_cap,))
+        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('q1_q3_actual', ?, 'Total processed Unit 35 Q1-Q3')", (q1_q3_actual,))
+        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('q4_initial_cap_space', ?, 'Remaining Q4 Cap Space')", (q4_initial_cap,))
+        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('last_report_sync', 1.0, ?)", (f"Synced from {filename_base} on {now_iso}",))
+
+        # Replace prior report records in vpi_disposal_log
+        conn.execute('''
+            DELETE FROM vpi_disposal_log
+            WHERE vpi_filename = ?
+               OR batch_id = 'TONNAGE-REPORT-2026'
+               OR track_no LIKE 'STU-DRUMS-%'
+        ''', (filename_base,))
+
+        if stu_records:
+            conn.executemany('''
+                INSERT OR REPLACE INTO vpi_disposal_log (
+                    batch_id, track_no, processed_date, upload_timestamp,
+                    inb_prof, manifest, job_id, process_type,
+                    item_category, weight_lbs, weight_tons, voc_ppm,
+                    voc_weight_product, last_location, vpi_filename
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', stu_records)
+
+        conn.commit()
+    finally:
+        if should_close:
+            conn.close()
+
+    # 4. Socket broadcast notification
+    try:
+        from shared_state import socketio
+        if socketio:
+            socketio.emit('truck_update', {
+                'date': date.today().isoformat(),
+                'action': 'tonnage_report_synced',
+                'q1_q3_actual': q1_q3_actual,
+                'q4_initial_cap_space': q4_initial_cap,
+                'drum_records_count': len(stu_records)
+            })
+    except Exception:
+        pass
+
+    total_stu_tons = round(sum(r[10] for r in stu_records), 2)
+    return {
+        'success': True,
+        'report_filename': filename_base,
+        'report_path': report_path,
+        'annual_cap': annual_cap,
+        'q1_q3_actual': q1_q3_actual,
+        'q1_q3_direct': round(q1_q3_direct, 2),
+        'q1_q3_stu': round(q1_q3_stu, 2),
+        'q4_initial_cap_space': q4_initial_cap,
+        'total_stu_records': len(stu_records),
+        'total_stu_tons': total_stu_tons,
+        'monthly_stu_totals': monthly_stu_totals,
+        'report_total_processed_35': report_total_processed or round(q1_q3_actual + sum(monthly_stu_totals.get(m, 0.0) for m in ['OCT', 'NOV', 'DEC']), 2),
+        'report_subtotal_remaining_35': report_subtotal_remaining or round(annual_cap - (report_total_processed or (q1_q3_actual + sum(monthly_stu_totals.get(m, 0.0) for m in ['OCT', 'NOV', 'DEC']))), 2),
+        'synced_at': now_iso
+    }
