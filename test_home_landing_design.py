@@ -93,6 +93,10 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('id="wTemp"', html)
         self.assertIn('id="wWind"', html)
         self.assertIn('Cal/OSHA Trigger:', html)
+        self.assertIn('7-DAY BUTTONWILLOW FORECAST', html)
+        self.assertIn('id="forecastGrid"', html)
+        self.assertIn('renderForecastGrid', html)
+        self.assertIn('weatherCodeToIcon', html)
 
         # Safety panel
         self.assertIn('DAILY TAILGATE SAFETY FOCUS', html)

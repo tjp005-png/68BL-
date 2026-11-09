@@ -38,7 +38,7 @@
             width: 100%;
         }
 
-        /* Permanent Docked Sidebar (matches reports.html / schedule.html) */
+        /* Permanent Docked Sidebar */
         .schedule-sidebar-docked {
             width: 260px !important;
             min-width: 260px !important;
@@ -124,6 +124,66 @@
             border-radius: 50%;
             vertical-align: middle;
             margin-right: 4px;
+        }
+
+        /* 7-Day Forecast Grid */
+        .forecast-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 6px;
+        }
+        @media (max-width: 768px) {
+            .forecast-grid {
+                overflow-x: auto;
+                grid-template-columns: repeat(7, minmax(68px, 1fr));
+            }
+        }
+        .forecast-day-card {
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            padding: 7px 4px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: background-color 0.12s ease;
+        }
+        .forecast-day-card.today {
+            border-color: #0284C7;
+            background-color: #F0F9FF;
+            box-shadow: 0 1px 3px rgba(2, 132, 199, 0.15);
+        }
+        .forecast-day-name {
+            font-weight: 800;
+            font-size: 0.7rem;
+            color: #1E293B;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .forecast-day-date {
+            font-size: 0.65rem;
+            color: #64748B;
+            font-family: ui-monospace, monospace;
+        }
+        .forecast-day-icon {
+            font-size: 1.25rem;
+            margin: 3px 0;
+            line-height: 1;
+        }
+        .forecast-day-hl {
+            font-weight: 700;
+            font-family: ui-monospace, monospace;
+            font-size: 0.74rem;
+            color: #0F172A;
+            white-space: nowrap;
+        }
+        .forecast-day-wind {
+            font-size: 0.66rem;
+            color: #64748B;
+            font-family: ui-monospace, monospace;
+            margin-top: 3px;
+            white-space: nowrap;
         }
 
         /* Restrained Flat Utilitarian Department Panels */
@@ -382,66 +442,88 @@
                 </div>
             </div>
 
-            <!-- Unified Instrument Strip (Enlarged Facility Weather & Safety Banners) -->
+            <!-- Unified Instrument Strip: Weather (with 7-Day Forecast) & Safety Banners -->
             <div class="instrument-strip mb-4">
                 <div class="row g-0">
-                    <!-- Panel A: Buttonwillow Weather & Wind (Enlarged) -->
-                    <div class="col-12 col-xl-5">
+                    <!-- Panel A: Buttonwillow Current Weather & 7-Day Forecast (Sky-Blue Accent) -->
+                    <div class="col-12 col-xl-6">
                         <div class="instrument-panel weather-accent">
-                            <div class="d-flex align-items-center justify-content-between mb-3">
-                                <span class="instrument-label" style="color: #0369A1;">🌤️ SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)</span>
-                                <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.76rem; padding: 5px 12px;">
-                                    FETCHING CONDITIONS...
-                                </span>
-                            </div>
+                            <div>
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="instrument-label" style="color: #0369A1;">🌤️ SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)</span>
+                                    <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.76rem; padding: 4px 10px;">
+                                        FETCHING CONDITIONS...
+                                    </span>
+                                </div>
 
-                            <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-3 my-2">
-                                <div class="d-flex align-items-baseline gap-3">
-                                    <span id="wTemp" class="mono-num fw-bold" style="font-size: 2.85rem; line-height: 1; color: #0C4A6E; letter-spacing: -0.02em;">--&deg;F</span>
-                                    <div>
-                                        <div id="wDesc" class="fw-bold text-secondary" style="font-size: 1.12rem;">Live Forecast</div>
-                                        <div class="small text-muted mono-num mt-1" style="font-size: 0.84rem;">High / Low: <strong id="wHL" class="text-dark">--&deg; / --&deg;F</strong></div>
+                                <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-3 my-2">
+                                    <div class="d-flex align-items-baseline gap-3">
+                                        <span id="wTemp" class="mono-num fw-bold" style="font-size: 2.75rem; line-height: 1; color: #0C4A6E; letter-spacing: -0.02em;">--&deg;F</span>
+                                        <div>
+                                            <div id="wDesc" class="fw-bold text-secondary" style="font-size: 1.05rem;">Live Forecast</div>
+                                            <div class="small text-muted mono-num mt-1" style="font-size: 0.82rem;">Today H/L: <strong id="wHL" class="text-dark">--&deg; / --&deg;F</strong></div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-3 mono-num bg-white px-3 py-2 rounded border" style="border-color: #E2E8F0 !important; font-size: 0.86rem;">
+                                        <div>
+                                            <span class="text-muted d-block small" style="font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Wind</span>
+                                            <strong id="wWind" class="text-dark" style="font-size: 0.98rem;">-- mph</strong>
+                                        </div>
+                                        <div class="border-start ps-3">
+                                            <span class="text-muted d-block small" style="font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Gusts</span>
+                                            <strong id="wGust" class="text-dark" style="font-size: 0.98rem;">-- mph</strong>
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="d-flex align-items-center gap-4 mono-num bg-white px-3 py-2 rounded border" style="border-color: #E2E8F0 !important; font-size: 0.88rem;">
-                                    <div>
-                                        <span class="text-muted d-block small" style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Wind Speed</span>
-                                        <strong id="wWind" class="text-dark" style="font-size: 1.05rem;">-- mph</strong>
-                                    </div>
-                                    <div class="border-start ps-3">
-                                        <span class="text-muted d-block small" style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Wind Gusts</span>
-                                        <strong id="wGust" class="text-dark" style="font-size: 1.05rem;">-- mph</strong>
-                                    </div>
+
+                                <div class="d-flex align-items-center justify-content-between pt-2 mt-2 border-top" style="border-color: #E2E8F0 !important; font-size: 0.8rem;">
+                                    <span>Cal/OSHA Trigger: <strong id="wHeat" class="text-dark">Standard (&lt;80&deg;F)</strong></span>
+                                    <span>Cell 35 Dust: <strong id="wDust" class="text-dark">Low Risk</strong></span>
                                 </div>
                             </div>
 
-                            <div class="d-flex align-items-center justify-content-between pt-3 mt-3 border-top" style="border-color: #E2E8F0 !important; font-size: 0.84rem;">
-                                <span>Cal/OSHA Trigger: <strong id="wHeat" class="text-dark">Standard (&lt;80&deg;F)</strong></span>
-                                <span>Cell 35 / Pad Dust Risk: <strong id="wDust" class="text-dark">Low Risk</strong></span>
+                            <!-- 7-DAY FORECAST FOR THE WEEK -->
+                            <div class="pt-3 mt-3 border-top" style="border-color: #E2E8F0 !important;">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="instrument-label" style="color: #0369A1; font-size: 0.72rem;">📅 7-DAY BUTTONWILLOW FORECAST</span>
+                                    <span class="text-muted mono-num" style="font-size: 0.68rem;">Open-Meteo &bull; High / Low &bull; Max Wind</span>
+                                </div>
+                                <div class="forecast-grid" id="forecastGrid">
+                                    <!-- Populated dynamically via fetchButtonwillowWeather() -->
+                                    <div class="text-muted small py-2">Loading 7-day forecast...</div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Panel B: Daily Safety Reminder & Editable Shift Bulletin (Enlarged) -->
-                    <div class="col-12 col-xl-7">
+                    <!-- Panel B: Daily Safety Reminder & Editable Shift Bulletin (Clean White) -->
+                    <div class="col-12 col-xl-6">
                         <div class="instrument-panel" style="background-color: #FFFFFF;">
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="instrument-label" style="color: #970000;">⚠️ DAILY TAILGATE SAFETY FOCUS</span>
-                                    <span id="tipIndex" class="badge bg-light text-secondary border mono-num" style="font-size: 0.74rem; padding: 4px 10px;">TOPIC 1/6</span>
+                            <div>
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="instrument-label" style="color: #970000;">DAILY TAILGATE SAFETY FOCUS</span>
+                                        <span id="tipIndex" class="badge bg-light text-secondary border mono-num" style="font-size: 0.74rem; padding: 4px 10px;">TOPIC 1/6</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-sm btn-light border text-dark fw-semibold py-1 px-3" onclick="nextSafetyTip()" title="Cycle through 68BL safety reminders" style="font-size: 0.8rem;">Next Topic &#8635;</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-3" onclick="openShiftNoteEditor()" title="Edit Shift Safety Bulletin" style="font-size: 0.8rem;">✏️ Edit Shift Note</button>
+                                    </div>
                                 </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <button type="button" class="btn btn-sm btn-light border text-dark fw-semibold py-1 px-3" onclick="nextSafetyTip()" title="Cycle through 68BL safety reminders" style="font-size: 0.8rem;">Next Topic &#8635;</button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-3" onclick="openShiftNoteEditor()" title="Edit Shift Safety Bulletin" style="font-size: 0.8rem;">✏️ Edit Shift Note</button>
-                                </div>
-                            </div>
 
-                            <div class="my-2">
-                                <div id="safetyTitle" class="fw-bold text-dark" style="font-size: 1.12rem; line-height: 1.35;">
-                                    4-Gas / H2S &amp; VOC Personal Monitor Bump Check Before Entering STU &amp; Unloading Bays
+                                <div class="my-2">
+                                    <div id="safetyTitle" class="fw-bold text-dark" style="font-size: 1.12rem; line-height: 1.35;">
+                                        4-Gas / H2S &amp; VOC Personal Monitor Bump Check Before Entering STU &amp; Unloading Bays
+                                    </div>
+                                    <div id="safetyBody" class="text-secondary mt-2" style="font-size: 0.9rem; line-height: 1.55;">
+                                        Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays. Report any low-alarm readings immediately to the Shift Supervisor.
+                                    </div>
                                 </div>
-                                <div id="safetyBody" class="text-secondary mt-1" style="font-size: 0.9rem; line-height: 1.55;">
-                                    Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays. Report any low-alarm readings immediately to the Shift Supervisor.
+
+                                <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top" style="border-color: #F1F5F9 !important;">
+                                    <span class="badge bg-light text-dark border mono-num py-1 px-2" style="font-size: 0.72rem;">🦺 PPE: Hard Hat &bull; Glasses &bull; Steel Toes</span>
+                                    <span class="badge bg-light text-dark border mono-num py-1 px-2" style="font-size: 0.72rem;">💨 Multi-Gas Bump Tested</span>
+                                    <span class="badge bg-light text-dark border mono-num py-1 px-2" style="font-size: 0.72rem;">💧 Hydration Station Ready</span>
                                 </div>
                             </div>
 
@@ -781,8 +863,66 @@
             return 'Fair / Dry';
         }
 
+        function weatherCodeToIcon(code) {
+            if (code === 0) return '☀️';
+            if (code === 1 || code === 2) return '🌤️';
+            if (code === 3) return '☁️';
+            if (code === 45 || code === 48) return '🌫️';
+            if (code >= 51 && code <= 55) return '🌦️';
+            if (code >= 61 && code <= 65) return '🌧️';
+            if (code >= 80 && code <= 82) return '🌧️';
+            if (code >= 95) return '⛈️';
+            return '☀️';
+        }
+
+        function renderForecastGrid(daily) {
+            const grid = document.getElementById('forecastGrid');
+            if (!grid || !daily || !daily.time) return;
+
+            const daysOfWeek = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+            let html = '';
+
+            for (let i = 0; i < daily.time.length && i < 7; i++) {
+                const dateStr = daily.time[i]; // 'YYYY-MM-DD'
+                const parts = dateStr.split('-');
+                const dObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+                const dayName = daysOfWeek[dObj.getDay()] || 'DAY';
+                const dateFmt = (parseInt(parts[1], 10)) + '/' + parts[2];
+                const isToday = (i === 0);
+
+                const code = daily.weather_code ? daily.weather_code[i] : 0;
+                const icon = weatherCodeToIcon(code);
+                const maxT = Math.round(daily.temperature_2m_max[i]);
+                const minT = Math.round(daily.temperature_2m_min[i]);
+                const wind = Math.round(daily.wind_speed_10m_max ? daily.wind_speed_10m_max[i] : 0);
+                const gust = Math.round(daily.wind_gusts_10m_max ? daily.wind_gusts_10m_max[i] : wind);
+
+                let hlStyle = '';
+                if (maxT >= 95) hlStyle = 'color: #DC2626;';
+                else if (maxT >= 80) hlStyle = 'color: #D97706;';
+
+                let windClass = 'forecast-day-wind';
+                let windText = wind + ' mph';
+                if (gust >= 20 || wind >= 20) {
+                    windClass += ' text-warning-emphasis fw-bold';
+                    windText = gust + ' mph!';
+                }
+
+                html += `
+                    <div class="forecast-day-card ${isToday ? 'today' : ''}">
+                        <div class="forecast-day-name ${isToday ? 'text-primary' : ''}">${dayName}</div>
+                        <div class="forecast-day-date">${dateFmt}</div>
+                        <div class="forecast-day-icon">${icon}</div>
+                        <div class="forecast-day-hl" style="${hlStyle}">${maxT}&deg;<span class="text-muted fw-normal">/${minT}&deg;</span></div>
+                        <div class="${windClass}">${windText}</div>
+                    </div>
+                `;
+            }
+            grid.innerHTML = html;
+        }
+
         function fetchButtonwillowWeather() {
-            const url = 'https://api.open-meteo.com/v1/forecast?latitude=35.4005&longitude=-119.4696&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles';
+            const url = 'https://api.open-meteo.com/v1/forecast?latitude=35.4005&longitude=-119.4696&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles';
 
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 4500);
@@ -808,6 +948,9 @@
                     document.getElementById('wHL').innerHTML = maxT + '&deg; / ' + minT + '&deg;F';
                     document.getElementById('wWind').textContent = wind + ' mph ' + windDir;
                     document.getElementById('wGust').textContent = gust + ' mph';
+
+                    // Render 7-Day Forecast Grid
+                    renderForecastGrid(d);
 
                     // Cal/OSHA & Dust Evaluation
                     const badge = document.getElementById('wBadge');
