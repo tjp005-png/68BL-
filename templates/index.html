@@ -403,8 +403,8 @@
 
     <div class="d-flex min-vh-100 schedule-app-container">
 
-        <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas for smaller displays) -->
-        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none d-lg-none" tabindex="-1" id="homeNavOffcanvas" aria-labelledby="homeNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
+        <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
+        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="homeNavOffcanvas" aria-labelledby="homeNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
             <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
                 <div class="d-flex align-items-center gap-2">
                     <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 22px; background: #fff; padding: 2px 4px; border-radius: 4px;">
@@ -414,6 +414,9 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
+                        📌 Pin
+                    </button>
                     <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
                 </div>
             </div>
@@ -426,31 +429,32 @@
                             <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">HOME</span>
                         </a>
                     </div>
-                    <a href="/schedule?date={{ today_str }}" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/schedule?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📅 Daily Schedule</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ scheduled_today_count }}</span>
                     </a>
                     <a href="/reports?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📊 Daily Reports</span>
                     </a>
-                    <a href="/receiving" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>🚚 Truck Receiving</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ logistics_count }}</span>
                     </a>
-                    <a href="/stu/hub" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/stu/hub" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>🛢️ Drum Processing</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #FCD34D; font-size: 0.68rem;">{{ stu_uncoded_count }}</span>
                     </a>
-                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📝 Yellow Entry</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ lab_total }}</span>
                     </a>
                     <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>🧪 Lab Inventory</span>
                     </a>
-                    <a href="/approvals" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>✅ Waste Acceptance</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #FCA5A5; font-size: 0.68rem;">{{ approvals_total }}</span>
+                    </a>
+                    <a href="/approvals/profiles" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📋 Profile &amp; WVI DB</span>
+                    </a>
+                    <a href="/compliance" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🛡️ Compliance Portal</span>
                     </a>
                 </nav>
 
@@ -469,16 +473,21 @@
             </div>
         </div>
 
-        <!-- 2. PERMANENT DOCKED WORKBENCH SIDEBAR -->
-        <aside id="homeDockedSidebar" class="schedule-sidebar-docked d-print-none select-none">
+        <!-- 2. OPTIONAL DOCKED WORKBENCH SIDEBAR (Visible when user chooses 📌 Pin) -->
+        <aside id="homeDockedSidebar" class="schedule-sidebar-docked d-print-none d-none select-none">
             <div>
                 <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 22px; background: #fff; padding: 2px 4px; border-radius: 4px;">
-                        <div>
-                            <span class="fw-bold tracking-tight text-white" style="font-size: 0.88rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
-                            <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.68rem;">68BL</span>
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div class="d-flex align-items-center gap-2">
+                            <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 22px; background: #fff; padding: 2px 4px; border-radius: 4px;">
+                            <div>
+                                <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
+                                <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.68rem;">68BL</span>
+                            </div>
                         </div>
+                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
+                            ✕ Unpin
+                        </button>
                     </div>
                     <div class="small mt-1" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Operations</div>
                 </div>
@@ -490,31 +499,32 @@
                             <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">HOME</span>
                         </a>
                     </div>
-                    <a href="/schedule?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/schedule?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         <span>📅 Daily Schedule</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ scheduled_today_count }}</span>
                     </a>
-                    <a href="/reports?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/reports?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         <span>📊 Daily Reports</span>
                     </a>
-                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         <span>🚚 Truck Receiving</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ logistics_count }}</span>
                     </a>
-                    <a href="/stu/hub" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/stu/hub" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         <span>🛢️ Drum Processing</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #FCD34D; font-size: 0.68rem;">{{ stu_uncoded_count }}</span>
                     </a>
-                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         <span>📝 Yellow Entry</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ lab_total }}</span>
                     </a>
-                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         <span>🧪 Lab Inventory</span>
                     </a>
-                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         <span>✅ Waste Acceptance</span>
-                        <span class="badge mono-num" style="background-color: #1E293B; color: #FCA5A5; font-size: 0.68rem;">{{ approvals_total }}</span>
+                    </a>
+                    <a href="/approvals/profiles" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
+                        <span>📋 Profile &amp; WVI DB</span>
+                    </a>
+                    <a href="/compliance" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
+                        <span>🛡️ Compliance Portal</span>
                     </a>
                 </nav>
             </div>
@@ -540,7 +550,7 @@
             <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white" style="border: 1px solid #CBD5E1; border-top: 3px solid #970000; border-radius: 6px;">
                 <div class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-lg-none d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#homeNavOffcanvas" aria-controls="homeNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#homeNavOffcanvas" aria-controls="homeNavOffcanvas" title="Open Clean Harbors Navigation Menu">
                             <span class="fs-6 lh-1">☰</span>
                             <span>Menu</span>
                         </button>
@@ -560,10 +570,13 @@
                         </div>
                     </div>
 
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
                         <a href="/schedule?date={{ today_str }}" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">📅 Schedule</a>
                         <a href="/reports?date={{ today_str }}" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">📊 Reports</a>
+                        <a href="/receiving" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">🚚 Receiving</a>
                         <a href="/stu/hub" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">🛢️ STU Hub</a>
+                        <a href="/yellow_entry?date={{ today_str }}" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">📝 Yellow Entry</a>
+                        <a href="/approvals" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">✅ Approvals</a>
                     </div>
                 </div>
             </div>
@@ -890,9 +903,9 @@
 
                             <!-- Action Footer -->
                             <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top" style="border-color: #E2E8F0 !important;">
-                                <a id="inspLinkProfiles" href="/profiles?search={{ init_p.profile_number if init_p.profile_number != 'SELECT PROFILE' else '' }}" class="btn btn-xs btn-dark fw-bold flex-grow-1 py-2">Open in Profiles DB &rarr;</a>
-                                <a id="inspLinkWvi" href="/wvi?search={{ init_p.profile_number if init_p.profile_number != 'SELECT PROFILE' else '' }}" class="btn btn-xs btn-outline-dark fw-semibold flex-grow-1 py-2">WVI Records &rarr;</a>
-                                <a href="/yellow_entry?date={{ today_str }}" class="btn btn-xs btn-outline-secondary fw-semibold flex-grow-1 py-2">Yellow Entry &rarr;</a>
+                                <a id="inspLinkProfiles" href="/approvals/profiles{% if init_p.profile_number and init_p.profile_number != 'SELECT PROFILE' %}?selected_profile={{ init_p.profile_number | urlencode }}{% endif %}" class="btn btn-xs btn-dark fw-bold flex-grow-1 py-2">Open in Profiles DB &rarr;</a>
+                                <a id="inspLinkWvi" href="{% if init_p.profile_number and init_p.profile_number != 'SELECT PROFILE' %}/api/profile/{{ init_p.profile_number | urlencode }}/wvi{% else %}/approvals/profiles{% endif %}" class="btn btn-xs btn-outline-dark fw-semibold flex-grow-1 py-2">Export WVI Sheet &rarr;</a>
+                                <a id="inspLinkYellow" href="/yellow_entry?date={{ today_str }}" class="btn btn-xs btn-outline-secondary fw-semibold flex-grow-1 py-2">Yellow Entry &rarr;</a>
                             </div>
                         </div>
                     </div>
@@ -926,15 +939,33 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Permanent Sidebar Initialization
+        // Pop-Out Drawer & Optional Pinning (Closed by default; opens via ☰ Menu button)
         function toggleSidebarPin(shouldPin) {
-            // Keep pinned across sessions
-            localStorage.setItem('schedule_sidebar_pinned', 'true');
+            localStorage.setItem('home_sidebar_pinned', shouldPin ? 'true' : 'false');
+            const docked = document.getElementById('homeDockedSidebar');
+            const btnMenu = document.getElementById('btnMenuToggle');
+            const offcanvasEl = document.getElementById('homeNavOffcanvas');
+
+            if (shouldPin) {
+                if (offcanvasEl && window.bootstrap) {
+                    const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                    if (inst) inst.hide();
+                }
+                if (docked) docked.classList.remove('d-none');
+                if (btnMenu) btnMenu.classList.add('d-none');
+            } else {
+                if (docked) docked.classList.add('d-none');
+                if (btnMenu) btnMenu.classList.remove('d-none');
+            }
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            // Sidebar is permanently docked on the Facility Overview page
-            localStorage.setItem('schedule_sidebar_pinned', 'true');
+            // Restore pinned state only if explicitly pinned on the Home page (default: unpinned drawer)
+            if (localStorage.getItem('home_sidebar_pinned') === 'true') {
+                toggleSidebarPin(true);
+            } else {
+                toggleSidebarPin(false);
+            }
 
             // Fetch Live Buttonwillow Weather
             fetchButtonwillowWeather();
@@ -1279,8 +1310,13 @@
 
             const linkProf = document.getElementById('inspLinkProfiles');
             const linkWvi = document.getElementById('inspLinkWvi');
-            if (linkProf) linkProf.href = '/profiles?search=' + encodeURIComponent(pNum);
-            if (linkWvi) linkWvi.href = '/wvi?search=' + encodeURIComponent(pNum);
+            const validP = (pNum && pNum !== '--' && pNum !== 'SELECT PROFILE');
+            if (linkProf) {
+                linkProf.href = validP ? ('/approvals/profiles?selected_profile=' + encodeURIComponent(pNum)) : '/approvals/profiles';
+            }
+            if (linkWvi) {
+                linkWvi.href = validP ? ('/api/profile/' + encodeURIComponent(pNum) + '/wvi') : '/approvals/profiles';
+            }
         }
 
         function selectHomeProfile(profileNum, rowEl) {

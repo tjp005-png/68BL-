@@ -152,6 +152,42 @@ class TestHomeLandingDesign(unittest.TestCase):
         res_empty = self.client.post('/api/home/safety-bulletin', json={'bulletin': '   '})
         self.assertEqual(res_empty.status_code, 400)
 
+    def test_05_menu_button_and_no_dead_links(self):
+        """Verifies the Menu button is visible, the drawer is not permanently out, and all links resolve (no 404s)."""
+        import re
+        res = self.client.get('/')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+
+        # 1. Menu button (#btnMenuToggle) is visible (not hidden by d-lg-none)
+        btn_match = re.search(r'<button[^>]*id="btnMenuToggle"[^>]*>', html)
+        self.assertIsNotNone(btn_match, "#btnMenuToggle button must exist")
+        self.assertNotIn('d-lg-none', btn_match.group(0), "#btnMenuToggle must not be hidden on desktop via d-lg-none")
+
+        # 2. Offcanvas drawer (#homeNavOffcanvas) is available on all screen sizes
+        offcanvas_match = re.search(r'<div[^>]*id="homeNavOffcanvas"[^>]*>', html)
+        self.assertIsNotNone(offcanvas_match, "#homeNavOffcanvas must exist")
+        self.assertNotIn('d-lg-none', offcanvas_match.group(0), "#homeNavOffcanvas must not have d-lg-none")
+
+        # 3. Docked sidebar (#homeDockedSidebar) is hidden by default (has d-none)
+        docked_match = re.search(r'<aside[^>]*id="homeDockedSidebar"[^>]*>', html)
+        self.assertIsNotNone(docked_match, "#homeDockedSidebar must exist")
+        self.assertIn('d-none', docked_match.group(0), "#homeDockedSidebar must be hidden by default (d-none)")
+
+        # 4. Every <a href="..."> on / must resolve without 404
+        hrefs = set(re.findall(r'<a[^>]+href=["\'](/[^"\']*)["\']', html))
+        self.assertGreater(len(hrefs), 5, "Should find multiple internal navigation links on /")
+        for href in sorted(hrefs):
+            link_res = self.client.get(href)
+            self.assertNotEqual(
+                link_res.status_code, 404,
+                f"Dead link detected on Home page: {href} returned HTTP 404"
+            )
+            self.assertLess(
+                link_res.status_code, 500,
+                f"Server error on link {href}: returned HTTP {link_res.status_code}"
+            )
+
 
 if __name__ == '__main__':
     unittest.main()
