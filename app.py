@@ -683,6 +683,20 @@ def upgrade_db():
                )
         """)
 
+        # 16. APP SETTINGS (key-value store for site-wide settings like shift bulletin)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT,
+                updated_at TEXT
+            )
+        ''')
+        default_bulletin = "Contractors working near Scale 2 until 14:00 — use spotters when backing roll-offs."
+        cursor.execute('''
+            INSERT OR IGNORE INTO app_settings (key, value, updated_at)
+            VALUES ('shift_safety_bulletin', ?, datetime('now', 'localtime'))
+        ''', (default_bulletin,))
+
         conn.commit()
 
 print("[DEBUG] 3. Running upgrade_db()...")
@@ -695,29 +709,97 @@ print("[DEBUG] 4. upgrade_db() completed successfully.")
 
 @app.route('/')
 def portal_hub(): 
+    today_str = date.today().isoformat()
+    today_display = date.today().strftime('%a, %b %d, %Y').upper()
+    month_prefix = date.today().strftime('%Y-%m-') + '%'
+
     with closing(get_db_connection()) as conn:
+        # 1. Scheduled Loads Today
+        sched_row = conn.execute("SELECT COALESCE(SUM(load_count), 0) FROM daily_schedule WHERE schedule_date = ?", (today_str,)).fetchone()
+        scheduled_today_count = sched_row[0] if sched_row else 0
+
+        # 2. Logistics & Active Scale
         logistics_count = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE exit_weight IS NULL AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')").fetchone()[0]
+
+        # 3. Drum Processing & VPI Landfill Disposals
+        stu_active_count = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE UPPER(COALESCE(status, '')) NOT IN ('DISPOSED', 'OFFSITE', 'DELETED', 'MISSING', 'REJECTED')").fetchone()[0]
+        stu_uncoded_count = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE UPPER(COALESCE(process_type, '')) IN ('', 'UNCODED', 'NONE', 'NULL', 'NAN') OR UPPER(COALESCE(status, '')) = 'PLANT RECEIVED'").fetchone()[0]
         drums_count = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE process_type = 'PENDING SAMPLING'").fetchone()[0]
+
+        try:
+            mtd_row = conn.execute('''
+                SELECT 
+                    COUNT(CASE WHEN item_category='DRUM' THEN 1 END) as drum_cnt,
+                    COALESCE(SUM(CASE WHEN item_category='DRUM' THEN weight_tons ELSE 0 END), 0.0) as drum_tons,
+                    COUNT(1) as total_cnt,
+                    COALESCE(SUM(weight_tons), 0.0) as total_tons
+                FROM vpi_disposal_log 
+                WHERE processed_date LIKE ?
+            ''', (month_prefix,)).fetchone()
+            mtd_disposed_drums = mtd_row['drum_cnt'] if mtd_row and mtd_row['drum_cnt'] else 0
+            mtd_disposed_tons = round(mtd_row['total_tons'], 2) if mtd_row and mtd_row['total_tons'] else 0.0
+        except Exception:
+            mtd_disposed_drums = 0
+            mtd_disposed_tons = 0.0
         
+        # 4. Laboratory
         lab_bulk = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE test_status = 'WEIGHED IN' AND test_assigned NOT LIKE 'LAS%'").fetchone()[0]
         lab_drums = conn.execute("SELECT COUNT(*) FROM drum_lab_queue WHERE status = 'PENDING'").fetchone()[0]
         lab_total = lab_bulk + lab_drums
         
+        # 5. Approvals
         las_count = conn.execute("SELECT COUNT(*) FROM truck_logs WHERE test_assigned LIKE 'LAS%' AND test_status = 'WEIGHED IN'").fetchone()[0]
         drum_jobs_count = conn.execute("SELECT COUNT(DISTINCT job_id) FROM drum_lab_queue WHERE status != 'FINAL CODED' AND job_id IS NOT NULL").fetchone()[0]
         approvals_total = las_count + drum_jobs_count
 
         from lab_inventory_services import get_lab_hub_alert_summary
-        lab_inv_alerts = get_lab_hub_alert_summary(conn)
+        lab_inv_alerts = get_lab_hub_alert_summary(conn) or {}
+        if isinstance(lab_inv_alerts, dict):
+            lab_inv_alerts['total_alerts'] = (
+                lab_inv_alerts.get('expired', 0) +
+                lab_inv_alerts.get('expiring_soon', 0) +
+                lab_inv_alerts.get('out_of_stock', 0) +
+                lab_inv_alerts.get('low_stock', 0)
+            )
+
+        # 6. Shift Safety Bulletin
+        bulletin_row = conn.execute("SELECT value, updated_at FROM app_settings WHERE key = 'shift_safety_bulletin'").fetchone()
+        shift_safety_bulletin = bulletin_row['value'] if bulletin_row and bulletin_row['value'] else "Contractors working near Scale 2 until 14:00 — use spotters when backing roll-offs."
+        shift_safety_updated = bulletin_row['updated_at'] if bulletin_row and bulletin_row['updated_at'] else "Today"
         
     return render_template('index.html', 
+                           today_str=today_str,
+                           today_display=today_display,
+                           scheduled_today_count=scheduled_today_count,
                            logistics_count=logistics_count, 
+                           stu_active_count=stu_active_count,
+                           stu_uncoded_count=stu_uncoded_count,
+                           mtd_disposed_drums=mtd_disposed_drums,
+                           mtd_disposed_tons=mtd_disposed_tons,
                            drums_count=drums_count, 
+                           lab_bulk=lab_bulk,
+                           lab_drums=lab_drums,
                            lab_total=lab_total, 
+                           lab_inv_alerts=lab_inv_alerts,
                            approvals_total=approvals_total,
                            las_count=las_count,
                            drum_jobs_count=drum_jobs_count,
-                           lab_inv_alerts=lab_inv_alerts)
+                           shift_safety_bulletin=shift_safety_bulletin,
+                           shift_safety_updated=shift_safety_updated)
+
+@app.route('/api/home/safety-bulletin', methods=['POST'])
+def save_safety_bulletin():
+    data = request.get_json(silent=True) or request.form
+    bulletin_text = (data.get('bulletin') or '').strip()
+    if not bulletin_text:
+        return jsonify({'status': 'error', 'message': 'Bulletin text cannot be empty'}), 400
+    with closing(get_db_connection()) as conn:
+        conn.execute('''
+            INSERT OR REPLACE INTO app_settings (key, value, updated_at)
+            VALUES ('shift_safety_bulletin', ?, datetime('now', 'localtime'))
+        ''', (bulletin_text,))
+        conn.commit()
+    return jsonify({'status': 'success', 'bulletin': bulletin_text})
 
 @app.route('/tonnage')
 def tonnage_dashboard():

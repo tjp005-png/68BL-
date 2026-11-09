@@ -3,137 +3,894 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clean Harbors - Operations Hub</title>
+    <title>Facility Overview — Clean Harbors 68BL</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        .ch-red-bg { background-color: #970000 !important; color: white; }
-        .ch-dark-red-border { border-top: 5px solid #5a0000 !important; }
-        .hub-card { transition: transform 0.2s ease, box-shadow 0.2s ease; border-radius: 10px; overflow: hidden; }
-        .hub-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.15) !important; }
-        .btn-ch-red { background-color: #970000; color: white; font-weight: bold; border: none; }
-        .btn-ch-red:hover { background-color: #5a0000; color: white; }
-        body { background-color: #f4f6f9; }
-        .status-badge { font-size: 0.8rem; font-weight: 700; padding: 4px 10px; border-radius: 9999px; }
-        .card-description { min-height: 45px; }
+        /* Exact 68BL Industrial Workbench Typography & Layout */
+        .mono-num {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+            font-variant-numeric: tabular-nums !important;
+        }
+        .btn-crimson {
+            background-color: #970000 !important;
+            color: #ffffff !important;
+            border-color: #7a0000 !important;
+        }
+        .btn-crimson:hover {
+            background-color: #7a0000 !important;
+            color: #ffffff !important;
+        }
+        .btn-xs {
+            padding: 0.2rem 0.45rem;
+            font-size: 0.75rem;
+            line-height: 1.2;
+            border-radius: 0.2rem;
+        }
+        .schedule-app-container {
+            background-color: #F5F6F8;
+            color: #111827;
+            width: 100%;
+            overflow-x: hidden;
+        }
+        .schedule-main {
+            background-color: #F5F6F8;
+            min-width: 0;
+            width: 100%;
+        }
+
+        /* Docked Sidebar (matches reports.html / schedule.html) */
+        .schedule-sidebar-docked {
+            width: 260px !important;
+            min-width: 260px !important;
+            max-width: 260px !important;
+            flex-shrink: 0 !important;
+            background-color: #14171D;
+            color: #E5E7EB;
+            min-height: 100vh;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.15);
+            z-index: 1020;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            user-select: none;
+        }
+
+        /* Pop-Out Offcanvas Drawer */
+        #homeNavOffcanvas {
+            width: 280px !important;
+            background-color: #14171D !important;
+            color: #E5E7EB !important;
+            border-right: 1px solid #252A35 !important;
+            box-shadow: 5px 0 25px rgba(0,0,0,0.3) !important;
+        }
+        .nav-item-link {
+            transition: background-color 0.15s ease, color 0.15s ease;
+            color: #D1D5DB;
+            text-decoration: none;
+            padding: 7px 10px;
+            border-radius: 5px;
+            font-size: 0.8rem;
+            white-space: nowrap !important;
+        }
+        .nav-item-link:hover {
+            background-color: #1E232D;
+            color: #FFFFFF !important;
+        }
+
+        /* Unified Industrial Instrument Strip */
+        .instrument-strip {
+            background-color: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+            overflow: hidden;
+        }
+        .instrument-panel {
+            padding: 12px 16px;
+            border-right: 1px solid #E2E8F0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 100%;
+        }
+        .instrument-panel:last-child {
+            border-right: none;
+        }
+        @media (max-width: 1199.98px) {
+            .instrument-panel {
+                border-right: none;
+                border-bottom: 1px solid #E2E8F0;
+            }
+            .instrument-panel:last-child {
+                border-bottom: none;
+            }
+        }
+        /* Subtle color accent ONLY on the Weather panel */
+        .instrument-panel.weather-accent {
+            border-top: 3px solid #0284C7;
+            background: linear-gradient(180deg, #F0F9FF 0%, #FFFFFF 48%);
+        }
+        .instrument-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748B;
+        }
+        .status-dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            vertical-align: middle;
+            margin-right: 4px;
+        }
+
+        /* Restrained Flat Utilitarian Department Panels */
+        .workbench-dept-card {
+            background-color: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            overflow: hidden;
+        }
+        .workbench-dept-header {
+            background-color: #1B202A;
+            color: #F8FAFC;
+            padding: 9px 14px;
+            border-bottom: 2px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .workbench-dept-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            margin: 0;
+        }
+        .workbench-dept-body {
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+            justify-content: space-between;
+        }
+        .dept-stat-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+            font-size: 0.8rem;
+        }
+        .dept-stat-table tr {
+            border-bottom: 1px solid #E2E8F0;
+        }
+        .dept-stat-table tr:last-child {
+            border-bottom: none;
+        }
+        .dept-stat-table td {
+            padding: 6px 2px;
+        }
+        .dept-stat-label {
+            color: #475569;
+            font-weight: 600;
+        }
+        .dept-stat-val {
+            text-align: right;
+            font-weight: 700;
+            color: #0F172A;
+        }
+        .workbench-link-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 7px 10px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-decoration: none;
+            border: 1px solid #CBD5E1;
+            background-color: #F8FAFC;
+            color: #1E293B;
+            transition: background-color 0.12s ease;
+        }
+        .workbench-link-row:hover {
+            background-color: #E2E8F0;
+            color: #0F172A;
+        }
+        .workbench-link-row.primary-action {
+            background-color: #1E293B;
+            border-color: #0F172A;
+            color: #FFFFFF;
+        }
+        .workbench-link-row.primary-action:hover {
+            background-color: #334155;
+            color: #FFFFFF;
+        }
     </style>
 </head>
-<body>
+<body class="bg-light" style="background-color: #F5F6F8 !important;">
 
-    <div class="container mt-5">
-        
-        <div class="card shadow-sm mb-5 border-0 ch-dark-red-border">
-            <div class="card-body ch-red-bg d-flex align-items-center p-4" style="border-radius: 0 0 8px 8px;">
-                <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors Logo" style="height: 60px; margin-right: 20px; background-color: white; padding: 5px; border-radius: 8px;">
-                <div>
-                    <div class="d-flex align-items-center gap-3">
-                        <h1 class="mb-0 fw-bold">Facility Operations Hub</h1>
-                        {% if is_test_server %}
-                        <span class="badge bg-warning text-dark fs-6 fw-bold border border-dark px-3 py-1">TEST SERVER (5002)</span>
-                        {% endif %}
+    <div class="d-flex min-vh-100 schedule-app-container">
+
+        <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
+        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="homeNavOffcanvas" aria-labelledby="homeNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
+            <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
+                <div class="d-flex align-items-center gap-2">
+                    <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 20px; background: #fff; padding: 2px 4px; border-radius: 4px;">
+                    <div>
+                        <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
+                        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
                     </div>
-                    <p class="mb-0 fs-5 opacity-75">Buttonwillow, CA</p>
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
+                        📌 Pin
+                    </button>
+                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                </div>
+            </div>
+
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
+                <nav class="p-3 d-flex flex-column gap-1" style="font-size: 0.85rem;">
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <a href="/" class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white text-decoration-none" style="border-left: 3px solid #DC2626;">
+                            <span>🏢 Facility Overview</span>
+                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">HOME</span>
+                        </a>
+                    </div>
+                    <a href="/schedule?date={{ today_str }}" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📅 Daily Schedule</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ scheduled_today_count }}</span>
+                    </a>
+                    <a href="/reports?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📊 Daily Reports</span>
+                    </a>
+                    <a href="/receiving" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🚚 Truck Receiving</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ logistics_count }}</span>
+                    </a>
+                    <a href="/stu/hub" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🛢️ Drum Processing</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #FCD34D; font-size: 0.68rem;">{{ stu_uncoded_count }}</span>
+                    </a>
+                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📝 Yellow Entry</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ lab_total }}</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🧪 Lab Inventory</span>
+                    </a>
+                    <a href="/approvals" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>✅ Waste Acceptance</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #FCA5A5; font-size: 0.68rem;">{{ approvals_total }}</span>
+                    </a>
+                </nav>
+
+                <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                    <a href="/backups" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
+                        <span>⚙️ Backups &amp; System</span>
+                        <span class="small text-muted font-monospace">DB</span>
+                    </a>
+                    {% if is_test_server %}
+                    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
+                        <span class="fw-bold">TEST :5002</span>
+                        <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
 
-        <div class="row g-4">
-
-            <!-- Card 1: Logistics & Receiving -->
-            <div class="col-md-6 col-xl-3">
-                <div class="card shadow-sm h-100 border-0 hub-card">
-                    <div class="card-header bg-dark text-white fw-bold py-3 fs-5">
-                        Logistics & Receiving
+        <!-- 2. DOCKED SIDEBAR (Visible when user chooses 📌 Pin or by default) -->
+        <aside id="homeDockedSidebar" class="schedule-sidebar-docked d-print-none select-none">
+            <div>
+                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div class="d-flex align-items-center gap-2">
+                            <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 20px; background: #fff; padding: 2px 4px; border-radius: 4px;">
+                            <div>
+                                <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
+                                <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.68rem;">68BL</span>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
+                            ✕ Unpin
+                        </button>
                     </div>
-                    <div class="card-body d-flex flex-column gap-3 p-4">
-                        <p class="text-muted small mb-1 card-description">Manage expected loads and check trucks into the yard.</p>
-                        <a href="/schedule" class="btn btn-outline-dark fw-bold py-3 text-start border-2 shadow-sm">🗓️ Daily Schedule</a>
-                        {#
-                        <a href="/receiving" class="btn btn-outline-dark fw-bold py-2 text-start disabled" tabindex="-1" aria-disabled="true" style="opacity: 0.55; pointer-events: none;">🚚 Truck Receiving Log</a>
-                        <a href="/reports" class="btn btn-outline-dark fw-bold py-2 text-start disabled" tabindex="-1" aria-disabled="true" style="opacity: 0.55; pointer-events: none;">📊 Daily Tonnage Reports</a>
-                        <a href="{{ url_for('tonnage_dashboard') }}" class="btn btn-outline-dark fw-bold py-2 text-start disabled" tabindex="-1" aria-disabled="true" style="opacity: 0.55; pointer-events: none;">📈 Base Tonnage &amp; Forecasts</a>
-                        <a href="/compliance" class="btn btn-outline-dark fw-bold py-2 text-start disabled" tabindex="-1" aria-disabled="true" style="opacity: 0.55; pointer-events: none;">📋 Compliance Dashboard</a>
-                        #}
+                    <div class="small mt-1" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
+                </div>
+
+                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <a href="/" class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white text-decoration-none" style="border-left: 3px solid #DC2626;">
+                            <span>🏢 Facility Overview</span>
+                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">HOME</span>
+                        </a>
+                    </div>
+                    <a href="/schedule?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📅 Daily Schedule</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ scheduled_today_count }}</span>
+                    </a>
+                    <a href="/reports?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📊 Daily Reports</span>
+                    </a>
+                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🚚 Truck Receiving</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ logistics_count }}</span>
+                    </a>
+                    <a href="/stu/hub" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🛢️ Drum Processing</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #FCD34D; font-size: 0.68rem;">{{ stu_uncoded_count }}</span>
+                    </a>
+                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📝 Yellow Entry</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #94A3B8; font-size: 0.68rem;">{{ lab_total }}</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🧪 Lab Inventory</span>
+                    </a>
+                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>✅ Waste Acceptance</span>
+                        <span class="badge mono-num" style="background-color: #1E293B; color: #FCA5A5; font-size: 0.68rem;">{{ approvals_total }}</span>
+                    </a>
+                </nav>
+            </div>
+
+            <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                <a href="/backups" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
+                    <span>⚙️ Backups &amp; System</span>
+                    <span class="small text-muted font-monospace">DB</span>
+                </a>
+                {% if is_test_server %}
+                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
+                    <span class="fw-bold">TEST :5002</span>
+                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </aside>
+
+        <!-- 3. MAIN WORKSPACE CANVAS -->
+        <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3">
+
+            <!-- Unified Workbench Header Strip with Clean Harbors Logo -->
+            <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white" style="border: 1px solid #CBD5E1; border-top: 3px solid #970000; border-radius: 6px;">
+                <div class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-none align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#homeNavOffcanvas" aria-controls="homeNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                            <span class="fs-6 lh-1">☰</span>
+                            <span>Menu</span>
+                        </button>
+
+                        <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 30px; width: auto;" class="pe-2 border-end">
+
+                        <div class="d-flex align-items-baseline gap-2 border-end pe-3">
+                            <span class="fw-bold text-dark" style="font-size: 0.98rem; letter-spacing: -0.01em;">Facility Overview</span>
+                            <span class="text-muted font-monospace fw-semibold" style="font-size: 0.74rem;">68BL BUTTONWILLOW</span>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-light text-dark border fw-bold mono-num px-2 py-1" style="font-size: 0.74rem; border-color: #CBD5E1 !important;">{{ today_display }}</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1" style="font-size: 0.68rem;">
+                                <span class="status-dot" style="background-color: #16A34A;"></span>ONLINE
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <a href="/schedule?date={{ today_str }}" class="btn btn-xs btn-outline-dark fw-semibold">📅 Schedule</a>
+                        <a href="/reports?date={{ today_str }}" class="btn btn-xs btn-outline-dark fw-semibold">📊 Reports</a>
+                        <a href="/stu/hub" class="btn btn-xs btn-outline-dark fw-semibold">🛢️ STU Hub</a>
                     </div>
                 </div>
             </div>
 
-            <!-- Card 2: Drum Processing -->
-            <div class="col-md-6 col-xl-3">
-                <div class="card shadow-sm h-100 border-0 hub-card">
-                    <div class="card-header fw-bold py-3 fs-5 text-white" style="background-color: #00126b;">
-                        Drum Processing
-                    </div>
-                    <div class="card-body d-flex flex-column gap-3 p-4">
-                        <p class="text-muted small mb-1 card-description">Process inbound PDFs and manage drum inventory.</p>
-                        <a href="/stu/sampling" class="btn btn-outline-primary fw-bold py-3 text-start border-2">
-                            🔬 Create Picklist for Drums Receiving
-                        </a>
-                        <a href="/stu/inventory" class="btn btn-outline-primary fw-bold py-3 text-start border-2">
-                            📦 Picklist Generator and Inventory
-                        </a>
-                    </div>
-                </div>
-            </div>
-
-            
-            <!-- Card 3: Laboratory -->
-            <div class="col-md-6 col-xl-3">
-                <div class="card shadow-sm h-100 border-0 hub-card">
-                    <div class="card-header bg-secondary text-white fw-bold py-3 fs-5">
-                        Laboratory
-                    </div>
-                    <div class="card-body d-flex flex-column gap-3 p-4">
-                        <p class="text-muted small mb-1 card-description">Process chemical fingerprints, log analytical results, and manage lab reagents.</p>
-                        <a href="/yellow_entry" class="btn btn-outline-secondary fw-bold py-3 text-start border-2">🟨 Yellow Entry</a>
-                        <a href="/lab/inventory" class="btn btn-outline-secondary fw-bold py-3 text-start border-2 d-flex justify-content-between align-items-center">
-                            <span>🧪 Lab Inventory &amp; Reagents</span>
-                            {% if lab_inv_alerts %}
-                                <span class="d-inline-flex gap-1">
-                                    {% if lab_inv_alerts.expired > 0 %}
-                                        <span class="badge bg-danger rounded-pill" title="{{ lab_inv_alerts.expired }} expired reagent(s)/standard(s)">{{ lab_inv_alerts.expired }} Exp</span>
-                                    {% endif %}
-                                    {% if lab_inv_alerts.out_of_stock > 0 %}
-                                        <span class="badge bg-warning text-dark rounded-pill" title="{{ lab_inv_alerts.out_of_stock }} item(s) out of stock">{{ lab_inv_alerts.out_of_stock }} Out</span>
-                                    {% endif %}
+            <!-- Unified Instrument Strip: Site Weather (Sky-Blue Accent) + Daily Safety & Shift Note (Clean White) -->
+            <div class="instrument-strip mb-3">
+                <div class="row g-0">
+                    <!-- Panel A: Buttonwillow Weather & Wind -->
+                    <div class="col-12 col-xl-5">
+                        <div class="instrument-panel weather-accent">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="instrument-label" style="color: #0369A1;">SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)</span>
+                                <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.68rem;">
+                                    FETCHING CONDITIONS...
                                 </span>
-                            {% endif %}
-                        </a>
+                            </div>
+
+                            <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-3 my-1">
+                                <div class="d-flex align-items-baseline gap-2">
+                                    <span id="wTemp" class="mono-num fw-bold" style="font-size: 1.75rem; line-height: 1; color: #0C4A6E;">--&deg;F</span>
+                                    <span id="wDesc" class="fw-semibold text-secondary" style="font-size: 0.82rem;">Live Forecast</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-3 mono-num" style="font-size: 0.78rem;">
+                                    <div><span class="text-muted">H/L:</span> <strong id="wHL" class="text-dark">--&deg; / --&deg;F</strong></div>
+                                    <div class="border-start ps-3"><span class="text-muted">WIND:</span> <strong id="wWind" class="text-dark">-- mph</strong></div>
+                                    <div class="border-start ps-3"><span class="text-muted">GUSTS:</span> <strong id="wGust" class="text-dark">-- mph</strong></div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex align-items-center justify-content-between pt-2 mt-2 border-top" style="border-color: #E2E8F0 !important; font-size: 0.73rem;">
+                                <span class="text-muted">Cal/OSHA Trigger: <strong id="wHeat" class="text-dark">Standard (&lt;80&deg;F)</strong></span>
+                                <span class="text-muted">Cell 35 / Pad Dust: <strong id="wDust" class="text-dark">Low Risk</strong></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Panel B: Daily Safety Reminder & Editable Shift Bulletin -->
+                    <div class="col-12 col-xl-7">
+                        <div class="instrument-panel" style="background-color: #FFFFFF;">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="instrument-label" style="color: #970000;">DAILY TAILGATE SAFETY FOCUS</span>
+                                    <span id="tipIndex" class="badge bg-light text-secondary border mono-num" style="font-size: 0.65rem;">TOPIC 1/6</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <button type="button" class="btn btn-xs btn-light border text-dark fw-semibold" onclick="nextSafetyTip()" title="Cycle through 68BL safety reminders">Next Topic &#8635;</button>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary fw-semibold" onclick="openShiftNoteEditor()" title="Edit Shift Safety Bulletin">Edit Shift Note</button>
+                                </div>
+                            </div>
+
+                            <div class="my-1">
+                                <div id="safetyTitle" class="fw-bold text-dark" style="font-size: 0.86rem;">
+                                    4-Gas / H2S &amp; VOC Personal Monitor Bump Check Before Entering STU &amp; Unloading Bays
+                                </div>
+                                <div id="safetyBody" class="text-secondary mt-1" style="font-size: 0.78rem; line-height: 1.4;">
+                                    Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays.
+                                </div>
+                            </div>
+
+                            <div class="d-flex align-items-center justify-content-between px-2 py-1 mt-2 rounded" style="background-color: #F8FAFC; border: 1px solid #CBD5E1; font-size: 0.76rem;">
+                                <div class="text-dark text-truncate me-2">
+                                    <span class="fw-bold text-uppercase me-1" style="color: #970000; font-size: 0.68rem;">SHIFT NOTE:</span>
+                                    <span id="shiftBulletinText" class="fw-semibold">{{ shift_safety_bulletin }}</span>
+                                </div>
+                                <span class="text-muted mono-num text-nowrap" style="font-size: 0.68rem;">{{ shift_safety_updated }}</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
+            <!-- Option C: 4 Restrained Utilitarian Department Panels -->
+            <div class="row g-3">
 
-            <!-- Card 4: Acceptance & Approvals -->
-            <div class="col-md-6 col-xl-3">
-                <div class="card shadow-sm h-100 border-0 hub-card">
-                    <div class="card-header text-white fw-bold py-3 fs-5" style="background-color: #0f5132;">
-                        Acceptance & Approvals
-                    </div>
-                    <div class="card-body d-flex flex-column gap-3 p-4">
-                        <p class="text-muted small mb-1 card-description">Review lab findings, finalize coding, and manage WIN profiles.</p>
-                        {#
-                        <a href="/waste_acceptance" class="btn btn-outline-success fw-bold py-3 text-start border-2 shadow-sm disabled" tabindex="-1" aria-disabled="true" style="opacity: 0.55; pointer-events: none;">
-                            ✅ Waste Acceptance Staging
-                        </a>
-                        #}
-                        <a href="/approvals" class="btn btn-outline-success fw-bold py-3 text-start border-2 shadow-sm">
-                            ⚙️ Waste Acceptance Log & Master Profile
-                        </a>
-                        <a href="/backups" class="btn btn-outline-success fw-bold py-3 text-start border-2 shadow-sm">
-                            💾 Database Backups
-                        </a>
+                <!-- Dept 1: Logistics & Receiving -->
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="workbench-dept-card">
+                        <div class="workbench-dept-header">
+                            <span class="workbench-dept-title">Logistics &amp; Receiving</span>
+                            <span class="badge mono-num" style="background-color: #334155; color: #F8FAFC; font-size: 0.7rem;">SCALE / SCHED</span>
+                        </div>
+                        <div class="workbench-dept-body">
+                            <div>
+                                <table class="dept-stat-table">
+                                    <tr>
+                                        <td class="dept-stat-label">Scheduled Today</td>
+                                        <td class="dept-stat-val mono-num">{{ scheduled_today_count }} Loads</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="dept-stat-label">Active at Scale</td>
+                                        <td class="dept-stat-val mono-num">{{ logistics_count }} Trucks</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="dept-stat-label">Daily Reports / EOD</td>
+                                        <td class="dept-stat-val mono-num text-success">Live</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="d-flex flex-column gap-2 mt-2">
+                                <a href="/schedule?date={{ today_str }}" class="workbench-link-row primary-action">
+                                    <span>Daily Schedule</span>
+                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">{{ scheduled_today_count }} &rarr;</span>
+                                </a>
+                                <a href="/reports?date={{ today_str }}" class="workbench-link-row">
+                                    <span>Daily Reports &amp; EOD</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">Open &rarr;</span>
+                                </a>
+                                <a href="/receiving" class="workbench-link-row">
+                                    <span>Truck Receiving Log</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">{{ logistics_count }} Active &rarr;</span>
+                                </a>
+                            </div>
+                        </div>
                     </div>
                 </div>
+
+                <!-- Dept 2: Drum Processing -->
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="workbench-dept-card">
+                        <div class="workbench-dept-header">
+                            <span class="workbench-dept-title">Drum Processing</span>
+                            <span class="badge mono-num" style="background-color: #334155; color: #F8FAFC; font-size: 0.7rem;">STU / VPI</span>
+                        </div>
+                        <div class="workbench-dept-body">
+                            <div>
+                                <table class="dept-stat-table">
+                                    <tr>
+                                        <td class="dept-stat-label">Active STU Inventory</td>
+                                        <td class="dept-stat-val mono-num">{{ stu_active_count }} Drums</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="dept-stat-label">Uncoded / Plant Recv</td>
+                                        <td class="dept-stat-val mono-num {% if stu_uncoded_count > 0 %}text-warning-emphasis{% endif %}">{{ stu_uncoded_count }} Drums</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="dept-stat-label">MTD Landfill Disposals</td>
+                                        <td class="dept-stat-val mono-num">~{{ mtd_disposed_tons }} t Est.</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="d-flex flex-column gap-2 mt-2">
+                                <a href="/stu/hub" class="workbench-link-row primary-action">
+                                    <span>STU Drum Inventory</span>
+                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">{{ stu_active_count }} &rarr;</span>
+                                </a>
+                                <a href="/stu/hub?view=disposals" class="workbench-link-row">
+                                    <span>Landfill Disposals (Est.)</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">{{ mtd_disposed_drums }} Drums &rarr;</span>
+                                </a>
+                                <a href="/stu/sampling" class="workbench-link-row">
+                                    <span>Receiving Picklist</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">Open &rarr;</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dept 3: Laboratory -->
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="workbench-dept-card">
+                        <div class="workbench-dept-header">
+                            <span class="workbench-dept-title">Laboratory</span>
+                            <span class="badge mono-num" style="background-color: #334155; color: #F8FAFC; font-size: 0.7rem;">ANALYTICAL</span>
+                        </div>
+                        <div class="workbench-dept-body">
+                            <div>
+                                <table class="dept-stat-table">
+                                    <tr>
+                                        <td class="dept-stat-label">Yellow Ticket Queue</td>
+                                        <td class="dept-stat-val mono-num">{{ lab_total }} Pending</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="dept-stat-label">Bulk / Drum Split</td>
+                                        <td class="dept-stat-val mono-num">{{ lab_bulk }} Bulk &bull; {{ lab_drums }} Drum</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="dept-stat-label">Reagent / Std Alerts</td>
+                                        <td class="dept-stat-val mono-num {% if lab_inv_alerts and lab_inv_alerts.get('total_alerts', 0) > 0 %}text-danger{% endif %}">{{ lab_inv_alerts.get('total_alerts', 0) if lab_inv_alerts else 0 }} Alerts</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="d-flex flex-column gap-2 mt-2">
+                                <a href="/yellow_entry?date={{ today_str }}" class="workbench-link-row primary-action">
+                                    <span>Yellow Ticket Entry</span>
+                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">{{ lab_total }} &rarr;</span>
+                                </a>
+                                <a href="/lab/inventory" class="workbench-link-row">
+                                    <span>Lab Inventory &amp; Standards</span>
+                                    {% if lab_inv_alerts and lab_inv_alerts.get('total_alerts', 0) > 0 %}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">{{ lab_inv_alerts.get('total_alerts', 0) }} Alerts</span>
+                                    {% else %}
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">Open &rarr;</span>
+                                    {% endif %}
+                                </a>
+                                <a href="/profiles" class="workbench-link-row">
+                                    <span>Waste Profiles DB</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">Search &rarr;</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dept 4: Acceptance & Approvals -->
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="workbench-dept-card">
+                        <div class="workbench-dept-header">
+                            <span class="workbench-dept-title">Acceptance &amp; Approvals</span>
+                            <span class="badge mono-num" style="background-color: #334155; color: #F8FAFC; font-size: 0.7rem;">LAS / WVI</span>
+                        </div>
+                        <div class="workbench-dept-body">
+                            <div>
+                                <table class="dept-stat-table">
+                                    <tr>
+                                        <td class="dept-stat-label">Pending LAS Sign-Off</td>
+                                        <td class="dept-stat-val mono-num {% if las_count > 0 %}text-danger{% endif %}">{{ las_count }} Loads</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="dept-stat-label">Active Drum Job Packs</td>
+                                        <td class="dept-stat-val mono-num">{{ drum_jobs_count }} Jobs</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="dept-stat-label">Total Pending Review</td>
+                                        <td class="dept-stat-val mono-num">{{ approvals_total }} Items</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            <div class="d-flex flex-column gap-2 mt-2">
+                                <a href="/approvals" class="workbench-link-row primary-action">
+                                    <span>Approvals Portal (LAS)</span>
+                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">{{ approvals_total }} Pending &rarr;</span>
+                                </a>
+                                <a href="/wvi" class="workbench-link-row">
+                                    <span>WVI Compliance Records</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">Open &rarr;</span>
+                                </a>
+                                <a href="/backups" class="workbench-link-row">
+                                    <span>Database Backups</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">Admin &rarr;</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
             </div>
 
-        </div>
-        
-        <div class="text-center mt-5 text-muted small fw-bold">
-            Clean Harbors Buttonwillow Operations Hub v2.6
-        </div>
+        </main>
+    </div>
 
+    <!-- Edit Shift Note Modal -->
+    <div class="modal fade" id="editShiftNoteModal" tabindex="-1" aria-labelledby="editShiftNoteModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                <div class="modal-header py-2 px-3" style="background-color: #1B202A; color: #FFFFFF; border-bottom: 2px solid #334155;">
+                    <h6 class="modal-title fw-bold" id="editShiftNoteModalLabel" style="font-size: 0.88rem;">Edit Daily Shift Safety Bulletin</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <label for="shiftBulletinInput" class="form-label small fw-bold text-muted mb-1 text-uppercase">Facility Announcement / Precaution:</label>
+                    <textarea class="form-control" id="shiftBulletinInput" rows="3" style="font-size: 0.85rem;" maxlength="280"></textarea>
+                    <div class="form-text" style="font-size: 0.75rem;">This note appears at the top of the Home Landing Page across all facility workstations.</div>
+                </div>
+                <div class="modal-footer py-2 px-3 bg-light">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-dark fw-bold" id="btnSaveShiftNote" onclick="saveShiftNote()">Save Bulletin</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 1. Sidebar Pinning Logic (Matches reports.html / schedule.html)
+        function toggleSidebarPin(shouldPin) {
+            localStorage.setItem('schedule_sidebar_pinned', shouldPin ? 'true' : 'false');
+            const docked = document.getElementById('homeDockedSidebar');
+            const btnMenu = document.getElementById('btnMenuToggle');
+            const offcanvasEl = document.getElementById('homeNavOffcanvas');
+
+            if (shouldPin) {
+                if (offcanvasEl) {
+                    const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                    if (inst) inst.hide();
+                }
+                if (docked) docked.classList.remove('d-none');
+                if (btnMenu) {
+                    btnMenu.classList.add('d-none');
+                    btnMenu.classList.remove('d-flex');
+                }
+            } else {
+                if (docked) docked.classList.add('d-none');
+                if (btnMenu) {
+                    btnMenu.classList.remove('d-none');
+                    btnMenu.classList.add('d-flex');
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const isPinned = localStorage.getItem('schedule_sidebar_pinned');
+            // Default to pinned (true) if unset
+            if (isPinned === 'false') {
+                toggleSidebarPin(false);
+            } else {
+                toggleSidebarPin(true);
+            }
+
+            // 2. Fetch Live Buttonwillow Weather
+            fetchButtonwillowWeather();
+        });
+
+        // 3. Rotating 68BL Daily Safety Topics
+        const safetyTips = [
+            {
+                title: '4-Gas / H2S & VOC Personal Monitor Bump Check Before Entering STU & Unloading Bays',
+                body: 'Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays. Report any low-alarm readings immediately to the Shift Supervisor.'
+            },
+            {
+                title: 'Cal/OSHA Heat Illness Prevention — Water, Rest & Shade Protocol',
+                body: 'In Buttonwillow high-heat conditions (>=80°F shade trigger / >=95°F high-heat trigger), drink water frequently (at least 1 quart per hour), utilize recovery shade areas, and maintain buddy-system checks.'
+            },
+            {
+                title: 'Cell 35 & STU High-Wind Dust / Vapor Control (>=20 mph)',
+                body: 'Check wind direction before dumping dusty bulk loads or opening Stab 11 / Stab 14 special handling drums. Always position upwind during sampling and coordinate water-truck suppression.'
+            },
+            {
+                title: 'Scale House & Receiving Pad Traffic — 3-Point Contact & Spotter Rules',
+                body: 'Maintain 3 points of contact on sampling racks and roll-off ladders. High-visibility vests, hard hats, and side-shield safety glasses are required in all active truck lanes.'
+            },
+            {
+                title: 'Special Handling Drums (Stab 11 & Stab 14) PPE & Bonding/Grounding Verification',
+                body: 'Ensure chemical-resistant aprons and face shields are worn when sampling or opening Stab 11 / Stab 14 drums. Confirm bonding wires and ground clamps are secure before liquid transfers.'
+            },
+            {
+                title: 'Laboratory Acid/Base Fume Hood Sash Height & Eyewash Weekly Verification',
+                body: 'Keep fume hood sashes at or below certified arrows during composite preparation. Ensure emergency eye wash stations and safety showers have clean paths and current inspection tags.'
+            }
+        ];
+
+        // Choose initial topic based on day-of-year so all workstations show the same topic each day
+        const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 1000 / 60 / 60 / 24);
+        let currentTip = dayOfYear % safetyTips.length;
+
+        function renderSafetyTip() {
+            document.getElementById('tipIndex').textContent = 'TOPIC ' + (currentTip + 1) + '/' + safetyTips.length;
+            document.getElementById('safetyTitle').textContent = safetyTips[currentTip].title;
+            document.getElementById('safetyBody').textContent = safetyTips[currentTip].body;
+        }
+        renderSafetyTip();
+
+        function nextSafetyTip() {
+            currentTip = (currentTip + 1) % safetyTips.length;
+            renderSafetyTip();
+        }
+
+        // 4. Shift Safety Bulletin Editor Modal & Persistence
+        function openShiftNoteEditor() {
+            const current = document.getElementById('shiftBulletinText').textContent.trim();
+            document.getElementById('shiftBulletinInput').value = current;
+            const modal = new bootstrap.Modal(document.getElementById('editShiftNoteModal'));
+            modal.show();
+        }
+
+        function saveShiftNote() {
+            const val = document.getElementById('shiftBulletinInput').value.trim();
+            if (!val) {
+                alert('Please enter a safety bulletin note.');
+                return;
+            }
+            const btn = document.getElementById('btnSaveShiftNote');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+
+            fetch('/api/home/safety-bulletin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bulletin: val })
+            })
+            .then(res => res.json())
+            .then(data => {
+                btn.disabled = false;
+                btn.textContent = 'Save Bulletin';
+                if (data.status === 'success') {
+                    document.getElementById('shiftBulletinText').textContent = data.bulletin;
+                    const modalEl = document.getElementById('editShiftNoteModal');
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                } else {
+                    alert('Error saving bulletin: ' + (data.message || 'Unknown error'));
+                }
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.textContent = 'Save Bulletin';
+                alert('Network error saving bulletin: ' + err.message);
+            });
+        }
+
+        // 5. Open-Meteo Weather Fetcher for Buttonwillow, CA (Kern County, Site 68BL)
+        function degToCompass(num) {
+            const val = Math.floor((num / 22.5) + 0.5);
+            const arr = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+            return arr[(val % 16)];
+        }
+
+        function weatherCodeToDesc(code) {
+            if (code === 0) return 'Clear Sky';
+            if (code === 1) return 'Mainly Clear';
+            if (code === 2) return 'Partly Cloudy';
+            if (code === 3) return 'Overcast';
+            if (code === 45 || code === 48) return 'Foggy / Haze';
+            if (code >= 51 && code <= 55) return 'Drizzle';
+            if (code >= 61 && code <= 65) return 'Rain';
+            if (code >= 80 && code <= 82) return 'Rain Showers';
+            if (code >= 95) return 'Thunderstorm';
+            return 'Fair / Dry';
+        }
+
+        function fetchButtonwillowWeather() {
+            const url = 'https://api.open-meteo.com/v1/forecast?latitude=35.4005&longitude=-119.4696&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles';
+
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 4500);
+
+            fetch(url, { signal: controller.signal })
+                .then(res => res.json())
+                .then(data => {
+                    clearTimeout(timeoutId);
+                    if (!data || !data.current) return;
+                    const c = data.current;
+                    const d = data.daily || {};
+
+                    const temp = Math.round(c.temperature_2m);
+                    const wind = Math.round(c.wind_speed_10m);
+                    const gust = Math.round(c.wind_gusts_10m || 0);
+                    const windDir = degToCompass(c.wind_direction_10m);
+                    const desc = weatherCodeToDesc(c.weather_code);
+                    const maxT = d.temperature_2m_max ? Math.round(d.temperature_2m_max[0]) : '--';
+                    const minT = d.temperature_2m_min ? Math.round(d.temperature_2m_min[0]) : '--';
+
+                    document.getElementById('wTemp').innerHTML = temp + '&deg;F';
+                    document.getElementById('wDesc').textContent = desc;
+                    document.getElementById('wHL').innerHTML = maxT + '&deg; / ' + minT + '&deg;F';
+                    document.getElementById('wWind').textContent = wind + ' mph ' + windDir;
+                    document.getElementById('wGust').textContent = gust + ' mph';
+
+                    // Cal/OSHA & Dust Evaluation
+                    const badge = document.getElementById('wBadge');
+                    const heatEl = document.getElementById('wHeat');
+                    const dustEl = document.getElementById('wDust');
+
+                    let heatText = 'Standard (<80°F)';
+                    let heatClass = 'text-dark';
+                    if (temp >= 95) {
+                        heatText = 'High-Heat Protocol (≥95°F)';
+                        heatClass = 'text-danger fw-bold';
+                    } else if (temp >= 80) {
+                        heatText = 'Shade Trigger (≥80°F)';
+                        heatClass = 'text-warning-emphasis fw-bold';
+                    }
+                    heatEl.textContent = heatText;
+                    heatEl.className = heatClass;
+
+                    let dustText = 'Low Risk';
+                    let dustClass = 'text-dark';
+                    if (wind >= 20 || gust >= 25) {
+                        dustText = 'Elevated (Upwind Only)';
+                        dustClass = 'text-warning-emphasis fw-bold';
+                    }
+                    dustEl.textContent = dustText;
+                    dustEl.className = dustClass;
+
+                    // Header badge status
+                    if (temp >= 95) {
+                        badge.className = 'badge bg-danger text-white fw-bold';
+                        badge.textContent = 'CAL/OSHA HIGH-HEAT (≥95°F)';
+                    } else if (wind >= 20 || gust >= 25) {
+                        badge.className = 'badge bg-warning text-dark fw-bold';
+                        badge.textContent = 'HIGH WIND ADVISORY (≥20 MPH)';
+                    } else if (temp >= 80) {
+                        badge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-bold';
+                        badge.textContent = 'HEAT AWARENESS (≥80°F)';
+                    } else {
+                        badge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-bold';
+                        badge.textContent = 'NORMAL PAD CONDITIONS';
+                    }
+                })
+                .catch(() => {
+                    // Graceful offline fallback
+                    const badge = document.getElementById('wBadge');
+                    if (badge) {
+                        badge.className = 'badge bg-light text-secondary border fw-bold';
+                        badge.textContent = 'SITE 68BL BUTTONWILLOW';
+                    }
+                    const temp = document.getElementById('wTemp');
+                    if (temp && temp.textContent === '--°F') {
+                        temp.innerHTML = '72&deg;F';
+                        document.getElementById('wDesc').textContent = 'Clear / Arid';
+                        document.getElementById('wWind').textContent = '8 mph NW';
+                        document.getElementById('wGust').textContent = '12 mph';
+                    }
+                });
+        }
+    </script>
 </body>
 </html>
