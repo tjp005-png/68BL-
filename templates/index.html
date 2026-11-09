@@ -550,26 +550,15 @@
                             <span class="badge mono-num" style="background-color: #334155; color: #F8FAFC; font-size: 0.7rem;">SCALE / SCHED</span>
                         </div>
                         <div class="workbench-dept-body">
-                            <div>
-                                <table class="dept-stat-table">
-                                    <tr>
-                                        <td class="dept-stat-label">Scheduled Today</td>
-                                        <td class="dept-stat-val mono-num">{{ scheduled_today_count }} Loads</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="dept-stat-label">Active at Scale</td>
-                                        <td class="dept-stat-val mono-num">{{ logistics_count }} Trucks</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="dept-stat-label">Daily Reports / EOD</td>
-                                        <td class="dept-stat-val mono-num text-success">Live</td>
-                                    </tr>
-                                </table>
+                            <div class="mb-3">
+                                <p class="text-secondary small mb-0" style="line-height: 1.45; font-size: 0.81rem; min-height: 46px;">
+                                    Inbound bulk and container scheduling, scale check-in/out, and daily End of Day (EOD) disposal reports.
+                                </p>
                             </div>
                             <div class="d-flex flex-column gap-2 mt-2">
                                 <a href="/schedule?date={{ today_str }}" class="workbench-link-row primary-action">
                                     <span>Daily Schedule</span>
-                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">{{ scheduled_today_count }} &rarr;</span>
+                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">Open &rarr;</span>
                                 </a>
                                 <a href="/reports?date={{ today_str }}" class="workbench-link-row">
                                     <span>Daily Reports &amp; EOD</span>
@@ -577,7 +566,7 @@
                                 </a>
                                 <a href="/receiving" class="workbench-link-row">
                                     <span>Truck Receiving Log</span>
-                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">{{ logistics_count }} Active &rarr;</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">Open &rarr;</span>
                                 </a>
                             </div>
                         </div>
@@ -592,30 +581,19 @@
                             <span class="badge mono-num" style="background-color: #334155; color: #F8FAFC; font-size: 0.7rem;">STU / VPI</span>
                         </div>
                         <div class="workbench-dept-body">
-                            <div>
-                                <table class="dept-stat-table">
-                                    <tr>
-                                        <td class="dept-stat-label">Active STU Inventory</td>
-                                        <td class="dept-stat-val mono-num">{{ stu_active_count }} Drums</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="dept-stat-label">Uncoded / Plant Recv</td>
-                                        <td class="dept-stat-val mono-num {% if stu_uncoded_count > 0 %}text-warning-emphasis{% endif %}">{{ stu_uncoded_count }} Drums</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="dept-stat-label">MTD Landfill Disposals</td>
-                                        <td class="dept-stat-val mono-num">~{{ mtd_disposed_tons }} t Est.</td>
-                                    </tr>
-                                </table>
+                            <div class="mb-3">
+                                <p class="text-secondary small mb-0" style="line-height: 1.45; font-size: 0.81rem; min-height: 46px;">
+                                    STU container inventory tracking, barcode scanning, picklist verification, and landfill disposal logging.
+                                </p>
                             </div>
                             <div class="d-flex flex-column gap-2 mt-2">
                                 <a href="/stu/hub" class="workbench-link-row primary-action">
                                     <span>STU Drum Inventory</span>
-                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">{{ stu_active_count }} &rarr;</span>
+                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">Open &rarr;</span>
                                 </a>
                                 <a href="/stu/hub?view=disposals" class="workbench-link-row">
                                     <span>Landfill Disposals (Est.)</span>
-                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">{{ mtd_disposed_drums }} Drums &rarr;</span>
+                                    <span class="mono-num text-secondary" style="font-size: 0.74rem;">Open &rarr;</span>
                                 </a>
                                 <a href="/stu/sampling" class="workbench-link-row">
                                     <span>Receiving Picklist</span>
@@ -634,34 +612,19 @@
                             <span class="badge mono-num" style="background-color: #334155; color: #F8FAFC; font-size: 0.7rem;">ANALYTICAL</span>
                         </div>
                         <div class="workbench-dept-body">
-                            <div>
-                                <table class="dept-stat-table">
-                                    <tr>
-                                        <td class="dept-stat-label">Yellow Ticket Queue</td>
-                                        <td class="dept-stat-val mono-num">{{ lab_total }} Pending</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="dept-stat-label">Bulk / Drum Split</td>
-                                        <td class="dept-stat-val mono-num">{{ lab_bulk }} Bulk &bull; {{ lab_drums }} Drum</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="dept-stat-label">Reagent / Std Alerts</td>
-                                        <td class="dept-stat-val mono-num {% if lab_inv_alerts and lab_inv_alerts.get('total_alerts', 0) > 0 %}text-danger{% endif %}">{{ lab_inv_alerts.get('total_alerts', 0) if lab_inv_alerts else 0 }} Alerts</td>
-                                    </tr>
-                                </table>
+                            <div class="mb-3">
+                                <p class="text-secondary small mb-0" style="line-height: 1.45; font-size: 0.81rem; min-height: 46px;">
+                                    Chemist bulk fingerprint testing, daily Yellow Ticket entry, QA/QC standards, and waste profile search.
+                                </p>
                             </div>
                             <div class="d-flex flex-column gap-2 mt-2">
                                 <a href="/yellow_entry?date={{ today_str }}" class="workbench-link-row primary-action">
                                     <span>Yellow Ticket Entry</span>
-                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">{{ lab_total }} &rarr;</span>
+                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">Open &rarr;</span>
                                 </a>
                                 <a href="/lab/inventory" class="workbench-link-row">
                                     <span>Lab Inventory &amp; Standards</span>
-                                    {% if lab_inv_alerts and lab_inv_alerts.get('total_alerts', 0) > 0 %}
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">{{ lab_inv_alerts.get('total_alerts', 0) }} Alerts</span>
-                                    {% else %}
                                     <span class="mono-num text-secondary" style="font-size: 0.74rem;">Open &rarr;</span>
-                                    {% endif %}
                                 </a>
                                 <a href="/profiles" class="workbench-link-row">
                                     <span>Waste Profiles DB</span>
@@ -680,26 +643,15 @@
                             <span class="badge mono-num" style="background-color: #334155; color: #F8FAFC; font-size: 0.7rem;">LAS / WVI</span>
                         </div>
                         <div class="workbench-dept-body">
-                            <div>
-                                <table class="dept-stat-table">
-                                    <tr>
-                                        <td class="dept-stat-label">Pending LAS Sign-Off</td>
-                                        <td class="dept-stat-val mono-num {% if las_count > 0 %}text-danger{% endif %}">{{ las_count }} Loads</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="dept-stat-label">Active Drum Job Packs</td>
-                                        <td class="dept-stat-val mono-num">{{ drum_jobs_count }} Jobs</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="dept-stat-label">Total Pending Review</td>
-                                        <td class="dept-stat-val mono-num">{{ approvals_total }} Items</td>
-                                    </tr>
-                                </table>
+                            <div class="mb-3">
+                                <p class="text-secondary small mb-0" style="line-height: 1.45; font-size: 0.81rem; min-height: 46px;">
+                                    Land disposal restriction (LAS) sign-offs, drum auto-coding job reviews, and WVI compliance records.
+                                </p>
                             </div>
                             <div class="d-flex flex-column gap-2 mt-2">
                                 <a href="/approvals" class="workbench-link-row primary-action">
                                     <span>Approvals Portal (LAS)</span>
-                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">{{ approvals_total }} Pending &rarr;</span>
+                                    <span class="mono-num" style="font-size: 0.74rem; opacity: 0.85;">Open &rarr;</span>
                                 </a>
                                 <a href="/wvi" class="workbench-link-row">
                                     <span>WVI Compliance Records</span>

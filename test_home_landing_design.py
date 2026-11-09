@@ -106,10 +106,15 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('id="shiftBulletinText"', html)
 
     def test_03_four_department_panels(self):
-        """Verifies that all 4 Option C department cards are rendered with links and metrics."""
+        """Verifies that all 4 department cards are rendered as clean operational launchers with descriptions and Open links (no counts)."""
         res = self.client.get('/')
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
+
+        # Verify no counts / tables in department panels
+        self.assertNotIn('<table class="dept-stat-table"', html)
+        self.assertNotIn('1177', html)
+        self.assertIn('Open &rarr;', html)
 
         # Dept 1: Logistics & Receiving
         self.assertIn('Logistics &amp; Receiving', html)
@@ -117,6 +122,7 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('/schedule?date=', html)
         self.assertIn('/reports?date=', html)
         self.assertIn('/receiving', html)
+        self.assertIn('Inbound bulk and container scheduling', html)
 
         # Dept 2: Drum Processing
         self.assertIn('Drum Processing', html)
@@ -124,6 +130,7 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('/stu/hub', html)
         self.assertIn('/stu/hub?view=disposals', html)
         self.assertIn('/stu/sampling', html)
+        self.assertIn('STU container inventory tracking', html)
 
         # Dept 3: Laboratory
         self.assertIn('Laboratory', html)
@@ -131,6 +138,7 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('/yellow_entry?date=', html)
         self.assertIn('/lab/inventory', html)
         self.assertIn('/profiles', html)
+        self.assertIn('Chemist bulk fingerprint testing', html)
 
         # Dept 4: Acceptance & Approvals
         self.assertIn('Acceptance &amp; Approvals', html)
@@ -138,6 +146,7 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('/approvals', html)
         self.assertIn('/wvi', html)
         self.assertIn('/backups', html)
+        self.assertIn('Land disposal restriction (LAS) sign-offs', html)
 
     def test_04_safety_bulletin_api_save(self):
         """Verifies that POST /api/home/safety-bulletin persists the shift bulletin."""
