@@ -500,9 +500,11 @@
                     </div>
 
                     <!-- Center: Prominent Global Ajax Search Bar -->
-                    <div class="position-relative flex-grow-1" style="min-width: 260px; max-width: 440px;">
-                        <span class="position-absolute text-muted" style="left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.85rem; pointer-events: none;">🔍</span>
-                        <input type="text" id="ajaxSearchInput" class="form-control form-control-sm border ps-4 fw-bold" placeholder="Search Master Profiles (e.g. Profile #, Generator, EPA ID, WIN, Lab #)..." autocomplete="off" style="font-size: 0.82rem; height: 33px; border-color: #CBD5E1 !important;">
+                    <div class="position-relative flex-grow-1" style="min-width: 260px; max-width: 460px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="#64748B" stroke-width="2.5" class="position-absolute" style="left: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; z-index: 5;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <input type="text" id="ajaxSearchInput" class="form-control form-control-sm border fw-semibold" placeholder="Search Master Profiles (Profile #, Generator, EPA, WIN)..." autocomplete="off" style="padding-left: 36px !important; font-size: 0.83rem; height: 34px; border-color: #CBD5E1 !important; border-radius: 6px; background-color: #FFFFFF; box-shadow: inset 0 1px 2px rgba(0,0,0,0.03);">
                         <div id="searchResults" class="search-dropdown d-none shadow-lg"></div>
                     </div>
 
