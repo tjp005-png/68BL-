@@ -3,50 +3,265 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Waste Acceptance Portal</title>
-    <!-- Modern Typography & Icons -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <title>Waste Acceptance &amp; Master Profiles | 68BL Enterprise</title>
+    <!-- 68BL Industrial Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         :root {
+            --bg-canvas: #F5F6F8;
+            --bg-surface: #FFFFFF;
+            --bg-topbar: #14171D;
+            --header-dark: #1B202A;
+            --border-color: #CBD5E1;
+            --border-subtle: #E2E8F0;
+            --text-primary: #0F172A;
+            --text-secondary: #334155;
+            --text-muted: #64748B;
             --primary-crimson: #970000;
-            --dark-crimson: #5a0000;
-            --accent-blue: #00126b;
-            --bg-light: #f8f9fa;
-            --border-color: #e2e8f0;
-            --text-main: #1e293b;
-            --text-muted: #64748b;
+            --dark-crimson: #6B0000;
+            --accent-blue: #00126B;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-display: 'Space Grotesk', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
         }
 
         body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bg-light);
-            color: var(--text-main);
-            line-height: 1.5;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            font-size: 0.875rem;
+            margin: 0;
+            line-height: 1.45;
         }
 
         h1, h2, h3, h4, h5, h6, .font-heading {
-            font-family: 'Outfit', sans-serif;
+            font-family: var(--font-display);
+            font-weight: 700;
+        }
+
+        .mono-num {
+            font-family: var(--font-mono) !important;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 68BL App Shell & Docked Sidebar */
+        .schedule-app-container {
+            min-height: 100vh;
+        }
+        .schedule-main {
+            background-color: var(--bg-canvas);
+            min-width: 0;
+            width: 100%;
+        }
+
+        .schedule-sidebar-docked {
+            width: 260px !important;
+            min-width: 260px !important;
+            max-width: 260px !important;
+            flex-shrink: 0 !important;
+            background-color: #14171D;
+            color: #E5E7EB;
+            min-height: 100vh;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.15);
+            z-index: 1020;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            user-select: none;
+        }
+
+        #approvalsNavOffcanvas {
+            width: 280px !important;
+            background-color: #14171D !important;
+            color: #E5E7EB !important;
+            border-right: 1px solid #252A35 !important;
+            box-shadow: 5px 0 25px rgba(0,0,0,0.3) !important;
+        }
+
+        .nav-item-link {
+            transition: background-color 0.15s ease, color 0.15s ease;
+            color: #D1D5DB;
+            text-decoration: none;
+            padding: 7px 10px;
+            border-radius: 5px;
+            font-size: 0.82rem;
+            white-space: nowrap !important;
+        }
+        .nav-item-link:hover {
+            background-color: #1E232D;
+            color: #FFFFFF !important;
+        }
+
+        .side-subtab-link {
+            color: #9CA3AF;
+            transition: color 0.15s ease, background-color 0.15s ease;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.76rem;
+            cursor: pointer;
+            white-space: nowrap !important;
+        }
+        .side-subtab-link:hover {
+            color: #FFFFFF;
+            background-color: rgba(255,255,255,0.06);
+        }
+        .side-subtab-link.active {
+            color: #FFFFFF;
+            font-weight: 700;
+            background-color: rgba(255,255,255,0.12);
+        }
+
+        /* 68BL Industrial Table Headers */
+        .schedule-table thead th {
+            background-color: #1B202A !important;
+            color: #F8FAFC !important;
+            font-size: 0.76rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            padding: 9px 10px;
+            border-bottom: 2px solid #334155 !important;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            white-space: nowrap !important;
+            vertical-align: middle;
+        }
+        .schedule-table th.sortable {
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .table-hover tbody tr:hover > td {
+            background-color: #F1F5F9 !important;
+        }
+
+        .yellow-log-scroll-container {
+            overflow-x: auto;
+            overflow-y: auto;
+            max-height: calc(100vh - 280px);
+        }
+        .yellow-log-scroll-container::-webkit-scrollbar {
+            height: 8px;
+            width: 8px;
+        }
+        .yellow-log-scroll-container::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        .yellow-log-scroll-container::-webkit-scrollbar-thumb {
+            background: #94A3B8;
+            border-radius: 4px;
+        }
+
+        /* Sticky Form Column */
+        @media (min-width: 992px) {
+            .sticky-form-col {
+                position: sticky;
+                top: 15px;
+                max-height: calc(100vh - 30px);
+                overflow-y: auto;
+                padding-right: 6px;
+            }
+            .sticky-form-col::-webkit-scrollbar {
+                width: 6px;
+            }
+            .sticky-form-col::-webkit-scrollbar-track {
+                background: transparent;
+            }
+            .sticky-form-col::-webkit-scrollbar-thumb {
+                background: #CBD5E1;
+                border-radius: 3px;
+            }
+        }
+
+        /* Industrial Workbench Cards */
+        .premium-card {
+            background-color: #FFFFFF;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+            overflow: hidden;
+        }
+        .card-header-crimson {
+            background: linear-gradient(135deg, var(--primary-crimson) 0%, var(--dark-crimson) 100%) !important;
+            color: #FFFFFF !important;
+            font-weight: 700;
+            border-bottom: 1px solid rgba(0,0,0,0.15);
+        }
+        .card-header-dark {
+            background-color: #1B202A !important;
+            color: #FFFFFF !important;
+            font-weight: 700;
+            border-bottom: 2px solid #334155 !important;
+        }
+
+        /* Search styling */
+        .search-group {
+            position: relative;
+        }
+        .search-dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            z-index: 1050;
+            background-color: #FFFFFF;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.15);
+            max-height: 380px;
+            overflow-y: auto;
+        }
+        .search-item {
+            border: none;
+            border-bottom: 1px solid var(--border-subtle);
+            transition: all 0.12s ease;
+        }
+        .search-item:hover {
+            background-color: #F8FAFC;
+        }
+
+        /* Button styles */
+        .btn-crimson {
+            background-color: var(--primary-crimson);
+            color: #FFFFFF;
+            font-weight: 600;
+            border: none;
+            transition: all 0.15s ease;
+        }
+        .btn-crimson:hover {
+            background-color: var(--dark-crimson);
+            color: #FFFFFF;
+        }
+        .btn-outline-crimson {
+            color: var(--primary-crimson);
+            border: 1.5px solid var(--primary-crimson);
+            background-color: transparent;
             font-weight: 600;
         }
-
-        /* Premium Header Card */
-        .header-card {
-            background: linear-gradient(135deg, var(--primary-crimson), var(--dark-crimson));
-            border: none;
-            border-bottom: 4px solid #3d0000;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        .btn-outline-crimson:hover {
+            background-color: var(--primary-crimson);
+            color: #FFFFFF;
+        }
+        .shadow-xs {
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
         }
 
-        /* Sleek Cards */
-        .premium-card {
-            background-color: #ffffff;
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02), 0 2px 4px -1px rgba(0,0,0,0.01);
-            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-            overflow: hidden;
+        /* Placeholder cards */
+        .placeholder-card {
+            border: 2px dashed #CBD5E1;
+            background-color: #FFFFFF;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 3rem 2rem;
+            color: var(--text-muted);
+            text-align: center;
         }
 
         /* Sulfide Grid Table Layout Fix */
@@ -64,177 +279,12 @@
             font-size: 0.8rem !important;
             height: 31px !important;
             box-shadow: none !important;
-            border-color: #cbd5e1 !important;
+            border-color: #CBD5E1 !important;
         }
         .sulfide-grid-input[type="date"] {
             font-size: 0.75rem !important;
             padding-left: 2px !important;
             padding-right: 1px !important;
-        }
-
-        .premium-card:hover {
-            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.04), 0 4px 6px -2px rgba(0,0,0,0.02);
-        }
-
-        .card-header-crimson {
-            background-color: var(--primary-crimson);
-            color: #ffffff;
-            font-weight: 600;
-            border-bottom: 1px solid rgba(0,0,0,0.1);
-            font-family: 'Outfit', sans-serif;
-        }
-
-        .card-header-dark {
-            background-color: #0f172a;
-            color: #ffffff;
-            font-weight: 600;
-            border-bottom: 1px solid rgba(0,0,0,0.1);
-            font-family: 'Outfit', sans-serif;
-        }
-
-        /* Modern Form Inputs */
-        .form-control, .form-select {
-            font-size: 0.95rem;
-            padding: 0.6rem 0.8rem;
-            border-color: #cbd5e1;
-            border-radius: 8px;
-            transition: all 0.2s ease-in-out;
-        }
-
-        .form-control:focus, .form-select:focus {
-            border-color: var(--primary-crimson);
-            box-shadow: 0 0 0 3px rgba(151, 0, 0, 0.15);
-        }
-
-        /* Search input styling */
-        .search-group {
-            position: relative;
-        }
-
-        .search-input {
-            border-radius: 10px;
-            border: 2px solid #cbd5e1;
-            font-size: 1.1rem;
-            padding: 0.8rem 1rem 0.8rem 2.8rem;
-            background-color: #ffffff;
-            transition: all 0.2s ease;
-        }
-
-        .search-input:focus {
-            border-color: var(--primary-crimson);
-            box-shadow: 0 10px 15px -3px rgba(151,0,0,0.05);
-        }
-
-        .search-icon {
-            position: absolute;
-            left: 1.2rem;
-            top: 50%;
-            transform: translateY(-50%);
-            color: var(--text-muted);
-            font-size: 1.2rem;
-            z-index: 10;
-        }
-
-        /* Dropdown results list */
-        .search-dropdown {
-            position: absolute;
-            top: 100%;
-            left: 0;
-            right: 0;
-            z-index: 1000;
-            background-color: #ffffff;
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
-            max-height: 350px;
-            overflow-y: auto;
-        }
-
-        .search-item {
-            border: none;
-            border-bottom: 1px solid var(--bg-light);
-            transition: all 0.15s ease;
-        }
-
-        .search-item:hover {
-            background-color: rgba(151,0,0,0.03);
-        }
-
-        .search-item:last-child {
-            border-bottom: none;
-        }
-
-        /* Buttons styling */
-        .btn-crimson {
-            background-color: var(--primary-crimson);
-            color: #ffffff;
-            font-weight: 600;
-            border: none;
-            transition: all 0.2s ease;
-        }
-
-        .btn-crimson:hover {
-            background-color: var(--dark-crimson);
-            color: #ffffff;
-            transform: translateY(-1px);
-        }
-
-        .btn-crimson:active {
-            transform: translateY(1px);
-        }
-
-        .btn-outline-crimson {
-            color: var(--primary-crimson);
-            border: 2px solid var(--primary-crimson);
-            background-color: transparent;
-            font-weight: 600;
-            transition: all 0.2s ease;
-        }
-
-        .btn-outline-crimson:hover {
-            background-color: var(--primary-crimson);
-            color: #ffffff;
-        }
-
-        /* Placeholder cards */
-        .placeholder-card {
-            border: 2px dashed #cbd5e1;
-            background-color: #ffffff;
-            border-radius: 12px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 3rem 2rem;
-            color: var(--text-muted);
-            text-align: center;
-        }
-
-        /* Table header customizations */
-        .table thead {
-            background-color: #0f172a;
-            color: #ffffff;
-            font-family: 'Outfit', sans-serif;
-        }
-
-        .table-striped tbody tr:nth-of-type(odd) {
-            background-color: rgba(0,0,0,0.01);
-        }
-
-        /* Custom Scrollbar for list cabinet and lists */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 3px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
         }
 
         /* Auto-fill micro-animation highlight */
@@ -245,104 +295,293 @@
         .flash-highlight {
             animation: flashHighlight 2s ease-in-out;
         }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
     </style>
 </head>
 <body class="bg-light">
 
-    <div class="container-fluid mt-4 px-4 px-lg-5">
-        
-        <!-- Header -->
-        <div class="card header-card shadow mb-4">
-            <div class="card-body text-white d-flex justify-content-between align-items-center py-3">
-                <div class="d-flex align-items-center">
-                    <span class="fs-2 me-3">📑</span>
+    <div class="schedule-app-container d-flex">
+
+        <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
+        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="approvalsNavOffcanvas" aria-labelledby="approvalsNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
+            <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fs-4">📑</span>
                     <div>
-                        <h2 class="mb-0 fw-bold">WASTE ACCEPTANCE & APPROVALS</h2>
-                        <p class="mb-0 text-white-50 small">Manage facilities compliance documentation and master profiles</p>
+                        <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
+                        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
                     </div>
                 </div>
-                <div class="d-flex gap-2">
-                    <button id="btnBackLog" class="btn btn-light fw-bold shadow-sm text-dark px-3 py-2 d-none" onclick="showApprovalsHome()">⬅️ Back to Master Profile / Log</button>
-                    <a href="/" class="btn btn-light fw-bold shadow-sm text-dark px-3 py-2">🏠 Hub</a>
+                <div class="d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
+                        📌 Pin
+                    </button>
+                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
                 </div>
             </div>
-        </div>
 
-        <div id="approvalsHome">
-        <!-- Search Section (Full Width, Centered, Prominent) -->
-        <div class="row mb-4">
-            <div class="col-12">
-                <div class="premium-card shadow-sm" style="overflow: visible;">
-                    <div class="card-body p-3">
-                        <div class="search-group">
-                            <span class="search-icon">🔍</span>
-                            <input type="text" id="ajaxSearchInput" class="form-control search-input w-100 fw-bold" placeholder="Search Master Profiles (e.g. Profile #, Generator, EPA ID, WIN, Lab #)..." autocomplete="off">
-                            <div id="searchResults" class="search-dropdown d-none"></div>
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
+                <nav class="p-3 d-flex flex-column gap-1" style="font-size: 0.85rem;">
+                    <a href="/" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🏢</span> <span>Facility Overview</span>
+                    </a>
+                    <a href="/schedule?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📅</span> <span>Daily Schedule</span>
+                    </a>
+                    <a href="/reports?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📊</span> <span>Daily Reports</span>
+                    </a>
+                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🚚</span> <span>Truck Receiving</span>
+                    </a>
+                    <a href="/stu/hub" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🛢️</span> <span>Drum Processing</span>
+                    </a>
+                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📝</span> <span>Yellow Entry</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🧪</span> <span>Lab Inventory</span>
+                    </a>
+
+                    <!-- Waste Acceptance Active Group -->
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #970000;">
+                            <span class="d-flex align-items-center gap-2"><span>✅</span> Waste Acceptance</span>
+                            <span class="badge mono-num bg-danger text-white" style="font-size: 0.7rem;">Active</span>
+                        </div>
+                        <div class="ps-4 pe-3 pb-2 pt-1 d-flex flex-column gap-1" style="font-size: 0.8rem;">
+                            <div class="side-subtab-link active fw-bold cursor-pointer py-1" onclick="showApprovalsHome(); setApprovalsHomeView('log'); closeNavDrawer();">
+                                &bull; Reviews Log
+                            </div>
+                            <div class="side-subtab-link cursor-pointer py-1" onclick="showApprovalsHome(); setApprovalsHomeView('registry'); closeNavDrawer();">
+                                Master Registry
+                            </div>
+                            <div class="side-subtab-link cursor-pointer py-1" onclick="showNewProfileWorkspace(); closeNavDrawer();">
+                                ➕ Add New Profile
+                            </div>
                         </div>
                     </div>
+                </nav>
+            </div>
+
+            <!-- Bottom Utilities & Sandbox Indicator -->
+            <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                {% if is_test_server %}
+                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
+                    <span class="fw-bold">TEST :5002</span>
+                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 2. PINNED DOCKED SIDEBAR (Visible when user clicks 'Pin') -->
+        <aside id="approvalsDockedSidebar" class="schedule-sidebar-docked d-none d-print-none flex-column justify-content-between">
+            <div>
+                <!-- Brand Header -->
+                <div class="p-3 d-flex align-items-center justify-content-between border-bottom" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-color: rgba(255,255,255,0.15) !important;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fs-5">📑</span>
+                        <div>
+                            <div class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
+                            <div class="small text-white-50" style="font-size: 0.7rem;">68BL Buttonwillow Ops</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-1" style="font-size: 0.7rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar to save space">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Navigation Links -->
+                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
+                    <a href="/" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🏢 Facility Overview</span>
+                    </a>
+                    <a href="/schedule?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📅 Daily Schedule</span>
+                    </a>
+                    <a href="/reports?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📊 Daily Reports</span>
+                    </a>
+                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🚚 Truck Receiving</span>
+                    </a>
+                    <a href="/stu/hub" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🛢️ Drum Processing</span>
+                    </a>
+                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📝 Yellow Entry</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🧪 Lab Inventory</span>
+                    </a>
+
+                    <!-- Waste Acceptance Active Group in Pinned Docked Sidebar -->
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <div class="px-2.5 py-1.5 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #970000; font-size: 0.82rem;">
+                            <span class="d-flex align-items-center gap-1.5"><span>✅</span> Waste Acceptance</span>
+                            <span class="badge mono-num bg-danger text-white" style="font-size: 0.65rem;">Active</span>
+                        </div>
+                        <div class="ps-3 pe-2 pb-1.5 pt-1 d-flex flex-column gap-1" style="font-size: 0.78rem;">
+                            <div class="side-subtab-link active fw-bold cursor-pointer py-0.5" onclick="showApprovalsHome(); setApprovalsHomeView('log');">
+                                &bull; Reviews Log
+                            </div>
+                            <div class="side-subtab-link cursor-pointer py-0.5" onclick="showApprovalsHome(); setApprovalsHomeView('registry');">
+                                Master Registry
+                            </div>
+                            <div class="side-subtab-link cursor-pointer py-0.5" onclick="showNewProfileWorkspace();">
+                                ➕ Add New Profile
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+            </div>
+
+            <!-- Footer indicator -->
+            <div class="p-2 border-top" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.75rem;">
+                {% if is_test_server %}
+                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.7rem; font-family: ui-monospace, monospace;">
+                    <span class="fw-bold">TEST :5002</span>
+                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </aside>
+
+        <!-- 3. MAIN WORKBENCH -->
+        <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3">
+
+            <!-- MASTER HEADER & COMMAND STRIP -->
+            <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none no-pdf" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                <!-- Row 1: Command Bar (Menu, Title, View Switcher, Global Search, Action Triggers) -->
+                <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <!-- Left: Menu + Brand Title + Segmented View Switcher -->
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#approvalsNavOffcanvas" aria-controls="approvalsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                            <span class="fs-6 lh-1">☰</span>
+                            <span class="d-none d-sm-inline">Menu</span>
+                        </button>
+                        
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge py-1.5 px-2 fw-bold text-white shadow-xs" style="background-color: #970000; font-family: var(--font-mono); font-size: 0.76rem; letter-spacing: 0.5px;">68BL</span>
+                            <div>
+                                <h1 class="h6 mb-0 fw-bold text-dark d-flex align-items-center gap-2" style="font-family: var(--font-display); letter-spacing: 0.02em;">
+                                    <span>WASTE ACCEPTANCE &amp; MASTER PROFILES</span>
+                                </h1>
+                                <div class="text-muted" style="font-size: 0.72rem;">Compliance documentation, reviews log &amp; profile management</div>
+                            </div>
+                        </div>
+
+                        <!-- Segmented View Switcher -->
+                        <div class="btn-group shadow-xs ms-1" role="group">
+                            <button type="button" id="tabBtnReviewsLog" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-xs text-white" onclick="setApprovalsHomeView('log')">
+                                📋 Reviews Log
+                            </button>
+                            <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-bold px-3 py-1.5 shadow-xs" onclick="setApprovalsHomeView('registry')">
+                                🗂️ Master Registry (<span id="masterRegistryBadgeCount" class="mono-num">...</span>)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Center: Prominent Global Ajax Search Bar -->
+                    <div class="position-relative flex-grow-1" style="min-width: 260px; max-width: 440px;">
+                        <span class="position-absolute text-muted" style="left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.85rem; pointer-events: none;">🔍</span>
+                        <input type="text" id="ajaxSearchInput" class="form-control form-control-sm border ps-4 fw-bold" placeholder="Search Master Profiles (e.g. Profile #, Generator, EPA ID, WIN, Lab #)..." autocomplete="off" style="font-size: 0.82rem; height: 33px; border-color: #CBD5E1 !important;">
+                        <div id="searchResults" class="search-dropdown d-none shadow-lg"></div>
+                    </div>
+
+                    <!-- Right: Action Buttons -->
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button id="btnBackLog" class="btn btn-sm btn-outline-dark fw-bold shadow-xs px-2.5 py-1 d-none" onclick="showApprovalsHome()" style="font-size: 0.82rem;">
+                            ⬅️ Back to Log / Registry
+                        </button>
+                        <button class="btn btn-sm btn-crimson fw-bold px-3 py-1 shadow-xs" onclick="showNewProfileWorkspace()" style="font-size: 0.82rem;">
+                            ➕ New Profile
+                        </button>
+                        <button class="btn btn-sm btn-outline-secondary fw-bold px-2.5 py-1 shadow-xs" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub" style="font-size: 0.82rem;">
+                            🌱 Seed Excel
+                        </button>
+                        <button class="btn btn-sm btn-outline-success fw-bold px-2.5 py-1 shadow-xs" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format" style="font-size: 0.82rem;">
+                            📥 Export Excel
+                        </button>
+                        <a href="/" class="btn btn-sm btn-outline-dark fw-bold px-2.5 py-1 shadow-xs" style="font-size: 0.82rem;">
+                            🏠 Hub
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Row 2: Telemetry KPI Strip -->
+                <div class="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.82rem; background-color: #F8FAFC;">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge bg-dark text-white px-3 py-1.5 mono-num fw-bold shadow-xs" style="font-size: 0.82rem;" id="kpiTotalProfiles">Total: ...</span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1">&bull;</span> Active: ...</span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1">&bull;</span> Pending LAS: ...</span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1">&bull;</span> Expired: ...</span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1">&bull;</span> ✨ Hub Managed: ...</span>
+                    </div>
+                    <div>
+                        <span class="text-muted fw-semibold mono-num" style="font-size: 0.78rem;" id="logLastUpdated"></span>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <!-- View Switcher (Reviews Log vs Master Profile) -->
-        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-            <div class="btn-group shadow-sm" role="group">
-                <button type="button" id="tabBtnReviewsLog" class="btn btn-crimson fw-bold px-4 py-2" onclick="setApprovalsHomeView('log')">
-                    📋 Reviews Log
-                </button>
-                <button type="button" id="tabBtnMasterRegistry" class="btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2" onclick="setApprovalsHomeView('registry')">
-                    🗂️ Master Profile (<span id="masterRegistryBadgeCount">...</span>)
-                </button>
-            </div>
-            <div class="d-flex gap-2 align-items-center">
-                <button class="btn btn-sm btn-outline-dark fw-bold px-3 py-2 shadow-sm bg-white" onclick="showNewProfileWorkspace()">
-                    ➕ New Profile
-                </button>
-            </div>
-        </div>
-
-        <!-- Panel 1: Reviews Log -->
-        <div id="reviewsLogPanel">
-            <div class="row mb-4">
-                <div class="col-12">
-                    <div class="card premium-card border-secondary shadow-sm">
-                        <div class="card-header card-header-dark py-2 d-flex justify-content-between align-items-center">
-                            <span class="fw-bold d-flex align-items-center">
+            <div id="approvalsHome">
+                <!-- Panel 1: Reviews Log -->
+                <div id="reviewsLogPanel">
+                    <div class="card shadow-sm mb-4 border" style="border-color: #CBD5E1 !important; border-radius: 6px; overflow: hidden;">
+                        <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap gap-2 text-white" style="background-color: #1B202A; border-bottom: 2px solid #334155;">
+                            <span class="fw-bold d-flex align-items-center" style="font-family: var(--font-display); font-size: 0.92rem; letter-spacing: 0.02em;">
                                 <span class="me-2 fs-5">📋</span> Reviews Log
-                                <small id="logLastUpdated" class="text-white-50 ms-3 fw-normal" style="font-size: 0.75rem;"></small>
                             </span>
-                            <div class="d-flex gap-2 align-items-center">
+                            <div class="d-flex gap-2 align-items-center flex-wrap">
                                 <!-- Active/Archived toggle -->
-                                <div class="btn-group btn-group-sm me-2" role="group">
+                                <div class="btn-group btn-group-sm me-1" role="group">
                                     <input type="radio" class="btn-check" name="logViewMode" id="logModeActive" autocomplete="off" checked onclick="setLogArchivedMode(0)">
-                                    <label class="btn btn-outline-light fw-bold px-3 mb-0" for="logModeActive">Active</label>
+                                    <label class="btn btn-outline-light fw-bold px-3 py-1 mb-0 shadow-xs" for="logModeActive">Active</label>
 
                                     <input type="radio" class="btn-check" name="logViewMode" id="logModeArchived" autocomplete="off" onclick="setLogArchivedMode(1)">
-                                    <label class="btn btn-outline-light fw-bold px-3 mb-0" for="logModeArchived">Archived</label>
+                                    <label class="btn btn-outline-light fw-bold px-3 py-1 mb-0 shadow-xs" for="logModeArchived">Archived</label>
                                 </div>
 
-                                <select id="logRefreshSelect" class="form-select form-select-sm border-0 fw-bold px-2" style="width: 140px; font-size: 0.85rem; background-color: #1e293b; color: #ffffff; border: 1px solid rgba(255,255,255,0.15);" onchange="setupLogRefresh()">
+                                <select id="logRefreshSelect" class="form-select form-select-sm border-0 fw-bold px-2" style="width: 140px; font-size: 0.82rem; background-color: #0F172A; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.2) !important;" onchange="setupLogRefresh()">
                                     <option value="0">Refresh: Off</option>
-                                    <option value="5000">Refresh: 5s</option>
-                                    <option value="15000">Refresh: 15s</option>
-                                    <option value="30000" selected>Refresh: 30s</option>
-                                    <option value="60000">Refresh: 1m</option>
+                                    <option value="15">Refresh: 15s</option>
+                                    <option value="30">Refresh: 30s</option>
+                                    <option value="60">Refresh: 60s</option>
+                                    <option value="300">Refresh: 5m</option>
                                 </select>
-                                <div id="addLogControls" class="d-flex gap-2 align-items-center">
-                                    <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="seedMissingProfilesFromExcel()" title="Safely seed all missing profiles from MASTERPROFILE.xlsx into the Hub database without overwriting Hub changes">🌱 Seed Missing from Excel</button>
-                                    <input type="text" id="addLogInput" class="form-control form-control-sm border-0 fw-bold text-uppercase" placeholder="Profile Number..." style="width: 250px;">
-                                    <button class="btn btn-sm btn-crimson fw-bold text-nowrap" onclick="addReviewLog()">➕ Add to Log</button>
+
+                                <div class="d-flex gap-1" id="addLogControls">
+                                    <button class="btn btn-sm btn-outline-light fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="seedMissingProfilesFromExcel()" title="Safely seed all missing profiles from MASTERPROFILE.xlsx into the Hub database without overwriting Hub changes">🌱 Seed Missing from Excel</button>
+                                    <input type="text" id="addLogInput" class="form-control form-control-sm border-0 fw-bold text-uppercase mono-num" placeholder="Profile Number..." style="width: 200px; font-size: 0.82rem;">
+                                    <button class="btn btn-sm btn-crimson fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="addReviewLog()">➕ Add to Log</button>
                                 </div>
                             </div>
                         </div>
                         <div class="card-body p-0">
                             <!-- Filters Panel -->
-                            <div class="d-flex align-items-center justify-content-between p-2 border-bottom bg-light">
-                                <div class="d-flex gap-2 align-items-center w-100">
+                            <div class="d-flex align-items-center justify-content-between p-2 border-bottom" style="background-color: #F8FAFC; border-color: #E2E8F0 !important;">
+                                <div class="d-flex gap-2 align-items-center w-100 flex-wrap">
                                     <span class="text-muted small fw-bold text-nowrap"><span class="me-1">🔍</span>Filter:</span>
-                                    <input type="text" id="logFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, reviewer..." style="max-width: 250px;" oninput="applyLogFilters()">
+                                    <input type="text" id="logFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, reviewer..." style="max-width: 260px; font-size: 0.82rem;" oninput="applyLogFilters()">
                                     
-                                    <select id="logFilterStatus" class="form-select form-select-sm fw-bold border" style="max-width: 195px;" onchange="applyLogFilters()">
+                                    <select id="logFilterStatus" class="form-select form-select-sm fw-bold border" style="max-width: 200px; font-size: 0.82rem;" onchange="applyLogFilters()">
                                         <option value="ALL">All Statuses</option>
                                         <option value="Needs Review">Needs Review</option>
                                         <option value="Under Review">Under Review</option>
@@ -355,17 +594,17 @@
                                     </select>
                                 </div>
                             </div>
-                            <div class="table-responsive">
-                                <table class="table table-hover table-striped align-middle mb-0 text-nowrap">
-                                    <thead class="small bg-dark text-white user-select-none">
+                            <div class="table-responsive yellow-log-scroll-container">
+                                <table class="table table-hover align-middle mb-0 text-nowrap schedule-table">
+                                    <thead>
                                         <tr>
-                                            <th onclick="toggleLogSort('date_added')" style="cursor: pointer;">Date Added <span id="sortIndicator-date_added" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th onclick="toggleLogSort('profile_number')" style="cursor: pointer;">Profile <span id="sortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th onclick="toggleLogSort('generator')" style="cursor: pointer;">Generator / Requestor <span id="sortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th onclick="toggleLogSort('status')" style="cursor: pointer;">Status <span id="sortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th onclick="toggleLogSort('assigned_to')" style="cursor: pointer;">Reviewer <span id="sortIndicator-assigned_to" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th onclick="toggleLogSort('last_updated')" style="cursor: pointer;">Last Accessed <span id="sortIndicator-last_updated" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th>Actions</th>
+                                            <th class="sortable" onclick="toggleLogSort('date_added')">Date Added <span id="sortIndicator-date_added" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleLogSort('profile_number')">Profile <span id="sortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleLogSort('generator')">Generator / Requestor <span id="sortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleLogSort('status')">Status <span id="sortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleLogSort('assigned_to')">Reviewer <span id="sortIndicator-assigned_to" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleLogSort('last_updated')">Last Accessed <span id="sortIndicator-last_updated" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="text-center">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="reviewLogBody" class="small fw-semibold">
@@ -376,43 +615,34 @@
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
 
-        <!-- Panel 2: Master Profile Database -->
-        <div id="masterRegistryPanel" class="d-none">
-            <div class="row mb-4">
-                <div class="col-12">
-                    <div class="card premium-card border-secondary shadow-sm">
-                        <div class="card-header card-header-dark py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span class="fw-bold d-flex align-items-center flex-wrap gap-2">
-                                <span class="fs-5">🗂️</span> Master Profile Database
-                                <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: ...</span>
-                                <span class="badge bg-success" id="kpiActiveProfiles">Active: ...</span>
-                                <span class="badge bg-warning text-dark" id="kpiPendingProfiles">Pending LAS: ...</span>
-                                <span class="badge bg-danger" id="kpiExpiredProfiles">Expired: ...</span>
-                                <span class="badge bg-info text-dark" id="kpiHubManagedProfiles">✨ Hub Managed: ...</span>
+                <!-- Panel 2: Master Profile Database Registry -->
+                <div id="masterRegistryPanel" class="d-none">
+                    <div class="card shadow-sm mb-4 border" style="border-color: #CBD5E1 !important; border-radius: 6px; overflow: hidden;">
+                        <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap gap-2 text-white" style="background-color: #1B202A; border-bottom: 2px solid #334155;">
+                            <span class="fw-bold d-flex align-items-center" style="font-family: var(--font-display); font-size: 0.92rem; letter-spacing: 0.02em;">
+                                <span class="fs-5 me-2">🗂️</span> Master Profile Database Registry
                             </span>
                             <div class="d-flex gap-2 align-items-center flex-wrap">
-                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub">
+                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub" style="font-size: 0.82rem;">
                                     🌱 Seed Missing from Excel
                                 </button>
-                                <button class="btn btn-sm btn-success fw-bold text-nowrap shadow-sm" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format">
+                                <button class="btn btn-sm btn-success fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format" style="font-size: 0.82rem;">
                                     📥 Export MASTERPROFILE.xlsx
                                 </button>
-                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload master profile">
+                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="loadMasterRegistry(true)" title="Reload master profile" style="font-size: 0.82rem;">
                                     🔄 Refresh
                                 </button>
                             </div>
                         </div>
                         <div class="card-body p-0">
                             <!-- Filters Bar -->
-                            <div class="p-2 border-bottom bg-light d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                            <div class="p-2 border-bottom d-flex flex-wrap gap-2 align-items-center justify-content-between" style="background-color: #F8FAFC; border-color: #E2E8F0 !important;">
                                 <div class="d-flex flex-wrap gap-2 align-items-center">
                                     <span class="text-muted small fw-bold text-nowrap">🔍 Filter:</span>
-                                    <input type="text" id="registryFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, EPA, WIN, lab..." style="min-width: 240px;" oninput="applyRegistryFilters()">
+                                    <input type="text" id="registryFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, EPA, WIN, lab..." style="min-width: 240px; font-size: 0.82rem;" oninput="applyRegistryFilters()">
                                     
-                                    <select id="registryFilterStatus" class="form-select form-select-sm fw-bold border" style="width: 150px;" onchange="applyRegistryFilters()">
+                                    <select id="registryFilterStatus" class="form-select form-select-sm fw-bold border" style="width: 150px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
                                         <option value="ALL">All Statuses</option>
                                         <option value="ACTIVE">ACTIVE</option>
                                         <option value="S">PENDING LAS (S)</option>
@@ -420,7 +650,7 @@
                                         <option value="NOT APPROVED">NOT APPROVED</option>
                                     </select>
 
-                                    <select id="registryFilterWin" class="form-select form-select-sm fw-bold border" style="width: 140px;" onchange="applyRegistryFilters()">
+                                    <select id="registryFilterWin" class="form-select form-select-sm fw-bold border" style="width: 140px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
                                         <option value="ALL">All WIN Codes</option>
                                         <option value="CBP">CBP</option>
                                         <option value="CNON">CNON</option>
@@ -433,78 +663,75 @@
                                         <option value="CNIA">CNIA</option>
                                     </select>
 
-                                    <select id="registryFilterContainer" class="form-select form-select-sm fw-bold border" style="width: 155px;" onchange="applyRegistryFilters()">
+                                    <select id="registryFilterContainer" class="form-select form-select-sm fw-bold border" style="width: 155px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
                                         <option value="ALL">All Containers</option>
                                         <option value="Containerized">🛢️ Drum Profile</option>
                                         <option value="Bulk Solid">📦 Bulk Solid</option>
-                                        <option value="Bulk Liquid">📦 Bulk Liquid</option>
+                                        <option value="Bulk Liquid">💧 Bulk Liquid</option>
                                     </select>
 
-                                    <select id="registryFilterSource" class="form-select form-select-sm fw-bold border" style="width: 145px;" onchange="applyRegistryFilters()">
+                                    <select id="registryFilterSource" class="form-select form-select-sm fw-bold border" style="width: 155px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
                                         <option value="ALL">All Sources</option>
                                         <option value="HUB">✨ Hub Managed</option>
-                                        <option value="EXCEL">📄 Legacy Excel</option>
+                                        <option value="EXCEL">📑 Excel Import</option>
                                     </select>
                                 </div>
-                                <div class="d-flex align-items-center gap-2 text-muted small fw-bold">
-                                    <span id="registryMatchCountText">0 profiles</span>
+                                <div class="text-muted small fw-bold" id="registryMatchCountText">
+                                    Loading profiles...
                                 </div>
                             </div>
 
-                            <!-- Table -->
-                            <div class="table-responsive">
-                                <table class="table table-hover table-striped align-middle mb-0 text-nowrap">
-                                    <thead class="small bg-dark text-white user-select-none">
+                            <div class="table-responsive yellow-log-scroll-container">
+                                <table class="table table-hover align-middle mb-0 text-nowrap schedule-table">
+                                    <thead>
                                         <tr>
-                                            <th onclick="toggleRegistrySort('profile_number')" style="cursor: pointer;">Profile # <span id="regSortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th onclick="toggleRegistrySort('generator')" style="cursor: pointer;">Generator & EPA ID <span id="regSortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th style="min-width: 220px;">Waste Description</th>
-                                            <th onclick="toggleRegistrySort('win_code')" style="cursor: pointer;">WIN <span id="regSortIndicator-win_code" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th>Container</th>
-                                            <th>Physical / Specs</th>
-                                            <th onclick="toggleRegistrySort('status')" style="cursor: pointer;">Status <span id="regSortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th onclick="toggleRegistrySort('expiration_date')" style="cursor: pointer;">Exp. Date <span id="regSortIndicator-expiration_date" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('profile_number')">Profile # <span id="regSortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('generator')">Generator <span id="regSortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('epa_id')">EPA ID <span id="regSortIndicator-epa_id" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('win_code')">WIN <span id="regSortIndicator-win_code" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('state')">State <span id="regSortIndicator-state" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('lab_number')">Lab # <span id="regSortIndicator-lab_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('shipping_container_type')">Container <span id="regSortIndicator-shipping_container_type" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('status')">Status <span id="regSortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('expiration_date')">Exp. Date <span id="regSortIndicator-expiration_date" class="ms-1" style="font-size: 0.7rem;"></span></th>
                                             <th>Source</th>
                                             <th class="text-center">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="masterRegistryTableBody" class="small fw-semibold">
-                                        <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile" to load profiles...</td></tr>
+                                        <tr><td colspan="11" class="text-center text-muted py-4">Click "Master Profile" to load profiles...</td></tr>
                                     </tbody>
                                 </table>
                             </div>
 
                             <!-- Pagination Footer -->
                             <div class="p-2 border-top bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <div class="text-muted small" id="registryPaginationInfo">
+                                <div class="text-muted small mono-num fw-semibold" id="registryPaginationInfo">
                                     Showing 0 - 0 of 0
                                 </div>
                                 <div class="d-flex align-items-center gap-2">
-                                    <label class="small text-muted mb-0">Rows:</label>
-                                    <select id="registryPageSizeSelect" class="form-select form-select-sm border" style="width: 80px;" onchange="changeRegistryPageSize(this.value)">
+                                    <label class="small text-muted mb-0 fw-semibold">Rows:</label>
+                                    <select id="registryPageSizeSelect" class="form-select form-select-sm border" style="width: 80px; font-size: 0.8rem;" onchange="changeRegistryPageSize(this.value)">
                                         <option value="50">50</option>
                                         <option value="100" selected>100</option>
                                         <option value="250">250</option>
                                         <option value="ALL">All</option>
                                     </select>
-                                    <button class="btn btn-sm btn-outline-secondary px-3" id="registryPrevBtn" onclick="prevRegistryPage()" disabled>◀ Prev</button>
-                                    <span class="small fw-bold px-2" id="registryPageNumberText">Page 1 of 1</span>
-                                    <button class="btn btn-sm btn-outline-secondary px-3" id="registryNextBtn" onclick="nextRegistryPage()" disabled>Next ▶</button>
+                                    <button class="btn btn-sm btn-outline-secondary px-3 py-1 shadow-xs fw-semibold" id="registryPrevBtn" onclick="prevRegistryPage()" disabled>◀ Prev</button>
+                                    <span class="small fw-bold px-2 mono-num" id="registryPageNumberText">Page 1 of 1</span>
+                                    <button class="btn btn-sm btn-outline-secondary px-3 py-1 shadow-xs fw-semibold" id="registryNextBtn" onclick="nextRegistryPage()" disabled>Next ▶</button>
                                 </div>
                             </div>
-
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
 
-        </div> <!-- End approvalsHome -->
+            </div> <!-- End approvalsHome -->
 
-        <!-- Main Workspace split -->
-        <div class="row d-none" id="mainWorkspace">
+
+<div class="row d-none" id="mainWorkspace">
             <!-- Left Side: Profile Form (Creation and Edit Panel) -->
-            <div class="col-lg-5 mb-4">
+            <div class="col-lg-5 mb-4 sticky-form-col">
                 <div class="d-flex flex-column gap-4">
                     
                     <!-- Unified Profile management card -->
@@ -514,6 +741,7 @@
                                 <span class="me-2">📝</span> Master Profile Management
                             </h5>
                             <div class="d-flex gap-2">
+                                <button id="formSyncExcelBtn" class="btn btn-sm btn-light text-primary py-1 fw-bold border-secondary small d-none" onclick="syncActiveProfile()" title="Fetch fresh profile data from master records">🔄 Sync Excel</button>
                                 <button id="profileAuditExportBtn" class="btn btn-sm btn-light text-success py-1 fw-bold border-secondary small d-none" onclick="exportProfileAuditSummary()">📑 Export Profile Audit</button>
                                 <button id="deleteProfileBtn" class="btn btn-sm btn-light text-danger py-1 fw-bold border-secondary small d-none" onclick="deleteCurrentProfile()">🗑️ Delete</button>
                                 <button id="clearFormBtn" class="btn btn-sm btn-light py-1 fw-bold border-secondary small d-none" onclick="resetEntryForm()">New Profile</button>
@@ -1192,7 +1420,12 @@
     </div>
 
     <!-- Notes Modal -->
-    <div class="modal fade" id="reviewNotesModal" tabindex="-1" aria-hidden="true">
+        </main>
+     <!-- End schedule-app-container -->
+        </main>
+    </div> <!-- End schedule-app-container -->
+
+<div class="modal fade" id="reviewNotesModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content border-0 shadow">
                 <div class="modal-header bg-dark text-white py-2">
@@ -1211,8 +1444,51 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+
+        // --- Navigation Drawer & Docked Sidebar Pinning ---
+        function toggleSidebarPin(shouldPin) {
+            localStorage.setItem('schedule_sidebar_pinned', shouldPin ? 'true' : 'false');
+            const docked = document.getElementById('approvalsDockedSidebar');
+            if (docked) {
+                if (shouldPin) {
+                    docked.classList.remove('d-none');
+                    docked.classList.add('d-flex');
+                } else {
+                    docked.classList.add('d-none');
+                    docked.classList.remove('d-flex');
+                }
+            }
+            const offcanvasEl = document.getElementById('approvalsNavOffcanvas');
+            if (offcanvasEl && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+                const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                if (inst) inst.hide();
+            }
+        }
+
+        function closeNavDrawer() {
+            const offcanvasEl = document.getElementById('approvalsNavOffcanvas');
+            if (offcanvasEl && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+                const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                if (inst) inst.hide();
+            }
+        }
+
+        (function initSidebar() {
+            const isPinned = localStorage.getItem('schedule_sidebar_pinned') === 'true';
+            const docked = document.getElementById('approvalsDockedSidebar');
+            if (docked) {
+                if (isPinned) {
+                    docked.classList.remove('d-none');
+                    docked.classList.add('d-flex');
+                } else {
+                    docked.classList.add('d-none');
+                    docked.classList.remove('d-flex');
+                }
+            }
+        })();
+
         const initialView = "{{ show_view }}";
         document.getElementById('extractBtn').addEventListener('click', function() {
             const fileInput = document.getElementById('pdfUpload');
@@ -1407,8 +1683,8 @@
             const regPanel = document.getElementById('masterRegistryPanel');
 
             if (viewName === 'registry') {
-                if (logTab) { logTab.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2'; }
-                if (regTab) { regTab.className = 'btn btn-crimson fw-bold px-4 py-2'; }
+                if (logTab) { logTab.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-bold px-3 py-1.5 shadow-xs'; }
+                if (regTab) { regTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-xs text-white'; }
                 if (logPanel) logPanel.classList.add('d-none');
                 if (regPanel) regPanel.classList.remove('d-none');
                 loadMasterRegistry();
@@ -1416,8 +1692,8 @@
                     history.pushState(null, '', '/approvals?view=registry');
                 }
             } else {
-                if (logTab) { logTab.className = 'btn btn-crimson fw-bold px-4 py-2'; }
-                if (regTab) { regTab.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-4 py-2'; }
+                if (logTab) { logTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-xs text-white'; }
+                if (regTab) { regTab.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-bold px-3 py-1.5 shadow-xs'; }
                 if (logPanel) logPanel.classList.remove('d-none');
                 if (regPanel) regPanel.classList.add('d-none');
                 if (!skipPushState && window.location.pathname !== '/approvals/profiles') {

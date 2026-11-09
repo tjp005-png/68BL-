@@ -17,11 +17,11 @@ def approvals_portal():
     selected = request.args.get('selected_profile')
     if selected:
         return redirect(url_for('approvals_bp.approvals_profiles', selected_profile=selected))
-    return render_template('approvals.html', show_view='log')
+    return render_template('approvals.html', show_view='log', today_str=date.today().isoformat())
 
 @approvals_bp.route('/approvals/profiles')
 def approvals_profiles():
-    return render_template('approvals.html', show_view='profiles')
+    return render_template('approvals.html', show_view='profiles', today_str=date.today().isoformat())
 
 @approvals_bp.route('/waste_acceptance')
 def waste_acceptance():
@@ -179,7 +179,8 @@ def waste_acceptance_checklist(job_id):
                            labs=labs_list, 
                            related_drums=drums_list,
                            unsampled_drums=unsampled_drums,
-                           drum_tag_summary=drum_tag_summary)
+                           drum_tag_summary=drum_tag_summary,
+                           today_str=date.today().isoformat())
 
 @approvals_bp.route('/waste_acceptance/mark_coded', methods=['POST'])
 def waste_acceptance_mark_coded():
