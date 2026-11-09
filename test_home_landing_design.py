@@ -75,11 +75,11 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('Facility Overview', html)
         self.assertIn('68BL BUTTONWILLOW', html)
 
-        # Docked Sidebar & Offcanvas Drawer
+        # Permanent Docked Sidebar & Responsive Drawer
         self.assertIn('id="homeDockedSidebar"', html)
+        self.assertIn('schedule-sidebar-docked', html)
         self.assertIn('id="homeNavOffcanvas"', html)
-        self.assertIn('toggleSidebarPin(false)', html)
-        self.assertIn('toggleSidebarPin(true)', html)
+        self.assertIn('toggleSidebarPin', html)
 
     def test_02_weather_and_safety_instrument_strip(self):
         """Verifies that the weather instrument panel and safety tailgate card are rendered."""

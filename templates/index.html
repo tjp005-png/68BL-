@@ -38,7 +38,7 @@
             width: 100%;
         }
 
-        /* Docked Sidebar (matches reports.html / schedule.html) */
+        /* Permanent Docked Sidebar (matches reports.html / schedule.html) */
         .schedule-sidebar-docked {
             width: 260px !important;
             min-width: 260px !important;
@@ -55,7 +55,7 @@
             user-select: none;
         }
 
-        /* Pop-Out Offcanvas Drawer */
+        /* Pop-Out Offcanvas Drawer (for smaller screens) */
         #homeNavOffcanvas {
             width: 280px !important;
             background-color: #14171D !important;
@@ -77,16 +77,16 @@
             color: #FFFFFF !important;
         }
 
-        /* Unified Industrial Instrument Strip */
+        /* Large Facility Instrument Strip */
         .instrument-strip {
             background-color: #FFFFFF;
             border: 1px solid #CBD5E1;
-            border-radius: 6px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05);
             overflow: hidden;
         }
         .instrument-panel {
-            padding: 12px 16px;
+            padding: 22px 26px;
             border-right: 1px solid #E2E8F0;
             display: flex;
             flex-direction: column;
@@ -107,20 +107,20 @@
         }
         /* Subtle color accent ONLY on the Weather panel */
         .instrument-panel.weather-accent {
-            border-top: 3px solid #0284C7;
-            background: linear-gradient(180deg, #F0F9FF 0%, #FFFFFF 48%);
+            border-top: 4px solid #0284C7;
+            background: linear-gradient(180deg, #F0F9FF 0%, #FFFFFF 52%);
         }
         .instrument-label {
-            font-size: 0.68rem;
-            font-weight: 700;
+            font-size: 0.78rem;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #64748B;
+            letter-spacing: 0.06em;
+            color: #475569;
         }
         .status-dot {
             display: inline-block;
-            width: 6px;
-            height: 6px;
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
             vertical-align: middle;
             margin-right: 4px;
@@ -140,21 +140,21 @@
         .workbench-dept-header {
             background-color: #1B202A;
             color: #F8FAFC;
-            padding: 9px 14px;
+            padding: 10px 15px;
             border-bottom: 2px solid #334155;
             display: flex;
             align-items: center;
             justify-content: space-between;
         }
         .workbench-dept-title {
-            font-size: 0.8rem;
+            font-size: 0.84rem;
             font-weight: 700;
             letter-spacing: 0.04em;
             text-transform: uppercase;
             margin: 0;
         }
         .workbench-dept-body {
-            padding: 14px;
+            padding: 15px;
             display: flex;
             flex-direction: column;
             flex-grow: 1;
@@ -163,8 +163,8 @@
         .dept-stat-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 12px;
-            font-size: 0.8rem;
+            margin-bottom: 14px;
+            font-size: 0.82rem;
         }
         .dept-stat-table tr {
             border-bottom: 1px solid #E2E8F0;
@@ -173,7 +173,7 @@
             border-bottom: none;
         }
         .dept-stat-table td {
-            padding: 6px 2px;
+            padding: 7px 2px;
         }
         .dept-stat-label {
             color: #475569;
@@ -188,9 +188,9 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 7px 10px;
+            padding: 8px 12px;
             border-radius: 4px;
-            font-size: 0.8rem;
+            font-size: 0.82rem;
             font-weight: 600;
             text-decoration: none;
             border: 1px solid #CBD5E1;
@@ -217,20 +217,17 @@
 
     <div class="d-flex min-vh-100 schedule-app-container">
 
-        <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
-        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="homeNavOffcanvas" aria-labelledby="homeNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
+        <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas for smaller displays) -->
+        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none d-lg-none" tabindex="-1" id="homeNavOffcanvas" aria-labelledby="homeNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
             <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
                 <div class="d-flex align-items-center gap-2">
-                    <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 20px; background: #fff; padding: 2px 4px; border-radius: 4px;">
+                    <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 22px; background: #fff; padding: 2px 4px; border-radius: 4px;">
                     <div>
                         <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
                         <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
-                        📌 Pin
-                    </button>
                     <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
                 </div>
             </div>
@@ -286,23 +283,18 @@
             </div>
         </div>
 
-        <!-- 2. DOCKED SIDEBAR (Visible when user chooses 📌 Pin or by default) -->
+        <!-- 2. PERMANENT DOCKED WORKBENCH SIDEBAR -->
         <aside id="homeDockedSidebar" class="schedule-sidebar-docked d-print-none select-none">
             <div>
-                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div class="d-flex align-items-center gap-2">
-                            <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 20px; background: #fff; padding: 2px 4px; border-radius: 4px;">
-                            <div>
-                                <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
-                                <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.68rem;">68BL</span>
-                            </div>
+                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 22px; background: #fff; padding: 2px 4px; border-radius: 4px;">
+                        <div>
+                            <span class="fw-bold tracking-tight text-white" style="font-size: 0.88rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
+                            <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.68rem;">68BL</span>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
-                            ✕ Unpin
-                        </button>
                     </div>
-                    <div class="small mt-1" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
+                    <div class="small mt-1" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Operations</div>
                 </div>
 
                 <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
@@ -356,101 +348,109 @@
         </aside>
 
         <!-- 3. MAIN WORKSPACE CANVAS -->
-        <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3">
+        <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3 p-xl-4">
 
             <!-- Unified Workbench Header Strip with Clean Harbors Logo -->
             <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white" style="border: 1px solid #CBD5E1; border-top: 3px solid #970000; border-radius: 6px;">
                 <div class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-none align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#homeNavOffcanvas" aria-controls="homeNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-lg-none d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#homeNavOffcanvas" aria-controls="homeNavOffcanvas" title="Open Clean Harbors Navigation Menu">
                             <span class="fs-6 lh-1">☰</span>
                             <span>Menu</span>
                         </button>
 
-                        <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 30px; width: auto;" class="pe-2 border-end">
+                        <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 32px; width: auto;" class="pe-2 border-end">
 
                         <div class="d-flex align-items-baseline gap-2 border-end pe-3">
-                            <span class="fw-bold text-dark" style="font-size: 0.98rem; letter-spacing: -0.01em;">Facility Overview</span>
-                            <span class="text-muted font-monospace fw-semibold" style="font-size: 0.74rem;">68BL BUTTONWILLOW</span>
+                            <span class="fw-bold text-dark" style="font-size: 1.02rem; letter-spacing: -0.01em;">Facility Overview</span>
+                            <span class="text-muted font-monospace fw-semibold" style="font-size: 0.76rem;">68BL BUTTONWILLOW</span>
                         </div>
 
                         <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-light text-dark border fw-bold mono-num px-2 py-1" style="font-size: 0.74rem; border-color: #CBD5E1 !important;">{{ today_display }}</span>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1" style="font-size: 0.68rem;">
+                            <span class="badge bg-light text-dark border fw-bold mono-num px-2 py-1" style="font-size: 0.76rem; border-color: #CBD5E1 !important;">{{ today_display }}</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1" style="font-size: 0.7rem;">
                                 <span class="status-dot" style="background-color: #16A34A;"></span>ONLINE
                             </span>
                         </div>
                     </div>
 
                     <div class="d-flex align-items-center gap-2">
-                        <a href="/schedule?date={{ today_str }}" class="btn btn-xs btn-outline-dark fw-semibold">📅 Schedule</a>
-                        <a href="/reports?date={{ today_str }}" class="btn btn-xs btn-outline-dark fw-semibold">📊 Reports</a>
-                        <a href="/stu/hub" class="btn btn-xs btn-outline-dark fw-semibold">🛢️ STU Hub</a>
+                        <a href="/schedule?date={{ today_str }}" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">📅 Schedule</a>
+                        <a href="/reports?date={{ today_str }}" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">📊 Reports</a>
+                        <a href="/stu/hub" class="btn btn-sm btn-outline-dark fw-semibold" style="font-size: 0.8rem;">🛢️ STU Hub</a>
                     </div>
                 </div>
             </div>
 
-            <!-- Unified Instrument Strip: Site Weather (Sky-Blue Accent) + Daily Safety & Shift Note (Clean White) -->
-            <div class="instrument-strip mb-3">
+            <!-- Unified Instrument Strip (Enlarged Facility Weather & Safety Banners) -->
+            <div class="instrument-strip mb-4">
                 <div class="row g-0">
-                    <!-- Panel A: Buttonwillow Weather & Wind -->
+                    <!-- Panel A: Buttonwillow Weather & Wind (Enlarged) -->
                     <div class="col-12 col-xl-5">
                         <div class="instrument-panel weather-accent">
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="instrument-label" style="color: #0369A1;">SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)</span>
-                                <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.68rem;">
+                            <div class="d-flex align-items-center justify-content-between mb-3">
+                                <span class="instrument-label" style="color: #0369A1;">🌤️ SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)</span>
+                                <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.76rem; padding: 5px 12px;">
                                     FETCHING CONDITIONS...
                                 </span>
                             </div>
 
-                            <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-3 my-1">
-                                <div class="d-flex align-items-baseline gap-2">
-                                    <span id="wTemp" class="mono-num fw-bold" style="font-size: 1.75rem; line-height: 1; color: #0C4A6E;">--&deg;F</span>
-                                    <span id="wDesc" class="fw-semibold text-secondary" style="font-size: 0.82rem;">Live Forecast</span>
+                            <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-3 my-2">
+                                <div class="d-flex align-items-baseline gap-3">
+                                    <span id="wTemp" class="mono-num fw-bold" style="font-size: 2.85rem; line-height: 1; color: #0C4A6E; letter-spacing: -0.02em;">--&deg;F</span>
+                                    <div>
+                                        <div id="wDesc" class="fw-bold text-secondary" style="font-size: 1.12rem;">Live Forecast</div>
+                                        <div class="small text-muted mono-num mt-1" style="font-size: 0.84rem;">High / Low: <strong id="wHL" class="text-dark">--&deg; / --&deg;F</strong></div>
+                                    </div>
                                 </div>
-                                <div class="d-flex align-items-center gap-3 mono-num" style="font-size: 0.78rem;">
-                                    <div><span class="text-muted">H/L:</span> <strong id="wHL" class="text-dark">--&deg; / --&deg;F</strong></div>
-                                    <div class="border-start ps-3"><span class="text-muted">WIND:</span> <strong id="wWind" class="text-dark">-- mph</strong></div>
-                                    <div class="border-start ps-3"><span class="text-muted">GUSTS:</span> <strong id="wGust" class="text-dark">-- mph</strong></div>
+                                <div class="d-flex align-items-center gap-4 mono-num bg-white px-3 py-2 rounded border" style="border-color: #E2E8F0 !important; font-size: 0.88rem;">
+                                    <div>
+                                        <span class="text-muted d-block small" style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Wind Speed</span>
+                                        <strong id="wWind" class="text-dark" style="font-size: 1.05rem;">-- mph</strong>
+                                    </div>
+                                    <div class="border-start ps-3">
+                                        <span class="text-muted d-block small" style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Wind Gusts</span>
+                                        <strong id="wGust" class="text-dark" style="font-size: 1.05rem;">-- mph</strong>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div class="d-flex align-items-center justify-content-between pt-2 mt-2 border-top" style="border-color: #E2E8F0 !important; font-size: 0.73rem;">
-                                <span class="text-muted">Cal/OSHA Trigger: <strong id="wHeat" class="text-dark">Standard (&lt;80&deg;F)</strong></span>
-                                <span class="text-muted">Cell 35 / Pad Dust: <strong id="wDust" class="text-dark">Low Risk</strong></span>
+                            <div class="d-flex align-items-center justify-content-between pt-3 mt-3 border-top" style="border-color: #E2E8F0 !important; font-size: 0.84rem;">
+                                <span>Cal/OSHA Trigger: <strong id="wHeat" class="text-dark">Standard (&lt;80&deg;F)</strong></span>
+                                <span>Cell 35 / Pad Dust Risk: <strong id="wDust" class="text-dark">Low Risk</strong></span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Panel B: Daily Safety Reminder & Editable Shift Bulletin -->
+                    <!-- Panel B: Daily Safety Reminder & Editable Shift Bulletin (Enlarged) -->
                     <div class="col-12 col-xl-7">
                         <div class="instrument-panel" style="background-color: #FFFFFF;">
-                            <div class="d-flex align-items-center justify-content-between mb-1">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
                                 <div class="d-flex align-items-center gap-2">
-                                    <span class="instrument-label" style="color: #970000;">DAILY TAILGATE SAFETY FOCUS</span>
-                                    <span id="tipIndex" class="badge bg-light text-secondary border mono-num" style="font-size: 0.65rem;">TOPIC 1/6</span>
+                                    <span class="instrument-label" style="color: #970000;">⚠️ DAILY TAILGATE SAFETY FOCUS</span>
+                                    <span id="tipIndex" class="badge bg-light text-secondary border mono-num" style="font-size: 0.74rem; padding: 4px 10px;">TOPIC 1/6</span>
                                 </div>
-                                <div class="d-flex align-items-center gap-1">
-                                    <button type="button" class="btn btn-xs btn-light border text-dark fw-semibold" onclick="nextSafetyTip()" title="Cycle through 68BL safety reminders">Next Topic &#8635;</button>
-                                    <button type="button" class="btn btn-xs btn-outline-secondary fw-semibold" onclick="openShiftNoteEditor()" title="Edit Shift Safety Bulletin">Edit Shift Note</button>
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-sm btn-light border text-dark fw-semibold py-1 px-3" onclick="nextSafetyTip()" title="Cycle through 68BL safety reminders" style="font-size: 0.8rem;">Next Topic &#8635;</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-3" onclick="openShiftNoteEditor()" title="Edit Shift Safety Bulletin" style="font-size: 0.8rem;">✏️ Edit Shift Note</button>
                                 </div>
                             </div>
 
-                            <div class="my-1">
-                                <div id="safetyTitle" class="fw-bold text-dark" style="font-size: 0.86rem;">
+                            <div class="my-2">
+                                <div id="safetyTitle" class="fw-bold text-dark" style="font-size: 1.12rem; line-height: 1.35;">
                                     4-Gas / H2S &amp; VOC Personal Monitor Bump Check Before Entering STU &amp; Unloading Bays
                                 </div>
-                                <div id="safetyBody" class="text-secondary mt-1" style="font-size: 0.78rem; line-height: 1.4;">
-                                    Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays.
+                                <div id="safetyBody" class="text-secondary mt-1" style="font-size: 0.9rem; line-height: 1.55;">
+                                    Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays. Report any low-alarm readings immediately to the Shift Supervisor.
                                 </div>
                             </div>
 
-                            <div class="d-flex align-items-center justify-content-between px-2 py-1 mt-2 rounded" style="background-color: #F8FAFC; border: 1px solid #CBD5E1; font-size: 0.76rem;">
+                            <div class="d-flex align-items-center justify-content-between px-3 py-2 mt-3 rounded" style="background-color: #F8FAFC; border: 1px solid #CBD5E1; border-left: 5px solid #970000; font-size: 0.84rem;">
                                 <div class="text-dark text-truncate me-2">
-                                    <span class="fw-bold text-uppercase me-1" style="color: #970000; font-size: 0.68rem;">SHIFT NOTE:</span>
+                                    <span class="fw-bold text-uppercase me-2" style="color: #970000; font-size: 0.74rem; letter-spacing: 0.05em;">SHIFT BULLETIN:</span>
                                     <span id="shiftBulletinText" class="fw-semibold">{{ shift_safety_bulletin }}</span>
                                 </div>
-                                <span class="text-muted mono-num text-nowrap" style="font-size: 0.68rem;">{{ shift_safety_updated }}</span>
+                                <span class="text-muted mono-num text-nowrap" style="font-size: 0.74rem;">{{ shift_safety_updated }}</span>
                             </div>
                         </div>
                     </div>
@@ -660,46 +660,21 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // 1. Sidebar Pinning Logic (Matches reports.html / schedule.html)
+        // Permanent Sidebar Initialization
         function toggleSidebarPin(shouldPin) {
-            localStorage.setItem('schedule_sidebar_pinned', shouldPin ? 'true' : 'false');
-            const docked = document.getElementById('homeDockedSidebar');
-            const btnMenu = document.getElementById('btnMenuToggle');
-            const offcanvasEl = document.getElementById('homeNavOffcanvas');
-
-            if (shouldPin) {
-                if (offcanvasEl) {
-                    const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
-                    if (inst) inst.hide();
-                }
-                if (docked) docked.classList.remove('d-none');
-                if (btnMenu) {
-                    btnMenu.classList.add('d-none');
-                    btnMenu.classList.remove('d-flex');
-                }
-            } else {
-                if (docked) docked.classList.add('d-none');
-                if (btnMenu) {
-                    btnMenu.classList.remove('d-none');
-                    btnMenu.classList.add('d-flex');
-                }
-            }
+            // Keep pinned across sessions
+            localStorage.setItem('schedule_sidebar_pinned', 'true');
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            const isPinned = localStorage.getItem('schedule_sidebar_pinned');
-            // Default to pinned (true) if unset
-            if (isPinned === 'false') {
-                toggleSidebarPin(false);
-            } else {
-                toggleSidebarPin(true);
-            }
+            // Sidebar is permanently docked on the Facility Overview page
+            localStorage.setItem('schedule_sidebar_pinned', 'true');
 
-            // 2. Fetch Live Buttonwillow Weather
+            // Fetch Live Buttonwillow Weather
             fetchButtonwillowWeather();
         });
 
-        // 3. Rotating 68BL Daily Safety Topics
+        // Rotating 68BL Daily Safety Topics
         const safetyTips = [
             {
                 title: '4-Gas / H2S & VOC Personal Monitor Bump Check Before Entering STU & Unloading Bays',
@@ -743,7 +718,7 @@
             renderSafetyTip();
         }
 
-        // 4. Shift Safety Bulletin Editor Modal & Persistence
+        // Shift Safety Bulletin Editor Modal & Persistence
         function openShiftNoteEditor() {
             const current = document.getElementById('shiftBulletinText').textContent.trim();
             document.getElementById('shiftBulletinInput').value = current;
@@ -786,7 +761,7 @@
             });
         }
 
-        // 5. Open-Meteo Weather Fetcher for Buttonwillow, CA (Kern County, Site 68BL)
+        // Open-Meteo Weather Fetcher for Buttonwillow, CA (Kern County, Site 68BL)
         function degToCompass(num) {
             const val = Math.floor((num / 22.5) + 0.5);
             const arr = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
