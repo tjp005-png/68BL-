@@ -494,7 +494,7 @@
                                 📋 Reviews Log
                             </button>
                             <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-bold px-3 py-1.5 shadow-xs" onclick="setApprovalsHomeView('registry')">
-                                🗂️ Master Registry (<span id="masterRegistryBadgeCount" class="mono-num">...</span>)
+                                🗂️ Master Registry (<span id="masterRegistryBadgeCount" class="mono-num">{{ '{:,}'.format(kpis.total|default(0)) if kpis else '...' }}</span>)
                             </button>
                         </div>
                     </div>
@@ -531,11 +531,11 @@
                 <!-- Row 2: Telemetry KPI Strip -->
                 <div class="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.82rem; background-color: #F8FAFC;">
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge bg-dark text-white px-3 py-1.5 mono-num fw-bold shadow-xs" style="font-size: 0.82rem;" id="kpiTotalProfiles">Total: ...</span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1">&bull;</span> Active: ...</span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1">&bull;</span> Pending LAS: ...</span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1">&bull;</span> Expired: ...</span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1">&bull;</span> ✨ Hub Managed: ...</span>
+                        <span class="badge bg-dark text-white px-3 py-1.5 mono-num fw-bold shadow-xs" style="font-size: 0.82rem;" id="kpiTotalProfiles">Total: {{ '{:,}'.format(kpis.total|default(0)) if kpis else '...' }}</span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1">&bull;</span> Active: <span id="kpiActiveProfilesVal">{{ '{:,}'.format(kpis.active|default(0)) if kpis else '...' }}</span></span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1">&bull;</span> Pending LAS: <span id="kpiPendingProfilesVal">{{ '{:,}'.format(kpis.pending_las|default(0)) if kpis else '...' }}</span></span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1">&bull;</span> Expired: <span id="kpiExpiredProfilesVal">{{ '{:,}'.format(kpis.expired|default(0)) if kpis else '...' }}</span></span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1">&bull;</span> ✨ Hub Managed: <span id="kpiHubManagedProfilesVal">{{ '{:,}'.format(kpis.hub_managed|default(0)) if kpis else '...' }}</span></span>
                     </div>
                     <div>
                         <span class="text-muted fw-semibold mono-num" style="font-size: 0.78rem;" id="logLastUpdated"></span>
@@ -1677,6 +1677,49 @@
         let registrySortKey = 'profile_number';
         let registrySortDir = 'asc';
 
+        
+        // Update all Row 2 Telemetry strip badges and registry count
+        function updateKpiStrip(kpis) {
+            if (!kpis) return;
+            const badgeCount = document.getElementById('masterRegistryBadgeCount');
+            if (badgeCount) badgeCount.innerText = (kpis.total || 0).toLocaleString();
+
+            const kpiTotal = document.getElementById('kpiTotalProfiles');
+            if (kpiTotal) kpiTotal.innerText = `Total: ${(kpis.total || 0).toLocaleString()}`;
+
+            const kpiActiveVal = document.getElementById('kpiActiveProfilesVal');
+            if (kpiActiveVal) {
+                kpiActiveVal.innerText = (kpis.active || 0).toLocaleString();
+            } else {
+                const kpiActive = document.getElementById('kpiActiveProfiles');
+                if (kpiActive) kpiActive.innerHTML = `<span class="badge bg-success me-1">&bull;</span> Active: ${(kpis.active || 0).toLocaleString()}`;
+            }
+
+            const kpiPendingVal = document.getElementById('kpiPendingProfilesVal');
+            if (kpiPendingVal) {
+                kpiPendingVal.innerText = (kpis.pending_las || 0).toLocaleString();
+            } else {
+                const kpiPending = document.getElementById('kpiPendingProfiles');
+                if (kpiPending) kpiPending.innerHTML = `<span class="badge bg-warning text-dark me-1">&bull;</span> Pending LAS: ${(kpis.pending_las || 0).toLocaleString()}`;
+            }
+
+            const kpiExpVal = document.getElementById('kpiExpiredProfilesVal');
+            if (kpiExpVal) {
+                kpiExpVal.innerText = (kpis.expired || 0).toLocaleString();
+            } else {
+                const kpiExp = document.getElementById('kpiExpiredProfiles');
+                if (kpiExp) kpiExp.innerHTML = `<span class="badge bg-danger me-1">&bull;</span> Expired: ${(kpis.expired || 0).toLocaleString()}`;
+            }
+
+            const kpiHubVal = document.getElementById('kpiHubManagedProfilesVal');
+            if (kpiHubVal) {
+                kpiHubVal.innerText = (kpis.hub_managed || 0).toLocaleString();
+            } else {
+                const kpiHub = document.getElementById('kpiHubManagedProfiles');
+                if (kpiHub) kpiHub.innerHTML = `<span class="badge bg-info text-dark me-1">&bull;</span> ✨ Hub Managed: ${(kpis.hub_managed || 0).toLocaleString()}`;
+            }
+        }
+
         function setApprovalsHomeView(viewName, skipPushState = false) {
             currentApprovalsHomeView = viewName;
             const logTab = document.getElementById('tabBtnReviewsLog');
@@ -1741,16 +1784,7 @@
                     registryTotalPages = data.total_pages || 1;
                     registryCurrentPage = data.page || 1;
 
-                    const kpiTotal = document.getElementById('kpiTotalProfiles');
-                    if (kpiTotal) kpiTotal.innerText = `Total: ${(data.kpis.total || 0).toLocaleString()}`;
-                    const kpiActive = document.getElementById('kpiActiveProfiles');
-                    if (kpiActive) kpiActive.innerText = `Active: ${(data.kpis.active || 0).toLocaleString()}`;
-                    const kpiPending = document.getElementById('kpiPendingProfiles');
-                    if (kpiPending) kpiPending.innerText = `Pending LAS: ${(data.kpis.pending_las || 0).toLocaleString()}`;
-                    const kpiExp = document.getElementById('kpiExpiredProfiles');
-                    if (kpiExp) kpiExp.innerText = `Expired: ${(data.kpis.expired || 0).toLocaleString()}`;
-                    const kpiHub = document.getElementById('kpiHubManagedProfiles');
-                    if (kpiHub) kpiHub.innerText = `✨ Hub Managed: ${(data.kpis.hub_managed || 0).toLocaleString()}`;
+                    updateKpiStrip(data.kpis);
                     const badgeCount = document.getElementById('masterRegistryBadgeCount');
                     if (badgeCount) badgeCount.innerText = (data.kpis.total || 0).toLocaleString();
 
@@ -2898,12 +2932,13 @@
             }
             loadReviewLog(true);
             setupLogRefresh();
-            // Fetch registry count in background so the badge displays right away
+            // Fetch registry count and KPIs in background
             fetch('/api/master_profile/registry?_t=' + Date.now())
                 .then(r => r.json())
                 .then(data => {
-                    const badgeCount = document.getElementById('masterRegistryBadgeCount');
-                    if (badgeCount && data.kpis) badgeCount.innerText = (data.kpis.total || (data.profiles || []).length);
+                    if (data && data.kpis) {
+                        updateKpiStrip(data.kpis);
+                    }
                 }).catch(() => {});
         });
 

@@ -12,16 +12,42 @@ from shared_state import SCHEDULE_UPDATES
 
 approvals_bp = Blueprint('approvals_bp', __name__)
 
+def get_profile_registry_kpis():
+    try:
+        with closing(get_db_connection()) as conn:
+            kpi_row = conn.execute('''
+                SELECT 
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN UPPER(TRIM(status)) IN ('ACTIVE', 'A', 'ACT') THEN 1 ELSE 0 END) AS active,
+                    SUM(CASE WHEN UPPER(TRIM(status)) IN ('S', 'PENDING') OR UPPER(status) LIKE '%PENDING%' THEN 1 ELSE 0 END) AS pending_las,
+                    SUM(CASE WHEN UPPER(TRIM(status)) IN ('EXPIRED', 'EXP') THEN 1 ELSE 0 END) AS expired,
+                    SUM(CASE WHEN COALESCE(is_user_modified, 0) = 1 THEN 1 ELSE 0 END) AS hub_managed
+                FROM profiles
+                WHERE status != 'NOT FOUND'
+            ''').fetchone()
+            return {
+                'total': kpi_row['total'] if kpi_row and kpi_row['total'] else 0,
+                'active': kpi_row['active'] if kpi_row and kpi_row['active'] else 0,
+                'pending_las': kpi_row['pending_las'] if kpi_row and kpi_row['pending_las'] else 0,
+                'expired': kpi_row['expired'] if kpi_row and kpi_row['expired'] else 0,
+                'hub_managed': kpi_row['hub_managed'] if kpi_row and kpi_row['hub_managed'] else 0
+            }
+    except Exception as e:
+        print(f"[ERROR] Failed to fetch profile registry KPIs: {e}")
+        return {'total': 0, 'active': 0, 'pending_las': 0, 'expired': 0, 'hub_managed': 0}
+
 @approvals_bp.route('/approvals')
 def approvals_portal():
     selected = request.args.get('selected_profile')
     if selected:
         return redirect(url_for('approvals_bp.approvals_profiles', selected_profile=selected))
-    return render_template('approvals.html', show_view='log', today_str=date.today().isoformat())
+    kpis = get_profile_registry_kpis()
+    return render_template('approvals.html', show_view='log', today_str=date.today().isoformat(), kpis=kpis)
 
 @approvals_bp.route('/approvals/profiles')
 def approvals_profiles():
-    return render_template('approvals.html', show_view='profiles', today_str=date.today().isoformat())
+    kpis = get_profile_registry_kpis()
+    return render_template('approvals.html', show_view='profiles', today_str=date.today().isoformat(), kpis=kpis)
 
 @approvals_bp.route('/waste_acceptance')
 def waste_acceptance():
