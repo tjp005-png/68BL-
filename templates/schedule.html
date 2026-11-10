@@ -463,17 +463,11 @@
                     <a href="/reports?date={{ selected_date }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📊</span> <span>Daily Reports</span>
                     </a>
-                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🚚</span> <span>Truck Receiving</span>
-                    </a>
                     <a href="/stu/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>🛢️</span> <span>Drum Processing</span>
                     </a>
                     <a href="/yellow_entry" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📝</span> <span>Yellow Entry</span>
-                    </a>
-                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🧪</span> <span>Lab Inventory</span>
                     </a>
                     <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>✅</span> <span>Waste Acceptance</span>
@@ -543,17 +537,11 @@
                     <a href="/reports?date={{ selected_date }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>📊 Daily Reports</span>
                     </a>
-                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>🚚 Truck Receiving</span>
-                    </a>
                     <a href="/stu/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>🛢️ Drum Processing</span>
                     </a>
                     <a href="/yellow_entry" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>📝 Yellow Entry</span>
-                    </a>
-                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>🧪 Lab Inventory</span>
                     </a>
                     <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>✅ Waste Acceptance</span>
@@ -1172,11 +1160,11 @@
                             <span class="fs-6" style="line-height: 1;">☰</span> <span>Menu</span>
                         </button>
                         <span class="fs-5">🗂️</span> Master Profile Database
-                        <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: ...</span>
-                        <span class="badge bg-success" id="kpiActiveProfiles">Active: ...</span>
-                        <span class="badge bg-warning text-dark" id="kpiPendingProfiles">Pending LAS: ...</span>
-                        <span class="badge bg-danger" id="kpiExpiredProfiles">Expired: ...</span>
-                        <span class="badge bg-info text-dark" id="kpiHubManagedProfiles">✨ Hub Managed: ...</span>
+                        <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: 0</span>
+                        <span class="badge bg-success" id="kpiActiveProfiles">Active: 0</span>
+                        <span class="badge bg-warning text-dark" id="kpiPendingProfiles">Pending LAS: 0</span>
+                        <span class="badge bg-danger" id="kpiExpiredProfiles">Expired: 0</span>
+                        <span class="badge bg-info text-dark" id="kpiHubManagedProfiles">✨ Hub Managed: 0</span>
                     </div>
                     <div class="d-flex gap-2 align-items-center flex-wrap">
                         <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload master profile">
@@ -1626,7 +1614,7 @@
                     </div>
                 </div>
                 <div class="modal-footer bg-light py-2 d-flex justify-content-between">
-                    <a href="/receiving" class="btn btn-outline-dark btn-sm fw-semibold">Open Truck Receiving Log ➔</a>
+                    <a href="/yellow_entry?date={{ selected_date }}" class="btn btn-outline-dark btn-sm fw-semibold">Open Yellow Ticket Entry ➔</a>
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>

@@ -1149,3 +1149,48 @@ def sync_tonnage_from_excel_report(report_path=None, conn=None):
         'report_subtotal_remaining_35': report_subtotal_remaining or round(annual_cap - (report_total_processed or (q1_q3_actual + sum(monthly_stu_totals.get(m, 0.0) for m in ['OCT', 'NOV', 'DEC']))), 2),
         'synced_at': now_iso
     }
+
+
+def auto_sync_tonnage_report_if_modified(report_path=None, conn=None):
+    """
+    Checks the file modification timestamp (mtime) of the official 2026 Tonnage Report.
+    If the file has been modified since the last recorded sync (or has never been synced),
+    automatically executes sync_tonnage_from_excel_report() and persists the new mtime in
+    tonnage_q4_config ('last_report_mtime').
+    """
+    if not report_path:
+        report_path = DEFAULT_TONNAGE_REPORT_PATH
+    if not os.path.exists(report_path):
+        return {'synced': False, 'reason': f'File not found: {report_path}'}
+
+    try:
+        current_mtime = str(int(os.path.getmtime(report_path)))
+    except Exception as me:
+        return {'synced': False, 'reason': f'Error reading mtime: {me}'}
+
+    close_after = False
+    if conn is None:
+        from database import get_db_connection
+        conn = get_db_connection()
+        close_after = True
+
+    try:
+        row = conn.execute("SELECT config_value FROM tonnage_q4_config WHERE config_key = 'last_report_mtime'").fetchone()
+        last_mtime = row[0] if row else None
+
+        if last_mtime == current_mtime:
+            return {'synced': False, 'reason': 'up_to_date', 'mtime': current_mtime}
+
+        result = sync_tonnage_from_excel_report(report_path=report_path, conn=conn)
+        conn.execute('''
+            INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_value, updated_at)
+            VALUES ('last_report_mtime', ?, CURRENT_TIMESTAMP)
+        ''', (current_mtime,))
+        conn.commit()
+        result['synced'] = True
+        return result
+    except Exception as ex:
+        return {'synced': False, 'reason': f'Error during sync: {ex}'}
+    finally:
+        if close_after and conn:
+            conn.close()

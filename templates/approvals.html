@@ -346,17 +346,11 @@
                     <a href="/reports?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📊</span> <span>Daily Reports</span>
                     </a>
-                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🚚</span> <span>Truck Receiving</span>
-                    </a>
                     <a href="/stu/hub" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>🛢️</span> <span>Drum Processing</span>
                     </a>
                     <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📝</span> <span>Yellow Entry</span>
-                    </a>
-                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🧪</span> <span>Lab Inventory</span>
                     </a>
 
                     <!-- Waste Acceptance Active Group -->
@@ -419,17 +413,11 @@
                     <a href="/reports?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>📊 Daily Reports</span>
                     </a>
-                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>🚚 Truck Receiving</span>
-                    </a>
                     <a href="/stu/hub" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>🛢️ Drum Processing</span>
                     </a>
                     <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>📝 Yellow Entry</span>
-                    </a>
-                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>🧪 Lab Inventory</span>
                     </a>
 
                     <!-- Waste Acceptance Active Group in Pinned Docked Sidebar -->
@@ -531,11 +519,11 @@
                 <!-- Row 2: Telemetry KPI Strip -->
                 <div class="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.82rem; background-color: #F8FAFC;">
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge bg-dark text-white px-3 py-1.5 mono-num fw-bold shadow-xs" style="font-size: 0.82rem;" id="kpiTotalProfiles">Total: {{ '{:,}'.format(kpis.total|default(0)) if kpis else '...' }}</span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1">&bull;</span> Active: <span id="kpiActiveProfilesVal">{{ '{:,}'.format(kpis.active|default(0)) if kpis else '...' }}</span></span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1">&bull;</span> Pending LAS: <span id="kpiPendingProfilesVal">{{ '{:,}'.format(kpis.pending_las|default(0)) if kpis else '...' }}</span></span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1">&bull;</span> Expired: <span id="kpiExpiredProfilesVal">{{ '{:,}'.format(kpis.expired|default(0)) if kpis else '...' }}</span></span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1">&bull;</span> ✨ Hub Managed: <span id="kpiHubManagedProfilesVal">{{ '{:,}'.format(kpis.hub_managed|default(0)) if kpis else '...' }}</span></span>
+                        <span class="badge bg-dark text-white px-3 py-1.5 mono-num fw-bold shadow-xs" style="font-size: 0.82rem;" id="kpiTotalProfiles">Total: {{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1">&bull;</span> Active: <span id="kpiActiveProfilesVal">{{ '{:,}'.format(kpis.active) if kpis and kpis.active is defined else '0' }}</span></span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1">&bull;</span> Pending LAS: <span id="kpiPendingProfilesVal">{{ '{:,}'.format(kpis.pending_las) if kpis and kpis.pending_las is defined else '0' }}</span></span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1">&bull;</span> Expired: <span id="kpiExpiredProfilesVal">{{ '{:,}'.format(kpis.expired) if kpis and kpis.expired is defined else '0' }}</span></span>
+                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1">&bull;</span> ✨ Hub Managed: <span id="kpiHubManagedProfilesVal">{{ '{:,}'.format(kpis.hub_managed) if kpis and kpis.hub_managed is defined else '0' }}</span></span>
                     </div>
                     <div>
                         <span class="text-muted fw-semibold mono-num" style="font-size: 0.78rem;" id="logLastUpdated"></span>

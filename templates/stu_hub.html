@@ -369,9 +369,6 @@
                     <a href="/reports" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📊</span> <span>Daily Reports</span>
                     </a>
-                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🚚</span> <span>Truck Receiving</span>
-                    </a>
 
                     <!-- Drum Processing Active Group -->
                     <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
@@ -386,9 +383,6 @@
                             <a href="/stu/hub?view=inventory" class="side-subtab-link py-1 {% if view == 'inventory' %}active fw-bold{% endif %}">
                                 {% if view == 'inventory' %}&bull; {% endif %}STU Yard Inventory ({{ drums|length }})
                             </a>
-                            <a href="/stu/hub?view=disposals" class="side-subtab-link py-1 {% if view == 'disposals' %}active fw-bold{% endif %}">
-                                {% if view == 'disposals' %}&bull; {% endif %}Landfill Disposals (~{{ "%.2f"|format(mtd_disposals.total_tons or 0.0) }}t Est.)
-                            </a>
                             <a href="/chemist/drums" class="side-subtab-link py-1">
                                 Chemist Drum Queue
                             </a>
@@ -401,9 +395,6 @@
                     <!-- Other Modules Links -->
                     <a href="/yellow_entry" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>📝</span> <span>Yellow Entry</span>
-                    </a>
-                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🧪</span> <span>Lab Inventory</span>
                     </a>
                     <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
                         <span>✅</span> <span>Waste Acceptance</span>
@@ -454,9 +445,6 @@
                     <a href="/reports" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
                         📊 Daily Reports
                     </a>
-                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        🚚 Truck Receiving
-                    </a>
 
                     <!-- Drum Processing Active Group -->
                     <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
@@ -471,9 +459,6 @@
                             <a href="/stu/hub?view=inventory" class="side-subtab-link {% if view == 'inventory' %}active fw-bold{% endif %}">
                                 {% if view == 'inventory' %}&bull; {% endif %}STU Yard Inventory ({{ drums|length }})
                             </a>
-                            <a href="/stu/hub?view=disposals" class="side-subtab-link {% if view == 'disposals' %}active fw-bold{% endif %}">
-                                {% if view == 'disposals' %}&bull; {% endif %}Landfill Disposals (~{{ "%.2f"|format(mtd_disposals.total_tons or 0.0) }}t Est.)
-                            </a>
                             <a href="/chemist/drums" class="side-subtab-link">
                                 Chemist Drum Queue
                             </a>
@@ -486,9 +471,6 @@
                     <!-- Other Modules Links -->
                     <a href="/yellow_entry" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>📝 Yellow Entry</span>
-                    </a>
-                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>🧪 Lab Inventory</span>
                     </a>
                     <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
                         <span>✅ Waste Acceptance</span>
@@ -538,18 +520,12 @@
                         <a href="/stu/hub?view=inventory" class="btn btn-sm {% if view == 'inventory' %}btn-dark fw-bold shadow-sm{% else %}btn-light text-dark fw-medium{% endif %} px-3 py-1 text-nowrap text-decoration-none" style="font-size: 0.76rem;">
                             Active STU Inventory <span class="mono-num ms-1 {% if view == 'inventory' %}opacity-75{% else %}text-secondary fw-bold{% endif %}">({{ drums|length }})</span>
                         </a>
-                        <a href="/stu/hub?view=disposals" class="btn btn-sm {% if view == 'disposals' %}btn-dark fw-bold shadow-sm{% else %}btn-light text-dark fw-medium{% endif %} px-3 py-1 text-nowrap text-decoration-none" style="font-size: 0.76rem;" title="Estimated drums &amp; put piles removed from VPI and credited to Unit 35 Landfill">
-                            Landfill Disposals <span class="mono-num ms-1 {% if view == 'disposals' %}text-warning{% else %}text-danger fw-bold{% endif %}">(~{{ "%.2f"|format(mtd_disposals.total_tons or 0.0) }}t Est.)</span>
-                        </a>
                     </div>
 
                     <!-- Right Group: Tools & Primary Crimson CTA -->
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <a href="/chemist/drums" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1" style="font-size: 0.78rem; border-color: #CBD5E1;">
                             Chemist Queue
-                        </a>
-                        <a href="/receiving" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1" style="font-size: 0.78rem; border-color: #CBD5E1;">
-                            Truck Receiving
                         </a>
                         <button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#newLoadModal" style="font-size: 0.78rem;">
                             + Start New Load (PDF)
@@ -1133,11 +1109,7 @@
                         <span class="badge bg-secondary mono-code">-{{ vpi_summary.cleared_drums }} Old Containers Cleared</span>
                         {% endif %}
                         <span class="badge bg-success mono-code">{{ vpi_summary.total_active }} Total Active in Yard</span>
-                        {% if vpi_summary.disposed_total_tons and vpi_summary.disposed_total_tons > 0 %}
-                        <a href="/stu/hub?view=disposals" class="badge bg-danger text-white text-decoration-none mono-code" title="Open Landfill Disposals tab for {{ vpi_summary.processed_date }}">
-                            ~{{ "%.2f"|format(vpi_summary.disposed_total_tons) }} t Est. Credited to Unit 35 ({{ vpi_summary.disposed_drums_count }} Drums, {{ vpi_summary.disposed_piles_count }} Put Piles) on {{ vpi_summary.processed_date }} &rarr;
-                        </a>
-                        {% endif %}
+
                         {% if vpi_summary.reconciled_returned and vpi_summary.reconciled_returned > 0 %}
                         <span class="badge bg-primary text-white mono-code" title="Containers that reappeared on WIN VPI were removed from disposal log">
                             {{ vpi_summary.reconciled_returned }} Container(s) Reconciled & Returned
@@ -1203,10 +1175,6 @@
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <form action="/upload_vpi" method="POST" enctype="multipart/form-data" class="d-flex gap-2 align-items-center flex-wrap">
                                     <input class="form-control form-control-sm border-secondary" style="max-width: 220px;" type="file" name="vpi_file" accept=".csv, .xlsx, .xls" required>
-                                    <div class="d-flex align-items-center bg-light border border-secondary rounded px-2 py-1" title="Attribution date for removed drums & put piles sent to landfill (defaults to prior facility operating day)">
-                                        <label class="small fw-bold text-secondary me-1 mb-0" style="font-size: 0.78rem;">Landfill Date:</label>
-                                        <input type="date" name="processed_date" value="{{ default_processed_date }}" class="form-control form-control-sm border-0 bg-transparent p-0 text-dark fw-bold" style="width: 115px; font-size: 0.8rem;">
-                                    </div>
                                     <div class="form-check form-check-inline mb-0 ms-1" title="Keep recently received label-imported loads that have not yet appeared on the WIN VPI export">
                                         <input class="form-check-input" type="checkbox" name="preserve_pipeline" value="1" id="preservePipelineChk" checked>
                                         <label class="form-check-label small fw-semibold text-secondary" for="preservePipelineChk">Preserve Active Pipeline</label>
@@ -1216,10 +1184,6 @@
                                 <form action="/clear_stale_drums" method="POST" class="d-inline" onsubmit="return confirm('Clear leftover containers from previous uploads and synchronize strictly to the latest VPI inventory?');">
                                     <button type="submit" class="btn btn-sm btn-outline-secondary fw-semibold" title="Remove old containers not in latest VPI upload">Purge Stale Drums</button>
                                 </form>
-                                <a href="/stu/hub?view=disposals" class="btn btn-sm btn-outline-danger fw-bold d-flex align-items-center gap-1 shadow-sm text-decoration-none" title="Open Landfill Disposals tab to view batches, inspect containers, edit date, or undo">
-                                    <span>Landfill Disposals</span>
-                                    <span class="badge bg-danger text-white mono-code ms-1">MTD: ~{{ "%.2f"|format(mtd_disposals.total_tons or 0.0) }} t Est.</span>
-                                </a>
                                 <a href="/stu/audit_trail" target="_blank" class="btn btn-sm btn-outline-dark fw-bold">Put Pile Audit Trail</a>
                             </div>
 

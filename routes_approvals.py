@@ -618,41 +618,15 @@ def add_master_profile():
                   dot_description, cyanide, sulfide, free_liquids, lab_number, color, treatment_recipe,
                   shipping_container_type, sample_procedures, verification_procedures,
                   unloading_instructions, special_instructions, excel_mtime))
-        # Sync open Waste Acceptance Log entry and active schedule rows
-        if status == 'ACTIVE':
+        # Sync expiration date to open Waste Acceptance Log entry if provided (preserve user-selected status)
+        if expiration_date:
             conn.execute('''
                 UPDATE waste_acceptance_log
-                SET status = 'Approved',
-                    expiration_date = CASE WHEN ? != '' THEN ? ELSE expiration_date END,
+                SET expiration_date = ?,
                     last_updated = CURRENT_TIMESTAMP
                 WHERE TRIM(UPPER(profile_number)) = ?
                   AND COALESCE(is_archived, 0) = 0
-                  AND status IN ('Needs Review', 'Expired', 'INACTIVE', 'Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS')
-            ''', (expiration_date, expiration_date, profile_number))
-        elif status == 'S':
-            conn.execute('''
-                UPDATE waste_acceptance_log
-                SET status = 'Approved (Pending LAS)',
-                    last_updated = CURRENT_TIMESTAMP
-                WHERE TRIM(UPPER(profile_number)) = ?
-                  AND COALESCE(is_archived, 0) = 0
-            ''', (profile_number,))
-        elif status in ('PENDING', 'NOT APPROVED'):
-            conn.execute('''
-                UPDATE waste_acceptance_log
-                SET status = 'Needs Review',
-                    last_updated = CURRENT_TIMESTAMP
-                WHERE TRIM(UPPER(profile_number)) = ?
-                  AND COALESCE(is_archived, 0) = 0
-            ''', (profile_number,))
-        elif status == 'EXPIRED':
-            conn.execute('''
-                UPDATE waste_acceptance_log
-                SET status = 'Expired',
-                    last_updated = CURRENT_TIMESTAMP
-                WHERE TRIM(UPPER(profile_number)) = ?
-                  AND COALESCE(is_archived, 0) = 0
-            ''', (profile_number,))
+            ''', (expiration_date, profile_number))
 
         sched_voc = '0' if (is_cnia_prof or voc_pct == 0.0) else (str(int(round(voc_pct))) if voc_pct is not None else 'TBD')
         conn.execute('''

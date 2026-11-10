@@ -435,7 +435,14 @@ def reports():
             
     master_report.sort(key=lambda x: (x['scheduled'], x['total_trucks']), reverse=True)
 
-    # Fetch VPI Disposals for selected_date to display alongside bulk tickets
+    # Automatically sync official 2026 Tonnage Report if updated on disk
+    try:
+        from tonnage_services import auto_sync_tonnage_report_if_modified
+        auto_sync_tonnage_report_if_modified()
+    except Exception:
+        pass
+
+    # Fetch VPI Disposals for selected_date to display alongside bulk tickets (official Tonnage Report STU drum transfers)
     vpi_items = []
     try:
         with closing(get_db_connection()) as conn_vpi:
@@ -444,7 +451,7 @@ def reports():
                        manifest, job_id, process_type, item_category, weight_lbs, weight_tons, 
                        voc_ppm, voc_weight_product, last_location, vpi_filename
                 FROM vpi_disposal_log
-                WHERE processed_date = ?
+                WHERE processed_date = ? AND batch_id = 'TONNAGE-REPORT-2026'
                 ORDER BY item_category DESC, weight_lbs DESC
             ''', (selected_date,)).fetchall()
             vpi_items = [dict(r) for r in vpi_rows]
