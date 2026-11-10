@@ -672,10 +672,15 @@ def upgrade_db():
                OR TRIM(UPPER(process_type)) IN ('', 'NAN', 'NONE', 'NULL', '<NA>', 'UNCODED')
         """)
 
-        # Safeguard: ensure STU drum transfers to Unit 35 are exclusively driven by the official Tonnage Report
+        # Safeguard: ensure uncoded or offsite/hold containers are never counted in Unit 35 landfill estimation
         cursor.execute("""
             DELETE FROM vpi_disposal_log
-            WHERE batch_id != 'TONNAGE-REPORT-2026'
+            WHERE process_type IS NULL
+               OR TRIM(UPPER(process_type)) IN (
+                   '', 'NAN', 'NONE', 'NULL', '<NA>', 'UNCODED', 'PENDING SAMPLING', 'TESTED',
+                   'STABSOLIDS 13', 'STABSOLIDS13', 'STAB 13', 'STAB13',
+                   'STABSOLIDS 15', 'STABSOLIDS15', 'STAB 15', 'STAB15'
+               )
         """)
 
         # Auto-complete lab queue records for containers that have already been Final Coded in inventory:

@@ -409,7 +409,7 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         vpi_rows = conn.execute('''
             SELECT item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product, inb_prof, process_type
             FROM vpi_disposal_log
-            WHERE processed_date = ? AND batch_id = 'TONNAGE-REPORT-2026'
+            WHERE processed_date = ?
         ''', (target_date,)).fetchall()
 
         for vr in vpi_rows:
@@ -574,7 +574,7 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     mtd_u35_tons, mtd_site_tons = _calc_tons(mtd_rows)
 
     try:
-        r_mtd = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date <= ? AND batch_id = 'TONNAGE-REPORT-2026'", (first_of_month, target_date)).fetchone()
+        r_mtd = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date <= ?", (first_of_month, target_date)).fetchone()
         vpi_mtd_tons = float(r_mtd[0] or 0.0) if r_mtd else 0.0
     except Exception:
         vpi_mtd_tons = 0.0
@@ -594,7 +594,7 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         ''', (q4_start_date, first_of_month)).fetchall()
         prior_q4_u35, _ = _calc_tons(prior_q4_rows)
         try:
-            r_pq4 = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date < ? AND batch_id = 'TONNAGE-REPORT-2026'", (q4_start_date, first_of_month)).fetchone()
+            r_pq4 = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date < ?", (q4_start_date, first_of_month)).fetchone()
             prior_q4_u35 += float(r_pq4[0] or 0.0) if r_pq4 else 0.0
         except Exception:
             pass
@@ -640,7 +640,7 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         ''', (year_start_date, first_of_month)).fetchall()
         prior_year_u35, _ = _calc_tons(prior_year_rows)
         try:
-            r_pyr = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date < ? AND batch_id = 'TONNAGE-REPORT-2026'", (year_start_date, first_of_month)).fetchone()
+            r_pyr = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date < ?", (year_start_date, first_of_month)).fetchone()
             prior_year_u35 += float(r_pyr[0] or 0.0) if r_pyr else 0.0
         except Exception:
             pass
@@ -722,7 +722,7 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     try:
         vpi_dates = conn.execute('''
             SELECT DISTINCT processed_date FROM vpi_disposal_log
-            WHERE processed_date <= ? AND batch_id = 'TONNAGE-REPORT-2026'
+            WHERE processed_date <= ?
             ORDER BY processed_date DESC LIMIT 30
         ''', (target_date,)).fetchall()
         for vd in vpi_dates:
@@ -788,7 +788,7 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
                     d_voc_prod += (v_num * lt)
 
             try:
-                vpi_d_items = conn.execute("SELECT weight_tons, voc_weight_product FROM vpi_disposal_log WHERE processed_date = ? AND batch_id = 'TONNAGE-REPORT-2026'", (d,)).fetchall()
+                vpi_d_items = conn.execute("SELECT weight_tons, voc_weight_product FROM vpi_disposal_log WHERE processed_date = ?", (d,)).fetchall()
                 for vi in vpi_d_items:
                     vt = float(vi['weight_tons'] or 0.0)
                     vp = float(vi['voc_weight_product'] or 0.0)

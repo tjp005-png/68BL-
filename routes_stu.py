@@ -797,9 +797,57 @@ def upload_vpi():
 
                 # Only Final Coded onsite drums & put piles with weight > 0 qualify for Unit 35 landfill estimation
                 # (Excludes UNCODED / Plant Received, Stab 13 Offsite, Stab 15 Hold, Rejected, Deleted, Missing, Resample)
-                # Containers removed from WIN VPI have been physically processed and are cleared from active inventory.
-                # Unit 35 landfill tonnage is driven exclusively by the official BUTTONWILLOW 2026 Tonnage Report (not VPI upload).
-                pass
+                if not _is_eligible_for_landfill_disposal(p):
+                    continue
+
+                wt_lbs = float(p.get('weight') or 0.0)
+                pt = _normalize_vpi_process_type(p.get('process_type'))
+                item_cat = 'PUT_PILE' if 'PUT' in pt else 'DRUM'
+                wt_tons = round(wt_lbs / 2000.0, 4)
+
+                try:
+                    voc_ppm = float(p.get('voc_ppm') or 0.0)
+                except (ValueError, TypeError):
+                    voc_ppm = 0.0
+                if voc_ppm <= 0.0:
+                    prof_key = str(p.get('inb_prof') or '').strip().upper()
+                    voc_ppm = float(voc_dict.get(prof_key, 0.0) or 0.0)
+                voc_product = round(voc_ppm * wt_tons, 4)
+
+                disposed_records.append((
+                    batch_id,
+                    str(p.get('track_no') or track_upper).strip(),
+                    processed_date,
+                    now_iso,
+                    p.get('inb_prof'),
+                    p.get('manifest'),
+                    p.get('job_id'),
+                    p.get('process_type'),
+                    item_cat,
+                    wt_lbs,
+                    wt_tons,
+                    voc_ppm,
+                    voc_product,
+                    p.get('location'),
+                    file.filename
+                ))
+
+                if item_cat == 'DRUM':
+                    disposed_drums_count += 1
+                    disposed_drums_tons += wt_tons
+                else:
+                    disposed_piles_count += 1
+                    disposed_piles_tons += wt_tons
+
+            if disposed_records:
+                conn.executemany('''
+                    INSERT OR REPLACE INTO vpi_disposal_log (
+                        batch_id, track_no, processed_date, upload_timestamp,
+                        inb_prof, manifest, job_id, process_type,
+                        item_category, weight_lbs, weight_tons, voc_ppm,
+                        voc_weight_product, last_location, vpi_filename
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', disposed_records)
 
             total_active = conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE status != 'DELETED'").fetchone()[0]
             session['vpi_import_summary'] = {
@@ -809,11 +857,11 @@ def upload_vpi():
                 'cleared_drums': cleared_count,
                 'preserved_pipeline': preserved_count,
                 'total_active': total_active,
-                'disposed_drums_count': 0,
-                'disposed_drums_tons': 0.0,
-                'disposed_piles_count': 0,
-                'disposed_piles_tons': 0.0,
-                'disposed_total_tons': 0.0,
+                'disposed_drums_count': disposed_drums_count,
+                'disposed_drums_tons': round(disposed_drums_tons, 2),
+                'disposed_piles_count': disposed_piles_count,
+                'disposed_piles_tons': round(disposed_piles_tons, 2),
+                'disposed_total_tons': round(disposed_drums_tons + disposed_piles_tons, 2),
                 'processed_date': processed_date,
                 'reconciled_returned': reconciled_returned,
                 'batch_id': batch_id

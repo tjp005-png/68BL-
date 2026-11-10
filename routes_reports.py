@@ -451,7 +451,7 @@ def reports():
                        manifest, job_id, process_type, item_category, weight_lbs, weight_tons, 
                        voc_ppm, voc_weight_product, last_location, vpi_filename
                 FROM vpi_disposal_log
-                WHERE processed_date = ? AND batch_id = 'TONNAGE-REPORT-2026'
+                WHERE processed_date = ?
                 ORDER BY item_category DESC, weight_lbs DESC
             ''', (selected_date,)).fetchall()
             vpi_items = [dict(r) for r in vpi_rows]
