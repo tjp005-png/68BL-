@@ -953,13 +953,15 @@ def _build_home_schedule_snapshot(conn, today_str):
         gen_display = (load.get('generator') or load.get('p_generator') or load.get('customer_name') or 'Unknown Generator').strip()
         waste_display = (load.get('p_waste_description') or load.get('waste_type') or '').strip()
         clean_notes = clean_display_notes(load.get('special_notes'))
+        raw_status = str(load.get('profile_status') or 'ACTIVE').strip().upper()
+        norm_status = 'NEW' if raw_status == 'S' else raw_status
 
         spec = {
             'profile_number': norm_p,
             'generator': (load.get('p_generator') or gen_display),
             'waste_description': (load.get('p_waste_description') or waste_display or 'N/A'),
             'win_code': (load.get('p_win_code') or win_str or 'CBP'),
-            'status': str(load.get('profile_status') or 'ACTIVE').upper(),
+            'status': norm_status,
             'expiration_date': (load.get('expiration_date') or 'N/A'),
             'ph_range': (load.get('p_ph_range') or 'N/A'),
             'flash_point': (load.get('p_flash_point') or 'N/A'),
@@ -992,7 +994,7 @@ def _build_home_schedule_snapshot(conn, today_str):
             'est_total_tons': row_est_total,
             'received_tons': recv_tons,
             'est_remaining_tons': row_est_rem,
-            'profile_status': str(load.get('profile_status') or 'ACTIVE').upper(),
+            'profile_status': norm_status,
             'expiration_date': (load.get('expiration_date') or ''),
             'las_tags': las_tags,
             'is_las': is_las,

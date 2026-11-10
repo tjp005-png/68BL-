@@ -810,15 +810,29 @@
                                                 <span class="badge bg-light text-dark border mono-num" style="font-size: 0.7rem;">{{ row.routing_code }}</span>
                                             </td>
                                             <td>
-                                                {% if row.profile_status != 'ACTIVE' %}
-                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num" style="font-size: 0.68rem;">{{ row.profile_status }}</span>
-                                                {% elif row.is_las %}
-                                                    {% for tag in row.las_tags[:2] %}
-                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">{{ tag }}</span>
-                                                    {% endfor %}
-                                                {% else %}
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle mono-num" style="font-size: 0.68rem;">ACTIVE</span>
-                                                {% endif %}
+                                                <div class="d-flex flex-wrap gap-1 align-items-center">
+                                                    {% if row.profile_status in ('S', 'NEW') %}
+                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.68rem;">NEW</span>
+                                                        {% if row.is_las %}
+                                                            {% for tag in row.las_tags[:2] %}
+                                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">{{ tag }}</span>
+                                                            {% endfor %}
+                                                        {% endif %}
+                                                    {% elif row.profile_status != 'ACTIVE' %}
+                                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num" style="font-size: 0.68rem;">{{ row.profile_status }}</span>
+                                                        {% if row.is_las %}
+                                                            {% for tag in row.las_tags[:1] %}
+                                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">{{ tag }}</span>
+                                                            {% endfor %}
+                                                        {% endif %}
+                                                    {% elif row.is_las %}
+                                                        {% for tag in row.las_tags[:2] %}
+                                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">{{ tag }}</span>
+                                                        {% endfor %}
+                                                    {% else %}
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle mono-num" style="font-size: 0.68rem;">ACTIVE</span>
+                                                    {% endif %}
+                                                </div>
                                             </td>
                                             <td class="text-center mono-num fw-bold">
                                                 {% if row.is_complete %}
