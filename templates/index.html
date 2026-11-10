@@ -632,9 +632,14 @@
                             <div>
                                 <div class="d-flex align-items-center justify-content-between mb-2">
                                     <span class="instrument-label" style="color: #0369A1;">🌤️ SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)</span>
-                                    <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.76rem; padding: 4px 10px;">
-                                        FETCHING CONDITIONS...
-                                    </span>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-white text-dark border mono-num fw-semibold d-inline-flex align-items-center gap-1 shadow-xs" style="font-size: 0.74rem; padding: 4px 8px; border-color: #CBD5E1 !important;" title="Current Facility Time (Buttonwillow, CA)">
+                                            🕒 <span id="wCurrentTime">--:-- -- PT</span>
+                                        </span>
+                                        <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.76rem; padding: 4px 10px;">
+                                            FETCHING CONDITIONS...
+                                        </span>
+                                    </div>
                                 </div>
 
                                 <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-3 my-2">
@@ -642,7 +647,10 @@
                                         <span id="wTemp" class="mono-num fw-bold" style="font-size: 2.75rem; line-height: 1; color: #0C4A6E; letter-spacing: -0.02em;">--&deg;F</span>
                                         <div>
                                             <div id="wDesc" class="fw-bold text-secondary" style="font-size: 1.05rem;">Live Forecast</div>
-                                            <div class="small text-muted mono-num mt-1" style="font-size: 0.82rem;">Today H/L: <strong id="wHL" class="text-dark">--&deg; / --&deg;F</strong></div>
+                                            <div class="small text-muted mono-num mt-1" style="font-size: 0.82rem;">
+                                                Today H/L: <strong id="wHL" class="text-dark">--&deg; / --&deg;F</strong>
+                                                <span id="wObsTime" class="text-secondary ms-1"></span>
+                                            </div>
                                         </div>
                                     </div>
                                     <div class="d-flex align-items-center gap-3 mono-num bg-white px-3 py-2 rounded border" style="border-color: #E2E8F0 !important; font-size: 0.86rem;">
@@ -937,9 +945,53 @@
             }
         })();
 
+        function updateCurrentWeatherClock() {
+            const el = document.getElementById('wCurrentTime');
+            if (!el) return;
+            try {
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString('en-US', {
+                    timeZone: 'America/Los_Angeles',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    hour12: true
+                });
+                el.textContent = `${timeStr} PT`;
+            } catch (e) {
+                const now = new Date();
+                let h = now.getHours();
+                const m = String(now.getMinutes()).padStart(2, '0');
+                const ampm = h >= 12 ? 'PM' : 'AM';
+                h = h % 12 || 12;
+                el.textContent = `${h}:${m} ${ampm} PT`;
+            }
+        }
+
+        function formatObservedTime(isoStr) {
+            if (!isoStr) return '';
+            try {
+                const parts = isoStr.split('T');
+                if (parts.length === 2) {
+                    const timeParts = parts[1].split(':');
+                    let hour = parseInt(timeParts[0], 10);
+                    const minute = timeParts[1] || '00';
+                    const ampm = hour >= 12 ? 'PM' : 'AM';
+                    hour = hour % 12;
+                    hour = hour ? hour : 12;
+                    return `${hour}:${minute} ${ampm}`;
+                }
+            } catch(e) {}
+            return '';
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
-            // Fetch Live Buttonwillow Weather
+            // Live Facility Weather Clock
+            updateCurrentWeatherClock();
+            setInterval(updateCurrentWeatherClock, 10000);
+
+            // Fetch Live Buttonwillow Weather (auto-refresh every 5 mins)
             fetchButtonwillowWeather();
+            setInterval(fetchButtonwillowWeather, 5 * 60 * 1000);
         });
 
         // Rotating 68BL Daily Safety Topics
@@ -1135,6 +1187,12 @@
                     document.getElementById('wWind').textContent = wind + ' mph ' + windDir;
                     document.getElementById('wGust').textContent = gust + ' mph';
 
+                    const obsTime = formatObservedTime(c.time);
+                    const obsEl = document.getElementById('wObsTime');
+                    if (obsEl && obsTime) {
+                        obsEl.textContent = `• As of ${obsTime}`;
+                    }
+
                     // Render 7-Day Forecast Grid
                     renderForecastGrid(d);
 
@@ -1187,6 +1245,8 @@
                         badge.textContent = 'SITE 68BL BUTTONWILLOW';
                     }
                     const temp = document.getElementById('wTemp');
+                    const obsEl = document.getElementById('wObsTime');
+                    if (obsEl) obsEl.textContent = '';
                     if (temp && temp.textContent === '--°F') {
                         temp.innerHTML = '72&deg;F';
                         document.getElementById('wDesc').textContent = 'Clear / Arid';
