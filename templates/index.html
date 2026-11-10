@@ -69,12 +69,31 @@
             text-decoration: none;
             padding: 7px 10px;
             border-radius: 5px;
-            font-size: 0.8rem;
+            font-size: 0.82rem;
             white-space: nowrap !important;
         }
         .nav-item-link:hover {
             background-color: #1E232D;
             color: #FFFFFF !important;
+        }
+
+        .side-subtab-link {
+            color: #9CA3AF;
+            transition: color 0.15s ease, background-color 0.15s ease;
+            padding: 4px 8px;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+        }
+        .side-subtab-link:hover {
+            color: #FFFFFF !important;
+            background-color: rgba(255, 255, 255, 0.05);
+        }
+        .side-subtab-link.active {
+            color: #F87171 !important;
+            background-color: rgba(220, 38, 38, 0.15);
         }
 
         /* Large Facility Instrument Strip */
@@ -407,7 +426,7 @@
         <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="homeNavOffcanvas" aria-labelledby="homeNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
             <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
                 <div class="d-flex align-items-center gap-2">
-                    <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 22px; background: #fff; padding: 2px 4px; border-radius: 4px;">
+                    <span class="fs-4">🏢</span>
                     <div>
                         <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
                         <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
@@ -423,119 +442,142 @@
 
             <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
                 <nav class="p-3 d-flex flex-column gap-1" style="font-size: 0.85rem;">
+                    <!-- Facility Overview Active Group -->
                     <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <a href="/" class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white text-decoration-none" style="border-left: 3px solid #DC2626;">
-                            <span>🏢 Facility Overview</span>
-                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">HOME</span>
-                        </a>
-                    </div>
-                    <a href="/schedule?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📅 Daily Schedule</span>
-                    </a>
-                    <a href="/reports?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📊 Daily Reports</span>
-                    </a>
-                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🚚 Truck Receiving</span>
-                    </a>
-                    <a href="/stu/hub" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🛢️ Drum Processing</span>
-                    </a>
-                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📝 Yellow Entry</span>
-                    </a>
-                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🧪 Lab Inventory</span>
-                    </a>
-                    <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>✅ Waste Acceptance</span>
-                    </a>
-                    <a href="/approvals/profiles" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📋 Profile &amp; WVI DB</span>
-                    </a>
-                    <a href="/compliance" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🛡️ Compliance Portal</span>
-                    </a>
-                </nav>
-
-                <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
-                    <a href="/backups" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
-                        <span>⚙️ Backups &amp; System</span>
-                        <span class="small text-muted font-monospace">DB</span>
-                    </a>
-                    {% if is_test_server %}
-                    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
-                        <span class="fw-bold">TEST :5002</span>
-                        <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        <!-- 2. OPTIONAL DOCKED WORKBENCH SIDEBAR (Visible when user chooses 📌 Pin) -->
-        <aside id="homeDockedSidebar" class="schedule-sidebar-docked d-print-none d-none select-none">
-            <div>
-                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-3">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div class="d-flex align-items-center gap-2">
-                            <img src="{{ url_for('static', filename='CLH.png') }}" alt="CLH" style="height: 22px; background: #fff; padding: 2px 4px; border-radius: 4px;">
-                            <div>
-                                <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
-                                <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.68rem;">68BL</span>
+                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #970000;">
+                            <span class="d-flex align-items-center gap-2"><span>🏢</span> Facility Overview</span>
+                            <span class="badge mono-num bg-danger text-white" style="font-size: 0.7rem;">Active</span>
+                        </div>
+                        <div class="ps-4 pe-3 pb-2 pt-1 d-flex flex-column gap-1" style="font-size: 0.8rem;">
+                            <div class="side-subtab-link active fw-bold cursor-pointer py-1" onclick="document.querySelector('.instrument-strip')?.scrollIntoView({behavior: 'smooth'}); closeNavDrawer();">
+                                &bull; Site Weather &amp; Forecast
+                            </div>
+                            <div class="side-subtab-link cursor-pointer py-1" onclick="document.getElementById('homeSchedulePanel')?.scrollIntoView({behavior: 'smooth'}); closeNavDrawer();">
+                                Inbound Schedule &amp; Tons
+                            </div>
+                            <div class="side-subtab-link cursor-pointer py-1" onclick="document.getElementById('homeScheduleTable')?.scrollIntoView({behavior: 'smooth'}); closeNavDrawer();">
+                                Scheduled Stream Manifest
                             </div>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
-                            ✕ Unpin
-                        </button>
                     </div>
-                    <div class="small mt-1" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Operations</div>
-                </div>
 
-                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
-                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <a href="/" class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white text-decoration-none" style="border-left: 3px solid #DC2626;">
-                            <span>🏢 Facility Overview</span>
-                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">HOME</span>
-                        </a>
-                    </div>
-                    <a href="/schedule?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>📅 Daily Schedule</span>
+                    <a href="/schedule?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📅</span> <span>Daily Schedule</span>
                     </a>
-                    <a href="/reports?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>📊 Daily Reports</span>
+                    <a href="/reports?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📊</span> <span>Daily Reports</span>
                     </a>
-                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>🚚 Truck Receiving</span>
+                    <a href="/receiving" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🚚</span> <span>Truck Receiving</span>
                     </a>
-                    <a href="/stu/hub" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>🛢️ Drum Processing</span>
+                    <a href="/stu/hub" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🛢️</span> <span>Drum Processing</span>
                     </a>
-                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>📝 Yellow Entry</span>
+                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>📝</span> <span>Yellow Entry</span>
                     </a>
-                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>🧪 Lab Inventory</span>
+                    <a href="/lab/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>🧪</span> <span>Lab Inventory</span>
                     </a>
-                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>✅ Waste Acceptance</span>
-                    </a>
-                    <a href="/approvals/profiles" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>📋 Profile &amp; WVI DB</span>
-                    </a>
-                    <a href="/compliance" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        <span>🛡️ Compliance Portal</span>
+                    <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
+                        <span>✅</span> <span>Waste Acceptance</span>
                     </a>
                 </nav>
             </div>
 
+            <!-- Bottom Utilities & Sandbox Indicator -->
             <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                <a href="/reports?date={{ today_str }}" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
+                    <span>📧 EOD Summary Email</span>
+                    <span class="small text-muted font-monospace">{{ today_str[5:] }}</span>
+                </a>
                 <a href="/backups" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
                     <span>⚙️ Backups &amp; System</span>
                     <span class="small text-muted font-monospace">DB</span>
                 </a>
                 {% if is_test_server %}
                 <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
+                    <span class="fw-bold">TEST :5002</span>
+                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 2. PINNED DOCKED SIDEBAR (Visible when user clicks 'Pin') -->
+        <aside id="homeDockedSidebar" class="schedule-sidebar-docked d-none d-print-none flex-column justify-content-between">
+            <div>
+                <!-- Brand Header -->
+                <div class="p-3 d-flex align-items-center justify-content-between border-bottom" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-color: rgba(255,255,255,0.15) !important;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fs-5">🏢</span>
+                        <div>
+                            <div class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
+                            <div class="small text-white-50" style="font-size: 0.7rem;">68BL Buttonwillow Ops</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-1" style="font-size: 0.7rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar to save space">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Navigation Links -->
+                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
+                    <!-- Facility Overview Active Group in Pinned Docked Sidebar -->
+                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
+                        <div class="px-2.5 py-1.5 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #970000; font-size: 0.82rem;">
+                            <span class="d-flex align-items-center gap-1.5"><span>🏢</span> Facility Overview</span>
+                            <span class="badge mono-num bg-danger text-white" style="font-size: 0.65rem;">Active</span>
+                        </div>
+                        <div class="ps-3 pe-2 pb-1.5 pt-1 d-flex flex-column gap-1" style="font-size: 0.78rem;">
+                            <div class="side-subtab-link active fw-bold cursor-pointer py-0.5" onclick="document.querySelector('.instrument-strip')?.scrollIntoView({behavior: 'smooth'});">
+                                &bull; Site Weather &amp; Forecast
+                            </div>
+                            <div class="side-subtab-link cursor-pointer py-0.5" onclick="document.getElementById('homeSchedulePanel')?.scrollIntoView({behavior: 'smooth'});">
+                                Inbound Schedule &amp; Tons
+                            </div>
+                            <div class="side-subtab-link cursor-pointer py-0.5" onclick="document.getElementById('homeScheduleTable')?.scrollIntoView({behavior: 'smooth'});">
+                                Scheduled Stream Manifest
+                            </div>
+                        </div>
+                    </div>
+
+                    <a href="/schedule?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📅 Daily Schedule</span>
+                    </a>
+                    <a href="/reports?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📊 Daily Reports</span>
+                    </a>
+                    <a href="/receiving" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🚚 Truck Receiving</span>
+                    </a>
+                    <a href="/stu/hub" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🛢️ Drum Processing</span>
+                    </a>
+                    <a href="/yellow_entry?date={{ today_str }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>📝 Yellow Entry</span>
+                    </a>
+                    <a href="/lab/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>🧪 Lab Inventory</span>
+                    </a>
+                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
+                        <span>✅ Waste Acceptance</span>
+                    </a>
+                </nav>
+            </div>
+
+            <!-- Footer indicator -->
+            <div class="p-2 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.75rem;">
+                <a href="/reports?date={{ today_str }}" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.72rem;">
+                    <span>📧 EOD Summary Email</span>
+                    <span class="small text-muted font-monospace">{{ today_str[5:] }}</span>
+                </a>
+                <a href="/backups" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.72rem;">
+                    <span>⚙️ Backups &amp; System</span>
+                    <span class="small text-muted font-monospace">DB</span>
+                </a>
+                {% if is_test_server %}
+                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.7rem; font-family: ui-monospace, monospace;">
                     <span class="fw-bold">TEST :5002</span>
                     <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
                 </div>
@@ -838,34 +880,50 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Pop-Out Drawer & Optional Pinning (Closed by default; opens via ☰ Menu button)
+        // Pop-Out Drawer & Docked Sidebar Pinning (Synced via 'schedule_sidebar_pinned')
         function toggleSidebarPin(shouldPin) {
-            localStorage.setItem('home_sidebar_pinned', shouldPin ? 'true' : 'false');
+            localStorage.setItem('schedule_sidebar_pinned', shouldPin ? 'true' : 'false');
             const docked = document.getElementById('homeDockedSidebar');
-            const btnMenu = document.getElementById('btnMenuToggle');
             const offcanvasEl = document.getElementById('homeNavOffcanvas');
 
-            if (shouldPin) {
-                if (offcanvasEl && window.bootstrap) {
-                    const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
-                    if (inst) inst.hide();
+            if (docked) {
+                if (shouldPin) {
+                    docked.classList.remove('d-none');
+                    docked.classList.add('d-flex');
+                } else {
+                    docked.classList.add('d-none');
+                    docked.classList.remove('d-flex');
                 }
-                if (docked) docked.classList.remove('d-none');
-                if (btnMenu) btnMenu.classList.add('d-none');
-            } else {
-                if (docked) docked.classList.add('d-none');
-                if (btnMenu) btnMenu.classList.remove('d-none');
+            }
+            if (offcanvasEl && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+                const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                if (inst) inst.hide();
             }
         }
 
-        document.addEventListener('DOMContentLoaded', function() {
-            // Restore pinned state only if explicitly pinned on the Home page (default: unpinned drawer)
-            if (localStorage.getItem('home_sidebar_pinned') === 'true') {
-                toggleSidebarPin(true);
-            } else {
-                toggleSidebarPin(false);
+        function closeNavDrawer() {
+            const offcanvasEl = document.getElementById('homeNavOffcanvas');
+            if (offcanvasEl && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+                const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                if (inst) inst.hide();
             }
+        }
 
+        (function initSidebar() {
+            const isPinned = localStorage.getItem('schedule_sidebar_pinned') === 'true';
+            const docked = document.getElementById('homeDockedSidebar');
+            if (docked) {
+                if (isPinned) {
+                    docked.classList.remove('d-none');
+                    docked.classList.add('d-flex');
+                } else {
+                    docked.classList.add('d-none');
+                    docked.classList.remove('d-flex');
+                }
+            }
+        })();
+
+        document.addEventListener('DOMContentLoaded', function() {
             // Fetch Live Buttonwillow Weather
             fetchButtonwillowWeather();
         });
