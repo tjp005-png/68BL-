@@ -683,6 +683,23 @@ def upgrade_db():
                )
         """)
 
+        # Auto-complete lab queue records for containers that have already been Final Coded in inventory:
+        cursor.execute("""
+            UPDATE drum_lab_queue
+            SET status = 'FINAL CODED', coded_in_win = 1
+            WHERE status != 'FINAL CODED' AND (
+                TRIM(UPPER(drum_id)) IN (
+                    SELECT TRIM(UPPER(track_no)) FROM drum_inventory 
+                    WHERE status = 'FINAL CODED' OR process_type NOT IN ('UNCODED', 'PENDING SAMPLING', 'TESTED')
+                )
+                OR job_id IN (
+                    SELECT job_id FROM drum_inventory 
+                    GROUP BY job_id 
+                    HAVING COUNT(1) > 0 AND COUNT(CASE WHEN status != 'FINAL CODED' THEN 1 END) = 0
+                )
+            )
+        """)
+
         # 16. APP SETTINGS (key-value store for site-wide settings like shift bulletin)
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS app_settings (

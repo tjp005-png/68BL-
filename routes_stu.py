@@ -610,7 +610,30 @@ def upload_vpi():
             statuses = [_default_status_for_process_type(pt) for pt in df['Process Type']]
             cleaned_data = list(zip(df['Track No'], df['Inb Prof'], df['Process Type'], df['Weight'], df['pH'], df['Age'], df['voc_ppm'], df['voc_weight'], [date.today().isoformat()]*len(df), statuses, df['location'], df['last_scan_date']))
             conn.executemany("INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", cleaned_data)
-            
+
+            # Auto-complete matching lab queue entries for containers that WIN VPI shows as coded:
+            # If the VPI has them coded, we assume they were checked by the chemists and remove them from the active lab queue.
+            try:
+                conn.execute("""
+                    UPDATE drum_lab_queue
+                    SET status = 'FINAL CODED', coded_in_win = 1
+                    WHERE TRIM(UPPER(drum_id)) IN (
+                        SELECT TRIM(UPPER(track_no)) FROM drum_inventory 
+                        WHERE status = 'FINAL CODED' OR process_type NOT IN ('UNCODED', 'PENDING SAMPLING', 'TESTED')
+                    ) AND status != 'FINAL CODED'
+                """)
+                conn.execute("""
+                    UPDATE drum_lab_queue
+                    SET status = 'FINAL CODED', coded_in_win = 1
+                    WHERE job_id IN (
+                        SELECT job_id FROM drum_inventory 
+                        GROUP BY job_id 
+                        HAVING COUNT(1) > 0 AND COUNT(CASE WHEN status != 'FINAL CODED' THEN 1 END) = 0
+                    ) AND status != 'FINAL CODED'
+                """)
+            except Exception as q_ex:
+                print(f"Warning syncing lab queue with coded VPI inventory: {q_ex}")
+
             # Re-apply preserved statuses for containers present in the uploaded feed
             imported_tracks_upper = {str(t).strip().upper() for t in df['Track No']}
             preserve_pipeline = request.form.get('preserve_pipeline') == '1'
@@ -677,17 +700,23 @@ def upload_vpi():
                 elif preserve_pipeline:
                     # Drum was NOT in the newly uploaded VPI feed, but user explicitly enabled pipeline preservation
                     job_id = p.get('job_id')
-                    status_val = p.get('status')
-                    if status_val == 'DELETED':
-                        continue  # Never resurrect deleted containers
-                    is_pending_sampling = str(p.get('process_type', '')).strip().upper() == 'PENDING SAMPLING'
+                    status_val = str(p.get('status') or '').strip().upper()
+                    if status_val in ('DELETED', 'FINAL CODED'):
+                        # Final Coded drums that drop off the VPI have been processed/disposed in WIN;
+                        # they are no longer in the active sampling pipeline.
+                        continue
+                    norm_pt = _normalize_vpi_process_type(p.get('process_type'))
+                    if norm_pt not in ('PENDING SAMPLING', 'UNCODED', 'TESTED'):
+                        # If the drum already has a final disposition process type, it is not an un-sampled pipeline drum.
+                        continue
+                    is_pending_sampling = norm_pt in ('PENDING SAMPLING', 'UNCODED')
                     is_active_pipeline = bool(is_pending_sampling or (job_id and job_id in active_job_ids))
                     is_flagged_status = status_val in ('MISSING', 'RESAMPLE')
                     
-                    # Only preserve drums that are part of an active sampling pipeline load or flagged MISSING/RESAMPLE
+                    # Only preserve drums that are actually part of an active sampling pipeline load or flagged MISSING/RESAMPLE
                     if is_active_pipeline or is_flagged_status:
                         loc_val = p.get('location')
-                        final_status = status_val if status_val is not None else 'PLANT RECEIVED'
+                        final_status = status_val if status_val else 'PLANT RECEIVED'
                         conn.execute("""
                             INSERT INTO drum_inventory (
                                 track_no, inb_prof, manifest, process_type, weight, ph, age, 
@@ -706,13 +735,20 @@ def upload_vpi():
             cleared_count = len(existing_tracks_upper - imported_tracks_upper)
             preserved_count = 0
             if preserve_pipeline:
-                preserved_count = len([t for t in existing_tracks_upper if t not in imported_tracks_upper and (
-                    existing_map[t].get('status') != 'DELETED' and (
-                        str(existing_map[t].get('process_type', '')).strip().upper() == 'PENDING SAMPLING' or
-                        existing_map[t].get('status') in ('MISSING', 'RESAMPLE') or
-                        (existing_map[t].get('job_id') and existing_map[t].get('job_id') in active_job_ids)
+                def _is_preserved_pipe(t):
+                    dp = existing_map[t]
+                    s_val = str(dp.get('status') or '').strip().upper()
+                    if s_val in ('DELETED', 'FINAL CODED'):
+                        return False
+                    pt_val = _normalize_vpi_process_type(dp.get('process_type'))
+                    if pt_val not in ('PENDING SAMPLING', 'UNCODED', 'TESTED'):
+                        return False
+                    return (
+                        pt_val in ('PENDING SAMPLING', 'UNCODED') or
+                        s_val in ('MISSING', 'RESAMPLE') or
+                        (dp.get('job_id') and dp.get('job_id') in active_job_ids)
                     )
-                )])
+                preserved_count = len([t for t in existing_tracks_upper if t not in imported_tracks_upper and _is_preserved_pipe(t)])
                 cleared_count = max(0, cleared_count - preserved_count)
 
             # VPI Landfill Disposal Logging & Reconciliation
@@ -749,13 +785,15 @@ def upload_vpi():
                 # Check if preserved in pipeline
                 if preserve_pipeline:
                     job_id = p.get('job_id')
-                    status_val = p.get('status')
-                    if status_val != 'DELETED':
-                        is_pending_sampling = str(p.get('process_type', '')).strip().upper() == 'PENDING SAMPLING'
-                        is_active_pipeline = bool(is_pending_sampling or (job_id and job_id in active_job_ids))
-                        is_flagged_status = status_val in ('MISSING', 'RESAMPLE')
-                        if is_active_pipeline or is_flagged_status:
-                            continue  # Retained in facility drum inventory, not disposed
+                    status_val = str(p.get('status') or '').strip().upper()
+                    if status_val not in ('DELETED', 'FINAL CODED'):
+                        norm_pt = _normalize_vpi_process_type(p.get('process_type'))
+                        if norm_pt in ('PENDING SAMPLING', 'UNCODED', 'TESTED'):
+                            is_pending_sampling = norm_pt in ('PENDING SAMPLING', 'UNCODED')
+                            is_active_pipeline = bool(is_pending_sampling or (job_id and job_id in active_job_ids))
+                            is_flagged_status = status_val in ('MISSING', 'RESAMPLE')
+                            if is_active_pipeline or is_flagged_status:
+                                continue  # Retained in facility drum inventory, not disposed
 
                 # Only Final Coded onsite drums & put piles with weight > 0 qualify for Unit 35 landfill estimation
                 # (Excludes UNCODED / Plant Received, Stab 13 Offsite, Stab 15 Hold, Rejected, Deleted, Missing, Resample)
