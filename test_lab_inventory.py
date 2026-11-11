@@ -162,9 +162,8 @@ class TestLabInventoryHub(unittest.TestCase):
 
         hub_resp = self.client.get("/")
         self.assertEqual(hub_resp.status_code, 200)
-        hub_html = hub_resp.get_data(as_text=True)
-        self.assertIn("/lab/inventory", hub_html)
-        self.assertIn("Lab Inventory", hub_html)
+        # Lab inventory link is held off/hidden from production portal nav per user request
+        # Direct route access remains functional:
 
         page_resp = self.client.get("/lab/inventory")
         self.assertEqual(page_resp.status_code, 200)

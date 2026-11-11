@@ -706,8 +706,10 @@ def upload_vpi():
                         # they are no longer in the active sampling pipeline.
                         continue
                     norm_pt = _normalize_vpi_process_type(p.get('process_type'))
-                    if norm_pt not in ('PENDING SAMPLING', 'UNCODED', 'TESTED'):
-                        # If the drum already has a final disposition process type, it is not an un-sampled pipeline drum.
+                    is_flagged_status = status_val in ('MISSING', 'RESAMPLE')
+                    if norm_pt not in ('PENDING SAMPLING', 'UNCODED', 'TESTED') and not is_flagged_status:
+                        # If the drum already has a final disposition process type and is not flagged missing/resample,
+                        # it is not an active un-sampled pipeline drum.
                         continue
                     is_pending_sampling = norm_pt in ('PENDING SAMPLING', 'UNCODED')
                     is_active_pipeline = bool(is_pending_sampling or (job_id and job_id in active_job_ids))

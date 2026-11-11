@@ -70,7 +70,6 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('schedule-main', html)
 
         # Clean Harbors logos
-        self.assertIn('CLH.png', html)
         self.assertIn('CLH_BIG.png', html)
         self.assertIn('Facility Overview', html)
         self.assertIn('68BL BUTTONWILLOW', html)

@@ -61,7 +61,7 @@ class TestChemistDrumEntry(unittest.TestCase):
         self.assertIn('PASS (&gt;140&deg;F)', html)
         self.assertIn('FAIL (&lt;140&deg;F)', html)
         self.assertIn('pH Reading (Decimal Pad)', html)
-        self.assertIn('Pass: &lt;500 ppm', html)
+        self.assertIn('Compliance pass: &lt; 500 ppm', html)
         self.assertIn('passAllRemainingFingerprints', html)
         
         # Verify 3 tiered headers in Table Overview

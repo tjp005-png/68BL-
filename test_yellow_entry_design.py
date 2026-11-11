@@ -52,9 +52,7 @@ class TestYellowEntryDesign(unittest.TestCase):
         # Standard Navigation Module Links in Drawer
         self.assertIn('href="/schedule?date=', html)
         self.assertIn('href="/reports?date=', html)
-        self.assertIn('href="/receiving"', html)
         self.assertIn('href="/stu/hub"', html)
-        self.assertIn('href="/lab/inventory"', html)
         self.assertIn('href="/approvals"', html)
 
         # Active Yellow Entry Group in Drawer

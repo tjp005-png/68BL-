@@ -578,10 +578,10 @@ class TestProfileSync(unittest.TestCase):
         self.assertEqual(p['status'], 'S')
         self.assertEqual(p['is_user_modified'], 1)
 
-        # Verify WA log was synced from Approved to Approved (Pending LAS)
+        # Verify WA log preserves its user-selected status (decoupled from profile status per user request)
         w = conn.execute("SELECT * FROM waste_acceptance_log WHERE profile_number = 'P-CNIA-LAS-TEST' AND COALESCE(is_archived, 0) = 0").fetchone()
         self.assertIsNotNone(w)
-        self.assertEqual(w['status'], 'Approved (Pending LAS)', "WA log must be updated to Approved (Pending LAS) when profile status set to S")
+        self.assertEqual(w['status'], 'Approved', "WA log status must be preserved when profile status changes")
 
         wa_log_id = w['id']
         conn.close()
