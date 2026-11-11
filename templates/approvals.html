@@ -364,7 +364,7 @@
                                 &bull; Reviews Log
                             </div>
                             <div class="side-subtab-link cursor-pointer py-1" onclick="showApprovalsHome(); setApprovalsHomeView('registry'); closeNavDrawer();">
-                                Master Registry
+                                Master Profile
                             </div>
                             <div class="side-subtab-link cursor-pointer py-1" onclick="showNewProfileWorkspace(); closeNavDrawer();">
                                 ➕ Add New Profile
@@ -431,7 +431,7 @@
                                 &bull; Reviews Log
                             </div>
                             <div class="side-subtab-link cursor-pointer py-0.5" onclick="showApprovalsHome(); setApprovalsHomeView('registry');">
-                                Master Registry
+                                Master Profile
                             </div>
                             <div class="side-subtab-link cursor-pointer py-0.5" onclick="showNewProfileWorkspace();">
                                 ➕ Add New Profile
@@ -477,12 +477,12 @@
                         </div>
 
                         <!-- Segmented View Switcher -->
-                        <div class="btn-group shadow-xs ms-1" role="group">
-                            <button type="button" id="tabBtnReviewsLog" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-xs text-white" onclick="setApprovalsHomeView('log')">
+                        <div class="btn-group shadow-sm ms-1" role="group" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; background-color: #F1F5F9;">
+                            <button type="button" id="tabBtnReviewsLog" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white" onclick="setApprovalsHomeView('log')" style="font-size: 0.83rem;">
                                 📋 Reviews Log
                             </button>
-                            <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-bold px-3 py-1.5 shadow-xs" onclick="setApprovalsHomeView('registry')">
-                                🗂️ Master Registry (<span id="masterRegistryBadgeCount" class="mono-num">{{ '{:,}'.format(kpis.total|default(0)) if kpis else '...' }}</span>)
+                            <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm fw-bold px-3 py-1.5 text-dark" style="background-color: #FFFFFF; border-left: 1px solid #CBD5E1; font-size: 0.83rem;" onclick="setApprovalsHomeView('registry')">
+                                🗂️ Master Profile (<span id="masterRegistryBadgeCount" class="mono-num">{{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>)
                             </button>
                         </div>
                     </div>
@@ -498,19 +498,19 @@
 
                     <!-- Right: Action Buttons -->
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <button id="btnBackLog" class="btn btn-sm btn-outline-dark fw-bold shadow-xs px-2.5 py-1 d-none" onclick="showApprovalsHome()" style="font-size: 0.82rem;">
-                            ⬅️ Back to Log / Registry
+                        <button id="btnBackLog" class="btn btn-sm btn-dark fw-bold shadow-sm px-3 py-1.5 d-none" onclick="showApprovalsHome()" style="font-size: 0.82rem;">
+                            ⬅️ Back to Log / Master Profile
                         </button>
-                        <button class="btn btn-sm btn-crimson fw-bold px-3 py-1 shadow-xs" onclick="showNewProfileWorkspace()" style="font-size: 0.82rem;">
+                        <button class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-sm text-white" onclick="showNewProfileWorkspace()" style="font-size: 0.82rem;">
                             ➕ New Profile
                         </button>
-                        <button class="btn btn-sm btn-outline-secondary fw-bold px-2.5 py-1 shadow-xs" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub" style="font-size: 0.82rem;">
+                        <button class="btn btn-sm btn-light border border-secondary-subtle text-dark fw-bold px-3 py-1.5 shadow-xs" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub" style="font-size: 0.82rem;">
                             🌱 Seed Excel
                         </button>
-                        <button class="btn btn-sm btn-outline-success fw-bold px-2.5 py-1 shadow-xs" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format" style="font-size: 0.82rem;">
+                        <button class="btn btn-sm btn-success fw-bold px-3 py-1.5 shadow-sm text-white" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format" style="font-size: 0.82rem;">
                             📥 Export Excel
                         </button>
-                        <a href="/" class="btn btn-sm btn-outline-dark fw-bold px-2.5 py-1 shadow-xs" style="font-size: 0.82rem;">
+                        <a href="/" class="btn btn-sm btn-outline-dark fw-bold px-3 py-1.5 shadow-xs bg-white text-dark" style="font-size: 0.82rem;">
                             🏠 Hub
                         </a>
                     </div>
@@ -558,9 +558,9 @@
                                 </select>
 
                                 <div class="d-flex gap-1" id="addLogControls">
-                                    <button class="btn btn-sm btn-outline-light fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="seedMissingProfilesFromExcel()" title="Safely seed all missing profiles from MASTERPROFILE.xlsx into the Hub database without overwriting Hub changes">🌱 Seed Missing from Excel</button>
+                                    <button class="btn btn-sm btn-light text-dark fw-bold text-nowrap shadow-xs py-1 px-3" onclick="seedMissingProfilesFromExcel()" title="Safely seed all missing profiles from MASTERPROFILE.xlsx into the Hub database without overwriting Hub changes">🌱 Seed Missing from Excel</button>
                                     <input type="text" id="addLogInput" class="form-control form-control-sm border-0 fw-bold text-uppercase mono-num" placeholder="Profile Number..." style="width: 200px; font-size: 0.82rem;">
-                                    <button class="btn btn-sm btn-crimson fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="addReviewLog()">➕ Add to Log</button>
+                                    <button class="btn btn-sm btn-crimson fw-bold text-nowrap shadow-sm py-1 px-3 text-white" onclick="addReviewLog()">➕ Add to Log</button>
                                 </div>
                             </div>
                         </div>
@@ -611,16 +611,16 @@
                     <div class="card shadow-sm mb-4 border" style="border-color: #CBD5E1 !important; border-radius: 6px; overflow: hidden;">
                         <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap gap-2 text-white" style="background-color: #1B202A; border-bottom: 2px solid #334155;">
                             <span class="fw-bold d-flex align-items-center" style="font-family: var(--font-display); font-size: 0.92rem; letter-spacing: 0.02em;">
-                                <span class="fs-5 me-2">🗂️</span> Master Profile Database Registry
+                                <span class="fs-5 me-2">🗂️</span> Master Profile Database
                             </span>
                             <div class="d-flex gap-2 align-items-center flex-wrap">
-                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub" style="font-size: 0.82rem;">
+                                <button class="btn btn-sm btn-light text-dark fw-bold text-nowrap shadow-xs py-1 px-3" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub" style="font-size: 0.82rem;">
                                     🌱 Seed Missing from Excel
                                 </button>
-                                <button class="btn btn-sm btn-success fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format" style="font-size: 0.82rem;">
+                                <button class="btn btn-sm btn-success fw-bold text-nowrap shadow-sm py-1 px-3 text-white" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format" style="font-size: 0.82rem;">
                                     📥 Export MASTERPROFILE.xlsx
                                 </button>
-                                <button class="btn btn-sm btn-outline-light fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="loadMasterRegistry(true)" title="Reload master profile" style="font-size: 0.82rem;">
+                                <button class="btn btn-sm btn-light text-dark fw-bold text-nowrap shadow-xs py-1 px-3" onclick="loadMasterRegistry(true)" title="Reload master profile" style="font-size: 0.82rem;">
                                     🔄 Refresh
                                 </button>
                             </div>
@@ -707,9 +707,9 @@
                                         <option value="250">250</option>
                                         <option value="ALL">All</option>
                                     </select>
-                                    <button class="btn btn-sm btn-outline-secondary px-3 py-1 shadow-xs fw-semibold" id="registryPrevBtn" onclick="prevRegistryPage()" disabled>◀ Prev</button>
+                                    <button class="btn btn-sm btn-outline-dark bg-white px-3 py-1 shadow-xs fw-bold" id="registryPrevBtn" onclick="prevRegistryPage()" disabled>◀ Prev</button>
                                     <span class="small fw-bold px-2 mono-num" id="registryPageNumberText">Page 1 of 1</span>
-                                    <button class="btn btn-sm btn-outline-secondary px-3 py-1 shadow-xs fw-semibold" id="registryNextBtn" onclick="nextRegistryPage()" disabled>Next ▶</button>
+                                    <button class="btn btn-sm btn-outline-dark bg-white px-3 py-1 shadow-xs fw-bold" id="registryNextBtn" onclick="nextRegistryPage()" disabled>Next ▶</button>
                                 </div>
                             </div>
                         </div>
@@ -731,10 +731,10 @@
                                 <span class="me-2">📝</span> Master Profile Management
                             </h5>
                             <div class="d-flex gap-2">
-                                <button id="formSyncExcelBtn" class="btn btn-sm btn-light text-primary py-1 fw-bold border-secondary small d-none" onclick="syncActiveProfile()" title="Fetch fresh profile data from master records">🔄 Sync Excel</button>
-                                <button id="profileAuditExportBtn" class="btn btn-sm btn-light text-success py-1 fw-bold border-secondary small d-none" onclick="exportProfileAuditSummary()">📑 Export Profile Audit</button>
-                                <button id="deleteProfileBtn" class="btn btn-sm btn-light text-danger py-1 fw-bold border-secondary small d-none" onclick="deleteCurrentProfile()">🗑️ Delete</button>
-                                <button id="clearFormBtn" class="btn btn-sm btn-light py-1 fw-bold border-secondary small d-none" onclick="resetEntryForm()">New Profile</button>
+                                <button id="formSyncExcelBtn" class="btn btn-sm btn-light text-primary py-1 px-2.5 fw-bold border border-secondary-subtle shadow-xs small d-none" onclick="syncActiveProfile()" title="Fetch fresh profile data from master records">🔄 Sync Excel</button>
+                                <button id="profileAuditExportBtn" class="btn btn-sm btn-light text-success py-1 px-2.5 fw-bold border border-secondary-subtle shadow-xs small d-none" onclick="exportProfileAuditSummary()">📑 Export Profile Audit</button>
+                                <button id="deleteProfileBtn" class="btn btn-sm btn-light text-danger py-1 px-2.5 fw-bold border border-secondary-subtle shadow-xs small d-none" onclick="deleteCurrentProfile()">🗑️ Delete</button>
+                                <button id="clearFormBtn" class="btn btn-sm btn-light text-dark py-1 px-2.5 fw-bold border border-secondary-subtle shadow-xs small d-none" onclick="resetEntryForm()">New Profile</button>
                             </div>
                         </div>
                         
@@ -996,7 +996,7 @@
                                 </div>
 
                                 <button type="submit" id="formSubmitBtn" class="btn btn-crimson w-100 py-3 shadow-sm rounded-3 fs-5 d-flex align-items-center justify-content-center">
-                                    <span>💾 Save to Master Registry</span>
+                                    <span>💾 Save to Master Profile</span>
                                 </button>
                             </form>
                         </div>
@@ -1041,7 +1041,7 @@
                             <span class="fw-bold text-muted small">Lab Number: <span id="dashLab" class="text-dark font-heading">---</span></span>
                             <span class="fw-bold text-muted small ms-auto d-flex align-items-center gap-2">
                                 <span>Master Profile Date: <span id="dashSyncTime" class="text-dark">---</span></span>
-                                <button id="btnSyncProfile" class="btn btn-xs btn-outline-primary fw-bold py-0" style="font-size: 0.75rem;" onclick="syncActiveProfile()" title="Fetch fresh profile data from master records (overwrites unsaved form edits)">
+                                <button id="btnSyncProfile" class="btn btn-sm btn-primary fw-bold py-1 px-2.5 text-white shadow-xs" style="font-size: 0.78rem;" onclick="syncActiveProfile()" title="Fetch fresh profile data from master records (overwrites unsaved form edits)">
                                     🔄 Sync from Master Profile Excel
                                 </button>
                             </span>
@@ -1052,7 +1052,7 @@
                     <div class="card premium-card border-secondary">
                         <div class="card-header card-header-dark py-2 d-flex justify-content-between align-items-center">
                             <span>📋 Profile Specifications & Regulatory Data</span>
-                            <button id="btnExportWvi" class="btn btn-xs btn-outline-light fw-bold" onclick="downloadWvi()">
+                            <button id="btnExportWvi" class="btn btn-sm btn-light text-dark fw-bold py-1 px-2.5 shadow-xs" style="font-size: 0.78rem;" onclick="downloadWvi()">
                                 📥 Export WVI (Excel)
                             </button>
                         </div>
@@ -1716,8 +1716,8 @@
             const regPanel = document.getElementById('masterRegistryPanel');
 
             if (viewName === 'registry') {
-                if (logTab) { logTab.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-bold px-3 py-1.5 shadow-xs'; }
-                if (regTab) { regTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-xs text-white'; }
+                if (logTab) { logTab.className = 'btn btn-sm fw-bold px-3 py-1.5 text-dark bg-white border-end'; }
+                if (regTab) { regTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white'; }
                 if (logPanel) logPanel.classList.add('d-none');
                 if (regPanel) regPanel.classList.remove('d-none');
                 loadMasterRegistry();
@@ -1725,8 +1725,8 @@
                     history.pushState(null, '', '/approvals?view=registry');
                 }
             } else {
-                if (logTab) { logTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-xs text-white'; }
-                if (regTab) { regTab.className = 'btn btn-sm btn-outline-secondary bg-white text-dark fw-bold px-3 py-1.5 shadow-xs'; }
+                if (logTab) { logTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white'; }
+                if (regTab) { regTab.className = 'btn btn-sm fw-bold px-3 py-1.5 text-dark bg-white border-start'; }
                 if (logPanel) logPanel.classList.remove('d-none');
                 if (regPanel) regPanel.classList.add('d-none');
                 if (!skipPushState && window.location.pathname !== '/approvals/profiles') {
@@ -1878,9 +1878,9 @@
                     <td class="small text-muted">${p.expiration_date || 'No Date'}</td>
                     <td>${provBadge}</td>
                     <td class="text-center" onclick="event.stopPropagation()">
-                        <div class="btn-group btn-group-sm">
-                            <button class="btn btn-outline-primary btn-xs fw-bold px-2" title="Open Profile" onclick="searchAndSelect('${safeProf}')">📑 Open</button>
-                            <a href="/api/profile/${encodeURIComponent(p.profile_number)}/wvi" class="btn btn-outline-secondary btn-xs fw-bold px-2" title="Export WVI Excel">📥 WVI</a>
+                        <div class="btn-group shadow-xs">
+                            <button class="btn btn-sm btn-primary fw-bold px-2.5 py-1 text-white shadow-xs" title="Open Profile" onclick="searchAndSelect('${safeProf}')" style="font-size: 0.78rem;">📑 Open</button>
+                            <a href="/api/profile/${encodeURIComponent(p.profile_number)}/wvi" class="btn btn-sm btn-outline-dark fw-bold px-2.5 py-1 bg-white text-dark shadow-xs" title="Export WVI Excel" style="font-size: 0.78rem;">📥 WVI</a>
                         </div>
                     </td>
                 `;
@@ -2221,7 +2221,7 @@
             if (document.getElementById('profileAuditExportBtn')) {
                 document.getElementById('profileAuditExportBtn').classList.add('d-none');
             }
-            document.getElementById('formSubmitBtn').innerHTML = '<span>💾 Save to Master Registry</span>';
+            document.getElementById('formSubmitBtn').innerHTML = '<span>💾 Save to Master Profile</span>';
             
             dashboard.classList.add('d-none');
             noSelectionCard.classList.remove('d-none');
@@ -2651,8 +2651,8 @@
                 const hasNotes = safeNotes.trim() !== '';
                 const escapedNotesForTitle = safeNotes.replace(/"/g, '&quot;');
                 const notesBtn = hasNotes
-                    ? `<button class="btn btn-sm btn-warning border p-1 position-relative" title="${escapedNotesForTitle}" onclick="openReviewNotes(${log.id})">📝<span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle" style="font-size: 0px;"></span></button>`
-                    : `<button class="btn btn-sm btn-light border p-1" title="Add notes" onclick="openReviewNotes(${log.id})">✏️</button>`;
+                    ? `<button class="btn btn-sm btn-warning border border-warning shadow-xs px-2 py-1 position-relative" title="${escapedNotesForTitle}" onclick="openReviewNotes(${log.id})">📝<span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle" style="font-size: 0px;"></span></button>`
+                    : `<button class="btn btn-sm btn-light border border-secondary-subtle shadow-xs px-2 py-1" title="Add notes" onclick="openReviewNotes(${log.id})">✏️</button>`;
 
                 const rawProf = (log.profile_number || '').toString().trim();
                 const upProf = rawProf.toUpperCase();
@@ -2663,7 +2663,7 @@
 
                 const linkBtn = isPlaceholder
                     ? ''
-                    : `<a href="#" onclick="searchAndSelect('${safeProfForJS}'); return false;" class="text-decoration-none ms-1" style="font-size: 1rem;" title="Open Profile">📑</a>`;
+                    : `<button class="btn btn-sm btn-primary py-0 px-2 ms-1 shadow-xs fw-bold text-white text-nowrap" style="font-size: 0.75rem; height: 26px;" onclick="searchAndSelect('${safeProfForJS}'); return false;" title="Open Profile in Workspace">📑 Open</button>`;
 
                 const disabledAttr = currentArchivedMode === 1 ? 'disabled style="pointer-events: none;"' : '';
 
@@ -2693,8 +2693,8 @@
                 `;
 
                 const archiveBtn = currentArchivedMode === 0
-                    ? `<button class="btn btn-sm btn-light border p-1" title="Archive log" onclick="archiveReviewLog(${log.id}, 1)">📦</button>`
-                    : `<button class="btn btn-sm btn-light border p-1" title="Restore log" onclick="archiveReviewLog(${log.id}, 0)">📤</button>`;
+                    ? `<button class="btn btn-sm btn-light border border-secondary-subtle shadow-xs px-2 py-1" title="Archive log" onclick="archiveReviewLog(${log.id}, 1)">📦</button>`
+                    : `<button class="btn btn-sm btn-light border border-secondary-subtle shadow-xs px-2 py-1" title="Restore log" onclick="archiveReviewLog(${log.id}, 0)">📤</button>`;
 
                 tbody.innerHTML += `
                     <tr>
@@ -2729,10 +2729,12 @@
                                    ${disabledAttr}>
                         </td>
                         <td class="text-muted small">${lastUpdatedDisplay}</td>
-                        <td>
-                            ${notesBtn}
-                            ${archiveBtn}
-                            <button class="btn btn-sm btn-light border p-1 text-danger" title="Clear permanently" onclick="deleteReviewLog(${log.id})">🗑️</button>
+                        <td class="text-nowrap text-center">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                ${notesBtn}
+                                ${archiveBtn}
+                                <button class="btn btn-sm btn-light border border-secondary-subtle shadow-xs px-2 py-1 text-danger" title="Clear permanently" onclick="deleteReviewLog(${log.id})">🗑️</button>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -3548,8 +3550,8 @@
                         <td class="fw-bold text-danger">${reactStr}</td>
                         <td>${l.tested_by || 'Lab Chemist'}</td>
                         <td>
-                            <button class="btn btn-xs btn-outline-primary py-0 px-2 me-1" onclick="editSulfideSample(${l.id})" title="Edit Sample Entry">✏️ Edit</button>
-                            <button class="btn btn-xs btn-outline-danger py-0 px-2" onclick="deleteSulfideSample(${l.id})" title="Delete Sample Entry">🗑️ Delete</button>
+                            <button class="btn btn-sm btn-primary py-0.5 px-2 me-1 shadow-xs fw-bold text-white" style="font-size: 0.75rem;" onclick="editSulfideSample(${l.id})" title="Edit Sample Entry">✏️ Edit</button>
+                            <button class="btn btn-sm btn-outline-danger py-0.5 px-2 shadow-xs fw-bold bg-white" style="font-size: 0.75rem;" onclick="deleteSulfideSample(${l.id})" title="Delete Sample Entry">🗑️ Delete</button>
                         </td>
                     </tr>
                 `;
