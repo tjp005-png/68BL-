@@ -40,6 +40,8 @@ a = Analysis(
         'routes_chemist',
         'routes_receiving',
         'routes_lab_inventory',
+        'migrations',
+        'parsing_utils',
         'simple_websocket',
         'engineio.async_drivers.threading',
     ],
