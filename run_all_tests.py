@@ -1,11 +1,11 @@
 # run_all_tests.py
 """
-import warnings
-warnings.filterwarnings('ignore', category=UserWarning, module='openpyxl')
 Comprehensive Pre-Leave Quality Assurance & System Integrity Test Suite
 Validates all core features, routes, database migrations, calculation engines,
 excel exporters, backup schedulers, and email alert suites.
 """
+import warnings
+warnings.filterwarnings('ignore', category=UserWarning, module='openpyxl')
 
 import os
 import sys

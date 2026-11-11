@@ -37,6 +37,8 @@ uploads/
 # Generated logs and cache
 *.log
 *.xlsx
+*.xls
+*.pdf
 *.lnk
 *.exe
 _internal/

@@ -39,6 +39,25 @@ if getattr(sys, 'frozen', False):
 else:
     app = Flask(__name__)
 
+import logging
+from logging.handlers import RotatingFileHandler
+
+def _init_logging(app_instance):
+    try:
+        import shared_state
+        log_dir = os.path.join(getattr(shared_state, 'APP_DIR', os.getcwd()), 'logs')
+        os.makedirs(log_dir, exist_ok=True)
+        log_file = os.path.join(log_dir, 'app.log')
+        file_handler = RotatingFileHandler(log_file, maxBytes=1024 * 1024, backupCount=5, encoding='utf-8')
+        file_handler.setFormatter(logging.Formatter('[%(asctime)s] %(levelname)s in %(module)s: %(message)s'))
+        file_handler.setLevel(logging.INFO)
+        app_instance.logger.addHandler(file_handler)
+        app_instance.logger.setLevel(logging.INFO)
+    except Exception as e:
+        print(f"Failed to configure file logging: {e}")
+
+_init_logging(app)
+
 def _get_or_create_secret_key():
     env_key = os.environ.get('FLASK_SECRET_KEY')
     if env_key:
