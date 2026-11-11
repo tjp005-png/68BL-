@@ -3476,7 +3476,7 @@
 
         // 8. Auto-Sync Master Profiles (Background Sync every 2 minutes)
         setInterval(() => {
-            if (isDragging) return; 
+            if (document.hidden || isDragging) return; 
             let formData = new FormData();
             formData.append('schedule_date', '{{ selected_date }}');
             fetch('/api/auto_sync_profiles', { method: 'POST', body: formData })

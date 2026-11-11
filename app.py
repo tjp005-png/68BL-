@@ -99,11 +99,31 @@ def inject_server_mode():
         'active_git_branch': get_active_git_branch() if is_test else None,
     }
 
+@app.url_defaults
+def hashed_url_for_static_file(endpoint, values):
+    if 'static' in endpoint:
+        filename = values.get('filename')
+        if filename:
+            try:
+                static_dir = app.static_folder or os.path.join(os.path.dirname(__file__), 'static')
+                file_path = os.path.join(static_dir, filename)
+                if os.path.exists(file_path):
+                    values['v'] = int(os.path.getmtime(file_path))
+            except Exception:
+                pass
+
 @app.after_request
 def add_header(response):
-    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
-    response.headers['Pragma'] = 'no-cache'
-    response.headers['Expires'] = '-1'
+    if request.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'public, max-age=86400'
+        if 'Pragma' in response.headers:
+            del response.headers['Pragma']
+        if 'Expires' in response.headers:
+            del response.headers['Expires']
+    else:
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '-1'
 
     if is_running_test_server() and response.status_code == 200 and 'text/html' in response.headers.get('Content-Type', ''):
         try:

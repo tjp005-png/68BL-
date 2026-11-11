@@ -15,29 +15,39 @@ _excel_cache_lock = threading.Lock()
 import shared_state
 from shared_state import MASTER_EXCEL_PATH
 
+from functools import lru_cache
+
+@lru_cache(maxsize=32)
+def _is_network_drive(path):
+    if not path:
+        return False
+    if str(path).startswith(r'\\'):
+        return True
+    if os.name == 'nt':
+        try:
+            import ctypes
+            drive = os.path.splitdrive(os.path.abspath(path))[0]
+            if drive:
+                return (ctypes.windll.kernel32.GetDriveTypeW(drive + "\\") == 4)
+        except Exception:
+            pass
+    return False
+
+_configured_wal_dbs = set()
+
 def get_db_connection(db_path=None):
     target_db = db_path or shared_state.DB_PATH
     conn = sqlite3.connect(target_db, timeout=30)
     conn.row_factory = sqlite3.Row 
     conn.execute('PRAGMA busy_timeout = 30000;')
     
-    # Check if database is on a network drive to avoid WAL mode locks/hangs
-    is_network = False
-    if target_db.startswith(r'\\'):
-        is_network = True
-    elif os.name == 'nt':
-        try:
-            import ctypes
-            drive = os.path.splitdrive(os.path.abspath(target_db))[0]
-            if drive:
-                is_network = (ctypes.windll.kernel32.GetDriveTypeW(drive + "\\") == 4)
-        except:
-            pass
-            
-    if is_network:
-        conn.execute('PRAGMA journal_mode=DELETE;')
-    else:
-        conn.execute('PRAGMA journal_mode=WAL;')
+    # Configure journal mode once per target DB to avoid repetitive Win32 disk round-trips
+    if target_db not in _configured_wal_dbs:
+        if _is_network_drive(target_db):
+            conn.execute('PRAGMA journal_mode=DELETE;')
+        else:
+            conn.execute('PRAGMA journal_mode=WAL;')
+        _configured_wal_dbs.add(target_db)
         
     return conn
 

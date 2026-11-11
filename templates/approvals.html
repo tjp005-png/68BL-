@@ -2637,7 +2637,7 @@
                 return;
             }
 
-            tbody.innerHTML = '';
+            const rowsHtml = [];
             sortedList.forEach(log => {
                 let statusColor = 'text-dark';
                 if(log.status === 'Approved' || log.status === 'Approved (Active)') statusColor = 'text-success';
@@ -2696,7 +2696,7 @@
                     ? `<button class="btn btn-sm btn-light border border-secondary-subtle shadow-xs px-2 py-1" title="Archive log" onclick="archiveReviewLog(${log.id}, 1)">📦</button>`
                     : `<button class="btn btn-sm btn-light border border-secondary-subtle shadow-xs px-2 py-1" title="Restore log" onclick="archiveReviewLog(${log.id}, 0)">📤</button>`;
 
-                tbody.innerHTML += `
+                rowsHtml.push(`
                     <tr>
                         <td class="text-muted small">${dateAddedDisplay}</td>
                         <td>${profileCell}</td>
@@ -2737,7 +2737,9 @@
                             </div>
                         </td>
                     </tr>
-                `;
+                `);
+            });
+            tbody.innerHTML = rowsHtml.join('');
             });
 
             const now = new Date();
@@ -2896,6 +2898,7 @@
             const val = parseInt(select.value);
             if (val > 0) {
                 logRefreshIntervalId = setInterval(() => {
+                    if (document.hidden) return;
                     const approvalsHome = document.getElementById('approvalsHome');
                     if (approvalsHome && !approvalsHome.classList.contains('d-none')) {
                         loadReviewLog();
@@ -2903,6 +2906,12 @@
                 }, val);
             }
         }
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && currentApprovalsHomeView === 'log') {
+                loadReviewLog();
+            }
+        });
 
         // Initialize log on page load
         document.addEventListener('DOMContentLoaded', () => {
