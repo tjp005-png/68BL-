@@ -1,10 +1,11 @@
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, jsonify, flash
 from datetime import date, datetime
 from contextlib import closing
 import re
 import random
 from database import get_db_connection
 from shared_state import socketio
+from parsing_utils import parse_number, safe_float, ValidationError
 
 
 receiving_bp = Blueprint('receiving_bp', __name__)
@@ -241,8 +242,11 @@ def submit_truck():
     manifest_number = request.form.get('manifest_number')
     load_number = request.form.get('load_number')
     
-    try: gross_weight = float(request.form.get('gross_weight', 0))
-    except: gross_weight = 0.0
+    try:
+        gross_weight = parse_number(request.form.get('gross_weight'), 'Gross Weight', default=0.0, min_val=0.0) or 0.0
+    except ValidationError as ve:
+        flash(f"Invalid input: {ve}", "danger")
+        return redirect(url_for('receiving_bp.receiving_log'))
     
     received_date = request.form.get('date_received')
     if not received_date:
@@ -322,9 +326,12 @@ def submit_truck():
         )
 
         if is_retroactive:
-            exit_weight_raw = request.form.get('exit_weight', '0').replace(',', '')
-            try: exit_weight = float(exit_weight_raw) if exit_weight_raw.strip() != '' else 0.0
-            except: exit_weight = 0.0
+            try:
+                exit_weight = parse_number(request.form.get('exit_weight'), 'Exit / Tare Weight', default=0.0, min_val=0.0) or 0.0
+                manifest_weight = parse_number(request.form.get('manifest_weight'), 'Manifest Weight', default=0.0, min_val=0.0) or 0.0
+            except ValidationError as ve:
+                flash(f"Invalid input: {ve}", "danger")
+                return redirect(url_for('receiving_bp.receiving_log'))
             
             if exit_weight >= gross_weight and exit_weight > 0:
                 return "Critical Error: Tare weight cannot be greater than or equal to Gross weight.", 400
@@ -334,10 +341,6 @@ def submit_truck():
             cell_location = request.form.get('cell_location', '')
             grid_location = request.form.get('grid_location', '')
             manifest_units = request.form.get('manifest_units', 'Pounds')
-            
-            manifest_wt_raw = request.form.get('manifest_weight', '0').replace(',', '')
-            try: manifest_weight = float(manifest_wt_raw) if manifest_wt_raw.strip() != '' else 0.0
-            except: manifest_weight = 0.0
             
             extra_fees_list = request.form.getlist('extra_fees')
             extra_fees = ", ".join(extra_fees_list) if extra_fees_list else "None"
@@ -394,11 +397,11 @@ def checkout_truck():
     time_out = datetime.now().strftime('%H:%M')
     
     try:
-        exit_wt_raw = request.form.get('exit_weight', '0').replace(',', '')
-        exit_weight = float(exit_wt_raw) if exit_wt_raw.strip() != '' else 0.0
-        man_wt_raw = request.form.get('manifest_weight', '0').replace(',', '')
-        manifest_weight = float(man_wt_raw) if man_wt_raw.strip() != '' else 0.0
-    except: exit_weight, manifest_weight = 0.0, 0.0
+        exit_weight = parse_number(request.form.get('exit_weight'), 'Exit / Tare Weight', default=0.0, min_val=0.0) or 0.0
+        manifest_weight = parse_number(request.form.get('manifest_weight'), 'Manifest Weight', default=0.0, min_val=0.0) or 0.0
+    except ValidationError as ve:
+        flash(f"Invalid input: {ve}", "danger")
+        return redirect(url_for('receiving_bp.receiving_log'))
 
     cell_location = request.form.get('cell_location', '')
     grid_location = request.form.get('grid_location', '')

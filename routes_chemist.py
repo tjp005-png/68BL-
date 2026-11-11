@@ -109,49 +109,13 @@ def chemist_dashboard():
 
                     ph_str = str(truck['p_ph_range']).strip().upper()
 
-                    if "7 (NEUTRAL)" in ph_str or ph_str == "7" or "7 NEUTRAL" in ph_str:
-
-                        truck['ph_min'] = 4.0
-
-                        truck['ph_max'] = 10.0
-
-                    else:
-
-                        m = re.findall(r'(\d+\.?\d*)', ph_str)
-
-                        if len(m) >= 2:
-
-                            try:
-
-                                truck['ph_min'] = float(m[0])
-
-                                truck['ph_max'] = float(m[1])
-
-                            except:
-
-                                pass
-
-                        elif len(m) == 1:
-
-                            try:
-
-                                truck['ph_min'] = float(m[0])
-
-                                truck['ph_max'] = float(m[0])
-
-                            except:
-
-                                pass
+                    min_ph, max_ph = parse_ph_range(ph_str)
+                    if min_ph is not None:
+                        truck['ph_min'] = min_ph
+                        truck['ph_max'] = max_ph
 
                 if truck.get('p_voc_percentage') is not None:
-
-                    try:
-
-                        truck['voc_ppm'] = float(truck['p_voc_percentage'])
-
-                    except:
-
-                        pass
+                    truck['voc_ppm'] = get_voc_ppm(truck['p_voc_percentage'])
 
                 if truck.get('p_sulfide'):
 
@@ -203,51 +167,13 @@ def chemist_dashboard():
 
                     ph_str = str(truck['p_ph_range']).strip().upper()
 
-                    if "7 (NEUTRAL)" in ph_str or ph_str == "7" or "7 NEUTRAL" in ph_str:
-
-                        truck['ph_min'] = 4.0
-
-                        truck['ph_max'] = 10.0
-
-                    else:
-
-                        m = re.findall(r'(\d+\.?\d*)', ph_str)
-
-                        if len(m) >= 2:
-
-                            try:
-
-                                truck['ph_min'] = float(m[0])
-
-                                truck['ph_max'] = float(m[1])
-
-                            except:
-
-                                pass
-
-                        elif len(m) == 1:
-
-                            try:
-
-                                truck['ph_min'] = float(m[0])
-
-                                truck['ph_max'] = float(m[0])
-
-                            except:
-
-                                pass
+                    min_ph, max_ph = parse_ph_range(ph_str)
+                    if min_ph is not None:
+                        truck['ph_min'] = min_ph
+                        truck['ph_max'] = max_ph
 
                 if truck.get('voc_ppm') is None and truck.get('p_voc_percentage') is not None:
-
-                    try:
-
-                        val = float(truck['p_voc_percentage'])
-
-                        truck['voc_ppm'] = val
-
-                    except:
-
-                        pass
+                    truck['voc_ppm'] = get_voc_ppm(truck['p_voc_percentage'])
 
                 if not truck.get('sulfides') and truck.get('p_sulfide'):
 
