@@ -39,7 +39,27 @@ if getattr(sys, 'frozen', False):
 else:
     app = Flask(__name__)
 
-app.secret_key = 'clh-secret-session-key-2026'
+def _get_or_create_secret_key():
+    env_key = os.environ.get('FLASK_SECRET_KEY')
+    if env_key:
+        return env_key
+    try:
+        import shared_state
+        key_path = os.path.join(getattr(shared_state, 'APP_DIR', os.getcwd()), '.secret_key')
+        if os.path.exists(key_path):
+            with open(key_path, 'rb') as f:
+                k = f.read().strip()
+                if k:
+                    return k
+        import secrets
+        new_k = secrets.token_hex(32).encode('utf-8')
+        with open(key_path, 'wb') as f:
+            f.write(new_k)
+        return new_k
+    except Exception:
+        return 'clh-secret-session-key-2026'
+
+app.secret_key = _get_or_create_secret_key()
 app.config['TEMPLATES_AUTO_RELOAD'] = True
 socketio.init_app(app)
 

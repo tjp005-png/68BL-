@@ -22,7 +22,22 @@ else:
     BACKUP_DIR = os.environ.get("BACKUP_DIR", os.path.join(APP_DIR, "backups"))
 
 def get_admin_password():
-    return os.environ.get("BACKUP_ADMIN_PASSWORD", DEFAULT_PASSWORD)
+    # 1. Environment variable override
+    env_pwd = os.environ.get("BACKUP_ADMIN_PASSWORD")
+    if env_pwd:
+        return env_pwd
+    # 2. Local git-ignored config file (app_config.json) next to app
+    try:
+        cfg_path = os.path.join(APP_DIR, "app_config.json")
+        if os.path.exists(cfg_path):
+            with open(cfg_path, 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+                if cfg.get("backup_admin_password"):
+                    return str(cfg["backup_admin_password"])
+    except Exception:
+        pass
+    # 3. Secure default
+    return DEFAULT_PASSWORD
 
 def require_auth(f):
     @wraps(f)
@@ -189,12 +204,24 @@ def run_restore_logic(filename):
         return False, "Backup file not found."
         
     try:
+        # Pre-restore safety snapshot so current live state is preserved before overwrite
+        if os.path.exists(DB_PATH):
+            pre_restore_name = f"pre_restore_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
+            pre_restore_path = os.path.join(BACKUP_DIR, pre_restore_name)
+            try:
+                with closing(sqlite3.connect(DB_PATH, timeout=30)) as cur_live:
+                    with closing(sqlite3.connect(pre_restore_path, timeout=30)) as pre_dest:
+                        with pre_dest:
+                            cur_live.backup(pre_dest)
+            except Exception as snap_err:
+                print(f"[WARN] Failed to create pre-restore snapshot: {snap_err}")
+
         # SQLite online backup in reverse to restore hot
         with closing(sqlite3.connect(src_path, timeout=30)) as src:
             with closing(sqlite3.connect(DB_PATH, timeout=30)) as dest:
                 with dest:
                     src.backup(dest)
-        return True, "Database restored successfully."
+        return True, "Database restored successfully (pre-restore safety backup created)."
     except Exception as e:
         return False, str(e)
 

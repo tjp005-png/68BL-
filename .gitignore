@@ -43,3 +43,9 @@ _internal/
 patch.diff
 voc_cache.json
 voc_profile_cache.json
+logs/
+
+# Local security & configs
+app_config.json
+.secret_key*
+*.key
