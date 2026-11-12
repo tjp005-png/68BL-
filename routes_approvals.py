@@ -944,8 +944,8 @@ def api_master_profile_registry():
     page = max(1, request.args.get('page', 1, type=int))
     page_size_arg = request.args.get('page_size', '100').strip().upper()
     page_size = 100 if page_size_arg not in ['50', '100', '250', 'ALL'] else (100000 if page_size_arg == 'ALL' else int(page_size_arg))
-    sort_key = request.args.get('sort', 'profile_number').strip().lower()
-    sort_dir = request.args.get('dir', 'asc').strip().lower()
+    sort_key = request.args.get('sort', 'latest_added').strip().lower()
+    sort_dir = request.args.get('dir', 'desc').strip().lower()
 
     valid_sorts = {
         'profile_number': 'p.profile_number',
@@ -953,9 +953,14 @@ def api_master_profile_registry():
         'win_code': 'p.win_code',
         'status': 'p.status',
         'expiration_date': 'p.expiration_date',
-        'last_modified_date': 'p.last_modified_date'
+        'last_modified_date': 'p.last_modified_date',
+        'latest_added': 'p.rowid',
+        'rowid': 'p.rowid',
+        'epa_id': 'p.epa_id',
+        'lab_number': 'p.lab_number',
+        'shipping_container_type': 'p.shipping_container_type'
     }
-    order_col = valid_sorts.get(sort_key, 'p.profile_number')
+    order_col = valid_sorts.get(sort_key, 'p.rowid')
     order_direction = 'DESC' if sort_dir == 'desc' else 'ASC'
 
     where_clauses = ["p.status != 'NOT FOUND'"]

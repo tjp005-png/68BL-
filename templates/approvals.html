@@ -476,7 +476,7 @@
                             <button type="button" id="tabBtnReviewsLog" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white" onclick="setApprovalsHomeView('log')" style="font-size: 0.82rem;">
                                 📋 Reviews Log
                             </button>
-                            <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm fw-bold px-3 py-1.5 text-dark" style="background-color: #FFFFFF; border-left: 1px solid #CBD5E1; font-size: 0.82rem;" onclick="setApprovalsHomeView('registry')">
+                            <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm fw-bold px-3 py-1.5 text-dark" style="border-left: 1px solid #CBD5E1; font-size: 0.82rem;" onclick="setApprovalsHomeView('registry')">
                                 🗂️ Master Profile (<span id="masterRegistryBadgeCount" class="mono-num">{{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>)
                             </button>
                         </div>
@@ -625,13 +625,7 @@
                                 <span class="fs-5 me-2">🗂️</span> Master Profile Database
                             </span>
                             <div class="d-flex gap-2 align-items-center flex-wrap">
-                                <button class="btn btn-sm btn-light text-dark fw-bold text-nowrap shadow-xs py-1 px-3" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub" style="font-size: 0.82rem;">
-                                    🌱 Seed Missing from Excel
-                                </button>
-                                <button class="btn btn-sm btn-success fw-bold text-nowrap shadow-sm py-1 px-3 text-white" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format" style="font-size: 0.82rem;">
-                                    📥 Export MASTERPROFILE.xlsx
-                                </button>
-                                <button class="btn btn-sm btn-light text-dark fw-bold text-nowrap shadow-xs py-1 px-3" onclick="loadMasterRegistry(true)" title="Reload master profile" style="font-size: 0.82rem;">
+                                <button class="btn btn-sm btn-outline-light text-white fw-bold text-nowrap shadow-xs py-1 px-3" onclick="loadMasterRegistry(true)" title="Reload master profile" style="font-size: 0.82rem;">
                                     🔄 Refresh
                                 </button>
                             </div>
@@ -1673,8 +1667,8 @@
         window.filteredRegistryProfiles = [];
         let registryCurrentPage = 1;
         let registryPageSize = 100;
-        let registrySortKey = 'profile_number';
-        let registrySortDir = 'asc';
+        let registrySortKey = 'latest_added';
+        let registrySortDir = 'desc';
 
         
         // Update all Row 2 Telemetry strip badges and registry count
@@ -1729,8 +1723,16 @@
             const logControls = document.getElementById('controlsContainerLog');
 
             if (viewName === 'registry') {
-                if (logTab) { logTab.className = 'btn btn-sm fw-bold px-3 py-1.5 text-dark bg-white border-end'; }
-                if (regTab) { regTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white'; }
+                if (logTab) {
+                    logTab.className = 'btn btn-sm fw-bold px-3 py-1.5 border-end';
+                    logTab.style.backgroundColor = '#FFFFFF';
+                    logTab.style.color = '#334155';
+                }
+                if (regTab) {
+                    regTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white';
+                    regTab.style.backgroundColor = '#970000';
+                    regTab.style.color = '#FFFFFF';
+                }
                 if (logPanel) logPanel.classList.add('d-none');
                 if (regPanel) regPanel.classList.remove('d-none');
                 if (kpiMaster) kpiMaster.classList.remove('d-none');
@@ -1740,8 +1742,16 @@
                     history.pushState(null, '', '/approvals?view=registry');
                 }
             } else {
-                if (logTab) { logTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white'; }
-                if (regTab) { regTab.className = 'btn btn-sm fw-bold px-3 py-1.5 text-dark bg-white border-start'; }
+                if (logTab) {
+                    logTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white';
+                    logTab.style.backgroundColor = '#970000';
+                    logTab.style.color = '#FFFFFF';
+                }
+                if (regTab) {
+                    regTab.className = 'btn btn-sm fw-bold px-3 py-1.5 border-start';
+                    regTab.style.backgroundColor = '#FFFFFF';
+                    regTab.style.color = '#334155';
+                }
                 if (logPanel) logPanel.classList.remove('d-none');
                 if (regPanel) regPanel.classList.add('d-none');
                 if (kpiMaster) kpiMaster.classList.add('d-none');
