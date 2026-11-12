@@ -458,75 +458,86 @@
             <!-- MASTER HEADER & COMMAND STRIP -->
             <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none no-pdf" style="border: 1px solid #CBD5E1; border-radius: 6px;">
                 <!-- Row 1: Command Bar (Menu, Title, View Switcher, Global Search, Action Triggers) -->
-                <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div id="topCommandBar" class="px-3 py-2 d-flex align-items-center justify-content-between gap-3">
                     <!-- Left: Menu + Brand Title + Segmented View Switcher -->
-                    <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#approvalsNavOffcanvas" aria-controls="approvalsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1.5" data-bs-toggle="offcanvas" data-bs-target="#approvalsNavOffcanvas" aria-controls="approvalsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
                             <span class="fs-6 lh-1">☰</span>
                             <span class="d-none d-sm-inline">Menu</span>
                         </button>
                         
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge py-1.5 px-2 fw-bold text-white shadow-xs" style="background-color: #970000; font-family: var(--font-mono); font-size: 0.76rem; letter-spacing: 0.5px;">68BL</span>
-                            <div>
-                                <h1 class="h6 mb-0 fw-bold text-dark d-flex align-items-center gap-2" style="font-family: var(--font-display); letter-spacing: 0.02em;">
-                                    <span>WASTE ACCEPTANCE &amp; MASTER PROFILES</span>
-                                </h1>
-                                <div class="text-muted" style="font-size: 0.72rem;">Compliance documentation, reviews log &amp; profile management</div>
-                            </div>
+                        <div class="d-flex align-items-center gap-2 border-end pe-3 me-1">
+                            <span class="badge py-1 px-1.5 fw-bold text-white shadow-xs" style="background-color: #970000; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.5px;">68BL</span>
+                            <span class="fw-bold text-dark d-none d-md-inline" style="font-size: 0.94rem; letter-spacing: -0.01em;">Waste Acceptance</span>
                         </div>
 
                         <!-- Segmented View Switcher -->
-                        <div class="btn-group shadow-sm ms-1" role="group" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; background-color: #F1F5F9;">
-                            <button type="button" id="tabBtnReviewsLog" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white" onclick="setApprovalsHomeView('log')" style="font-size: 0.83rem;">
+                        <div id="tabGroupApprovals" class="btn-group shadow-xs" role="group" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; background-color: #F1F5F9;">
+                            <button type="button" id="tabBtnReviewsLog" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white" onclick="setApprovalsHomeView('log')" style="font-size: 0.82rem;">
                                 📋 Reviews Log
                             </button>
-                            <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm fw-bold px-3 py-1.5 text-dark" style="background-color: #FFFFFF; border-left: 1px solid #CBD5E1; font-size: 0.83rem;" onclick="setApprovalsHomeView('registry')">
+                            <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm fw-bold px-3 py-1.5 text-dark" style="background-color: #FFFFFF; border-left: 1px solid #CBD5E1; font-size: 0.82rem;" onclick="setApprovalsHomeView('registry')">
                                 🗂️ Master Profile (<span id="masterRegistryBadgeCount" class="mono-num">{{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>)
                             </button>
                         </div>
                     </div>
 
                     <!-- Center: Prominent Global Ajax Search Bar -->
-                    <div class="position-relative flex-grow-1" style="min-width: 260px; max-width: 460px;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="#64748B" stroke-width="2.5" class="position-absolute" style="left: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; z-index: 5;">
+                    <div class="position-relative flex-grow-1 mx-2" style="min-width: 200px; max-width: 440px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#64748B" stroke-width="2.5" class="position-absolute" style="left: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; z-index: 5;">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                         </svg>
-                        <input type="text" id="ajaxSearchInput" class="form-control form-control-sm border fw-semibold" placeholder="Search Master Profiles (Profile #, Generator, EPA, WIN)..." autocomplete="off" style="padding-left: 36px !important; font-size: 0.83rem; height: 34px; border-color: #CBD5E1 !important; border-radius: 6px; background-color: #FFFFFF; box-shadow: inset 0 1px 2px rgba(0,0,0,0.03);">
+                        <input type="text" id="ajaxSearchInput" class="form-control form-control-sm border fw-semibold" placeholder="Search Master Profiles (Profile #, Generator, EPA, WIN)..." autocomplete="off" style="padding-left: 34px !important; font-size: 0.82rem; height: 32px; border-color: #CBD5E1 !important; border-radius: 6px; background-color: #FFFFFF; box-shadow: inset 0 1px 2px rgba(0,0,0,0.03);">
                         <div id="searchResults" class="search-dropdown d-none shadow-lg"></div>
                     </div>
 
-                    <!-- Right: Action Buttons -->
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <button id="btnBackLog" class="btn btn-sm btn-dark fw-bold shadow-sm px-3 py-1.5 d-none" onclick="showApprovalsHome()" style="font-size: 0.82rem;">
-                            ⬅️ Back to Log / Master Profile
+                    <!-- Right: Primary Action Triggers -->
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <button id="btnBackLog" class="btn btn-sm btn-dark fw-bold shadow-sm px-3 py-1.5 d-none text-nowrap" onclick="showApprovalsHome()" style="font-size: 0.82rem;">
+                            <span class="me-1">←</span> Back to Approvals
                         </button>
-                        <button class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-sm text-white" onclick="showNewProfileWorkspace()" style="font-size: 0.82rem;">
+                        <button id="btnNewProfileTop" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 shadow-sm text-white text-nowrap" onclick="showNewProfileWorkspace()" style="font-size: 0.82rem;">
                             ➕ New Profile
                         </button>
-                        <button class="btn btn-sm btn-light border border-secondary-subtle text-dark fw-bold px-3 py-1.5 shadow-xs" onclick="seedMissingProfilesFromExcel()" title="Safely scan MASTERPROFILE.xlsx and import missing profiles into Hub" style="font-size: 0.82rem;">
-                            🌱 Seed Excel
-                        </button>
-                        <button class="btn btn-sm btn-success fw-bold px-3 py-1.5 shadow-sm text-white" onclick="exportMasterProfileExcel()" title="Download full master profile in MASTERPROFILE.xlsx format" style="font-size: 0.82rem;">
-                            📥 Export Excel
-                        </button>
-                        <a href="/" class="btn btn-sm btn-outline-dark fw-bold px-3 py-1.5 shadow-xs bg-white text-dark" style="font-size: 0.82rem;">
-                            🏠 Hub
-                        </a>
+                        <div class="dropdown" id="dropdownApprovalsTools">
+                            <button class="btn btn-sm btn-light border border-secondary-subtle text-dark fw-bold px-2.5 py-1.5 shadow-xs dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Data tools & exports" style="font-size: 0.82rem;">
+                                ⚙️ Tools
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.82rem;">
+                                <li>
+                                    <a class="dropdown-item py-1.5 d-flex align-items-center gap-2" href="#" onclick="exportMasterProfileExcel(); return false;">
+                                        <span>📥</span> Export MASTERPROFILE.xlsx
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item py-1.5 d-flex align-items-center gap-2" href="#" onclick="seedMissingProfilesFromExcel(); return false;">
+                                        <span>🌱</span> Seed Missing from Excel
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Row 2: Telemetry KPI Strip -->
-                <div class="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.82rem; background-color: #F8FAFC;">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge bg-dark text-white px-3 py-1.5 mono-num fw-bold shadow-xs" style="font-size: 0.82rem;" id="kpiTotalProfiles">Total: {{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1">&bull;</span> Active: <span id="kpiActiveProfilesVal">{{ '{:,}'.format(kpis.active) if kpis and kpis.active is defined else '0' }}</span></span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1">&bull;</span> Pending LAS: <span id="kpiPendingProfilesVal">{{ '{:,}'.format(kpis.pending_las) if kpis and kpis.pending_las is defined else '0' }}</span></span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1">&bull;</span> Expired: <span id="kpiExpiredProfilesVal">{{ '{:,}'.format(kpis.expired) if kpis and kpis.expired is defined else '0' }}</span></span>
-                        <span class="badge bg-white text-dark border px-3 py-1.5 mono-num shadow-xs" style="font-size: 0.82rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1">&bull;</span> ✨ Hub Managed: <span id="kpiHubManagedProfilesVal">{{ '{:,}'.format(kpis.hub_managed) if kpis and kpis.hub_managed is defined else '0' }}</span></span>
+                <!-- Row 2: Contextual Sub-Bar (Telemetry / Log Sync Strip) -->
+                <div id="topTelemetryStrip" class="px-3 py-1.5 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.8rem; background-color: #F8FAFC;">
+                    <!-- Mode A: Master Profile KPIs -->
+                    <div id="kpiContainerMaster" class="d-flex flex-wrap align-items-center gap-1.5 d-none">
+                        <span class="badge bg-dark text-white px-2.5 py-1 mono-num fw-bold shadow-xs" style="font-size: 0.76rem;" id="kpiTotalProfiles">Total: {{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>
+                        <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Active: <span id="kpiActiveProfilesVal">{{ '{:,}'.format(kpis.active) if kpis and kpis.active is defined else '0' }}</span></span>
+                        <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Pending LAS: <span id="kpiPendingProfilesVal">{{ '{:,}'.format(kpis.pending_las) if kpis and kpis.pending_las is defined else '0' }}</span></span>
+                        <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Expired: <span id="kpiExpiredProfilesVal">{{ '{:,}'.format(kpis.expired) if kpis and kpis.expired is defined else '0' }}</span></span>
+                        <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> ✨ Hub: <span id="kpiHubManagedProfilesVal">{{ '{:,}'.format(kpis.hub_managed) if kpis and kpis.hub_managed is defined else '0' }}</span></span>
                     </div>
-                    <div>
-                        <span class="text-muted fw-semibold mono-num" style="font-size: 0.78rem;" id="logLastUpdated"></span>
+
+                    <!-- Mode B: Review Log Context Sub-Strip -->
+                    <div id="controlsContainerLog" class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis fw-bold px-2 py-0.5" style="font-size: 0.74rem; letter-spacing: 0.3px;">QUEUE ACTIVE</span>
+                        <span class="text-muted d-none d-md-inline" style="font-size: 0.76rem;">Inbound profile reviews &amp; compliance authorizations</span>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2 ms-auto">
+                        <span class="text-muted fw-semibold mono-num" style="font-size: 0.76rem;" id="logLastUpdated"></span>
                     </div>
                 </div>
             </div>
@@ -1714,12 +1725,16 @@
             const regTab = document.getElementById('tabBtnMasterRegistry');
             const logPanel = document.getElementById('reviewsLogPanel');
             const regPanel = document.getElementById('masterRegistryPanel');
+            const kpiMaster = document.getElementById('kpiContainerMaster');
+            const logControls = document.getElementById('controlsContainerLog');
 
             if (viewName === 'registry') {
                 if (logTab) { logTab.className = 'btn btn-sm fw-bold px-3 py-1.5 text-dark bg-white border-end'; }
                 if (regTab) { regTab.className = 'btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white'; }
                 if (logPanel) logPanel.classList.add('d-none');
                 if (regPanel) regPanel.classList.remove('d-none');
+                if (kpiMaster) kpiMaster.classList.remove('d-none');
+                if (logControls) logControls.classList.add('d-none');
                 loadMasterRegistry();
                 if (!skipPushState && window.location.pathname !== '/approvals/profiles') {
                     history.pushState(null, '', '/approvals?view=registry');
@@ -1729,6 +1744,8 @@
                 if (regTab) { regTab.className = 'btn btn-sm fw-bold px-3 py-1.5 text-dark bg-white border-start'; }
                 if (logPanel) logPanel.classList.remove('d-none');
                 if (regPanel) regPanel.classList.add('d-none');
+                if (kpiMaster) kpiMaster.classList.add('d-none');
+                if (logControls) logControls.classList.remove('d-none');
                 if (!skipPushState && window.location.pathname !== '/approvals/profiles') {
                     history.pushState(null, '', '/approvals');
                 }
@@ -1946,6 +1963,16 @@
             document.getElementById('approvalsHome').classList.remove('d-none');
             document.getElementById('mainWorkspace').classList.add('d-none');
             document.getElementById('btnBackLog').classList.add('d-none');
+
+            const tabGroup = document.getElementById('tabGroupApprovals');
+            if (tabGroup) tabGroup.classList.remove('d-none');
+            const btnNewTop = document.getElementById('btnNewProfileTop');
+            if (btnNewTop) btnNewTop.classList.remove('d-none');
+            const toolsDrop = document.getElementById('dropdownApprovalsTools');
+            if (toolsDrop) toolsDrop.classList.remove('d-none');
+            const topTelemetry = document.getElementById('topTelemetryStrip');
+            if (topTelemetry) topTelemetry.classList.remove('d-none');
+
             if (currentApprovalsHomeView === 'registry') {
                 setApprovalsHomeView('registry', skipPushState);
             } else {
@@ -1958,6 +1985,16 @@
             document.getElementById('approvalsHome').classList.add('d-none');
             document.getElementById('mainWorkspace').classList.remove('d-none');
             document.getElementById('btnBackLog').classList.remove('d-none');
+
+            const tabGroup = document.getElementById('tabGroupApprovals');
+            if (tabGroup) tabGroup.classList.add('d-none');
+            const btnNewTop = document.getElementById('btnNewProfileTop');
+            if (btnNewTop) btnNewTop.classList.add('d-none');
+            const toolsDrop = document.getElementById('dropdownApprovalsTools');
+            if (toolsDrop) toolsDrop.classList.add('d-none');
+            const topTelemetry = document.getElementById('topTelemetryStrip');
+            if (topTelemetry) topTelemetry.classList.add('d-none');
+
             if (!skipPushState) {
                 const url = currentProfile ? `/approvals/profiles?selected_profile=${currentProfile}` : '/approvals/profiles';
                 if (window.location.pathname + window.location.search !== url) {
