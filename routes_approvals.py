@@ -950,6 +950,7 @@ def api_master_profile_registry():
     valid_sorts = {
         'profile_number': 'p.profile_number',
         'generator': 'p.generator',
+        'waste_description': 'p.waste_description',
         'win_code': 'p.win_code',
         'status': 'p.status',
         'expiration_date': 'p.expiration_date',
