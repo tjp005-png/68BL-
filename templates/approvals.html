@@ -135,6 +135,24 @@
             user-select: none;
         }
 
+        .schedule-table thead th.sticky-action-col {
+            position: sticky;
+            right: 0;
+            background-color: #1B202A !important;
+            z-index: 15;
+            box-shadow: -2px 0 5px rgba(0,0,0,0.12);
+        }
+        .schedule-table tbody td.sticky-action-col {
+            position: sticky;
+            right: 0;
+            background-color: #FFFFFF !important;
+            z-index: 5;
+            box-shadow: -2px 0 5px rgba(0,0,0,0.06);
+        }
+        .table-hover tbody tr:hover > td.sticky-action-col {
+            background-color: #F1F5F9 !important;
+        }
+
         .table-hover tbody tr:hover > td {
             background-color: #F1F5F9 !important;
         }
@@ -677,19 +695,19 @@
                             </div>
 
                             <div class="table-responsive yellow-log-scroll-container">
-                                <table class="table table-hover align-middle mb-0 text-nowrap schedule-table">
+                                <table class="table table-hover align-middle mb-0 text-nowrap schedule-table" id="masterRegistryTable">
                                     <thead>
                                         <tr>
-                                            <th class="sortable" onclick="toggleRegistrySort('profile_number')" style="min-width: 105px;">Profile # <span id="regSortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('generator')" style="min-width: 200px;">Generator &amp; EPA <span id="regSortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('waste_description')" style="min-width: 200px;">Waste Description <span id="regSortIndicator-waste_description" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('win_code')" style="width: 75px;">WIN <span id="regSortIndicator-win_code" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('shipping_container_type')" style="width: 110px;">Container <span id="regSortIndicator-shipping_container_type" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th style="min-width: 170px;">Specs (pH / VOC)</th>
-                                            <th class="sortable" onclick="toggleRegistrySort('status')" style="width: 95px;">Status <span id="regSortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('expiration_date')" style="width: 95px;">Exp. Date <span id="regSortIndicator-expiration_date" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th style="width: 85px;">Source</th>
-                                            <th class="text-center" style="width: 135px; min-width: 135px;">Actions</th>
+                                            <th class="sortable" onclick="toggleRegistrySort('profile_number')" style="width: 105px; min-width: 105px;">Profile # <span id="regSortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('generator')" style="width: 200px; min-width: 180px;">Generator &amp; EPA <span id="regSortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('waste_description')" style="width: 200px; min-width: 180px;">Waste Description <span id="regSortIndicator-waste_description" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('win_code')" style="width: 70px; min-width: 70px;">WIN <span id="regSortIndicator-win_code" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('shipping_container_type')" style="width: 110px; min-width: 100px;">Container <span id="regSortIndicator-shipping_container_type" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th style="width: 190px; min-width: 170px;">Specs (pH / VOC)</th>
+                                            <th class="sortable" onclick="toggleRegistrySort('status')" style="width: 95px; min-width: 90px;">Status <span id="regSortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th class="sortable" onclick="toggleRegistrySort('expiration_date')" style="width: 95px; min-width: 90px;">Exp. Date <span id="regSortIndicator-expiration_date" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                            <th style="width: 80px; min-width: 75px;">Source</th>
+                                            <th class="text-center sticky-action-col" style="width: 135px; min-width: 135px;">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="masterRegistryTableBody" class="small fw-semibold">
@@ -1878,6 +1896,10 @@
                 const specsDisplay = `${p.physical_appearance || '---'} | pH: ${p.ph_range || '---'} | VOC: ${vocDisplay}`;
 
                 const safeProf = (p.profile_number || '').replace(/'/g, "\\'");
+                const escapedSpecs = specsDisplay.replace(/"/g, '&quot;');
+                const escapedGen = (p.generator || '').replace(/"/g, '&quot;');
+                const escapedWaste = (p.waste_description || '').replace(/"/g, '&quot;');
+
                 const tr = document.createElement('tr');
                 tr.style.cursor = 'pointer';
                 tr.onclick = (e) => {
@@ -1887,23 +1909,25 @@
                 };
 
                 tr.innerHTML = `
-                    <td style="min-width: 105px;">
-                        <span class="fw-bold text-primary">${p.profile_number}</span>
+                    <td style="width: 105px; min-width: 105px;">
+                        <span class="fw-bold text-primary font-heading">${p.profile_number}</span>
                     </td>
-                    <td style="min-width: 200px;">
-                        <div class="fw-bold text-dark text-truncate" style="max-width: 240px;" title="${p.generator || ''}">${p.generator || '---'}</div>
-                        <small class="text-muted">${p.epa_id ? 'EPA: ' + p.epa_id : ''}</small>
+                    <td style="width: 200px; min-width: 180px;">
+                        <div class="fw-bold text-dark text-truncate" style="max-width: 200px;" title="${escapedGen}">${p.generator || '---'}</div>
+                        <small class="text-muted text-truncate d-block" style="max-width: 200px;">${p.epa_id ? 'EPA: ' + p.epa_id : ''}</small>
                     </td>
-                    <td style="min-width: 200px;">
-                        <div class="text-truncate text-muted" style="max-width: 260px;" title="${p.waste_description || ''}">${p.waste_description || '---'}</div>
+                    <td style="width: 200px; min-width: 180px;">
+                        <div class="text-truncate text-muted" style="max-width: 200px;" title="${escapedWaste}">${p.waste_description || '---'}</div>
                     </td>
-                    <td style="width: 75px;"><span class="badge bg-light text-dark border fw-bold font-heading">${p.win_code || '---'}</span></td>
-                    <td style="width: 110px;">${containerBadge}</td>
-                    <td class="small text-muted font-heading" style="min-width: 170px;">${specsDisplay}</td>
-                    <td style="width: 95px;"><span class="badge ${statusBadge}">${statusText}</span></td>
-                    <td class="small text-muted" style="width: 95px;">${p.expiration_date || 'No Date'}</td>
-                    <td style="width: 85px;">${provBadge}</td>
-                    <td class="text-center text-nowrap" style="width: 135px; min-width: 135px;" onclick="event.stopPropagation()">
+                    <td style="width: 70px; min-width: 70px;"><span class="badge bg-light text-dark border fw-bold font-heading">${p.win_code || '---'}</span></td>
+                    <td style="width: 110px; min-width: 100px;">${containerBadge}</td>
+                    <td class="small text-muted font-heading" style="width: 190px; min-width: 170px;">
+                        <div class="text-truncate" style="max-width: 190px;" title="${escapedSpecs}">${specsDisplay}</div>
+                    </td>
+                    <td style="width: 95px; min-width: 90px;"><span class="badge ${statusBadge}">${statusText}</span></td>
+                    <td class="small text-muted mono-num" style="width: 95px; min-width: 90px;">${p.expiration_date || 'No Date'}</td>
+                    <td style="width: 80px; min-width: 75px;">${provBadge}</td>
+                    <td class="text-center text-nowrap sticky-action-col" style="width: 135px; min-width: 135px;" onclick="event.stopPropagation()">
                         <div class="btn-group shadow-xs">
                             <button class="btn btn-sm btn-primary fw-bold px-2 py-1 text-white shadow-xs" title="Open Profile" onclick="searchAndSelect('${safeProf}')" style="font-size: 0.78rem;">📑 Open</button>
                             <a href="/api/profile/${encodeURIComponent(p.profile_number)}/wvi" class="btn btn-sm btn-outline-dark fw-bold px-2 py-1 bg-white text-dark shadow-xs" title="Export WVI Excel" style="font-size: 0.78rem;">📥 WVI</a>
