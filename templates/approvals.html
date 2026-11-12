@@ -160,7 +160,7 @@
         .yellow-log-scroll-container {
             overflow-x: auto;
             overflow-y: auto;
-            max-height: calc(100vh - 280px);
+            max-height: calc(100vh - 210px);
         }
         .yellow-log-scroll-container::-webkit-scrollbar {
             height: 8px;
@@ -475,9 +475,9 @@
 
             <!-- MASTER HEADER & COMMAND STRIP -->
             <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none no-pdf" style="border: 1px solid #CBD5E1; border-radius: 6px;">
-                <!-- Row 1: Command Bar (Menu, Title, View Switcher, Global Search, Action Triggers) -->
-                <div id="topCommandBar" class="px-3 py-2 d-flex align-items-center justify-content-between gap-3">
-                    <!-- Left: Menu + Brand Title + Segmented View Switcher -->
+                <!-- Row 1: Command Bar (Menu, Title, Centered View Tabs, Quick Search, Action Triggers) -->
+                <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3 bg-white">
+                    <!-- Left: Menu + Brand Title (Matches schedule.html & stu_hub.html) -->
                     <div class="d-flex align-items-center gap-2 flex-shrink-0">
                         <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1.5" data-bs-toggle="offcanvas" data-bs-target="#approvalsNavOffcanvas" aria-controls="approvalsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
                             <span class="fs-6 lh-1">☰</span>
@@ -488,29 +488,29 @@
                             <span class="badge py-1 px-1.5 fw-bold text-white shadow-xs" style="background-color: #970000; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.5px;">68BL</span>
                             <span class="fw-bold text-dark d-none d-md-inline" style="font-size: 0.94rem; letter-spacing: -0.01em;">Waste Acceptance</span>
                         </div>
-
-                        <!-- Segmented View Switcher -->
-                        <div id="tabGroupApprovals" class="btn-group shadow-xs" role="group" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; background-color: #F1F5F9;">
-                            <button type="button" id="tabBtnReviewsLog" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white" onclick="setApprovalsHomeView('log')" style="font-size: 0.82rem;">
-                                📋 Reviews Log
-                            </button>
-                            <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm fw-bold px-3 py-1.5 text-dark" style="border-left: 1px solid #CBD5E1; font-size: 0.82rem;" onclick="setApprovalsHomeView('registry')">
-                                🗂️ Master Profile (<span id="masterRegistryBadgeCount" class="mono-num">{{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>)
-                            </button>
-                        </div>
                     </div>
 
-                    <!-- Center: Prominent Global Ajax Search Bar -->
-                    <div class="position-relative flex-grow-1 mx-2" style="min-width: 200px; max-width: 440px;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#64748B" stroke-width="2.5" class="position-absolute" style="left: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; z-index: 5;">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                        </svg>
-                        <input type="text" id="ajaxSearchInput" class="form-control form-control-sm border fw-semibold" placeholder="Search Master Profiles (Profile #, Generator, EPA, WIN)..." autocomplete="off" style="padding-left: 34px !important; font-size: 0.82rem; height: 32px; border-color: #CBD5E1 !important; border-radius: 6px; background-color: #FFFFFF; box-shadow: inset 0 1px 2px rgba(0,0,0,0.03);">
-                        <div id="searchResults" class="search-dropdown d-none shadow-lg"></div>
+                    <!-- Center: Segmented View Switcher (Matches stu_hub.html & schedule.html) -->
+                    <div id="tabGroupApprovals" class="btn-group shadow-xs" role="group" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; background-color: #F1F5F9;">
+                        <button type="button" id="tabBtnReviewsLog" class="btn btn-sm btn-crimson fw-bold px-3 py-1.5 text-white" onclick="setApprovalsHomeView('log')" style="font-size: 0.82rem;">
+                            📋 Reviews Log
+                        </button>
+                        <button type="button" id="tabBtnMasterRegistry" class="btn btn-sm fw-bold px-3 py-1.5 text-dark" style="border-left: 1px solid #CBD5E1; font-size: 0.82rem;" onclick="setApprovalsHomeView('registry')">
+                            🗂️ Master Profile (<span id="masterRegistryBadgeCount" class="mono-num">{{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>)
+                        </button>
                     </div>
 
-                    <!-- Right: Primary Action Triggers -->
+                    <!-- Right: Quick Ajax Search (hidden during Master Profile) + Primary Action Triggers -->
                     <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <!-- Quick Ajax Search Bar (Hidden when on Master Profile tab to avoid duplicate search box) -->
+                        <div id="ajaxSearchWrapper" class="position-relative" style="width: 230px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="#64748B" stroke-width="2.5" class="position-absolute" style="left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; z-index: 5;">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            <input type="text" id="ajaxSearchInput" class="form-control form-control-sm border fw-semibold" placeholder="Quick profile lookup..." autocomplete="off" style="padding-left: 30px !important; font-size: 0.82rem; height: 31px; border-color: #CBD5E1 !important; border-radius: 6px; background-color: #FFFFFF; box-shadow: inset 0 1px 2px rgba(0,0,0,0.03);">
+                            <div id="searchResults" class="search-dropdown d-none shadow-lg"></div>
+                        </div>
+
                         <button id="btnBackLog" class="btn btn-sm btn-dark fw-bold shadow-sm px-3 py-1.5 d-none text-nowrap" onclick="showApprovalsHome()" style="font-size: 0.82rem;">
                             <span class="me-1">←</span> Back to Approvals
                         </button>
@@ -537,25 +537,107 @@
                     </div>
                 </div>
 
-                <!-- Row 2: Contextual Sub-Bar (Telemetry / Log Sync Strip) -->
+                <!-- Row 2: Contextual Sub-Bar (Telemetry / Inline Filters Strip) -->
                 <div id="topTelemetryStrip" class="px-3 py-1.5 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.8rem; background-color: #F8FAFC;">
-                    <!-- Mode A: Master Profile KPIs -->
-                    <div id="kpiContainerMaster" class="d-flex flex-wrap align-items-center gap-1.5 d-none">
-                        <span class="badge bg-dark text-white px-2.5 py-1 mono-num fw-bold shadow-xs" style="font-size: 0.76rem;" id="kpiTotalProfiles">Total: {{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>
-                        <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Active: <span id="kpiActiveProfilesVal">{{ '{:,}'.format(kpis.active) if kpis and kpis.active is defined else '0' }}</span></span>
-                        <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Pending LAS: <span id="kpiPendingProfilesVal">{{ '{:,}'.format(kpis.pending_las) if kpis and kpis.pending_las is defined else '0' }}</span></span>
-                        <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Expired: <span id="kpiExpiredProfilesVal">{{ '{:,}'.format(kpis.expired) if kpis and kpis.expired is defined else '0' }}</span></span>
-                        <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> ✨ Hub: <span id="kpiHubManagedProfilesVal">{{ '{:,}'.format(kpis.hub_managed) if kpis and kpis.hub_managed is defined else '0' }}</span></span>
+                    <!-- Mode A: Master Profile KPIs & Single-Line Filters Ribbon -->
+                    <div id="kpiContainerMaster" class="w-100 d-flex flex-wrap align-items-center justify-content-between gap-2 d-none">
+                        <!-- Left: Compact KPI Pills (Keep kpiTotalProfiles d-none for DOM/test compatibility) -->
+                        <span id="kpiTotalProfiles" class="d-none">Total: {{ '{:,}'.format(kpis.total) if kpis and kpis.total is defined else '0' }}</span>
+                        <div class="d-flex flex-wrap align-items-center gap-1.5">
+                            <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiActiveProfiles"><span class="badge bg-success me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Active: <span id="kpiActiveProfilesVal">{{ '{:,}'.format(kpis.active) if kpis and kpis.active is defined else '0' }}</span></span>
+                            <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiPendingProfiles"><span class="badge bg-warning text-dark me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Pending LAS: <span id="kpiPendingProfilesVal">{{ '{:,}'.format(kpis.pending_las) if kpis and kpis.pending_las is defined else '0' }}</span></span>
+                            <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiExpiredProfiles"><span class="badge bg-danger me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> Expired: <span id="kpiExpiredProfilesVal">{{ '{:,}'.format(kpis.expired) if kpis and kpis.expired is defined else '0' }}</span></span>
+                            <span class="badge bg-white text-dark border px-2.5 py-1 mono-num shadow-xs" style="font-size: 0.76rem;" id="kpiHubManagedProfiles"><span class="badge bg-info text-dark me-1 p-1 rounded-circle" style="font-size: 0px;">&bull;</span> ✨ Hub: <span id="kpiHubManagedProfilesVal">{{ '{:,}'.format(kpis.hub_managed) if kpis and kpis.hub_managed is defined else '0' }}</span></span>
+                        </div>
+
+                        <!-- Right: All Master Profile Filters on ONE Sleek Line (no wrapping!) -->
+                        <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                            <input type="text" id="registryFilterSearch" class="form-control form-control-sm border" placeholder="🔍 Filter profile, generator, EPA, WIN..." style="width: 220px; font-size: 0.82rem;" oninput="applyRegistryFilters()">
+                            
+                            <select id="registryFilterStatus" class="form-select form-select-sm fw-bold border" style="width: 125px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
+                                <option value="ALL">All Statuses</option>
+                                <option value="ACTIVE">ACTIVE</option>
+                                <option value="S">PENDING LAS (S)</option>
+                                <option value="EXPIRED">EXPIRED</option>
+                                <option value="NOT APPROVED">NOT APPROVED</option>
+                            </select>
+
+                            <select id="registryFilterWin" class="form-select form-select-sm fw-bold border" style="width: 110px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
+                                <option value="ALL">All WINs</option>
+                                <option value="CBP">CBP</option>
+                                <option value="CNON">CNON</option>
+                                <option value="CBPS">CBPS</option>
+                                <option value="CNO">CNO</option>
+                                <option value="CNOS">CNOS</option>
+                                <option value="CCS">CCS</option>
+                                <option value="CCSM">CCSM</option>
+                                <option value="CBPR">CBPR</option>
+                                <option value="CNIA">CNIA</option>
+                            </select>
+
+                            <select id="registryFilterContainer" class="form-select form-select-sm fw-bold border" style="width: 125px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
+                                <option value="ALL">All Containers</option>
+                                <option value="Containerized">🛢️ Drum</option>
+                                <option value="Bulk Solid">📦 Bulk Solid</option>
+                                <option value="Bulk Liquid">💧 Bulk Liquid</option>
+                            </select>
+
+                            <select id="registryFilterSource" class="form-select form-select-sm fw-bold border" style="width: 115px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
+                                <option value="ALL">All Sources</option>
+                                <option value="HUB">✨ Hub</option>
+                                <option value="EXCEL">📑 Excel</option>
+                            </select>
+
+                            <button class="btn btn-sm btn-outline-secondary bg-white text-dark fw-bold text-nowrap shadow-xs py-1 px-2.5" onclick="loadMasterRegistry(true)" title="Reload master profile" style="font-size: 0.82rem;">
+                                🔄
+                            </button>
+                        </div>
                     </div>
 
-                    <!-- Mode B: Review Log Context Sub-Strip -->
-                    <div id="controlsContainerLog" class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge bg-secondary-subtle text-secondary-emphasis fw-bold px-2 py-0.5" style="font-size: 0.74rem; letter-spacing: 0.3px;">QUEUE ACTIVE</span>
-                        <span class="text-muted d-none d-md-inline" style="font-size: 0.76rem;">Inbound profile reviews &amp; compliance authorizations</span>
-                    </div>
+                    <!-- Mode B: Review Log Context Sub-Strip (Active/Archived + Add to Log + Filters) -->
+                    <div id="controlsContainerLog" class="w-100 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <!-- Left: Active/Archived toggle + Add to Log -->
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="btn-group btn-group-sm" role="group">
+                                <input type="radio" class="btn-check" name="logViewMode" id="logModeActive" autocomplete="off" checked onclick="setLogArchivedMode(0)">
+                                <label class="btn btn-dark fw-bold px-2.5 py-1 mb-0 shadow-xs" for="logModeActive" style="font-size: 0.8rem;">Active</label>
 
-                    <div class="d-flex align-items-center gap-2 ms-auto">
-                        <span class="text-muted fw-semibold mono-num" style="font-size: 0.76rem;" id="logLastUpdated"></span>
+                                <input type="radio" class="btn-check" name="logViewMode" id="logModeArchived" autocomplete="off" onclick="setLogArchivedMode(1)">
+                                <label class="btn btn-outline-secondary bg-white text-dark fw-bold px-2.5 py-1 mb-0 shadow-xs" for="logModeArchived" style="font-size: 0.8rem;">Archived</label>
+                            </div>
+
+                            <div class="d-flex gap-1 align-items-center" id="addLogControls">
+                                <input type="text" id="addLogInput" class="form-control form-control-sm border fw-bold text-uppercase mono-num" placeholder="Profile #..." style="width: 140px; font-size: 0.82rem;">
+                                <button class="btn btn-sm btn-crimson fw-bold text-nowrap shadow-sm py-1 px-2.5 text-white" onclick="addReviewLog()" style="font-size: 0.8rem;">➕ Add to Log</button>
+                            </div>
+                        </div>
+
+                        <!-- Right: Filters + Refresh -->
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <input type="text" id="logFilterSearch" class="form-control form-control-sm border" placeholder="🔍 Filter profile, generator, reviewer..." style="width: 220px; font-size: 0.82rem;" oninput="applyLogFilters()">
+                            
+                            <select id="logFilterStatus" class="form-select form-select-sm fw-bold border" style="width: 165px; font-size: 0.82rem;" onchange="applyLogFilters()">
+                                <option value="ALL">All Statuses</option>
+                                <option value="Needs Review">Needs Review</option>
+                                <option value="Under Review">Under Review</option>
+                                <option value="Pending Lab">Pending Lab</option>
+                                <option value="Need Info">Need Info</option>
+                                <option value="Approved (Pending LAS)">Approved (Pending LAS)</option>
+                                <option value="Approved">Approved (Active)</option>
+                                <option value="Approved (All)">Approved (All)</option>
+                                <option value="Rejected">Rejected</option>
+                            </select>
+
+                            <select id="logRefreshSelect" class="form-select form-select-sm border fw-bold px-2" style="width: 115px; font-size: 0.82rem;" onchange="setupLogRefresh()">
+                                <option value="0">Refresh: Off</option>
+                                <option value="15">Refresh: 15s</option>
+                                <option value="30">Refresh: 30s</option>
+                                <option value="60">Refresh: 60s</option>
+                                <option value="300">Refresh: 5m</option>
+                            </select>
+
+                            <span class="text-muted fw-semibold mono-num" style="font-size: 0.76rem;" id="logLastUpdated"></span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -564,73 +646,23 @@
                 <!-- Panel 1: Reviews Log -->
                 <div id="reviewsLogPanel">
                     <div class="card shadow-sm mb-4 border" style="border-color: #CBD5E1 !important; border-radius: 6px; overflow: hidden;">
-                        <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap gap-2 text-white" style="background-color: #1B202A; border-bottom: 2px solid #334155;">
-                            <span class="fw-bold d-flex align-items-center" style="font-family: var(--font-display); font-size: 0.92rem; letter-spacing: 0.02em;">
-                                <span class="me-2 fs-5">📋</span> Reviews Log
-                            </span>
-                            <div class="d-flex gap-2 align-items-center flex-wrap">
-                                <!-- Active/Archived toggle -->
-                                <div class="btn-group btn-group-sm me-1" role="group">
-                                    <input type="radio" class="btn-check" name="logViewMode" id="logModeActive" autocomplete="off" checked onclick="setLogArchivedMode(0)">
-                                    <label class="btn btn-outline-light fw-bold px-3 py-1 mb-0 shadow-xs" for="logModeActive">Active</label>
-
-                                    <input type="radio" class="btn-check" name="logViewMode" id="logModeArchived" autocomplete="off" onclick="setLogArchivedMode(1)">
-                                    <label class="btn btn-outline-light fw-bold px-3 py-1 mb-0 shadow-xs" for="logModeArchived">Archived</label>
-                                </div>
-
-                                <select id="logRefreshSelect" class="form-select form-select-sm border-0 fw-bold px-2" style="width: 140px; font-size: 0.82rem; background-color: #0F172A; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.2) !important;" onchange="setupLogRefresh()">
-                                    <option value="0">Refresh: Off</option>
-                                    <option value="15">Refresh: 15s</option>
-                                    <option value="30">Refresh: 30s</option>
-                                    <option value="60">Refresh: 60s</option>
-                                    <option value="300">Refresh: 5m</option>
-                                </select>
-
-                                <div class="d-flex gap-1" id="addLogControls">
-                                    <button class="btn btn-sm btn-light text-dark fw-bold text-nowrap shadow-xs py-1 px-3" onclick="seedMissingProfilesFromExcel()" title="Safely seed all missing profiles from MASTERPROFILE.xlsx into the Hub database without overwriting Hub changes">🌱 Seed Missing from Excel</button>
-                                    <input type="text" id="addLogInput" class="form-control form-control-sm border-0 fw-bold text-uppercase mono-num" placeholder="Profile Number..." style="width: 200px; font-size: 0.82rem;">
-                                    <button class="btn btn-sm btn-crimson fw-bold text-nowrap shadow-sm py-1 px-3 text-white" onclick="addReviewLog()">➕ Add to Log</button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="card-body p-0">
-                            <!-- Filters Panel -->
-                            <div class="d-flex align-items-center justify-content-between p-2 border-bottom" style="background-color: #F8FAFC; border-color: #E2E8F0 !important;">
-                                <div class="d-flex gap-2 align-items-center w-100 flex-wrap">
-                                    <span class="text-muted small fw-bold text-nowrap"><span class="me-1">🔍</span>Filter:</span>
-                                    <input type="text" id="logFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, reviewer..." style="max-width: 260px; font-size: 0.82rem;" oninput="applyLogFilters()">
-                                    
-                                    <select id="logFilterStatus" class="form-select form-select-sm fw-bold border" style="max-width: 200px; font-size: 0.82rem;" onchange="applyLogFilters()">
-                                        <option value="ALL">All Statuses</option>
-                                        <option value="Needs Review">Needs Review</option>
-                                        <option value="Under Review">Under Review</option>
-                                        <option value="Pending Lab">Pending Lab</option>
-                                        <option value="Need Info">Need Info</option>
-                                        <option value="Approved (Pending LAS)">Approved (Pending LAS)</option>
-                                        <option value="Approved">Approved (Active)</option>
-                                        <option value="Approved (All)">Approved (All)</option>
-                                        <option value="Rejected">Rejected</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="table-responsive yellow-log-scroll-container">
-                                <table class="table table-hover align-middle mb-0 text-nowrap schedule-table">
-                                    <thead>
-                                        <tr>
-                                            <th class="sortable" onclick="toggleLogSort('date_added')">Date Added <span id="sortIndicator-date_added" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleLogSort('profile_number')">Profile <span id="sortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleLogSort('generator')">Generator / Requestor <span id="sortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleLogSort('status')">Status <span id="sortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleLogSort('assigned_to')">Reviewer <span id="sortIndicator-assigned_to" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleLogSort('last_updated')">Last Accessed <span id="sortIndicator-last_updated" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="text-center">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="reviewLogBody" class="small fw-semibold">
-                                        <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                        <div class="table-responsive yellow-log-scroll-container">
+                            <table class="table table-hover align-middle mb-0 text-nowrap schedule-table">
+                                <thead>
+                                    <tr>
+                                        <th class="sortable" onclick="toggleLogSort('date_added')">Date Added <span id="sortIndicator-date_added" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleLogSort('profile_number')">Profile <span id="sortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleLogSort('generator')">Generator / Requestor <span id="sortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleLogSort('status')">Status <span id="sortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleLogSort('assigned_to')">Reviewer <span id="sortIndicator-assigned_to" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleLogSort('last_updated')">Last Accessed <span id="sortIndicator-last_updated" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="text-center">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reviewLogBody" class="small fw-semibold">
+                                    <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
@@ -638,101 +670,47 @@
                 <!-- Panel 2: Master Profile Database Registry -->
                 <div id="masterRegistryPanel" class="d-none">
                     <div class="card shadow-sm mb-4 border" style="border-color: #CBD5E1 !important; border-radius: 6px; overflow: hidden;">
-                        <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap gap-2 text-white" style="background-color: #1B202A; border-bottom: 2px solid #334155;">
-                            <span class="fw-bold d-flex align-items-center" style="font-family: var(--font-display); font-size: 0.92rem; letter-spacing: 0.02em;">
-                                <span class="fs-5 me-2">🗂️</span> Master Profile Database
-                            </span>
-                            <div class="d-flex gap-2 align-items-center flex-wrap">
-                                <button class="btn btn-sm btn-outline-light text-white fw-bold text-nowrap shadow-xs py-1 px-3" onclick="loadMasterRegistry(true)" title="Reload master profile" style="font-size: 0.82rem;">
-                                    🔄 Refresh
-                                </button>
-                            </div>
+                        <div class="table-responsive yellow-log-scroll-container">
+                            <table class="table table-hover align-middle mb-0 text-nowrap schedule-table" id="masterRegistryTable">
+                                <thead>
+                                    <tr>
+                                        <th class="sortable" onclick="toggleRegistrySort('profile_number')" style="width: 105px; min-width: 105px;">Profile # <span id="regSortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleRegistrySort('generator')" style="width: 200px; min-width: 180px;">Generator &amp; EPA <span id="regSortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleRegistrySort('waste_description')" style="width: 200px; min-width: 180px;">Waste Description <span id="regSortIndicator-waste_description" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleRegistrySort('win_code')" style="width: 70px; min-width: 70px;">WIN <span id="regSortIndicator-win_code" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleRegistrySort('shipping_container_type')" style="width: 110px; min-width: 100px;">Container <span id="regSortIndicator-shipping_container_type" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th style="width: 190px; min-width: 170px;">Specs (pH / VOC)</th>
+                                        <th class="sortable" onclick="toggleRegistrySort('status')" style="width: 95px; min-width: 90px;">Status <span id="regSortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th class="sortable" onclick="toggleRegistrySort('expiration_date')" style="width: 95px; min-width: 90px;">Exp. Date <span id="regSortIndicator-expiration_date" class="ms-1" style="font-size: 0.7rem;"></span></th>
+                                        <th style="width: 80px; min-width: 75px;">Source</th>
+                                        <th class="text-center sticky-action-col" style="width: 135px; min-width: 135px;">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="masterRegistryTableBody" class="small fw-semibold">
+                                    <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile" to load profiles...</td></tr>
+                                </tbody>
+                            </table>
                         </div>
-                        <div class="card-body p-0">
-                            <!-- Filters Bar -->
-                            <div class="p-2 border-bottom d-flex flex-wrap gap-2 align-items-center justify-content-between" style="background-color: #F8FAFC; border-color: #E2E8F0 !important;">
-                                <div class="d-flex flex-wrap gap-2 align-items-center">
-                                    <span class="text-muted small fw-bold text-nowrap">🔍 Filter:</span>
-                                    <input type="text" id="registryFilterSearch" class="form-control form-control-sm border" placeholder="Search profile, generator, EPA, WIN, lab..." style="min-width: 240px; font-size: 0.82rem;" oninput="applyRegistryFilters()">
-                                    
-                                    <select id="registryFilterStatus" class="form-select form-select-sm fw-bold border" style="width: 150px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
-                                        <option value="ALL">All Statuses</option>
-                                        <option value="ACTIVE">ACTIVE</option>
-                                        <option value="S">PENDING LAS (S)</option>
-                                        <option value="EXPIRED">EXPIRED</option>
-                                        <option value="NOT APPROVED">NOT APPROVED</option>
-                                    </select>
 
-                                    <select id="registryFilterWin" class="form-select form-select-sm fw-bold border" style="width: 140px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
-                                        <option value="ALL">All WIN Codes</option>
-                                        <option value="CBP">CBP</option>
-                                        <option value="CNON">CNON</option>
-                                        <option value="CBPS">CBPS</option>
-                                        <option value="CNO">CNO</option>
-                                        <option value="CNOS">CNOS</option>
-                                        <option value="CCS">CCS</option>
-                                        <option value="CCSM">CCSM</option>
-                                        <option value="CBPR">CBPR</option>
-                                        <option value="CNIA">CNIA</option>
-                                    </select>
-
-                                    <select id="registryFilterContainer" class="form-select form-select-sm fw-bold border" style="width: 155px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
-                                        <option value="ALL">All Containers</option>
-                                        <option value="Containerized">🛢️ Drum Profile</option>
-                                        <option value="Bulk Solid">📦 Bulk Solid</option>
-                                        <option value="Bulk Liquid">💧 Bulk Liquid</option>
-                                    </select>
-
-                                    <select id="registryFilterSource" class="form-select form-select-sm fw-bold border" style="width: 155px; font-size: 0.82rem;" onchange="applyRegistryFilters()">
-                                        <option value="ALL">All Sources</option>
-                                        <option value="HUB">✨ Hub Managed</option>
-                                        <option value="EXCEL">📑 Excel Import</option>
-                                    </select>
-                                </div>
-                                <div class="text-muted small fw-bold" id="registryMatchCountText">
-                                    Loading profiles...
-                                </div>
-                            </div>
-
-                            <div class="table-responsive yellow-log-scroll-container">
-                                <table class="table table-hover align-middle mb-0 text-nowrap schedule-table" id="masterRegistryTable">
-                                    <thead>
-                                        <tr>
-                                            <th class="sortable" onclick="toggleRegistrySort('profile_number')" style="width: 105px; min-width: 105px;">Profile # <span id="regSortIndicator-profile_number" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('generator')" style="width: 200px; min-width: 180px;">Generator &amp; EPA <span id="regSortIndicator-generator" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('waste_description')" style="width: 200px; min-width: 180px;">Waste Description <span id="regSortIndicator-waste_description" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('win_code')" style="width: 70px; min-width: 70px;">WIN <span id="regSortIndicator-win_code" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('shipping_container_type')" style="width: 110px; min-width: 100px;">Container <span id="regSortIndicator-shipping_container_type" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th style="width: 190px; min-width: 170px;">Specs (pH / VOC)</th>
-                                            <th class="sortable" onclick="toggleRegistrySort('status')" style="width: 95px; min-width: 90px;">Status <span id="regSortIndicator-status" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th class="sortable" onclick="toggleRegistrySort('expiration_date')" style="width: 95px; min-width: 90px;">Exp. Date <span id="regSortIndicator-expiration_date" class="ms-1" style="font-size: 0.7rem;"></span></th>
-                                            <th style="width: 80px; min-width: 75px;">Source</th>
-                                            <th class="text-center sticky-action-col" style="width: 135px; min-width: 135px;">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="masterRegistryTableBody" class="small fw-semibold">
-                                        <tr><td colspan="10" class="text-center text-muted py-4">Click "Master Profile" to load profiles...</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <!-- Pagination Footer -->
-                            <div class="p-2 border-top bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <!-- Pagination Footer -->
+                        <div class="p-2 border-top bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-2">
                                 <div class="text-muted small mono-num fw-semibold" id="registryPaginationInfo">
                                     Showing 0 - 0 of 0
                                 </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <label class="small text-muted mb-0 fw-semibold">Rows:</label>
-                                    <select id="registryPageSizeSelect" class="form-select form-select-sm border" style="width: 80px; font-size: 0.8rem;" onchange="changeRegistryPageSize(this.value)">
-                                        <option value="50">50</option>
-                                        <option value="100" selected>100</option>
-                                        <option value="250">250</option>
-                                        <option value="ALL">All</option>
-                                    </select>
-                                    <button class="btn btn-sm btn-outline-dark bg-white px-3 py-1 shadow-xs fw-bold" id="registryPrevBtn" onclick="prevRegistryPage()" disabled>◀ Prev</button>
-                                    <span class="small fw-bold px-2 mono-num" id="registryPageNumberText">Page 1 of 1</span>
-                                    <button class="btn btn-sm btn-outline-dark bg-white px-3 py-1 shadow-xs fw-bold" id="registryNextBtn" onclick="nextRegistryPage()" disabled>Next ▶</button>
-                                </div>
+                                <span class="text-muted small d-none" id="registryMatchCountText"></span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <label class="small text-muted mb-0 fw-semibold">Rows:</label>
+                                <select id="registryPageSizeSelect" class="form-select form-select-sm border" style="width: 80px; font-size: 0.8rem;" onchange="changeRegistryPageSize(this.value)">
+                                    <option value="50">50</option>
+                                    <option value="100" selected>100</option>
+                                    <option value="250">250</option>
+                                    <option value="ALL">All</option>
+                                </select>
+                                <button class="btn btn-sm btn-outline-dark bg-white px-3 py-1 shadow-xs fw-bold" id="registryPrevBtn" onclick="prevRegistryPage()" disabled>◀ Prev</button>
+                                <span class="small fw-bold px-2 mono-num" id="registryPageNumberText">Page 1 of 1</span>
+                                <button class="btn btn-sm btn-outline-dark bg-white px-3 py-1 shadow-xs fw-bold" id="registryNextBtn" onclick="nextRegistryPage()" disabled>Next ▶</button>
                             </div>
                         </div>
                     </div>
@@ -1738,6 +1716,7 @@
             const regPanel = document.getElementById('masterRegistryPanel');
             const kpiMaster = document.getElementById('kpiContainerMaster');
             const logControls = document.getElementById('controlsContainerLog');
+            const searchWrapper = document.getElementById('ajaxSearchWrapper');
 
             if (viewName === 'registry') {
                 if (logTab) {
@@ -1754,6 +1733,7 @@
                 if (regPanel) regPanel.classList.remove('d-none');
                 if (kpiMaster) kpiMaster.classList.remove('d-none');
                 if (logControls) logControls.classList.add('d-none');
+                if (searchWrapper) searchWrapper.classList.add('d-none');
                 loadMasterRegistry();
                 if (!skipPushState && window.location.pathname !== '/approvals/profiles') {
                     history.pushState(null, '', '/approvals?view=registry');
@@ -1773,6 +1753,7 @@
                 if (regPanel) regPanel.classList.add('d-none');
                 if (kpiMaster) kpiMaster.classList.add('d-none');
                 if (logControls) logControls.classList.remove('d-none');
+                if (searchWrapper) searchWrapper.classList.remove('d-none');
                 if (!skipPushState && window.location.pathname !== '/approvals/profiles') {
                     history.pushState(null, '', '/approvals');
                 }
@@ -2027,6 +2008,8 @@
             if (toolsDrop) toolsDrop.classList.add('d-none');
             const topTelemetry = document.getElementById('topTelemetryStrip');
             if (topTelemetry) topTelemetry.classList.add('d-none');
+            const searchWrapper = document.getElementById('ajaxSearchWrapper');
+            if (searchWrapper) searchWrapper.classList.remove('d-none');
 
             if (!skipPushState) {
                 const url = currentProfile ? `/approvals/profiles?selected_profile=${currentProfile}` : '/approvals/profiles';
