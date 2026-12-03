@@ -1,13 +1,12 @@
+﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>68BL Inbound Drum Sampling Workbench</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
     <style>
         :root {
             --bg-canvas: #F3F4F6;
@@ -83,14 +82,14 @@
             overflow: hidden;
         }
         .sampling-table thead th {
-            background-color: #1E293B;
-            color: #F8FAFC;
+            background-color: #F8FAFC;
+            color: #475569;
             font-size: 0.7rem;
-            font-weight: 700;
+            font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.04em;
             padding: 0.55rem 0.65rem;
-            border-bottom: 1px solid #0F172A;
+            border-bottom: 2px solid #CBD5E1;
             white-space: nowrap;
         }
         .sampling-table tbody td {
@@ -179,71 +178,17 @@
         }
         /* 68BL Industrial Workbench App Layout, Drawer & Docked Sidebar (Matches Schedule & Reports) */
         .schedule-app-container {
-            background-color: #F5F6F8;
+            background-color: #FFFFFF;
             color: #111827;
             width: 100%;
             overflow-x: hidden;
         }
         .schedule-main {
-            background-color: #F5F6F8;
+            background-color: #FFFFFF;
             min-width: 0;
             width: 100%;
         }
-        .schedule-sidebar-docked {
-            width: 260px !important;
-            min-width: 260px !important;
-            max-width: 260px !important;
-            flex-shrink: 0 !important;
-            background-color: #14171D;
-            color: #E5E7EB;
-            min-height: 100vh;
-            box-shadow: 2px 0 8px rgba(0,0,0,0.15);
-            z-index: 1020;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            user-select: none;
-        }
-        #stuNavOffcanvas {
-            width: 280px !important;
-            background-color: #14171D !important;
-            color: #E5E7EB !important;
-            border-right: 1px solid #252A35 !important;
-            box-shadow: 5px 0 25px rgba(0,0,0,0.3) !important;
-        }
-        .nav-item-link {
-            transition: background-color 0.15s ease, color 0.15s ease;
-            color: #D1D5DB;
-            text-decoration: none;
-            padding: 7px 10px;
-            border-radius: 5px;
-            font-size: 0.8rem;
-            white-space: nowrap !important;
-        }
-        .nav-item-link:hover {
-            background-color: #1E232D;
-            color: #FFFFFF !important;
-        }
-        .side-subtab-link {
-            color: #9CA3AF;
-            transition: color 0.15s ease, background-color 0.15s ease;
-            padding: 4px 8px;
-            border-radius: 4px;
-            font-size: 0.76rem;
-            cursor: pointer;
-            white-space: nowrap !important;
-            display: block;
-            text-decoration: none;
-        }
-        .side-subtab-link:hover {
-            color: #FFFFFF;
-            background-color: rgba(255,255,255,0.06);
-        }
-        .side-subtab-link.active {
-            color: #FFFFFF;
-            font-weight: 700;
-            background-color: rgba(255,255,255,0.12);
-        }
+        {{ render_workbench_sidebar_styles() | indent(8) }}
     </style>
 </head>
 <body class="bg-light" style="background-color: #F5F6F8 !important;">
@@ -252,164 +197,43 @@
     <div class="d-flex min-vh-100 schedule-app-container">
 
         <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
-        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="stuNavOffcanvas" aria-labelledby="stuNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
-            <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="fs-4">🛢️</span>
-                    <div>
-                        <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
-                        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
-                        📌 Pin
-                    </button>
-                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-                </div>
-            </div>
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white shadow-lg d-print-none" tabindex="-1" id="stuNavOffcanvas" aria-labelledby="stuNavOffcanvasLabel">
+            {{ render_offcanvas_drawer_header('stuNavOffcanvasLabel') | indent(12) }}
 
-            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
-                <nav class="p-3 d-flex flex-column gap-1" style="font-size: 0.85rem;">
-                    <a href="/" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🏢</span> <span>Facility Overview</span>
-                    </a>
-                    <a href="/schedule" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📅</span> <span>Daily Schedule</span>
-                    </a>
-                    <a href="/reports" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📊</span> <span>Daily Reports</span>
-                    </a>
-
-                    <!-- Drum Processing Active Group -->
-                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="window.location.href='/stu/hub?view=pipeline'">
-                            <span class="d-flex align-items-center gap-2"><span>🛢️</span> Drum Processing</span>
-                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">{{ drums|length if drums else 'PDF' }}</span>
-                        </div>
-                        <div class="ps-4 pe-3 pb-2 pt-1 d-flex flex-column gap-1" style="font-size: 0.8rem;">
-                            <a href="/stu/hub?view=pipeline" class="side-subtab-link py-1">
-                                Sampling Pipeline
-                            </a>
-                            <a href="/stu/hub?view=inventory" class="side-subtab-link py-1">
-                                STU Yard Inventory
-                            </a>
-                            <a href="/stu/sampling" class="side-subtab-link py-1 active fw-bold">
-                                &bull; Receive Load (PDF)
-                            </a>
-                            <a href="/chemist/drums" class="side-subtab-link py-1">
-                                Chemist Drum Queue
-                            </a>
-                            <a href="/stu/audit_trail" class="side-subtab-link py-1">
-                                Put Pile Audit Trail
-                            </a>
-                        </div>
-                    </div>
-
-                    <!-- Other Modules Links -->
-                    <a href="/yellow_entry" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📝</span> <span>Yellow Entry</span>
-                    </a>
-                    <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>✅</span> <span>Waste Acceptance</span>
-                    </a>
-                </nav>
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='stu_sampling', nav_date=today_str|default(''), is_docked=false, stu_drums_len=drums|length if drums else 0) }}
 
                 <!-- Bottom Utilities & Sandbox Indicator -->
-                <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                {% call render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) %}
                     <a href="/stu/hub?view=pipeline" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
-                        <span>📋 View Active Pipeline</span>
+                        <span>View Active Pipeline</span>
                         <span class="small text-muted font-monospace">STU</span>
                     </a>
-                    {% if is_test_server %}
-                    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
-                        <span class="fw-bold">TEST :5002</span>
-                        <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
-                    </div>
-                    {% endif %}
-                </div>
+                {% endcall %}
             </div>
         </div>
 
-        <!-- 2. OPTIONAL DOCKED SIDEBAR (Visible when user chooses 📌 Pin) -->
+        <!-- 2. OPTIONAL DOCKED SIDEBAR (Visible when user chooses Pin) -->
         <aside id="stuDockedSidebar" class="schedule-sidebar-docked d-print-none d-none select-none">
             <div>
-                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
-                            <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.7rem;">68BL</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
-                            ✕ Unpin
-                        </button>
-                    </div>
-                    <div class="small mt-0" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
-                </div>
+                {{ render_docked_sidebar_header() | indent(16) }}
 
-                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
-                    <a href="/" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        🏢 Facility Overview
-                    </a>
-                    <a href="/schedule" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        📅 Daily Schedule
-                    </a>
-                    <a href="/reports" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        📊 Daily Reports
-                    </a>
-
-                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="window.location.href='/stu/hub?view=pipeline'">
-                            <span>🛢️ Drum Processing</span>
-                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">{{ drums|length if drums else 'PDF' }}</span>
-                        </div>
-                        <div class="ps-4 pe-2 pb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
-                            <a href="/stu/hub?view=pipeline" class="side-subtab-link">
-                                Sampling Pipeline
-                            </a>
-                            <a href="/stu/hub?view=inventory" class="side-subtab-link">
-                                STU Yard Inventory
-                            </a>
-                            <a href="/stu/sampling" class="side-subtab-link active fw-bold">
-                                &bull; Receive Load (PDF)
-                            </a>
-                            <a href="/chemist/drums" class="side-subtab-link">
-                                Chemist Drum Queue
-                            </a>
-                            <a href="/stu/audit_trail" class="side-subtab-link">
-                                Put Pile Audit Trail
-                            </a>
-                        </div>
-                    </div>
-
-                    <a href="/yellow_entry" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>📝 Yellow Entry</span>
-                    </a>
-                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>✅ Waste Acceptance</span>
-                    </a>
-                </nav>
+                {{ render_workbench_nav(active_page='stu_sampling', nav_date=today_str|default(''), is_docked=true, stu_drums_len=drums|length if drums else 0) }}
             </div>
 
-            <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+            {% call render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) %}
                 <a href="/stu/hub?view=pipeline" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 text-decoration-none" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
-                    <span>📋 View Active Pipeline</span>
+                    <span>View Active Pipeline</span>
                     <span class="small text-muted font-monospace">STU</span>
                 </a>
-                {% if is_test_server %}
-                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
-                    <span class="fw-bold">TEST :5002</span>
-                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
-                </div>
-                {% endif %}
-            </div>
+            {% endcall %}
         </aside>
 
         <!-- 3. MAIN WORKSPACE CANVAS -->
         <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3">
 
             <!-- Unified Workbench Master Header Strip -->
-            <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+            <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: visible;">
                 <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div class="d-flex align-items-center gap-3 flex-wrap">
                         <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#stuNavOffcanvas" aria-controls="stuNavOffcanvas" title="Open Clean Harbors Navigation Menu">
@@ -417,7 +241,7 @@
                             <span class="d-none d-sm-inline">Menu</span>
                         </button>
 
-                        <div class="d-flex align-items-baseline gap-2 border-end pe-3">
+                        <div class="d-flex align-items-baseline gap-2">
                             <span class="fw-bold text-dark" style="font-size: 0.96rem; letter-spacing: -0.01em;">Inbound Drum Sampling Workbench</span>
                             <span class="text-muted font-monospace fw-semibold d-none d-xl-inline" style="font-size: 0.74rem;">68BL</span>
                             {% if load_number %}
@@ -426,9 +250,17 @@
                         </div>
                     </div>
 
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <a href="/stu/hub?view=pipeline" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1" style="font-size: 0.78rem; border-color: #CBD5E1;">STU Pipeline</a>
-                        <a href="/stu/hub?view=inventory" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1" style="font-size: 0.78rem; border-color: #CBD5E1;">Yard Inventory</a>
+                    <div class="d-flex align-items-center gap-2 flex-nowrap">
+                        <div class="dropdown">
+                            <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1 dropdown-toggle d-inline-flex align-items-center gap-1 text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.78rem; border-color: #CBD5E1;">
+                                <span>Tools</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.8rem; min-width: 210px; z-index: 1060;">
+                                <li><a class="dropdown-item py-1.5 fw-semibold" href="/stu/hub?view=pipeline">Drum Processing / Pipeline</a></li>
+                                <li><a class="dropdown-item py-1.5 fw-semibold" href="/stu/audit_trail">Put Pile Audit Trail</a></li>
+                            </ul>
+                        </div>
+                        <a href="/stu/hub" class="btn btn-sm wb-btn-nav px-3 py-1 text-nowrap text-decoration-none">STU Yard Inventory</a>
                     </div>
                 </div>
             </div>
@@ -437,9 +269,9 @@
         <div class="row justify-content-center mt-4">
             <div class="col-lg-5 col-md-7">
                 <div class="workbench-card shadow-sm">
-                    <div class="px-3 py-2 border-bottom d-flex justify-content-between align-items-center" style="background: #1E293B; color: #F8FAFC;">
-                        <span class="fw-bold text-uppercase" style="font-size: 0.78rem; letter-spacing: 0.04em;">Receive Inbound Drum Load (Labels PDF)</span>
-                        <span class="mono-num text-light opacity-75" style="font-size: 0.72rem;">1-in-10 Auto-Pick</span>
+                    <div class="px-3 py-2 d-flex justify-content-between align-items-center wb-subcard-header">
+                        <span class="fw-bold text-uppercase text-dark" style="font-size: 0.78rem; letter-spacing: 0.04em;">Receive Inbound Drum Load (Labels PDF)</span>
+                        <span class="mono-num text-muted fw-semibold" style="font-size: 0.72rem;">1-in-10 Auto-Pick</span>
                     </div>
                     <div class="p-4">
                         <p class="text-secondary mb-3">
@@ -494,18 +326,22 @@
             </div>
 
             <div class="instrument-panel">
-                <div class="inst-label">Analytical &amp; Profile Flags</div>
-                <div class="d-flex align-items-center gap-3 mt-1 mono-num">
+                <div class="inst-label">Analytical, INTER &amp; WVI Flags</div>
+                <div class="d-flex align-items-center gap-2 mt-1 mono-num flex-wrap">
                     <div>
                         <span class="fw-bold text-danger fs-6" id="kpiSpecialTriggers">0</span>
-                        <span class="text-secondary" style="font-size: 0.72rem;">CP-1 / Recert / VOC</span>
+                        <span class="text-secondary" style="font-size: 0.7rem;">CP-1/VOC</span>
                     </div>
-                    <div class="border-start ps-3">
-                        <span class="fw-bold text-warning-emphasis fs-6" id="kpiProfileAlerts">0</span>
-                        <span class="text-secondary" style="font-size: 0.72rem;">Expired / Not Found</span>
+                    <div class="border-start ps-2">
+                        <span class="fw-bold fs-6" style="color: #C2410C;" id="kpiInterCount">0</span>
+                        <span class="text-secondary" style="font-size: 0.7rem;">INTER/Manual</span>
+                    </div>
+                    <div class="border-start ps-2">
+                        <span class="fw-bold text-warning-emphasis fs-6" id="kpiWviNeedsUpdate">0</span>
+                        <span class="text-secondary" style="font-size: 0.7rem;">WVI Sync</span>
                     </div>
                 </div>
-                <div class="inst-sub">Auto-routed to Chemist Queue &amp; Bench Sheet</div>
+                <div class="inst-sub">Includes auto ReceivingReports PDF + Page-1 checklists</div>
             </div>
         </div>
 
@@ -513,7 +349,7 @@
         <div id="packetGeneratingAlert" class="alert alert-dark d-none py-2 px-3 mb-3 d-flex align-items-center justify-content-between shadow-sm">
             <div class="d-flex align-items-center gap-2">
                 <div class="spinner-border spinner-border-sm text-light" role="status"></div>
-                <span class="fw-semibold" id="packetGeneratingText">Generating Picklist, Lab Bench Sheet &amp; Marked Labels ZIP...</span>
+                <span class="fw-semibold" id="packetGeneratingText">Generating Picklist, Lab Bench Sheet, Waste Receiving Reports &amp; Marked Labels ZIP...</span>
             </div>
             <span class="mono-num small text-light opacity-75">Auto-returning to STU Pipeline</span>
         </div>
@@ -530,7 +366,7 @@
                     <div class="btn-group btn-group-sm" role="group">
                         <button type="button" class="btn btn-dark fw-semibold samp-filter-btn active" onclick="setSamplingFilter('ALL', this)">All ({{ drums|length }})</button>
                         <button type="button" class="btn btn-outline-secondary fw-semibold samp-filter-btn" onclick="setSamplingFilter('SAMPLED', this)">Sampled Only</button>
-                        <button type="button" class="btn btn-outline-secondary fw-semibold samp-filter-btn" onclick="setSamplingFilter('ALERTS', this)">Expired / New Profile</button>
+                        <button type="button" class="btn btn-outline-secondary fw-semibold samp-filter-btn" onclick="setSamplingFilter('ALERTS', this)">Expired / New / INTER</button>
                     </div>
                     <span class="text-muted small ms-2 d-none d-xl-inline">
                         Tip: Click any <strong>Profile</strong>, <strong>Manifest</strong>, <strong>Line</strong>, or <strong>Code</strong> cell to edit inline before generating the packet.
@@ -543,8 +379,8 @@
                         <input type="hidden" name="pdf_filename" value="{{ pdf_filename }}">
                         <input type="hidden" name="selected_drums" id="selected_drums_input">
                         <input type="hidden" name="load_number" value="{{ load_number }}">
-                        <button type="button" id="btnSubmitPacket" onclick="submitPacket()" class="btn btn-sm btn-crimson px-3 py-1 fw-bold shadow-sm">
-                            Generate Packet (.ZIP) &amp; Add to Pipeline
+                        <button type="button" id="btnSubmitPacket" onclick="submitPacket()" class="btn btn-sm btn-crimson px-3 py-1 fw-bold shadow-sm" title="Bundles Picklist, Lab Bench Sheet, ReceivingReports_{{ load_number }}.pdf, Data.xlsx &amp; Marked Labels">
+                            Generate Packet + Receiving Reports (.ZIP)
                         </button>
                     </form>
                 </div>
@@ -575,18 +411,25 @@
                         {% set is_samp = (drum.get('is_sampled') == 'Yes') %}
                         {% set p_stat = drum.get('prof_status', 'VALID') %}
                         {% set is_asb = drum.get('is_asbestos', false) %}
+                        {% set is_d80l = drum.get('is_d80l', false) %}
+                        {% set is_vis_only = is_asb or is_d80l %}
+                        {% set is_inter = drum.get('is_inter', false) %}
+                        {% set needs_wvi = drum.get('needs_winweb_wvi', false) %}
                         <tr class="sampling-row {% if is_samp %}is-sampled-row{% endif %}"
                             data-index="{{ loop.index0 }}"
                             data-sampled="{{ '1' if is_samp else '0' }}"
                             data-default-sampled="{{ '1' if is_samp else '0' }}"
                             data-prof-status="{{ p_stat }}"
-                            data-asbestos="{{ '1' if is_asb else '0' }}">
+                            data-asbestos="{{ '1' if is_asb else '0' }}"
+                            data-d80l="{{ '1' if is_d80l else '0' }}">
                             <td class="text-center">
                                 <input type="checkbox" class="form-check-input drum-checkbox" data-index="{{ loop.index0 }}" checked onchange="onIncludeChange(this)">
                             </td>
                             <td>
                                 {% if is_asb %}
                                 <span class="badge bg-secondary text-white mono-num" style="font-size: 0.68rem;" title="Asbestos drums are never opened or sampled">DO NOT SAMPLE</span>
+                                {% elif is_d80l %}
+                                <span class="badge bg-dark text-white mono-num" style="font-size: 0.68rem;" title="D80L drums are Visual Only (No Sample Required)">D80L &bull; VISUAL ONLY</span>
                                 {% else %}
                                 <button type="button"
                                         class="sample-pick-btn {% if is_samp %}picked{% else %}unpicked{% endif %}"
@@ -606,14 +449,31 @@
                                        value="{{ drum.profile }}"
                                        onchange="updateDrumField({{ loop.index0 }}, 'profile', this.value)"
                                        title="Click to edit Profile Number">
-                                <div class="text-muted text-truncate ps-1" style="font-size: 0.7rem; max-width: 220px;" title="{{ drum.get('generator', '') }}">
+                                <div class="text-muted text-truncate ps-1" style="font-size: 0.7rem; max-width: 240px;" title="{{ drum.get('generator', '') }}">
                                     {{ drum.get('generator') or 'Generator N/A' }}
                                 </div>
+                                {% if is_inter %}
+                                <div class="ps-1 mt-1">
+                                    <span class="status-pill" style="background:#FFEDD5;color:#9A3412;border:1px solid #FDBA74;" title="INTER / SBND batched profile — listed on Page 1 Manual WINWeb checklist">
+                                        INTER &mdash; WINWEB PRINT ({{ drum.get('display_profile', drum.get('raw_profile', 'INTER')) }})
+                                    </span>
+                                </div>
+                                {% elif needs_wvi %}
+                                <div class="ps-1 mt-1">
+                                    <span class="status-pill" style="background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;" title="Known BL profile without WINWeb-synced Drum WVI — auto-built BLWVI printed & flagged for Waste Acceptance">
+                                        WVI NEEDS WINWEB
+                                    </span>
+                                </div>
+                                {% endif %}
                             </td>
                             <td>
                                 {% if is_asb %}
                                     <span class="status-pill" style="background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1;">
                                         <span class="status-dot" style="background: #64748B;"></span>ASBESTOS
+                                    </span>
+                                {% elif is_d80l %}
+                                    <span class="status-pill" style="background: #E2E8F0; color: #1E293B; border: 1px solid #94A3B8;">
+                                        <span class="status-dot" style="background: #334155;"></span>D80L VISUAL
                                     </span>
                                 {% elif p_stat == 'VALID' %}
                                     <span class="status-pill" style="background: #DCFCE7; color: #166534; border: 1px solid #BBF7D0;">
@@ -667,48 +527,20 @@
         </main>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('stuNavOffcanvas', 'stuDockedSidebar') | indent(4) }}
     <script>
-        function toggleSidebarPin(shouldPin) {
-            localStorage.setItem('schedule_sidebar_pinned', shouldPin ? 'true' : 'false');
-            const docked = document.getElementById('stuDockedSidebar');
-            const btnMenu = document.getElementById('btnMenuToggle');
-            const offcanvasEl = document.getElementById('stuNavOffcanvas');
-
-            if (shouldPin) {
-                if (offcanvasEl) {
-                    const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
-                    if (inst) inst.hide();
-                }
-                if (docked) docked.classList.remove('d-none');
-                if (btnMenu) btnMenu.classList.add('d-none');
-            } else {
-                if (docked) docked.classList.add('d-none');
-                if (btnMenu) btnMenu.classList.remove('d-none');
-            }
-        }
-
-        function closeNavDrawer() {
-            const offcanvasEl = document.getElementById('stuNavOffcanvas');
-            if (offcanvasEl) {
-                const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
-                if (inst) inst.hide();
-            }
-        }
-
-        document.addEventListener('DOMContentLoaded', function() {
-            if (localStorage.getItem('schedule_sidebar_pinned') === 'true') {
-                toggleSidebarPin(true);
-            }
-        });
-
         {% if drums %}
         const rawDrumsData = {{ raw_drums_json | safe }};
         let currentSamplingFilter = 'ALL';
 
-        function formatTriggerBadge(trig, isSampled, isAsbestos) {
+        function formatTriggerBadge(trig, isSampled, isAsbestos, isD80l) {
             if (isAsbestos) {
                 return '<span class="status-pill" style="background:#F1F5F9;color:#475569;border:1px solid #CBD5E1;">ASBESTOS &bull; NO SAMPLE</span>';
+            }
+            if (isD80l) {
+                return '<span class="status-pill" style="background:#E2E8F0;color:#1E293B;border:1px solid #94A3B8;">D80L &bull; VISUAL ONLY</span>';
             }
             if (!isSampled) {
                 return '<span class="text-muted small">Not Selected (1-in-10 Exempt)</span>';
@@ -730,7 +562,7 @@
             if (!rawDrumsData[idx]) return;
             const cleanVal = String(val || '').trim().toUpperCase();
             rawDrumsData[idx][field] = cleanVal;
-            if (field === 'profile') {
+            if (field === 'profile' && !rawDrumsData[idx].is_inter) {
                 rawDrumsData[idx]['display_profile'] = cleanVal;
             }
             recalculateSampleNumbers();
@@ -738,7 +570,7 @@
 
         function toggleDrumSamplePick(idx) {
             const d = rawDrumsData[idx];
-            if (!d || d.is_asbestos) return;
+            if (!d || d.is_asbestos || d.is_d80l) return;
             const currentlySampled = (d.is_sampled === 'Yes');
             d.is_sampled = currentlySampled ? 'No' : 'Yes';
 
@@ -758,7 +590,7 @@
             document.querySelectorAll('.sampling-row').forEach(row => {
                 const idx = parseInt(row.getAttribute('data-index'), 10);
                 const defSamp = row.getAttribute('data-default-sampled') === '1';
-                if (rawDrumsData[idx] && !rawDrumsData[idx].is_asbestos) {
+                if (rawDrumsData[idx] && !rawDrumsData[idx].is_asbestos && !rawDrumsData[idx].is_d80l) {
                     rawDrumsData[idx].is_sampled = defSamp ? 'Yes' : 'No';
                     row.setAttribute('data-sampled', defSamp ? '1' : '0');
                 }
@@ -795,7 +627,8 @@
             let includedCount = 0;
             let sampledCount = 0;
             let specialTriggerCount = 0;
-            let profileAlertCount = 0;
+            const interManifests = new Set();
+            const wviUnsyncedProfs = new Set();
             const manifests = new Set();
             const lines = new Set();
 
@@ -807,7 +640,9 @@
                 if (!d) return;
 
                 const isAsb = !!d.is_asbestos;
-                const isSampled = isIncluded && !isAsb && (d.is_sampled === 'Yes');
+                const isD80l = !!d.is_d80l;
+                const isVisOnly = isAsb || isD80l;
+                const isSampled = isIncluded && !isVisOnly && (d.is_sampled === 'Yes');
 
                 row.classList.toggle('is-sampled-row', isSampled);
 
@@ -821,26 +656,31 @@
                         sampleSeq++;
                         sampledCount++;
                     } else {
-                        d.sample_num = isAsb ? 'ASBESTOS' : '';
+                        d.sample_num = isAsb ? 'ASBESTOS' : (isD80l ? 'VISUAL ONLY' : '');
                         btn.className = 'sample-pick-btn unpicked';
                         btn.innerText = '+ Sample';
                     }
                 }
 
                 const effTrig = isSampled ? (d.potential_trigger || d.voc_testing_trigger || 'FingerPrint') : 'FingerPrint';
-                d.voc_testing_trigger = isAsb ? 'ASBESTOS - DO NOT SAMPLE' : effTrig;
+                d.voc_testing_trigger = isAsb ? 'ASBESTOS - DO NOT SAMPLE' : (isD80l ? 'D80L - VISUAL ONLY (NO SAMPLE)' : effTrig);
 
                 const trigCell = document.getElementById('trig-cell-' + idx);
                 if (trigCell) {
-                    trigCell.innerHTML = formatTriggerBadge(effTrig, isSampled, isAsb);
+                    trigCell.innerHTML = formatTriggerBadge(effTrig, isSampled, isAsb, isD80l);
                 }
 
                 if (isIncluded) {
                     includedCount++;
                     if (d.manifest && d.manifest !== 'N/A') manifests.add(d.manifest);
-                    lines.add(`${d.manifest || 'NA'}__${d.manifest_line || 'NA'}`);
-                    if (d.prof_status === 'EXPIRED' || d.prof_status === 'NOT FOUND') {
-                        profileAlertCount++;
+                    const lineKey = `${d.manifest || 'NA'}__${d.manifest_line || 'NA'}__${d.profile || 'NA'}`;
+                    lines.add(lineKey);
+                    const profUp = String(d.profile || '').trim().toUpperCase();
+                    if (d.is_inter || !profUp || profUp === 'N/A' || profUp === 'UNKNOWN') {
+                        const manKey = (d.manifest && d.manifest !== 'N/A') ? d.manifest : lineKey;
+                        interManifests.add(manKey);
+                    } else if ((d.needs_winweb_wvi || d.prof_status === 'NOT FOUND') && d.profile) {
+                        wviUnsyncedProfs.add(d.profile);
                     }
                     if (isSampled) {
                         const upT = String(effTrig).toUpperCase();
@@ -861,8 +701,10 @@
             if (elLin) elLin.innerText = lines.size;
             const elTrig = document.getElementById('kpiSpecialTriggers');
             if (elTrig) elTrig.innerText = specialTriggerCount;
-            const elAlert = document.getElementById('kpiProfileAlerts');
-            if (elAlert) elAlert.innerText = profileAlertCount;
+            const elInter = document.getElementById('kpiInterCount');
+            if (elInter) elInter.innerText = interManifests.size;
+            const elWvi = document.getElementById('kpiWviNeedsUpdate');
+            if (elWvi) elWvi.innerText = wviUnsyncedProfs.size;
         }
 
         function setSamplingFilter(mode, btn) {
@@ -890,7 +732,7 @@
                 if (currentSamplingFilter === 'SAMPLED') {
                     modeMatch = isSamp;
                 } else if (currentSamplingFilter === 'ALERTS') {
-                    modeMatch = (pStat === 'EXPIRED' || pStat === 'NOT FOUND');
+                    modeMatch = (pStat === 'EXPIRED' || pStat === 'NOT FOUND' || !!d.is_inter);
                 }
 
                 let searchMatch = true;

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 
 <html lang="en">
 
@@ -8,79 +8,99 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Drum Lab Dashboard - Active Packets</title>
+    <title>Drum Lab Queue — Clean Harbors 68BL</title>
 
-    <!-- Google Fonts Inter -->
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
-
+        :root {
+            --ch-red: #970000;
+            --ch-red-dark: #7A0000;
+            --ch-navy: #1B202A;
+            --ch-canvas: #F5F6F8;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
+        }
         body {
-
-            font-family: 'Inter', sans-serif;
-
-            background-color: #f4f6f9;
-
-            color: #333;
-
+            font-family: var(--font-sans);
+            background-color: var(--ch-canvas);
+            color: var(--ch-text);
+            margin: 0;
         }
-
-        .ch-red-bg { 
-
-            background: linear-gradient(135deg, #970000 0%, #c10000 100%) !important; 
-
-            color: white; 
-
-        }
-
-        .ch-dark-red-border { 
-
-            border-bottom: 4px solid #5a0000; 
-
-        }
-
-        .glass-card {
-
-            background: rgba(255, 255, 255, 0.95);
-
-            border-radius: 12px;
-
-            border: 1px solid rgba(0, 0, 0, 0.08);
-
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
-
-        }
-
-        .table-row-clickable {
-
-            transition: background-color 0.2s ease;
-
-        }
-
-        .table-row-clickable:hover {
-
-            background-color: #f1f3f5;
-
-        }
-
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        .workbench-title { font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
+        .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red-dark); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: var(--ch-red-dark); border-color: var(--ch-red-dark); }
+        .kpi-strip-panel { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; }
+        @media (max-width: 991.98px) { .kpi-strip-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .kpi-cell { padding: 0.75rem 1rem; border-right: 1px solid #E2E8F0; }
+        .kpi-cell:last-child { border-right: none; }
+        .kpi-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 0.15rem; }
+        .kpi-val { font-size: 1.35rem; font-weight: 800; line-height: 1.15; color: var(--ch-text); }
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid #CBD5E1; }
+        .workbench-card-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; margin: 0; }
+        .table-row-clickable { transition: background-color 0.15s ease; }
+        .table-row-clickable:hover { background-color: #f8fafc; }
     </style>
 
 </head>
 
-<body class="bg-light">
+<body>
 
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="chemistDrumsNavOffcanvas" aria-labelledby="chemistDrumsNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('chemistDrumsNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
+            </div>
+        </div>
 
+        <aside id="chemistDrumsDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=true) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
 
-    <div class="container-fluid mt-4 px-5">
+        <main class="schedule-main p-3">
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#chemistDrumsNavOffcanvas" aria-controls="chemistDrumsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">Drum Sampling Lab Queue</h5>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    {% if enabled_modules.get('chemist', true) %}<a href="/chemist" class="btn btn-sm wb-btn-nav">Bulk Truck Lab</a>{% endif %}
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold dropdown-toggle" style="border-color: #CBD5E1; font-size: 0.76rem;" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Tools
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            {% if enabled_modules.get('home', true) %}<li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>{% endif %}
+                            {% if enabled_modules.get('dept_lab', true) %}<li><a class="dropdown-item fw-semibold" href="/departments/lab">Lab Dept Hub</a></li>{% endif %}
+                            {% if enabled_modules.get('stu_hub', true) %}<li><a class="dropdown-item fw-semibold" href="/stu/hub">STU Drum Processing</a></li>{% endif %}
+                            {% if enabled_modules.get('lab_inventory', true) %}<li><a class="dropdown-item fw-semibold" href="/lab/inventory">Reagents &amp; Supplies</a></li>{% endif %}
+                            {% if enabled_modules.get('approvals', true) %}<li><a class="dropdown-item fw-semibold" href="/approvals">Waste Acceptance</a></li>{% endif %}
+                        </ul>
+                    </div>
+                    {% if enabled_modules.get('dept_lab', true) %}<a href="/departments/lab" class="btn btn-sm wb-btn-nav px-3">Lab Dept</a>{% endif %}
+                </div>
+            </header>
 
-        
+            <div class="container-fluid px-0">
 
         <!-- Flash Messages -->
 
@@ -90,7 +110,7 @@
 
             {% for category, message in messages %}
 
-              <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show fw-bold shadow-sm mb-4" role="alert">
+              <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show fw-bold shadow-sm mb-3" role="alert">
 
                 {{ message }}
 
@@ -104,69 +124,38 @@
 
         {% endwith %}
 
-        
-
-        <!-- Header Card -->
-
-        <div class="card shadow mb-4 border-0">
-
-            <div class="card-header text-white d-flex justify-content-between align-items-center ch-red-bg ch-dark-red-border" style="border-radius: 12px 12px 0 0;">
-
-                <div class="d-flex align-items-center">
-
-                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
-
-                    <h2 class="mb-0 fw-bold">🧪 DRUM SAMPLING LAB QUEUE</h2>
-
-                </div>
-
-                <div>
-
-                    <a href="/chemist" class="btn btn-outline-light fw-bold shadow-sm me-2">🚚 Bulk Truck Lab</a>
-
-                    <a href="/" class="btn btn-light fw-bold shadow-sm text-dark">⬅️ Hub</a>
-
-                </div>
-
+        {% set dkpi = namespace(samples=0, pending=0, ready=0) %}
+        {% for j in jobs %}
+            {% set dkpi.samples = dkpi.samples + (j.total_samples or 0) %}
+            {% set dkpi.pending = dkpi.pending + (j.pending_samples or 0) + (j.received_samples or 0) %}
+            {% if j.percent_complete == 100 %}{% set dkpi.ready = dkpi.ready + 1 %}{% endif %}
+        {% endfor %}
+        <div class="kpi-strip-panel shadow-xs mb-3">
+            <div class="kpi-cell">
+                <div class="kpi-label">Sampling Packets</div>
+                <div class="kpi-val mono-num">{{ jobs|length }}</div>
             </div>
-
-        </div>
-
-
-
-        <!-- Barcode Scanner Check-In Card -->
-
-        <div class="card shadow-sm mb-4 border-primary border-2 glass-card">
-
-            <div class="card-body p-4 text-center" style="background-color: #f0f4f8; border-radius: 10px;">
-
-                <h5 class="fw-bold text-dark mb-3">🔫 Barcode Scanner Check-In</h5>
-
-                <div id="scan-alert-container"></div>
-
-                <form onsubmit="return false;" class="d-flex justify-content-center">
-
-                    <input type="text" id="barcodeScanner" class="form-control form-control-lg border-primary shadow-sm text-center fw-bold text-uppercase" 
-
-                           placeholder="Scan or Type Drum ID and press Enter..." 
-
-                           style="max-width: 600px; font-size: 1.5rem; letter-spacing: 2px;" autofocus autocomplete="off">
-
-                </form>
-
-                <small class="text-muted mt-2 d-block">Scanning a drum automatically marks it as <strong>RECEIVED</strong> in the database.</small>
-
+            <div class="kpi-cell">
+                <div class="kpi-label">Total Drum Samples</div>
+                <div class="kpi-val mono-num text-primary">{{ dkpi.samples }}</div>
             </div>
-
+            <div class="kpi-cell">
+                <div class="kpi-label">Pending Testing</div>
+                <div class="kpi-val mono-num text-warning-emphasis">{{ dkpi.pending }}</div>
+            </div>
+            <div class="kpi-cell">
+                <div class="kpi-label">100% Tested Ready</div>
+                <div class="kpi-val mono-num text-success">{{ dkpi.ready }}</div>
+            </div>
         </div>
 
 
 
         {% if not jobs %}
 
-            <div class="alert alert-success text-center shadow-sm fs-4 fw-bold py-5 mt-4 border-0 rounded-3">
+            <div class="alert alert-success text-center shadow-xs fs-6 fw-bold py-4 mt-3 border rounded-2">
 
-                🎉 No pending drum packets in the queue! The lab is fully caught up.
+                No pending drum packets in the queue — the lab is caught up.
 
             </div>
 
@@ -177,31 +166,31 @@
         {% if jobs %}
 
         <!-- Active Packets Card -->
-        <div class="card shadow glass-card">
-            <div class="card-header bg-dark text-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div class="d-flex align-items-center gap-3">
-                    <h4 class="mb-0 fw-bold">Active Sampling Packets</h4>
-                    <span class="badge bg-secondary fs-6">{{ jobs|length }} Loads</span>
+        <div class="workbench-card shadow-xs">
+            <div class="workbench-card-header wb-subcard-header flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h4 class="mb-0 workbench-card-title">Active Sampling Packets</h4>
+                    <span class="badge bg-white text-dark border mono-num">{{ jobs|length }} Loads</span>
                     {% if show_archived %}
-                        <a href="/chemist/drums" class="badge bg-warning text-dark text-decoration-none px-2 py-1">Viewing All (Click for Active Only)</a>
+                        <a href="/chemist/drums" class="badge bg-warning-subtle text-warning-emphasis border border-warning text-decoration-none px-2 py-1">Viewing All (Click for Active Only)</a>
                     {% else %}
-                        <a href="/chemist/drums?show_archived=1" class="badge bg-light text-muted text-decoration-none px-2 py-1 border">Show Archived Loads</a>
+                        <a href="/chemist/drums?show_archived=1" class="badge bg-white text-secondary text-decoration-none px-2 py-1 border">Show Archived Loads</a>
                     {% endif %}
                 </div>
                 <div class="d-flex align-items-center gap-2" id="chem-bulk-container" style="display: none !important;">
-                    <span class="badge bg-primary fs-6 px-3 py-2" id="chem-selected-badge">0 Selected</span>
-                    <button type="button" class="btn btn-sm btn-outline-light fw-bold shadow-sm" onclick="clearSelectedChemLoads('archive')">
-                        📦 Archive Selected
+                    <span class="badge bg-primary mono-num px-2 py-1" id="chem-selected-badge">0 Selected</span>
+                    <button type="button" class="btn btn-sm wb-btn-nav" onclick="clearSelectedChemLoads('archive')">
+                        Archive Selected
                     </button>
-                    <button type="button" class="btn btn-sm btn-danger fw-bold shadow-sm" onclick="clearSelectedChemLoads('delete')">
-                        🗑️ Delete Selected
+                    <button type="button" class="btn btn-sm btn-danger fw-bold shadow-xs" onclick="clearSelectedChemLoads('delete')">
+                        Delete Selected
                     </button>
                 </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table align-middle mb-0 text-nowrap">
-                        <thead class="table-light">
+                        <thead class="wb-light-thead">
                             <tr>
                                 <th style="width: 40px;" class="ps-3">
                                     <input type="checkbox" id="selectAllChemLoads" class="form-check-input" onclick="toggleSelectAllChemLoads(this)" title="Select All Loads">
@@ -209,7 +198,7 @@
                                 <th>Load Number (Job ID)</th>
                                 <th>Total Samples</th>
                                 <th>Status Breakdown</th>
-                                <th class="text-end px-4">Actions</th>
+                                <th class="text-end px-3">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -218,65 +207,63 @@
                                 <td class="ps-3">
                                     <input type="checkbox" class="form-check-input chem-load-cb" value="{{ job.job_id }}" onchange="updateChemBulkBar()">
                                 </td>
-                                <td class="fw-bold text-dark fs-5">
+                                <td class="fw-bold text-dark mono-num" style="font-size: 0.96rem;">
                                     {{ job.job_id }}
                                 </td>
-                                <td>
-                                    <span class="badge bg-secondary fs-6">{{ job.total_samples }} Samples</span>
+                                <td class="mono-num text-secondary fw-semibold">
+                                    {{ job.total_samples }} Samples
                                 </td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2 mb-1">
                                         {% if job.percent_complete == 100 %}
-                                            <span class="badge bg-success fs-6"><i class="bi bi-check-circle me-1"></i>100% Tested (Ready for WIN Coding)</span>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">100% Tested (Ready for WIN Coding)</span>
                                         {% elif job.completed_samples and job.completed_samples > 0 %}
-                                            <span class="badge bg-primary fs-6">{{ job.completed_samples }}/{{ job.total_samples }} Tested ({{ job.percent_complete }}%)</span>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold mono-num">{{ job.completed_samples }}/{{ job.total_samples }} Tested ({{ job.percent_complete }}%)</span>
                                         {% endif %}
                                         
                                         {% if job.received_samples and job.received_samples > 0 %}
-                                            <span class="badge bg-info text-dark">{{ job.received_samples }} At Bench</span>
+                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ job.received_samples }} At Bench</span>
                                         {% endif %}
 
                                         {% if job.pending_samples and job.pending_samples > 0 %}
-                                            <span class="badge bg-warning text-dark">{{ job.pending_samples }} Pending Check-in</span>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">{{ job.pending_samples }} Pending Testing</span>
                                         {% endif %}
                                     </div>
-                                    <div class="progress" style="height: 6px; max-width: 280px;">
+                                    <div class="progress" style="height: 5px; max-width: 260px;">
                                         <div class="progress-bar bg-success" role="progressbar" style="width: {{ job.percent_complete }}%;" aria-valuenow="{{ job.percent_complete }}" aria-valuemin="0" aria-valuemax="100"></div>
                                     </div>
                                 </td>
-                                <td class="text-end px-4">
+                                <td class="text-end px-3">
+                                    <a href="/stu/receiving_reports/{{ job.job_id }}" target="_blank" class="btn btn-sm wb-btn-nav me-1" title="Open / Reprint Multi-Manifest Drum Waste Receiving Reports PDF (Auto-fills Lab results, CP-1 Stamps &amp; VPI weights)">
+                                        Receiving PDF
+                                    </a>
+
                                     {% if job.percent_complete == 100 %}
-                                        <a href="/chemist/drums/bulk/{{ job.job_id }}" class="btn btn-outline-success fw-bold shadow-sm me-1">
-                                            🔍 Review / Edit Results
+                                        <a href="/chemist/drums/bulk/{{ job.job_id }}" class="btn btn-sm btn-outline-success bg-white fw-bold me-1">
+                                            Review / Edit Results
                                         </a>
                                     {% else %}
-                                        <a href="/chemist/drums/bulk/{{ job.job_id }}" class="btn btn-primary fw-bold shadow-sm me-1">
-                                            🧪 Open Bench Grid
+                                        <a href="/chemist/drums/bulk/{{ job.job_id }}" class="btn btn-sm btn-outline-primary bg-white fw-bold me-1">
+                                            Open Bench Grid
                                         </a>
                                     {% endif %}
 
-                                    <div class="btn-group shadow-sm">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle fw-bold" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <div class="btn-group">
+                                        <button type="button" class="btn btn-sm wb-btn-nav dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
                                             Clear
                                         </button>
-                                        <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="min-width: 210px; z-index: 1050;">
+                                        <ul class="dropdown-menu dropdown-menu-end shadow border" style="min-width: 210px; z-index: 1050;">
                                             <li>
-                                                <button type="button" class="dropdown-item py-2 fw-semibold text-primary d-flex align-items-center gap-2" onclick="clearSingleChemLoad('{{ job.job_id }}', 'archive')">
-                                                    <span>📦</span>
-                                                    <div>
-                                                        <div>Archive / Complete</div>
-                                                        <small class="text-muted d-block fw-normal" style="font-size: 0.72rem;">Marks Final Coded &amp; removes from active list</small>
-                                                    </div>
+                                                <button type="button" class="dropdown-item py-2 fw-semibold text-primary" onclick="clearSingleChemLoad('{{ job.job_id }}', 'archive')">
+                                                    <div>Archive / Complete</div>
+                                                    <small class="text-muted d-block fw-normal" style="font-size: 0.72rem;">Marks Final Coded &amp; removes from active list</small>
                                                 </button>
                                             </li>
                                             <li><hr class="dropdown-divider my-1"></li>
                                             <li>
-                                                <button type="button" class="dropdown-item py-2 fw-semibold text-danger d-flex align-items-center gap-2" onclick="clearSingleChemLoad('{{ job.job_id }}', 'delete')">
-                                                    <span>🗑️</span>
-                                                    <div>
-                                                        <div>Delete Load</div>
-                                                        <small class="text-muted d-block fw-normal" style="font-size: 0.72rem;">Permanently deletes sample queue</small>
-                                                    </div>
+                                                <button type="button" class="dropdown-item py-2 fw-semibold text-danger" onclick="clearSingleChemLoad('{{ job.job_id }}', 'delete')">
+                                                    <div>Delete Load</div>
+                                                    <small class="text-muted d-block fw-normal" style="font-size: 0.72rem;">Permanently deletes sample queue</small>
                                                 </button>
                                             </li>
                                         </ul>
@@ -291,107 +278,17 @@
         </div>
         {% endif %}
 
+            </div>
+        </main>
     </div>
 
 
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('chemistDrumsNavOffcanvas', 'chemistDrumsDockedSidebar') | indent(4) }}
 
     <script>
-
-        document.getElementById('barcodeScanner').addEventListener('keypress', function(e) {
-
-            if (e.key === 'Enter') {
-
-                e.preventDefault(); 
-
-                let scannedId = this.value.trim().toUpperCase();
-
-                this.value = ''; 
-
-                if (!scannedId) return;
-
-
-
-                const alertContainer = document.getElementById('scan-alert-container');
-
-                alertContainer.innerHTML = ''; // Clear old alerts
-
-
-
-                fetch('/api/chemist/check_in_drum', {
-
-                    method: 'POST',
-
-                    headers: {
-
-                        'Content-Type': 'application/json'
-
-                    },
-
-                    body: JSON.stringify({ drum_id: scannedId })
-
-                })
-
-                .then(response => {
-
-                    if (!response.ok) {
-
-                        return response.json().then(err => { throw err; });
-
-                    }
-
-                    return response.json();
-
-                })
-
-                .then(data => {
-
-                    if (data.success) {
-
-                        alertContainer.innerHTML = `
-
-                            <div class="alert alert-success alert-dismissible fade show fw-bold shadow-sm" role="alert">
-
-                                ✅ SUCCESS: Drum [ ${scannedId} ] checked in under Load [ ${data.job_id} ]!
-
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-
-                            </div>
-
-                        `;
-
-                        // Reload the page after a brief delay to update counts
-
-                        setTimeout(() => { window.location.reload(); }, 1200);
-
-                    }
-
-                })
-
-                .catch(err => {
-
-                    const errMsg = err.error || "Network error. Please try again.";
-
-                    alertContainer.innerHTML = `
-
-                        <div class="alert alert-danger alert-dismissible fade show fw-bold shadow-sm" role="alert">
-
-                            ⚠️ ERROR: ${errMsg}
-
-                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-
-                        </div>
-
-                    `;
-
-                });
-
-            }
-
-        });
-
-    
         // --- LOAD CLEARING FUNCTIONS ---
         function getSelectedChemLoads() {
             return Array.from(document.querySelectorAll('.chem-load-cb:checked')).map(cb => cb.value);

@@ -13,207 +13,146 @@ from drum_tagging_rules import evaluate_drum_coding, RECIPE_OVERRIDE_OPTIONS
 
 chemist_bp = Blueprint('chemist_bp', __name__)
 
-@chemist_bp.route('/chemist')
+def _fetch_chemist_queue_data(conn):
+    """Fetch deduplicated pending bulk truck lab loads and drum packet count."""
+    pending_lab_trucks = conn.execute('''
+        SELECT tl.*,
+               w.ph_min, w.ph_max, w.sulfides, w.cyanide, w.free_liquids, w.flashpoint, w.voc_ppm, w.color AS w_color,
+               w.treatment_information, w.notes_revisions, w.physical_description, w.handling_instruction,
+               w.generator_name, w.waste_name, w.approved_date, w.expiration_date, w.is_synced,
+               w.filename AS w_filename,
+               p.win_code, p.generator AS p_generator, p.waste_description AS p_waste_description,
+               p.ph_range AS p_ph_range, p.flash_point AS p_flash_point, p.voc_percentage AS p_voc_percentage,
+               p.special_handling AS p_special_handling, p.cyanide AS p_cyanide, p.sulfide AS p_sulfide,
+               p.free_liquids AS p_free_liquids, p.physical_appearance AS p_physical_appearance,
+               p.treatment_recipe AS p_treatment_recipe, p.color AS p_color, p.is_user_modified AS p_is_user_modified,
+               p.notes_revisions AS p_notes_revisions
+        FROM truck_logs tl
+        LEFT JOIN profile_wvi w ON w.rowid = (
+            SELECT w2.rowid FROM profile_wvi w2
+            WHERE TRIM(UPPER(w2.profile)) = TRIM(UPPER(tl.profile_number))
+            ORDER BY w2.rowid DESC LIMIT 1
+        )
+        LEFT JOIN profiles p ON p.rowid = (
+            SELECT p2.rowid FROM profiles p2
+            WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(tl.profile_number))
+            ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC LIMIT 1
+        )
+        WHERE (tl.test_assigned LIKE '%FINGERPRINT%' OR tl.test_assigned LIKE '%VOC TEST%' OR tl.test_assigned LIKE 'LAS%')
+          AND tl.test_status = 'WEIGHED IN'
+        ORDER BY tl.id DESC
+    ''').fetchall()
 
-def chemist_dashboard():
+    pending_list = []
+    for row in pending_lab_trucks:
+        truck = dict(row)
 
-    with closing(get_db_connection()) as conn:
-
-        pending_lab_trucks = conn.execute('''
-
-            SELECT tl.*, 
-
-                   w.ph_min, w.ph_max, w.sulfides, w.cyanide, w.free_liquids, w.flashpoint, w.voc_ppm, w.color AS w_color,
-
-                   w.treatment_information, w.notes_revisions, w.physical_description, w.handling_instruction,
-
-                   w.generator_name, w.waste_name, w.approved_date, w.expiration_date, w.is_synced,
-
-                   p.win_code, p.generator AS p_generator, p.waste_description AS p_waste_description,
-
-                   p.ph_range AS p_ph_range, p.flash_point AS p_flash_point, p.voc_percentage AS p_voc_percentage,
-
-                   p.special_handling AS p_special_handling, p.cyanide AS p_cyanide, p.sulfide AS p_sulfide,
-
-                   p.free_liquids AS p_free_liquids, p.physical_appearance AS p_physical_appearance,
-
-                   p.treatment_recipe AS p_treatment_recipe, p.color AS p_color, p.is_user_modified AS p_is_user_modified
-
-            FROM truck_logs tl
-
-            LEFT JOIN profile_wvi w ON TRIM(UPPER(tl.profile_number)) = TRIM(UPPER(w.profile))
-
-            LEFT JOIN profiles p ON TRIM(UPPER(tl.profile_number)) = TRIM(UPPER(p.profile_number))
-
-            WHERE (tl.test_assigned LIKE '%FINGERPRINT%' OR tl.test_assigned LIKE '%VOC TEST%' OR tl.test_assigned LIKE 'LAS%') 
-
-              AND tl.test_status = 'WEIGHED IN'
-
-        ''').fetchall()
-
-        pending_list = []
-
-        for row in pending_lab_trucks:
-
-            truck = dict(row)
-
-            # If this profile has never been attempted to sync, run fast on-demand parser
-
-            if truck.get('profile_number') and not truck.get('is_synced'):
-
-                parsed_data = sync_profile_from_wvi_file(conn, truck['profile_number'])
-
-                if parsed_data:
-
-                    # Update dictionary values in memory for immediate UI display
-
-                    for k, v in parsed_data.items():
-
-                        if k == 'profile':
-
-                            continue
-
-                        truck[k] = v
-
-                    truck['is_synced'] = 1
-
-                else:
-
-                    # Mark in memory so we don't query again during this page load
-
-                    truck['is_synced'] = 1
-
-            # Check if profile was user modified in Hub: if so, Hub values take priority
-
-            is_user_mod = bool(truck.get('p_is_user_modified'))
-
-            if is_user_mod:
-
-                if truck.get('p_generator'):
-
-                    truck['generator_name'] = truck['p_generator']
-
-                if truck.get('p_waste_description'):
-
-                    truck['waste_name'] = truck['p_waste_description']
-
-                if truck.get('p_flash_point'):
-
-                    truck['flashpoint'] = truck['p_flash_point']
-
-                truck['color'] = truck.get('p_color') or truck.get('w_color') or ''
-
-                if truck.get('p_ph_range'):
-
-                    import re
-
-                    ph_str = str(truck['p_ph_range']).strip().upper()
-
-                    min_ph, max_ph = parse_ph_range(ph_str)
-                    if min_ph is not None:
-                        truck['ph_min'] = min_ph
-                        truck['ph_max'] = max_ph
-
-                if truck.get('p_voc_percentage') is not None:
-                    truck['voc_ppm'] = get_voc_ppm(truck['p_voc_percentage'])
-
-                if truck.get('p_sulfide'):
-
-                    truck['sulfides'] = truck['p_sulfide']
-
-                if truck.get('p_cyanide'):
-
-                    truck['cyanide'] = truck['p_cyanide']
-
-                if truck.get('p_free_liquids'):
-
-                    truck['free_liquids'] = truck['p_free_liquids']
-
-                if truck.get('p_physical_appearance'):
-
-                    truck['physical_description'] = truck['p_physical_appearance']
-
-                if truck.get('p_treatment_recipe'):
-
-                    truck['treatment_information'] = truck['p_treatment_recipe']
-
-                if truck.get('p_special_handling'):
-
-                    truck['handling_instruction'] = truck['p_special_handling']
-
+        if truck.get('profile_number') and not truck.get('is_synced'):
+            parsed_data = sync_profile_from_wvi_file(conn, truck['profile_number'])
+            if parsed_data:
+                for k, v in parsed_data.items():
+                    if k == 'profile':
+                        continue
+                    truck[k] = v
+                truck['is_synced'] = 1
             else:
+                truck['is_synced'] = 1
 
-                # Fall back to MASTERPROFILE values if WVI-sourced fields are empty.
+        is_user_mod = bool(truck.get('p_is_user_modified'))
+        if is_user_mod:
+            if truck.get('p_generator'):
+                truck['generator_name'] = truck['p_generator']
+            if truck.get('p_waste_description'):
+                truck['waste_name'] = truck['p_waste_description']
+            if truck.get('p_flash_point'):
+                truck['flashpoint'] = truck['p_flash_point']
+            truck['color'] = truck.get('p_color') or truck.get('w_color') or ''
+            if truck.get('p_ph_range'):
+                min_ph, max_ph = parse_ph_range(str(truck['p_ph_range']).strip().upper())
+                if min_ph is not None:
+                    truck['ph_min'] = min_ph
+                    truck['ph_max'] = max_ph
+            if truck.get('p_voc_percentage') is not None:
+                truck['voc_ppm'] = get_voc_ppm(truck['p_voc_percentage'])
+            if truck.get('p_sulfide'):
+                truck['sulfides'] = truck['p_sulfide']
+            if truck.get('p_cyanide'):
+                truck['cyanide'] = truck['p_cyanide']
+            if truck.get('p_free_liquids'):
+                truck['free_liquids'] = truck['p_free_liquids']
+            if truck.get('p_physical_appearance'):
+                truck['physical_description'] = truck['p_physical_appearance']
+            if truck.get('p_treatment_recipe'):
+                truck['treatment_information'] = truck['p_treatment_recipe']
+            if truck.get('p_special_handling'):
+                truck['handling_instruction'] = truck['p_special_handling']
+            if truck.get('p_notes_revisions') is not None:
+                truck['notes_revisions'] = truck['p_notes_revisions']
+        else:
+            if not truck.get('generator_name') and truck.get('p_generator'):
+                truck['generator_name'] = truck['p_generator']
+            if not truck.get('waste_name') and truck.get('p_waste_description'):
+                truck['waste_name'] = truck['p_waste_description']
+            if not truck.get('flashpoint') and truck.get('p_flash_point'):
+                truck['flashpoint'] = truck['p_flash_point']
+            truck['color'] = truck.get('w_color') or truck.get('p_color') or ''
+            if truck.get('ph_min') is None and truck.get('ph_max') is None and truck.get('p_ph_range'):
+                min_ph, max_ph = parse_ph_range(str(truck['p_ph_range']).strip().upper())
+                if min_ph is not None:
+                    truck['ph_min'] = min_ph
+                    truck['ph_max'] = max_ph
+            if truck.get('voc_ppm') is None and truck.get('p_voc_percentage') is not None:
+                truck['voc_ppm'] = get_voc_ppm(truck['p_voc_percentage'])
+            if not truck.get('sulfides'):
+                truck['sulfides'] = 'Not Specified' if truck.get('w_filename') else truck.get('p_sulfide')
+            if not truck.get('cyanide') and truck.get('p_cyanide'):
+                truck['cyanide'] = truck['p_cyanide']
+            if not truck.get('free_liquids') and truck.get('p_free_liquids'):
+                truck['free_liquids'] = truck['p_free_liquids']
+            if not truck.get('physical_description') and truck.get('p_physical_appearance'):
+                truck['physical_description'] = truck['p_physical_appearance']
+            if not truck.get('treatment_information') and truck.get('p_treatment_recipe'):
+                truck['treatment_information'] = truck['p_treatment_recipe']
+            if not truck.get('handling_instruction') and truck.get('p_special_handling'):
+                truck['handling_instruction'] = truck['p_special_handling']
+            if not truck.get('notes_revisions') and truck.get('p_notes_revisions'):
+                truck['notes_revisions'] = truck['p_notes_revisions']
 
-                if not truck.get('generator_name') and truck.get('p_generator'):
+        pending_list.append(truck)
 
-                    truck['generator_name'] = truck['p_generator']
+    pending_drum_loads = conn.execute('''
+        SELECT COUNT(DISTINCT job_id)
+        FROM drum_lab_queue
+        WHERE status NOT IN ('FINAL CODED', 'COMPLETED')
+          AND job_id IS NOT NULL AND TRIM(job_id) != ''
+    ''').fetchone()[0]
 
-                if not truck.get('waste_name') and truck.get('p_waste_description'):
+    return pending_list, int(pending_drum_loads or 0)
 
-                    truck['waste_name'] = truck['p_waste_description']
 
-                if not truck.get('flashpoint') and truck.get('p_flash_point'):
-
-                    truck['flashpoint'] = truck['p_flash_point']
-
-                # Resolve color: WVI data takes priority over MASTERPROFILE.
-
-                truck['color'] = truck.get('w_color') or truck.get('p_color') or ''
-
-                if truck.get('ph_min') is None and truck.get('ph_max') is None and truck.get('p_ph_range'):
-
-                    import re
-
-                    ph_str = str(truck['p_ph_range']).strip().upper()
-
-                    min_ph, max_ph = parse_ph_range(ph_str)
-                    if min_ph is not None:
-                        truck['ph_min'] = min_ph
-                        truck['ph_max'] = max_ph
-
-                if truck.get('voc_ppm') is None and truck.get('p_voc_percentage') is not None:
-                    truck['voc_ppm'] = get_voc_ppm(truck['p_voc_percentage'])
-
-                if not truck.get('sulfides') and truck.get('p_sulfide'):
-
-                    truck['sulfides'] = truck['p_sulfide']
-
-                if not truck.get('cyanide') and truck.get('p_cyanide'):
-
-                    truck['cyanide'] = truck['p_cyanide']
-
-                if not truck.get('free_liquids') and truck.get('p_free_liquids'):
-
-                    truck['free_liquids'] = truck['p_free_liquids']
-
-                if not truck.get('physical_description') and truck.get('p_physical_appearance'):
-
-                    truck['physical_description'] = truck['p_physical_appearance']
-
-                if not truck.get('treatment_information') and truck.get('p_treatment_recipe'):
-
-                    truck['treatment_information'] = truck['p_treatment_recipe']
-
-                if not truck.get('handling_instruction') and truck.get('p_special_handling'):
-
-                    truck['handling_instruction'] = truck['p_special_handling']
-
-            pending_list.append(truck)
-
-        pending_drum_loads = conn.execute('''
-
-            SELECT COUNT(DISTINCT job_id) 
-
-            FROM drum_lab_queue 
-
-            WHERE status NOT IN ('FINAL CODED', 'COMPLETED')
-
-              AND job_id IS NOT NULL AND TRIM(job_id) != ''
-
-        ''').fetchone()[0]
-
+@chemist_bp.route('/chemist')
+def chemist_dashboard():
+    with closing(get_db_connection()) as conn:
+        pending_list, pending_drum_loads = _fetch_chemist_queue_data(conn)
     return render_template('chemist.html', pending_trucks=pending_list, pending_drum_loads=pending_drum_loads)
+
+
+@chemist_bp.route('/api/chemist/queue')
+def api_chemist_queue():
+    with closing(get_db_connection()) as conn:
+        pending_list, pending_drum_loads = _fetch_chemist_queue_data(conn)
+    las_cnt = sum(1 for t in pending_list if 'LAS' in str(t.get('test_assigned') or '').upper())
+    voc_cnt = sum(1 for t in pending_list if 'VOC TEST' in str(t.get('test_assigned') or '').upper())
+    return jsonify({
+        'pending_trucks': pending_list,
+        'pending_drum_loads': pending_drum_loads,
+        'kpi': {
+            'pending_total': len(pending_list),
+            'las': las_cnt,
+            'voc': voc_cnt,
+            'drum_packets': pending_drum_loads,
+        }
+    })
 
 @chemist_bp.route('/update_lab', methods=['POST'])
 
@@ -311,34 +250,22 @@ def update_lab():
 
         socketio.emit('lab_update', {'date': received_date})
 
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+    if wants_json:
+        return jsonify({'success': True, 'log_id': log_id, 'date': received_date})
+
     return redirect(url_for('chemist_bp.chemist_dashboard'))
 
 @chemist_bp.route('/chemist/drums')
 def chemist_drums():
+    """Consolidated into the unified Drum Processing / Sampling Pipeline view (/stu/hub?view=pipeline)."""
     show_archived = request.args.get('show_archived', '0') == '1'
-    with closing(get_db_connection()) as conn:
-        having_clause = "" if show_archived else "HAVING SUM(CASE WHEN status != 'FINAL CODED' THEN 1 ELSE 0 END) > 0"
-        rows = conn.execute(f'''
-            SELECT job_id,
-                   COUNT(*) AS total_samples,
-                   SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending_samples,
-                   SUM(CASE WHEN status = 'RECEIVED' THEN 1 ELSE 0 END) AS received_samples,
-                   SUM(CASE WHEN status IN ('COMPLETED', 'FINAL CODED') THEN 1 ELSE 0 END) AS completed_samples
-            FROM drum_lab_queue
-            WHERE job_id IS NOT NULL AND TRIM(job_id) != ''
-            GROUP BY job_id
-            {having_clause}
-            ORDER BY (CASE WHEN SUM(CASE WHEN status NOT IN ('FINAL CODED', 'COMPLETED') THEN 1 ELSE 0 END) > 0 THEN 0 ELSE 1 END), job_id DESC
-        ''').fetchall()
-        jobs_list = []
-        for r in rows:
-            j = dict(r)
-            tot = j.get('total_samples') or 0
-            comp = j.get('completed_samples') or 0
-            j['percent_complete'] = int(round((comp / tot) * 100)) if tot > 0 else 0
-            jobs_list.append(j)
-
-    return render_template('chemist_drums.html', jobs=jobs_list, show_archived=show_archived)
+    if show_archived:
+        return redirect(url_for('stu_bp.stu_hub', view='pipeline', show_archived='1'))
+    return redirect(url_for('stu_bp.stu_hub', view='pipeline'))
 
 @chemist_bp.route('/api/chemist/check_in_drum', methods=['POST'])
 
@@ -360,7 +287,7 @@ def api_chemist_check_in_drum():
 
             SELECT * FROM drum_lab_queue 
 
-            WHERE TRIM(UPPER(drum_id)) = ? AND status = 'PENDING'
+            WHERE TRIM(UPPER(drum_id)) = ? AND status IN ('PENDING', 'PENDING SAMPLING')
 
         ''', (drum_id,)).fetchone()
 
@@ -410,13 +337,13 @@ def update_drum_lab():
 
             oxidation = request.form.get(f'oxidation_{d_id}', '')
 
-            try: ph_result = float(request.form.get(f'ph_{d_id}', 0))
+            try: ph_raw_f = request.form.get(f'ph_{d_id}', '').strip(); ph_result = float(ph_raw_f) if ph_raw_f != '' else None
 
-            except: ph_result = 0.0
+            except (ValueError, TypeError): ph_result = None
 
-            try: voc_result = float(request.form.get(f'voc_{d_id}', 0))
+            try: voc_raw_f = request.form.get(f'voc_{d_id}', '').strip(); voc_result = float(voc_raw_f) if voc_raw_f != '' else None
 
-            except: voc_result = 0.0
+            except (ValueError, TypeError): voc_result = None
 
             conn.execute('''
 
@@ -488,9 +415,15 @@ def chemist_drums_bulk(job_id):
 
                    w.voc_ppm as wvi_voc_ppm, w.physical_description as wvi_physical, w.color as wvi_color,
 
-                   p.waste_description, p.win_code, p.ph_range as p_ph_range, p.voc_percentage as p_voc_pct,
+                   w.state_waste_codes, w.federal_waste_codes, w.treatment_information,
+
+                   w.notes_revisions, w.handling_instruction,
+
+                   p.waste_description, p.waste_description as p_waste_description, p.win_code, p.ph_range as p_ph_range, p.voc_percentage as p_voc_pct,
 
                    p.cyanide as p_cyanide, p.sulfide as p_sulfide, p.treatment_recipe as p_treatment_recipe,
+
+                   p.treatment_recipe, p.special_handling,
 
                    p.free_liquids as p_free_liquids, p.physical_appearance as p_physical, p.color as p_color,
 
@@ -498,9 +431,17 @@ def chemist_drums_bulk(job_id):
 
             FROM drum_lab_queue q
 
-            LEFT JOIN profile_wvi w ON TRIM(UPPER(q.profile)) = TRIM(UPPER(w.profile))
+            LEFT JOIN profile_wvi w ON w.rowid = (
+                SELECT w2.rowid FROM profile_wvi w2
+                WHERE TRIM(UPPER(w2.profile)) = TRIM(UPPER(q.profile))
+                ORDER BY w2.rowid DESC LIMIT 1
+            )
 
-            LEFT JOIN profiles p ON TRIM(UPPER(q.profile)) = TRIM(UPPER(p.profile_number))
+            LEFT JOIN profiles p ON p.rowid = (
+                SELECT p2.rowid FROM profiles p2
+                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(q.profile))
+                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC LIMIT 1
+            )
 
             WHERE q.job_id = ?
 
@@ -577,37 +518,15 @@ def chemist_drums_bulk(job_id):
 
             if d.get('ph_min') is None and d.get('ph_max') is None and d.get('p_ph_range'):
 
-                ph_str = str(d['p_ph_range']).strip().upper()
+                from profile_services import parse_ph_range
 
-                if "7 (NEUTRAL)" in ph_str or ph_str in ("7", "7 NEUTRAL"):
+                p_min, p_max = parse_ph_range(d['p_ph_range'])
 
-                    d['ph_min'] = 4.0
+                if p_min is not None and p_max is not None:
 
-                    d['ph_max'] = 10.0
+                    d['ph_min'] = p_min
 
-                else:
-
-                    m = re.findall(r'(\d+\.?\d*)', ph_str)
-
-                    if len(m) >= 2:
-
-                        try:
-
-                            d['ph_min'] = float(m[0])
-
-                            d['ph_max'] = float(m[1])
-
-                        except: pass
-
-                    elif len(m) == 1:
-
-                        try:
-
-                            d['ph_min'] = float(m[0])
-
-                            d['ph_max'] = float(m[0])
-
-                        except: pass
+                    d['ph_max'] = p_max
 
             # Parse VOC limit if WVI is missing
 
@@ -897,7 +816,7 @@ def api_chemist_save_single_drum():
 
         for d_id in drum_ids:
 
-            row = conn.execute('SELECT drum_id, profile, manifest, job_id, tests_required, waste_code, final_tag_code, final_process_desc, coding_status FROM drum_lab_queue WHERE id = ?', (d_id,)).fetchone()
+            row = conn.execute('SELECT status, drum_id, profile, manifest, job_id, tests_required, waste_code, final_tag_code, final_process_desc, coding_status FROM drum_lab_queue WHERE id = ?', (d_id,)).fetchone()
 
             if not row:
 
@@ -906,6 +825,12 @@ def api_chemist_save_single_drum():
             if not job_id:
 
                 job_id = row['job_id']
+
+            existing_q_status = str(row['status'] or '').strip().upper()
+            req_status = status
+            if req_status not in ('PENDING', 'PENDING SAMPLING', 'RECEIVED', 'COMPLETED', 'FINAL CODED'):
+                req_status = 'RECEIVED' if existing_q_status == 'RECEIVED' else 'PENDING'
+            effective_status = 'FINAL CODED' if existing_q_status == 'FINAL CODED' else req_status
 
             conn.execute('''
 
@@ -917,17 +842,19 @@ def api_chemist_save_single_drum():
 
                 WHERE id = ?
 
-            ''', (status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, d_id))
+            ''', (effective_status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, d_id))
 
             # If CP-1 stamp data or cp1_number was provided for this drum, upsert cp1_lab_stamps
             trig = str(row['tests_required'] or '').upper()
-            if (cp1_stamp_payload or cp1_number or voc_mode == 'GC' or 'CP1' in trig or 'NEW' in trig) and len(drum_ids) == 1:
+            if (cp1_stamp_payload or cp1_number or voc_mode == 'GC' or 'CP1' in trig or 'NEW' in trig) and (len(drum_ids) == 1 or cp1_number or cp1_stamp_payload):
                 if cp1_stamp_payload or cp1_number:
                     merged_stamp = dict(cp1_stamp_payload) if isinstance(cp1_stamp_payload, dict) else {}
-                    merged_stamp.setdefault('profile_number', row['profile'])
-                    merged_stamp.setdefault('drum_id', row['drum_id'])
-                    merged_stamp.setdefault('job_id', job_id)
-                    merged_stamp.setdefault('manifest_number', row['manifest'])
+                    merged_stamp['profile_number'] = row['profile']
+                    merged_stamp['drum_id'] = row['drum_id']
+                    merged_stamp['job_id'] = job_id
+                    merged_stamp['manifest_number'] = row['manifest']
+                    if len(drum_ids) > 1:
+                        merged_stamp.pop('id', None)
                     if cp1_number and not merged_stamp.get('lab_no'):
                         merged_stamp['lab_no'] = cp1_number
                     if not merged_stamp.get('ph_value'):
@@ -938,8 +865,12 @@ def api_chemist_save_single_drum():
 
             # Evaluate Drum Tagging & Auto-Coding
             prof_clean = str(row['profile'] or '').strip().upper()
-            prof_row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (prof_clean,)).fetchone() if prof_clean else None
-            wvi_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (prof_clean,)).fetchone() if prof_clean else None
+            prof_row = conn.execute(
+                'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+                'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+                (prof_clean,),
+            ).fetchone() if prof_clean else None
+            wvi_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ? ORDER BY rowid DESC LIMIT 1', (prof_clean,)).fetchone() if prof_clean else None
             inv_row = conn.execute('SELECT * FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ? ORDER BY id DESC LIMIT 1', (str(row['drum_id']).strip().upper(),)).fetchone()
 
             has_free_liq = None
@@ -969,7 +900,7 @@ def api_chemist_save_single_drum():
                 'cyanide': cyanide,
                 'notes': notes,
                 'is_monolith': is_monolith,
-                'status': status
+                'status': effective_status
             }
 
             tag_eval = evaluate_drum_coding(
@@ -984,9 +915,9 @@ def api_chemist_save_single_drum():
             auto_proc = tag_eval.get('process_description') or ''
             rule_id = tag_eval.get('rule_id') or ''
             rule_expl = tag_eval.get('rule_explanation') or ''
-            storage_sugg = tag_eval.get('storage_location_suggested') or ''
+            storage_sugg = tag_eval.get('storage_directive') or tag_eval.get('storage_location_suggested') or ''
             has_warn = 1 if tag_eval.get('has_discrepancy_warning') else 0
-            warn_json = json.dumps(tag_eval.get('discrepancy_warnings') or [])
+            warn_json = json.dumps(tag_eval.get('warnings') or tag_eval.get('discrepancy_warnings') or [])
 
             conn.execute('''
                 UPDATE drum_lab_queue
@@ -1034,40 +965,44 @@ def api_chemist_save_single_drum():
                     WHERE id = ?
                 ''', (auto_tag, auto_proc, rule_id, rule_expl, storage_sugg, has_warn, warn_json, auto_tag, auto_proc, saved_stamp_id))
 
-            # If VOC was recorded on this drum, sync to audit_log & voc_analyzer_logs
-
-            if voc_result is not None and len(drum_ids) == 1:
-
+            # If VOC was recorded on this drum, sync to audit_log, compliance_tracker & voc_analyzer_logs
+            if voc_result is not None and effective_status in ('COMPLETED', 'FINAL CODED'):
                 conn.execute('''
-
                     UPDATE audit_log
-
                     SET voc_result = ?, chemist_name = 'COMPLETED'
+                    WHERE TRIM(UPPER(drum_id)) = ?
+                ''', (voc_result, str(row['drum_id'] or '').strip().upper()))
 
-                    WHERE drum_id = ?
+                prof_clean = str(row['profile'] or '').strip().upper()
+                if prof_clean:
+                    conn.execute('''
+                        INSERT INTO compliance_tracker (profile, last_voc_test_date, drums_since_last_test)
+                        VALUES (?, ?, 0)
+                        ON CONFLICT(profile) DO UPDATE SET
+                            last_voc_test_date = excluded.last_voc_test_date,
+                            drums_since_last_test = 0
+                    ''', (prof_clean, date.today().isoformat()))
 
-                ''', (voc_result, row['drum_id']))
-
-                if voc_mode in ('ANALYZER', 'GC') or 'VOC' in trig or 'RECERT' in trig or 'CP1' in trig:
-
-                    prof_clean = str(row['profile'] or '').strip().upper()
-
-                    if prof_clean:
-
-                        note_tag = f"Drum {row['drum_id']} ({job_id}) [{voc_mode or 'VOC'}]"
-
-                        if notes:
-
-                            note_tag += f" - {notes}"
-
+                if (voc_mode in ('ANALYZER', 'GC') or 'VOC' in trig or 'RECERT' in trig or 'CP1' in trig) and prof_clean:
+                    drum_prefix = f"Drum {row['drum_id']} ({job_id})"
+                    note_tag = f"{drum_prefix} [{voc_mode or 'VOC'}]"
+                    if notes:
+                        note_tag += f" - {notes}"
+                    existing_vlog = conn.execute(
+                        "SELECT id FROM voc_analyzer_logs WHERE TRIM(UPPER(profile_number)) = ? AND notes LIKE ? ORDER BY id DESC LIMIT 1",
+                        (prof_clean, f"{drum_prefix}%"),
+                    ).fetchone()
+                    if existing_vlog:
                         conn.execute('''
-
+                            UPDATE voc_analyzer_logs
+                            SET cp1_number = ?, voc_analyzer_value = ?, notes = ?, test_date = CURRENT_TIMESTAMP
+                            WHERE id = ?
+                        ''', (cp1_number, voc_result, note_tag, existing_vlog['id']))
+                    else:
+                        conn.execute('''
                             INSERT INTO voc_analyzer_logs (
-
                                 profile_number, cp1_number, voc_analyzer_value, tested_by, notes
-
                             ) VALUES (?, ?, ?, ?, ?)
-
                         ''', (prof_clean, cp1_number, voc_result, 'Bench Hood', note_tag))
 
         conn.commit()
@@ -1088,7 +1023,20 @@ def api_chemist_save_single_drum():
 
         completed_count = stats['completed'] if stats and stats['completed'] else 0
 
-        socketio.emit('drum_update', {'job_id': job_id, 'drum_ids': drum_ids})
+        socketio.emit('drum_update', {
+            'job_id': job_id,
+            'drum_ids': drum_ids,
+            'client_id': data.get('client_id'),
+            'payload': {
+                'ph_result': ph_result,
+                'voc_result': voc_result,
+                'flashpoint': flashpoint,
+                'notes': notes,
+                'is_monolith': is_monolith,
+                'status': 'COMPLETED' if status == 'COMPLETED' else status,
+                'cp1_number': cp1_number,
+            }
+        })
 
     return jsonify({
 
@@ -1160,29 +1108,82 @@ def chemist_drums_bulk_submit():
 
                 except: voc_result = None
 
-            # Auto-promote to COMPLETED if lab results are entered and status wasn't explicitly forced to PENDING
+            existing_q = conn.execute('SELECT status, drum_id, profile, waste_code FROM drum_lab_queue WHERE id = ?', (d_id,)).fetchone()
+            existing_status = str(existing_q['status'] or '').strip().upper() if existing_q else ''
 
-            if not status or status == 'RECEIVED':
-
+            # Auto-promote to COMPLETED if lab results are entered and status wasn't explicitly forced
+            if not status or status in ('RECEIVED', 'PENDING SAMPLING'):
                 if ph_result is not None or flashpoint != '' or voc_result is not None or notes != '':
-
                     status = 'COMPLETED'
-
                 else:
-
-                    status = 'PENDING'
+                    status = 'RECEIVED' if existing_status == 'RECEIVED' else 'PENDING'
+            if existing_status == 'FINAL CODED':
+                status = 'FINAL CODED'
 
             conn.execute('''
-
                 UPDATE drum_lab_queue 
-
                 SET status = ?, ph_result = ?, voc_result = ?, flashpoint = ?, 
-
                     cyanide = ?, sulfide = ?, oxidation = ?, notes = ?
-
                 WHERE id = ?
-
             ''', (status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, d_id))
+
+            if existing_q:
+                prof_clean = str(existing_q['profile'] or '').strip().upper()
+                prof_row = conn.execute(
+                    'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+                    'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+                    (prof_clean,),
+                ).fetchone() if prof_clean else None
+                wvi_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ? ORDER BY rowid DESC LIMIT 1', (prof_clean,)).fetchone() if prof_clean else None
+                inv_row = conn.execute('SELECT * FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ? ORDER BY id DESC LIMIT 1', (str(existing_q['drum_id']).strip().upper(),)).fetchone()
+                tag_eval = evaluate_drum_coding(
+                    {
+                        'drum_id': existing_q['drum_id'],
+                        'wcc': (inv_row['waste_code'] if inv_row and 'waste_code' in inv_row.keys() and inv_row['waste_code'] else None) or existing_q['waste_code'] or (prof_row['win_code'] if prof_row else ''),
+                        'ph': ph_result,
+                        'flashpoint': flashpoint,
+                        'voc_result': voc_result,
+                        'sulfide': sulfide,
+                        'cyanide': cyanide,
+                        'notes': notes,
+                        'status': status,
+                    },
+                    profile=dict(prof_row) if prof_row else None,
+                    wvi=dict(wvi_row) if wvi_row else None,
+                )
+                auto_tag = tag_eval.get('tag_code') or ''
+                auto_proc = tag_eval.get('process_description') or ''
+                rule_id = tag_eval.get('rule_id') or ''
+                rule_expl = tag_eval.get('rule_explanation') or ''
+                storage_sugg = tag_eval.get('storage_directive') or tag_eval.get('storage_location_suggested') or ''
+                has_warn = 1 if tag_eval.get('has_discrepancy_warning') else 0
+                warn_json = json.dumps(tag_eval.get('warnings') or tag_eval.get('discrepancy_warnings') or [])
+                conn.execute('''
+                    UPDATE drum_lab_queue
+                    SET auto_tag_code = ?, auto_process_desc = ?, rule_id_triggered = ?, rule_explanation = ?,
+                        storage_location_suggested = ?, has_discrepancy_warning = ?, discrepancy_warnings_json = ?,
+                        coding_status = CASE WHEN coding_status = 'FINAL CODED' THEN coding_status ELSE 'DRAFT_CODED' END,
+                        tag_code = COALESCE(final_tag_code, ?), process_description = COALESCE(final_process_desc, ?)
+                    WHERE id = ?
+                ''', (auto_tag, auto_proc, rule_id, rule_expl, storage_sugg, has_warn, warn_json, auto_tag, auto_proc, d_id))
+                conn.execute('''
+                    UPDATE drum_inventory
+                    SET auto_tag_code = ?, auto_process_desc = ?, rule_id_triggered = ?, rule_explanation = ?,
+                        storage_location_suggested = ?, has_discrepancy_warning = ?, discrepancy_warnings_json = ?,
+                        coding_status = CASE WHEN coding_status = 'FINAL CODED' THEN coding_status ELSE 'DRAFT_CODED' END,
+                        tag_code = COALESCE(final_tag_code, ?), process_description = COALESCE(final_process_desc, ?)
+                    WHERE TRIM(UPPER(track_no)) = ?
+                ''', (auto_tag, auto_proc, rule_id, rule_expl, storage_sugg, has_warn, warn_json, auto_tag, auto_proc, str(existing_q['drum_id']).strip().upper()))
+                if voc_result is not None and status in ('COMPLETED', 'FINAL CODED'):
+                    conn.execute("UPDATE audit_log SET voc_result = ?, chemist_name = 'COMPLETED' WHERE TRIM(UPPER(drum_id)) = ?", (voc_result, str(existing_q['drum_id'] or '').strip().upper()))
+                    if prof_clean:
+                        conn.execute('''
+                            INSERT INTO compliance_tracker (profile, last_voc_test_date, drums_since_last_test)
+                            VALUES (?, ?, 0)
+                            ON CONFLICT(profile) DO UPDATE SET
+                                last_voc_test_date = excluded.last_voc_test_date,
+                                drums_since_last_test = 0
+                        ''', (prof_clean, date.today().isoformat()))
 
             saved_count += 1
 
@@ -1234,7 +1235,7 @@ def yellow_entry():
 
             p_rows = conn.execute(f'''
 
-                SELECT profile_number, generator, win_code, waste_description, shipping_container_type, status, expiration_date, special_handling, voc_percentage
+                SELECT profile_number, generator, win_code, waste_description, shipping_container_type, status, expiration_date, special_handling, voc_percentage, is_user_modified, last_modified_date, last_modified_epoch
 
                 FROM profiles
 
@@ -1252,11 +1253,13 @@ def yellow_entry():
 
             wa_rows = conn.execute(f'''
 
-                SELECT profile_number, status 
+                SELECT profile_number, status, expiration_date, last_updated, status_updated_at, status_updated_epoch 
 
                 FROM waste_acceptance_log
 
                 WHERE TRIM(UPPER(profile_number)) IN ({placeholders}) AND COALESCE(is_archived, 0) = 0
+
+                ORDER BY id ASC
 
             ''', profile_nums).fetchall()
 
@@ -1264,15 +1267,20 @@ def yellow_entry():
 
                 key = str(wa['profile_number']).strip().upper()
 
-                wa_map[key] = wa['status']
+                wa_map[key] = dict(wa)
 
         from schedule_utils import calculate_las_tags, evaluate_untested_las
+        from profile_services import resolve_effective_profile_state
 
         for log in logs:
 
             p_key = str(log.get('profile_number') or '').strip().upper()
 
             p_info = profile_map.get(p_key, {})
+
+            wa_dict = wa_map.get(p_key, {})
+
+            eff_status, eff_exp = resolve_effective_profile_state(p_info, wa_dict)
 
             log['generator'] = p_info.get('generator')
 
@@ -1292,21 +1300,23 @@ def yellow_entry():
 
                 'special_handling': p_info.get('special_handling', ''),
 
-                'profile_status': p_info.get('status', ''),
+                'profile_status': eff_status,
 
-                'expiration_date': p_info.get('expiration_date', ''),
+                'expiration_date': eff_exp,
 
                 'voc_level': str(log.get('voc_percentage', '')),
 
-                'profile_voc_percentage': p_info.get('voc_percentage')
+                'profile_voc_percentage': p_info.get('voc_percentage'),
+
+                'date_received': log.get('date_received') or selected_date,
 
             }
 
-            las_tags = calculate_las_tags(eval_load)
+            las_tags = calculate_las_tags(eval_load, reference_date=selected_date)
 
             log['las_tags'] = las_tags
 
-            wa_info = wa_map.get(p_key)
+            wa_info = wa_dict.get('status') if wa_dict else None
 
             is_void = str(log.get('test_status', '')).upper() in ['VOID', 'VOIDED']
 
@@ -1408,6 +1418,9 @@ def yellow_entry():
 
                 default_grid = str(recent_grid['grid_location']).strip()
 
+        from deleted_bin_services import count_deleted_records
+        deleted_yellow_count = count_deleted_records(conn, 'truck_logs')
+
     error_msg = request.args.get('error', '').strip()
 
     try:
@@ -1423,18 +1436,49 @@ def yellow_entry():
     u31_count = 0
     drum_count = 0
     missing_lab_count = 0
+    from domain_metrics import compute_ticket_tons_and_lbs
     total_tons = 0.0
+    unit35_tons = 0.0
+    unit35_voc_x_tons = 0.0
+    unit35_voc_tons = 0.0
+    unit35_voc_count = 0
+    unit35_non_voc_tons = 0.0
+    unit35_non_voc_count = 0
+
+    def _parse_voc_float(val):
+        if val is None:
+            return None
+        s = str(val).strip().upper()
+        if s in ('', '?', 'NONE', 'TBD', 'NAN', 'NULL'):
+            return None
+        try:
+            return float(s)
+        except (ValueError, TypeError):
+            return None
 
     for r in logs:
-        if str(r.get('test_status') or '').upper() in ('VOID', 'VOIDED', 'REJECTED'):
+        p_key = str(r.get('profile_number') or '').strip().upper()
+        prof_voc_parsed = _parse_voc_float(profile_map.get(p_key, {}).get('voc_percentage'))
+        meas_voc_parsed = _parse_voc_float(r.get('measured_voc'))
+        eff_voc = meas_voc_parsed if meas_voc_parsed is not None else (prof_voc_parsed if prof_voc_parsed is not None else 0.0)
+        r['effective_voc'] = eff_voc
+
+        status_up = str(r.get('test_status') or '').strip().upper()
+        if status_up in ('VOID', 'VOIDED', 'REJECTED'):
+            r['calc_tons'] = 0.0
+            r['calc_lbs'] = 0.0
             continue
+
         cell = str(r.get('cell_location') or '').strip().upper()
-        prof = str(r.get('profile_number') or '').strip().upper()
+        prof = p_key
         win = str(r.get('win_code') or '').strip().upper()
         mode = str(r.get('shipping_mode') or r.get('container_type') or r.get('job_type') or '').strip().upper()
 
-        nw = r.get('net_weight') or 0.0
-        tons = (nw / 2000.0) if nw > 500 else nw
+        tons, lbs = compute_ticket_tons_and_lbs(
+            r.get('net_weight'), r.get('gross_weight'), r.get('exit_weight'), r.get('test_status')
+        )
+        r['calc_tons'] = tons
+        r['calc_lbs'] = lbs
 
         if 'DRUM' in cell or 'DRUM' in prof or 'DRUM' in win or 'DRUM' in mode or 'TOTE' in mode or 'BOX' in mode:
             drum_count += 1
@@ -1444,13 +1488,25 @@ def yellow_entry():
             total_tons += tons
         elif ('31' in cell) or ('U31' in cell) or ('CNOS' in prof) or ('CBPS' in prof) or ('CNOS' in win) or ('CBPS' in win) or ('TANKER' in mode) or ('VAC' in mode):
             u31_count += 1
-            # Note: U31 is liquid pond (evaporation) and excluded from solid site landfill tonnage
+            # Included in Total Inbound (U35 + U31 + STU + Drums) operational readout
+            total_tons += tons
         else:
             unit35_count += 1
+            unit35_tons += tons
             total_tons += tons
+            if tons > 0:
+                unit35_voc_x_tons += (eff_voc * tons)
+                if eff_voc > 0:
+                    unit35_voc_tons += tons
+                    unit35_voc_count += 1
+                else:
+                    unit35_non_voc_tons += tons
+                    unit35_non_voc_count += 1
 
         if r.get('measured_voc') is None and r.get('measured_ph') is None:
             missing_lab_count += 1
+
+    unit35_weighted_voc_ppm = round(unit35_voc_x_tons / unit35_tons, 2) if unit35_tons > 0 else 0.0
 
     return render_template('yellow_entry.html',
                            logs=logs,
@@ -1464,10 +1520,17 @@ def yellow_entry():
                            default_grid=default_grid,
                            total_tons=total_tons,
                            unit35_count=unit35_count,
+                           unit35_tons=unit35_tons,
+                           unit35_weighted_voc_ppm=unit35_weighted_voc_ppm,
+                           unit35_voc_tons=unit35_voc_tons,
+                           unit35_voc_count=unit35_voc_count,
+                           unit35_non_voc_tons=unit35_non_voc_tons,
+                           unit35_non_voc_count=unit35_non_voc_count,
                            stu_count=stu_count,
                            u31_count=u31_count,
                            drum_count=drum_count,
-                           missing_lab_count=missing_lab_count)
+                           missing_lab_count=missing_lab_count,
+                           deleted_yellow_count=deleted_yellow_count)
 @chemist_bp.route('/api/check_ticket_duplicate')
 
 def check_ticket_duplicate():
@@ -1573,16 +1636,18 @@ def submit_yellow_entry():
         if prof_num and ticket_number:
 
             from schedule_utils import calculate_las_tags, evaluate_untested_las
+            from profile_services import resolve_effective_profile_state
 
             with closing(get_db_connection()) as conn:
 
-                p_info = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (prof_num,)).fetchone()
+                p_info = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1', (prof_num,)).fetchone()
 
-                wa_info = conn.execute('SELECT * FROM waste_acceptance_log WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0', (prof_num,)).fetchone()
+                wa_info = conn.execute('SELECT * FROM waste_acceptance_log WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0 ORDER BY id DESC LIMIT 1', (prof_num,)).fetchone()
 
                 p_dict = dict(p_info) if p_info else {}
 
                 wa_dict = dict(wa_info) if wa_info else {}
+                eff_status, eff_exp = resolve_effective_profile_state(p_dict, wa_dict)
 
                 eval_load = {
 
@@ -1594,23 +1659,32 @@ def submit_yellow_entry():
 
                     'special_handling': p_dict.get('special_handling', ''),
 
-                    'profile_status': p_dict.get('status', ''),
+                    'profile_status': eff_status,
 
-                    'expiration_date': p_dict.get('expiration_date', ''),
+                    'expiration_date': eff_exp,
 
                     'voc_level': str(request.form.get('voc_percentage', '')),
 
-                    'profile_voc_percentage': p_dict.get('voc_percentage')
+                    'profile_voc_percentage': p_dict.get('voc_percentage'),
+
+                    'date_received': date_received,
 
                 }
 
-                las_tags = calculate_las_tags(eval_load)
+                las_tags = calculate_las_tags(eval_load, reference_date=date_received)
 
-                is_untested = evaluate_untested_las(las_tags, p_dict, wa_dict, measured_voc=request.form.get('measured_voc'))
+                measured_voc_form = request.form.get('voc_percentage') or request.form.get('measured_voc')
+                is_untested = evaluate_untested_las(las_tags, p_dict, wa_dict, measured_voc=measured_voc_form)
 
                 if is_untested:
 
-                    from email_utils import send_email_alert
+                    from email_utils import send_email_alert, DEFAULT_RECIPIENT
+                    try:
+                        from admin_services import get_email_digest_settings
+                        las_recip_str = get_email_digest_settings().get('recipients') or DEFAULT_RECIPIENT
+                    except Exception:
+                        las_recip_str = DEFAULT_RECIPIENT
+                    las_recipients = [r.strip() for r in str(las_recip_str).replace(';', ',').split(',') if r.strip()]
 
                     subj = f"[LAS ALERT] UNTESTED LAS TRUCK RECEIVED - Profile {prof_num} (Ticket #{ticket_number})"
 
@@ -1642,7 +1716,7 @@ Note: This truck requires Load Acceptance Sampling / profile recertification / a
 
                         args=(subj, body),
 
-                        kwargs={'recipients': ['pereira.taylor@cleanharbors.com', 'pruett.jacob@cleanharbors.com']},
+                        kwargs={'recipients': las_recipients},
 
                         daemon=True
 
@@ -1696,7 +1770,7 @@ def edit_yellow_entry(log_id):
 
     net_tons = gross_lbs / 2000.0
 
-    voc_num = 0.0
+    voc_num = None
 
     if voc_val != '':
 
@@ -1706,7 +1780,7 @@ def edit_yellow_entry(log_id):
 
         except ValueError:
 
-            voc_num = 0.0
+            voc_num = None
 
     sg_num = None
 
@@ -1722,13 +1796,18 @@ def edit_yellow_entry(log_id):
 
     with closing(get_db_connection()) as conn:
 
+        existing_t = conn.execute('SELECT gross_weight, exit_weight FROM truck_logs WHERE id = ?', (log_id,)).fetchone()
+        existing_exit = float(existing_t['exit_weight'] or 0.0) if (existing_t and existing_t['exit_weight'] is not None) else 0.0
+        updated_exit = existing_exit if existing_exit > 0 else 0.0
+        updated_gross = (updated_exit + gross_lbs) if existing_exit > 0 else gross_lbs
+
         conn.execute('''
 
             UPDATE truck_logs 
 
             SET truck_id = ?, manifest_number = ?, profile_number = ?, load_number = ?,
 
-                gross_weight = ?, exit_weight = 0, net_weight = ?, date_received = ?, measured_voc = ?,
+                gross_weight = ?, exit_weight = ?, net_weight = ?, date_received = ?, measured_voc = ?,
 
                 container_type = ?, cell_location = ?, grid_location = ?, specific_gravity = ?
 
@@ -1736,7 +1815,7 @@ def edit_yellow_entry(log_id):
 
         ''', (ticket_number, manifest_number, profile_number, load_number,
 
-              gross_lbs, net_tons, date_received, voc_num,
+              updated_gross, updated_exit, net_tons, date_received, voc_num,
 
               container_type, cell_location, grid_location, sg_num, log_id))
 
@@ -1756,11 +1835,13 @@ def void_yellow_entry(log_id):
 
     with closing(get_db_connection()) as conn:
 
-        current_status = conn.execute('SELECT test_status FROM truck_logs WHERE id = ?', (log_id,)).fetchone()
+        current_status = conn.execute('SELECT test_status, exit_weight, net_weight FROM truck_logs WHERE id = ?', (log_id,)).fetchone()
 
-        if current_status and current_status['test_status'] == 'VOID':
+        if current_status and str(current_status['test_status'] or '').upper() in ('VOID', 'VOIDED'):
 
-            conn.execute("UPDATE truck_logs SET test_status = 'COMPLETED' WHERE id = ?", (log_id,))
+            has_wt = (current_status['exit_weight'] is not None and float(current_status['exit_weight'] or 0) > 0) or (current_status['net_weight'] is not None and float(current_status['net_weight'] or 0) > 0)
+            restored = 'COMPLETED' if has_wt else 'WEIGHED IN'
+            conn.execute("UPDATE truck_logs SET test_status = ? WHERE id = ?", (restored, log_id))
 
         else:
 
@@ -1773,22 +1854,76 @@ def void_yellow_entry(log_id):
     return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode))
 
 @chemist_bp.route('/delete_yellow_entry/<int:log_id>', methods=['POST'])
-
 def delete_yellow_entry(log_id):
-
+    from routes_admin import is_admin_authenticated
+    if not is_admin_authenticated():
+        if request.is_json:
+            return jsonify({'status': 'error', 'success': False, 'error': 'Admin authentication required.', 'login_url': '/admin/login'}), 401
+        flash("Admin authentication required to permanently delete tickets.", "warning")
+        return redirect(url_for('admin_bp.admin_login', next=url_for('chemist_bp.yellow_entry')))
     date_received = request.form.get('date_received', date.today().isoformat())
-
     sort_mode = request.form.get('sort_mode', 'entry').strip()
+    batch_token = None
 
     with closing(get_db_connection()) as conn:
-
+        from deleted_bin_services import archive_rows_before_delete
+        target_rows = conn.execute('SELECT * FROM truck_logs WHERE id = ?', (log_id,)).fetchall()
+        batch_token = archive_rows_before_delete(conn, 'truck_logs', target_rows, request.remote_addr or '')
         conn.execute('DELETE FROM truck_logs WHERE id = ?', (log_id,))
-
         conn.commit()
 
     socketio.emit('truck_update', {'date': date_received})
 
-    return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode))
+    if request.is_json:
+        return jsonify({'status': 'success', 'success': True, 'undo_token': batch_token})
+
+    redirect_kwargs = {'date': date_received, 'sort': sort_mode}
+    if batch_token:
+        redirect_kwargs['undo_token'] = batch_token
+    return redirect(url_for('chemist_bp.yellow_entry', **redirect_kwargs))
+
+
+@chemist_bp.route('/api/yellow_entry/deleted_bin', methods=['GET'])
+def api_yellow_entry_deleted_bin():
+    from deleted_bin_services import count_deleted_records, list_deleted_records
+    with closing(get_db_connection()) as conn:
+        items = list_deleted_records(conn, 'truck_logs', limit=50)
+        count = count_deleted_records(conn, 'truck_logs')
+    return jsonify({'status': 'success', 'items': items, 'count': count})
+
+
+@chemist_bp.route('/api/yellow_entry/restore_deleted', methods=['POST'])
+def api_yellow_entry_restore_deleted():
+    from deleted_bin_services import count_deleted_records, restore_deleted_records
+    payload = request.get_json(silent=True) or {}
+    bin_id = payload.get('bin_id')
+    batch_token = payload.get('batch_token')
+    try:
+        parsed_bin_id = int(bin_id) if bin_id is not None else None
+    except (TypeError, ValueError):
+        return jsonify({'status': 'error', 'message': 'Invalid deleted record ID.'}), 400
+
+    with closing(get_db_connection()) as conn:
+        ok, msg, restored = restore_deleted_records(
+            conn,
+            'truck_logs',
+            bin_id=parsed_bin_id,
+            batch_token=str(batch_token).strip() if batch_token else None,
+        )
+        remaining_count = count_deleted_records(conn, 'truck_logs')
+
+    if not ok:
+        return jsonify({'status': 'error', 'message': msg, 'remaining_count': remaining_count}), 404
+
+    for d in {r.get('record_date') for r in restored if r.get('record_date')}:
+        socketio.emit('truck_update', {'date': d})
+
+    return jsonify({
+        'status': 'success',
+        'message': msg,
+        'restored': restored,
+        'remaining_count': remaining_count,
+    })
 
 
 @chemist_bp.route('/api/yellow_entry/transfer_date', methods=['POST'])
@@ -1796,8 +1931,10 @@ def api_yellow_entry_transfer_date():
     data = request.get_json(silent=True) or request.form.to_dict()
     source_date = (data.get('source_date') or '').strip()
     target_date = (data.get('target_date') or '').strip()
-    mode = (data.get('mode') or 'move').strip().lower()
-    log_ids_raw = data.get('log_ids', [])
+    mode = (data.get('mode') or data.get('operation') or 'move').strip().lower()
+    log_ids_raw = data.get('log_ids')
+    if log_ids_raw is None:
+        log_ids_raw = data.get('ticket_ids', [])
 
     if isinstance(log_ids_raw, str):
         log_ids = [int(x.strip()) for x in log_ids_raw.split(',') if x.strip().isdigit()]
@@ -1807,16 +1944,16 @@ def api_yellow_entry_transfer_date():
         log_ids = []
 
     if not target_date or len(target_date) != 10:
-        return jsonify({'success': False, 'error': 'Please provide a valid target date (YYYY-MM-DD).'}), 400
+        return jsonify({'success': False, 'status': 'error', 'error': 'Please provide a valid target date (YYYY-MM-DD).', 'message': 'Please provide a valid target date (YYYY-MM-DD).'}), 400
 
     if not source_date:
         source_date = date.today().isoformat()
 
     if source_date == target_date:
-        return jsonify({'success': False, 'error': 'Target date must be different from source date.'}), 400
+        return jsonify({'success': False, 'status': 'error', 'error': 'Target date must be different from source date.', 'message': 'Target date must be different from source date.'}), 400
 
     if not log_ids:
-        return jsonify({'success': False, 'error': 'No tickets selected for transfer.'}), 400
+        return jsonify({'success': False, 'status': 'error', 'error': 'No tickets selected for transfer.', 'message': 'No tickets selected for transfer.'}), 400
 
     if mode not in ('move', 'copy'):
         mode = 'move'
@@ -1831,6 +1968,7 @@ def api_yellow_entry_transfer_date():
 
         transferred_ids = []
         skipped_tickets = []
+        duplicate_items = []
 
         # Fetch candidate rows from source
         placeholders = ','.join(['?'] * len(log_ids))
@@ -1848,6 +1986,7 @@ def api_yellow_entry_transfer_date():
             # If not void and already exists on target date, skip
             if not is_void and tid_clean and tid_clean in existing_ticket_set:
                 skipped_tickets.append(f"Ticket #{row.get('truck_id') or lid} (Profile {row.get('profile_number') or '---'})")
+                duplicate_items.append({'truck_id': row.get('truck_id') or lid, 'manifest': row.get('manifest_number') or '---'})
                 continue
 
             if tid_clean and not is_void:
@@ -1877,15 +2016,38 @@ def api_yellow_entry_transfer_date():
         except Exception as sock_err:
             print(f"Socket emit warning: {sock_err}")
 
+    if not transferred_ids and duplicate_items:
+        return jsonify({
+            'success': True,
+            'status': 'duplicate_conflict',
+            'mode': mode,
+            'source_date': source_date,
+            'target_date': target_date,
+            'duplicates': duplicate_items,
+            'transferred_count': 0,
+            'transferred_ids': [],
+            'skipped_count': len(skipped_tickets),
+            'skipped_tickets': skipped_tickets,
+            'message': f"Ticket(s) already exist on {target_date}.",
+        }), 200
+
+    verb = 'Copied' if mode == 'copy' else 'Moved'
+    msg = f"{verb} {len(transferred_ids)} ticket(s) to {target_date}."
+    if skipped_tickets:
+        msg += f" ({len(skipped_tickets)} duplicate skipped)"
+
     return jsonify({
         'success': True,
+        'status': 'success',
+        'message': msg,
         'mode': mode,
         'source_date': source_date,
         'target_date': target_date,
         'transferred_count': len(transferred_ids),
         'transferred_ids': transferred_ids,
         'skipped_count': len(skipped_tickets),
-        'skipped_tickets': skipped_tickets
+        'skipped_tickets': skipped_tickets,
+        'duplicates': duplicate_items,
     })
 
 
@@ -2282,7 +2444,7 @@ def cp1_report_excel(stamp_id):
         s.get('drum_id') or '', s.get('final_code') or '', s.get('cont_size') or '55', s.get('cont_type') or 'DM',
         s.get('chlorine_res') or '-', s.get('btu_res') or '-', s.get('cc_insp') or 'Pass', s.get('cyanide_res') or '-',
         s.get('ign_res') or '-', s.get('oxid_res') or '-', s.get('pcb_ppm') or '-', s.get('ph_value') or '',
-        s.get('rad_res') or '-', s.get('reactive_sulfides_ppm') or '-', '<' if '<' in str(s.get('voc_ppm') or '') else (s.get('voc_ppm') or ''),
+        s.get('rad_res') or '-', s.get('reactive_sulfides_ppm') or '-', str(s.get('voc_ppm') or '').strip(),
         s.get('h2o_mix_res') or '-', s.get('weight_lbs') or '', s.get('screening_comments') or ''
     ]
     for col_i, h_text in enumerate(headers, start=1):
@@ -2362,248 +2524,46 @@ def cp1_report_excel(stamp_id):
 # SECONDARY DRUM RECEIVING & AUTO-CODING REPORT ROUTES
 # =========================================================================
 
-@chemist_bp.route('/chemist/secondary_report/<job_id>')
+@chemist_bp.route('/chemist/secondary_report/<path:job_id>')
 def chemist_secondary_report(job_id):
-    with closing(get_db_connection()) as conn:
-        rows = conn.execute('''
-            SELECT q.*, 
-                   p.win_code as p_win_code, p.generator as p_generator, p.waste_description as p_waste_description,
-                   p.free_liquids as p_free_liquids, p.ph_range as p_ph_range, p.flash_point as p_flash_point,
-                   p.dot_description as p_dot_description,
-                   w.state_waste_codes as w_state_waste_codes, w.federal_waste_codes as w_federal_waste_codes,
-                   w.treatment_information as w_treatment_info, w.notes_revisions as w_notes_revisions,
-                   w.physical_description as w_physical_description, w.handling_instruction as w_handling_instruction,
-                   w.free_liquids as w_free_liquids, w.generator_name as w_generator_name, w.waste_name as w_waste_name,
-                   s.ph_value as stamp_ph, s.voc_ppm as stamp_voc_ppm, s.cont_size, s.cont_type, s.lab_no, s.final_code as stamp_final_code,
-                   inv.weight as inv_weight, inv.process_type as inv_process_type
-            FROM drum_lab_queue q
-            LEFT JOIN profiles p ON TRIM(UPPER(q.profile)) = TRIM(UPPER(p.profile_number))
-            LEFT JOIN profile_wvi w ON TRIM(UPPER(q.profile)) = TRIM(UPPER(w.profile))
-            LEFT JOIN (
-                SELECT * FROM cp1_lab_stamps 
-                WHERE id IN (
-                    SELECT MAX(id) FROM cp1_lab_stamps GROUP BY TRIM(UPPER(drum_id))
-                )
-            ) s ON TRIM(UPPER(q.drum_id)) = TRIM(UPPER(s.drum_id))
-            LEFT JOIN (
-                SELECT * FROM drum_inventory
-                WHERE id IN (
-                    SELECT MAX(id) FROM drum_inventory GROUP BY TRIM(UPPER(track_no))
-                )
-            ) inv ON TRIM(UPPER(q.drum_id)) = TRIM(UPPER(inv.track_no))
-            WHERE q.job_id = ?
-        ''', (job_id,)).fetchall()
-
-        if not rows:
-            flash(f"No drum records found for Job {job_id}", "warning")
-            return redirect(url_for('chemist_bp.chemist_drums'))
-
-        manifest_first = ''
-        drums = []
-        count_landfill = 0
-        count_area4 = 0
-        count_stu = 0
-        count_quarantine = 0
-        count_warnings = 0
-        tag_counts = defaultdict(int)
-        all_final_coded = True
-
-        for r in rows:
-            d = dict(r)
-            if not manifest_first and d.get('manifest'):
-                manifest_first = d.get('manifest')
-
-            # Container type
-            c_size = d.get('cont_size') or '55'
-            c_type = d.get('cont_type') or 'DM'
-            d['container_type'] = f"{c_size}{c_type}" if c_size and c_type else '55DM'
-
-            # State waste codes
-            d['state_code'] = d.get('w_state_waste_codes') or ''
-
-            # Profile and WVI dicts
-            prof_dict = {
-                'profile_number': d.get('profile'),
-                'win_code': d.get('p_win_code'),
-                'generator': d.get('p_generator'),
-                'waste_description': d.get('p_waste_description'),
-                'free_liquids': d.get('p_free_liquids'),
-                'ph_range': d.get('p_ph_range'),
-                'flash_point': d.get('p_flash_point'),
-                'dot_description': d.get('p_dot_description')
-            }
-            wvi_dict = {
-                'profile': d.get('profile'),
-                'state_waste_codes': d.get('w_state_waste_codes'),
-                'federal_waste_codes': d.get('w_federal_waste_codes'),
-                'treatment_information': d.get('w_treatment_info'),
-                'notes_revisions': d.get('w_notes_revisions'),
-                'physical_description': d.get('w_physical_description'),
-                'handling_instruction': d.get('w_handling_instruction'),
-                'free_liquids': d.get('w_free_liquids'),
-                'generator_name': d.get('w_generator_name'),
-                'waste_name': d.get('w_waste_name')
-            }
-            stamp_dict = {
-                'drum_id': d.get('drum_id'),
-                'ph_value': d.get('stamp_ph'),
-                'voc_ppm': d.get('stamp_voc_ppm'),
-                'final_code': d.get('stamp_final_code'),
-                'lab_no': d.get('lab_no')
-            }
-
-            has_liq = None
-            fp_val = str(d.get('flashpoint') or '').upper()
-            if 'LIQUID' in fp_val:
-                has_liq = True
-            elif 'SOLID' in fp_val:
-                has_liq = False
-
-            drum_eval_input = {
-                'drum_id': d.get('drum_id'),
-                'wcc': d.get('waste_code') or d.get('p_win_code') or d.get('stamp_final_code') or '',
-                'ph': d.get('ph_result'),
-                'has_free_liquids': has_liq,
-                'flashpoint': d.get('flashpoint'),
-                'voc_result': d.get('voc_result'),
-                'sulfide': d.get('sulfide'),
-                'cyanide': d.get('cyanide'),
-                'notes': d.get('notes'),
-                'status': d.get('status')
-            }
-            ev = evaluate_drum_coding(
-                drum_eval_input,
-                profile=prof_dict,
-                wvi=wvi_dict,
-                cp1_stamp=stamp_dict
-            )
-            d['eval'] = ev
-
-            # Effective tag code (final override takes precedence, else auto tag)
-            effective_tag = d.get('final_tag_code') or ev['tag_code']
-            tag_counts[effective_tag] += 1
-
-            if ev.get('has_discrepancy_warning'):
-                count_warnings += 1
-
-            # Operational groups:
-            # UNIT_31_LANDFILL: D, A, DX
-            # AREA_4_ACID: TA, TLA
-            # QUARANTINE / GM: H, R, 13
-            # STU_TREATMENT: S, SX, T, TL, TF, TX, TLX, CT, E, EX, etc.
-            if effective_tag in ('TLA', 'TA'):
-                count_area4 += 1
-            elif effective_tag in ('H', 'R', '13'):
-                count_quarantine += 1
-            elif effective_tag in ('D', 'A', 'DX'):
-                count_landfill += 1
-            else:
-                count_stu += 1
-
-            if d.get('coding_status') != 'FINAL CODED':
-                all_final_coded = False
-
-            drums.append(d)
-
-        def sort_sample(item):
-            s = str(item.get('sample_num') or '').replace('#', '').strip()
-            return int(s) if s.isdigit() else 999999
-        drums.sort(key=sort_sample)
-
-        summary = {
-            'is_all_final_coded': all_final_coded,
-            'count_landfill': count_landfill,
-            'count_area4': count_area4,
-            'count_stu': count_stu,
-            'count_quarantine': count_quarantine,
-            'tag_counts': dict(tag_counts),
-            'count_warnings': count_warnings
-        }
-
-        return render_template(
-            'drum_secondary_report.html',
-            job_id=job_id,
-            manifest=manifest_first,
-            date_str=date.today().strftime('%m/%d/%Y'),
-            summary=summary,
-            drums=drums,
-            override_options=RECIPE_OVERRIDE_OPTIONS
-        )
+    """Redirect legacy Secondary Tagging Report to the unified Drum Coding & WIN Entry Workbench."""
+    if request.args.get('print') == 'yard':
+        return redirect(url_for('approvals_bp.waste_acceptance_checklist', job_id=job_id, print='yard'))
+    return redirect(url_for('approvals_bp.waste_acceptance_checklist', job_id=job_id))
 
 
-@chemist_bp.route('/chemist/secondary_report/<job_id>/commit', methods=['POST'])
+@chemist_bp.route('/chemist/secondary_report/<path:job_id>/commit', methods=['POST'])
 def chemist_secondary_report_commit(job_id):
+    """Route legacy commit calls through the unified VPI-safe Drum Coding bridge."""
+    from routes_approvals import apply_drum_coding_bridge
+
     data = request.get_json() or {}
     items = data.get('items') or []
     if not items:
         return jsonify({'error': 'No drum items provided'}), 400
 
-    now_str = date.today().strftime('%Y-%m-%d %H:%M:%S')
-    committed_count = 0
-
     with closing(get_db_connection()) as conn:
-        for item in items:
-            drum_id = str(item.get('drum_id') or '').strip().upper()
-            if not drum_id:
-                continue
-
-            final_tag = str(item.get('final_tag_code') or '').strip().upper()
-            final_proc = str(item.get('final_process_desc') or '').strip()
-            reason = str(item.get('tag_override_reason') or '').strip()
-
-            conn.execute('''
-                UPDATE drum_lab_queue
-                SET final_tag_code = ?,
-                    final_process_desc = ?,
-                    tag_code = ?,
-                    process_description = ?,
-                    tag_override_reason = ?,
-                    coding_status = 'FINAL CODED',
-                    tag_committed_by = 'Chemist',
-                    tag_committed_at = ?
-                WHERE TRIM(UPPER(drum_id)) = ? AND job_id = ?
-            ''', (final_tag, final_proc, final_tag, final_proc, reason, now_str, drum_id, job_id))
-
-            conn.execute('''
-                UPDATE drum_inventory
-                SET final_tag_code = ?,
-                    final_process_desc = ?,
-                    tag_code = ?,
-                    process_description = ?,
-                    tag_override_reason = ?,
-                    coding_status = 'FINAL CODED',
-                    status = 'FINAL CODED',
-                    tag_committed_by = 'Chemist',
-                    tag_committed_at = ?
-                WHERE TRIM(UPPER(track_no)) = ?
-            ''', (final_tag, final_proc, final_tag, final_proc, reason, now_str, drum_id))
-
-            conn.execute('''
-                UPDATE cp1_lab_stamps
-                SET final_tag_code = ?,
-                    final_process_desc = ?,
-                    tag_code = ?,
-                    process_description = ?,
-                    tag_override_reason = ?,
-                    coding_status = 'FINAL CODED',
-                    tag_committed_by = 'Chemist',
-                    tag_committed_at = ?
-                WHERE TRIM(UPPER(drum_id)) = ?
-            ''', (final_tag, final_proc, final_tag, final_proc, reason, now_str, drum_id))
-
-            committed_count += 1
-
+        res = apply_drum_coding_bridge(
+            conn,
+            job_id=job_id,
+            items=items,
+            sync_unsampled=False,
+            close_if_complete=False,
+            committed_by='Chemist',
+            legacy_tested_fallback=False,
+        )
         conn.commit()
         socketio.emit('drum_update', {'job_id': job_id, 'action': 'secondary_report_committed'})
 
     return jsonify({
         'success': True,
         'job_id': job_id,
-        'committed_count': committed_count
+        'committed_count': len(items),
+        'synced_drums': res['synced_drums'],
     })
 
 
-@chemist_bp.route('/chemist/secondary_report/<job_id>/excel')
+@chemist_bp.route('/chemist/secondary_report/<path:job_id>/excel')
 def chemist_secondary_report_excel(job_id):
     import io
     import openpyxl
@@ -2623,8 +2583,18 @@ def chemist_secondary_report_excel(job_id):
                    s.ph_value as stamp_ph, s.voc_ppm as stamp_voc_ppm, s.cont_size, s.cont_type, s.lab_no, s.final_code as stamp_final_code,
                    inv.weight as inv_weight
             FROM drum_lab_queue q
-            LEFT JOIN profiles p ON TRIM(UPPER(q.profile)) = TRIM(UPPER(p.profile_number))
-            LEFT JOIN profile_wvi w ON TRIM(UPPER(q.profile)) = TRIM(UPPER(w.profile))
+            LEFT JOIN profiles p ON p.rowid = (
+                SELECT p2.rowid FROM profiles p2
+                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(q.profile))
+                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                LIMIT 1
+            )
+            LEFT JOIN profile_wvi w ON w.rowid = (
+                SELECT w2.rowid FROM profile_wvi w2
+                WHERE TRIM(UPPER(w2.profile)) = TRIM(UPPER(q.profile))
+                ORDER BY w2.rowid DESC
+                LIMIT 1
+            )
             LEFT JOIN (
                 SELECT * FROM cp1_lab_stamps 
                 WHERE id IN (

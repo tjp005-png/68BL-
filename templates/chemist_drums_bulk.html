@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 
 <html lang="en">
 
@@ -8,50 +8,46 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
 
-    <title>Chemist Hood & Bench Entry - Load {{ job_id }}</title>
+    <title>Chemist Hood &amp; Bench Entry - Load {{ job_id }}</title>
 
-    <!-- Google Fonts Inter -->
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <!-- Bootstrap 5 CSS -->
-
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-
-    <!-- Bootstrap Icons -->
-
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link href="/static/vendor/bootstrap-icons-1.11.1/bootstrap-icons.css" rel="stylesheet">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 
     <style>
-
         :root {
-
             --ch-red: #970000;
-
             --ch-dark-red: #5a0000;
-
+            --ch-crimson: #DC2626;
+            --ch-crimson-dark: #991B1B;
+            --ch-navy: #1B202A;
+            --ch-canvas: #FFFFFF;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
         }
-
         body {
-
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-
-            background-color: #eef2f6;
-
-            color: #1e293b;
-
+            background-color: var(--ch-canvas);
+            color: var(--ch-text);
             padding-bottom: 90px;
-
             -webkit-text-size-adjust: 100%;
-
             user-select: none;
-
             -webkit-user-select: none;
-
+            margin: 0;
+        }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid var(--ch-border); padding: 0.6rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
+        .workbench-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.02em; color: var(--ch-text); }
+        .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-muted); }
+        .btn-crimson { background-color: var(--ch-crimson); border-color: var(--ch-crimson); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: var(--ch-crimson-dark); border-color: var(--ch-crimson-dark); }
+        @media (min-width: 992px) {
+            body:has(#bulkBenchDockedSidebar:not(.d-none)) .fixed-bottom-bar { left: 248px; }
         }
 
         /* Prevent iOS Safari zoom on any input */
@@ -66,554 +62,318 @@
 
         }
 
-        /* Jar Scrubber Strip */
-
+        /* Jar Scrubber Strip (Flush Ledger + Glove-Friendly 48px+ Targets) */
         .jar-scrubber {
-
             display: flex;
-
-            gap: 8px;
-
+            gap: 6px;
             overflow-x: auto;
-
-            padding: 10px 12px;
-
+            padding: 8px 10px;
             -webkit-overflow-scrolling: touch;
-
             scrollbar-width: thin;
-
-            background: #ffffff;
-
-            border-radius: 12px;
-
-            border: 1px solid #cbd5e1;
-
+            background: #F8FAFC;
+            border-radius: 6px;
+            border: 1px solid #CBD5E1;
         }
 
         .jar-pill {
-
             min-width: 68px;
-
             height: 48px;
-
-            border-radius: 10px;
-
-            border: 2px solid #cbd5e1;
-
-            background: #f8fafc;
-
+            border-radius: 6px;
+            border: 1.5px solid #CBD5E1;
+            background: #FFFFFF;
             color: #334155;
-
             font-weight: 800;
-
-            font-size: 1rem;
-
+            font-size: 0.96rem;
             display: inline-flex;
-
             flex-direction: column;
-
             align-items: center;
-
             justify-content: center;
-
             cursor: pointer;
-
-            transition: all 0.12s ease;
-
+            transition: background-color 0.12s ease, border-color 0.12s ease;
             flex-shrink: 0;
-
             position: relative;
-
-            line-height: 1.1;
-
+            line-height: 1.15;
+            font-family: 'JetBrains Mono', monospace;
         }
 
         .jar-pill .jar-sub {
-
             font-size: 0.65rem;
-
             font-weight: 700;
-
             text-transform: uppercase;
-
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }
 
         .jar-pill.done {
-            background: #dcfce7;
-            border-color: #16a34a;
-            color: #15803d;
+            background: #F0FDF4;
+            border-color: #16A34A;
+            color: #15803D;
         }
         .jar-pill.partial-fp {
-            background: #f0fdf4;
-            border-color: #22c55e;
-            color: #15803d;
-            box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+            background: #F0FDF4;
+            border-color: #22C55E;
+            color: #15803D;
         }
-
         .jar-pill.monolith-pill {
-            background: #faf5ff !important;
-            border-color: #9333ea !important;
-            color: #7e22ce !important;
-            box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.25);
+            background: #FAF5FF !important;
+            border-color: #9333EA !important;
+            color: #7E22CE !important;
         }
         .btn-purple {
-            background-color: #9333ea;
-            border-color: #7e22ce;
-            color: #ffffff;
+            background-color: #7E22CE;
+            border-color: #6B21A8;
+            color: #FFFFFF;
         }
         .btn-purple:hover {
-            background-color: #7e22ce;
-            border-color: #6b21a8;
-            color: #ffffff;
+            background-color: #6B21A8;
+            border-color: #581C87;
+            color: #FFFFFF;
         }
         .btn-outline-purple {
-            border-color: #9333ea;
-            color: #7e22ce;
-            background-color: transparent;
+            border-color: #7E22CE;
+            color: #7E22CE;
+            background-color: #FFFFFF;
         }
         .btn-outline-purple:hover {
-            background-color: #9333ea;
-            color: #ffffff;
-        }
-        
-        .jar-pill.monolith-pill {
-            background: #faf5ff !important;
-            border-color: #9333ea !important;
-            color: #7e22ce !important;
-            box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.25);
-        }
-        .btn-purple {
-            background-color: #9333ea;
-            border-color: #7e22ce;
-            color: #ffffff;
-        }
-        .btn-purple:hover {
-            background-color: #7e22ce;
-            border-color: #6b21a8;
-            color: #ffffff;
-        }
-        .btn-outline-purple {
-            border-color: #9333ea;
-            color: #7e22ce;
-            background-color: transparent;
-        }
-        .btn-outline-purple:hover {
-            background-color: #9333ea;
-            color: #ffffff;
+            background-color: #7E22CE;
+            color: #FFFFFF;
         }
         .jar-pill.partial-ph {
-            background: #eff6ff;
-            border-color: #3b82f6;
-            color: #1d4ed8;
-            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+            background: #EFF6FF;
+            border-color: #2563EB;
+            color: #1D4ED8;
         }
-
         .jar-pill.voc-req {
-
-            border-color: #f59e0b;
-
+            border-color: #D97706;
         }
-
         .jar-pill.gc-req {
-
-            border-color: #dc2626;
-
+            border-color: #DC2626;
         }
-
         .jar-pill.exception-flagged {
-
-            background: #fee2e2 !important;
-
-            border-color: #dc2626 !important;
-
-            color: #b91c1c !important;
-
+            background: #FEF2F2 !important;
+            border-color: #DC2626 !important;
+            color: #991B1B !important;
         }
-
         .jar-pill.active-jar {
-
-            background: #1d4ed8 !important;
-
-            border-color: #1e3a8a !important;
-
-            color: #ffffff !important;
-
-            transform: scale(1.06);
-
-            box-shadow: 0 4px 12px rgba(29, 78, 216, 0.35);
-
+            background: #1B202A !important;
+            border-color: #1B202A !important;
+            color: #FFFFFF !important;
+            outline: 2px solid #2563EB;
+            outline-offset: 1px;
         }
 
-        /* Giant Sample Lid Circle (matches red Sharpie circle on sample jar lid) */
-
+        /* Sample Lid Stamp (Matches Sharpie circle on sample jar lid) */
         .sample-lid-circle {
-
-            width: 88px;
-
-            height: 88px;
-
+            width: 76px;
+            height: 76px;
             border-radius: 50%;
-
-            border: 5px solid #dc2626;
-
-            background: #fff5f5;
-
-            color: #b91c1c;
-
+            border: 4px solid #DC2626;
+            background: #FEF2F2;
+            color: #991B1B;
             display: flex;
-
             align-items: center;
-
             justify-content: center;
-
-            font-size: 2rem;
-
+            font-size: 1.75rem;
             font-weight: 900;
-
-            box-shadow: 0 4px 10px rgba(220, 38, 38, 0.15);
-
+            font-family: 'JetBrains Mono', monospace;
             flex-shrink: 0;
-
         }
 
-        /* Giant Knuckle Buttons */
-
+        /* Glove-Friendly Knuckle Buttons (48px+ targets) */
         .knuckle-btn-ph {
-
             min-width: 58px;
-
-            height: 56px;
-
-            font-size: 1.2rem;
-
+            height: 54px;
+            font-size: 1.15rem;
             font-weight: 800;
-
-            border-radius: 10px;
-
-            border: 2px solid #cbd5e1;
-
-            background: #ffffff;
-
-            color: #1e293b;
-
+            border-radius: 6px;
+            border: 1.5px solid #CBD5E1;
+            background: #FFFFFF;
+            color: #0F172A;
             display: inline-flex;
-
             align-items: center;
-
             justify-content: center;
-
             cursor: pointer;
-
-            transition: all 0.1s ease;
-
+            transition: background-color 0.1s ease, border-color 0.1s ease;
             touch-action: manipulation;
-
         }
-
         .knuckle-btn-ph:active {
-
-            transform: scale(0.95);
-
+            transform: scale(0.97);
         }
-
         .knuckle-btn-ph.selected {
-
-            background: #2563eb;
-
-            border-color: #1d4ed8;
-
-            color: #ffffff;
-
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
-
+            background: #1B202A;
+            border-color: #1B202A;
+            color: #FFFFFF;
         }
-
         .knuckle-btn-ph.out-of-spec {
-
-            background: #dc2626 !important;
-
-            border-color: #991b1b !important;
-
-            color: #ffffff !important;
-
+            background: #DC2626 !important;
+            border-color: #991B1B !important;
+            color: #FFFFFF !important;
         }
 
-        /* Giant Flashpoint Pass / Fail Buttons */
-
+        /* Flashpoint Pass / Fail Buttons */
         .knuckle-btn-fp {
-
-            height: 64px;
-
-            font-size: 1.25rem;
-
+            height: 60px;
+            font-size: 1.1rem;
             font-weight: 800;
-
-            border-radius: 12px;
-
-            border: 3px solid #cbd5e1;
-
-            background: #ffffff;
-
+            border-radius: 6px;
+            border: 2px solid #CBD5E1;
+            background: #FFFFFF;
+            color: #0F172A;
             display: flex;
-
             align-items: center;
-
             justify-content: center;
-
-            gap: 10px;
-
+            gap: 8px;
             cursor: pointer;
-
-            transition: all 0.12s ease;
-
+            transition: background-color 0.12s ease, border-color 0.12s ease;
             touch-action: manipulation;
-
         }
-
         .knuckle-btn-fp.fp-pass.selected {
-
-            background: #16a34a;
-
-            border-color: #15803d;
-
-            color: #ffffff;
-
-            box-shadow: 0 4px 14px rgba(22, 163, 74, 0.35);
-
+            background: #16A34A;
+            border-color: #15803D;
+            color: #FFFFFF;
         }
-
         .knuckle-btn-fp.fp-fail.selected {
-
-            background: #dc2626;
-
-            border-color: #991b1b;
-
-            color: #ffffff;
-
-            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
-
+            background: #DC2626;
+            border-color: #991B1B;
+            color: #FFFFFF;
         }
 
         /* Built-In 10-Key Calculator Pad (Prevents Safari Keyboard Popup) */
-
         .calc-display-box {
-            min-height: 68px;
+            min-height: 66px;
             height: auto;
-            border-radius: 12px;
-            border: 3px solid #94a3b8;
-            background: #f8fafc;
+            border-radius: 6px;
+            border: 2px solid #94A3B8;
+            background: #F8FAFC;
             padding: 8px 14px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 8px;
             cursor: pointer;
-            transition: all 0.15s ease;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
             user-select: none;
             touch-action: manipulation;
             overflow: hidden;
             box-sizing: border-box;
         }
-
         .calc-display-box.active-target {
-
-            border-color: #2563eb;
-
-            background: #eff6ff;
-
-            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.18);
-
+            border-color: #1B202A;
+            background: #FFFFFF;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
         }
-
         .calc-display-box.invalid-target {
-
-            border-color: #dc2626;
-
-            background: #fef2f2;
-
-            color: #b91c1c;
-
+            border-color: #DC2626;
+            background: #FEF2F2;
+            color: #991B1B;
         }
-
         .numpad-grid {
-
             display: grid;
-
             grid-template-columns: repeat(3, 1fr);
-
             gap: 8px;
-
         }
-
         .numpad-key {
-
             height: 52px;
-
-            border-radius: 10px;
-
-            border: 1px solid #cbd5e1;
-
-            background: #ffffff;
-
-            font-size: 1.35rem;
-
+            border-radius: 6px;
+            border: 1px solid #CBD5E1;
+            background: #FFFFFF;
+            font-size: 1.3rem;
             font-weight: 800;
-
-            color: #0f172a;
-
+            font-family: 'JetBrains Mono', monospace;
+            color: #0F172A;
             display: flex;
-
             align-items: center;
-
             justify-content: center;
-
             cursor: pointer;
-
-            box-shadow: 0 2px 4px rgba(0,0,0,0.04);
-
             touch-action: manipulation;
-
         }
-
         .numpad-key:active {
-
-            background: #e2e8f0;
-
-            transform: scale(0.95);
-
+            background: #E2E8F0;
+            transform: scale(0.97);
         }
 
-        /* Exception Chips */
-
+        /* Exception Chips (48px-class touch height) */
         .exception-chip {
-
-            padding: 10px 14px;
-
-            border-radius: 10px;
-
-            border: 2px solid #cbd5e1;
-
-            background: #ffffff;
-
+            min-height: 44px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1.5px solid #CBD5E1;
+            background: #FFFFFF;
+            color: #0F172A;
             font-weight: 700;
-
-            font-size: 0.9rem;
-
+            font-size: 0.84rem;
             cursor: pointer;
-
             display: inline-flex;
-
             align-items: center;
-
             gap: 6px;
-
-            transition: all 0.12s ease;
-
+            transition: background-color 0.12s ease, border-color 0.12s ease;
         }
-
         .exception-chip.active {
-
-            background: #fef2f2;
-
-            border-color: #dc2626;
-
-            color: #b91c1c;
-
+            background: #FEF2F2;
+            border-color: #DC2626;
+            color: #991B1B;
         }
 
-        /* Save & Next Giant Button */
-
+        /* Save & Next Primary Button (Solid Flush Ledger Green, 64px Glove Target) */
         .btn-save-next {
-
-            height: 70px;
-
-            font-size: 1.4rem;
-
+            height: 64px;
+            font-size: 1.2rem;
             font-weight: 800;
-
-            border-radius: 14px;
-
-            background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
-
-            color: white;
-
-            border: none;
-
-            box-shadow: 0 6px 18px rgba(22, 163, 74, 0.35);
-
-            transition: all 0.12s ease;
-
+            border-radius: 6px;
+            background: #16A34A;
+            color: #FFFFFF;
+            border: 1px solid #15803D;
+            transition: background-color 0.12s ease;
             touch-action: manipulation;
-
+            letter-spacing: 0.01em;
         }
-
+        .btn-save-next:hover {
+            background: #15803D;
+        }
         .btn-save-next:active {
-
-            transform: scale(0.98);
-
+            transform: scale(0.985);
         }
 
         /* Table View Styles */
-
         .sticky-col-sample {
-
             position: sticky;
-
             left: 0;
-
-            background-color: #ffffff !important;
-
+            background-color: #FFFFFF !important;
             z-index: 4;
-
             min-width: 75px;
-
             width: 75px;
-
             text-align: center;
-
-            border-right: 1px solid #dee2e6;
-
+            border-right: 1px solid #E2E8F0;
         }
-
         .sticky-col-drum {
-
             position: sticky;
-
             left: 75px;
-
-            background-color: #ffffff !important;
-
+            background-color: #FFFFFF !important;
             z-index: 4;
-
             min-width: 130px;
-
             width: 130px;
-
-            box-shadow: 4px 0 8px -2px rgba(0, 0, 0, 0.08);
-
-            border-right: 2px solid #ced4da;
-
+            box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+            border-right: 1px solid #CBD5E1;
         }
-
         .table-sticky-header th {
-
             position: sticky;
-
             top: 0;
-
             z-index: 5;
-
-            background-color: #212529 !important;
-
-            color: #ffffff;
-
+            background-color: #F8FAFC !important;
+            color: #334155 !important;
+            font-size: 0.74rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            border-bottom: 2px solid #CBD5E1 !important;
         }
-
-        .tier-header-cp1 { background: linear-gradient(90deg, #dc3545 0%, #b02a37 100%); color: #fff; }
-
-        .tier-header-voc { background: linear-gradient(90deg, #fd7e14 0%, #d65b00 100%); color: #fff; }
-
-        .tier-header-standard { background: linear-gradient(90deg, #198754 0%, #146c43 100%); color: #fff; }
+        .bench-flush-card {
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .tier-header-cp1 { background: #1B202A; color: #F8FAFC; border-left: 4px solid #DC2626; }
+        .tier-header-voc { background: #1B202A; color: #F8FAFC; border-left: 4px solid #D97706; }
+        .tier-header-standard { background: #1B202A; color: #F8FAFC; border-left: 4px solid #16A34A; }
 
         .fixed-bottom-bar {
 
@@ -645,320 +405,247 @@
 
 <body>
 
-    <div class="container-fluid mt-2 px-2 px-md-4">
-
-        <!-- Top Header Bar -->
-
-        <div class="card shadow-sm mb-2 border-0">
-
-            <div class="card-header text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2"
-
-                 style="background: linear-gradient(135deg, #970000 0%, #c10000 100%); border-bottom: 3px solid #5a0000; border-radius: 10px;">
-
-                <div class="d-flex align-items-center">
-
-                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 36px; margin-right: 12px; background-color: white; padding: 3px; border-radius: 5px;">
-
-                    <div>
-
-                        <div class="d-flex align-items-center gap-2">
-
-                            <h2 class="mb-0 fw-bold fs-5">🧪 CHEMIST DRUM BENCH</h2>
-
-                            <span class="badge bg-light text-dark fw-bold">LOAD: {{ job_id }}</span>
-
-                            <span class="badge bg-success fw-bold" id="header-progress-badge">{{ completed_count }} / {{ total_count }} Done</span>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-                <!-- Mode Switcher: Hood Knuckle Mode vs Table View -->
-
-                <div class="d-flex align-items-center gap-2">
-
-                    <div class="btn-group shadow-sm" role="group">
-
-                        <button type="button" id="btn-mode-hood" class="btn btn-warning fw-bold text-dark px-3" onclick="switchMode('hood')">
-
-                            🧤 Jar-by-Jar Hood Mode
-
-                        </button>
-
-                        <button type="button" id="btn-mode-table" class="btn btn-outline-light fw-bold px-3" onclick="switchMode('table')">
-
-                            📋 Table Overview (3 Tiers)
-
-                        </button>
-
-                    </div>
-
-                    <a href="/chemist/secondary_report/{{ job_id }}" class="btn btn-warning fw-bold text-dark px-3 shadow-sm" title="View & Commit Secondary Drum Tagging Report">
-                        📋 Secondary Tagging Report
-                    </a>
-
-                    <a href="/chemist/drums" class="btn btn-light fw-bold text-dark px-3 shadow-sm">
-
-                        ⬅️ Queue
-
-                    </a>
-
-                </div>
-
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="bulkBenchNavOffcanvas" aria-labelledby="bulkBenchNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('bulkBenchNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
             </div>
+        </div>
 
+        <aside id="bulkBenchDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=true) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <main class="schedule-main">
+            <header id="topWorkbenchHeader" class="d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-3">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#bulkBenchNavOffcanvas" aria-controls="bulkBenchNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h5 class="workbench-title mb-0">CHEMIST DRUM BENCH</h5>
+                            <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.74rem;">68BL</span>
+                            <span class="badge bg-dark text-white mono-num" style="font-size: 0.7rem;">LOAD: {{ job_id }}</span>
+                            <span class="badge bg-success mono-num" id="header-progress-badge" style="font-size: 0.7rem;">{{ completed_count }} / {{ total_count }} Done</span>
+                        </div>
+                        <div class="workbench-eyebrow">Drum Bench Analysis &bull; Clean Harbors 68BL</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span id="draftAutoSaveBadge" class="badge bg-light text-secondary border mono-num px-2 py-1 d-inline-flex align-items-center gap-1" style="font-size: 0.72rem;" title="Local tablet draft auto-saves every change in case the screen sleeps"><span class="d-inline-block rounded-circle" style="width:7px;height:7px;background:#16A34A;"></span>Auto-Save Ready</span>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" id="btn-mode-hood" class="btn btn-dark fw-bold px-3" onclick="switchMode('hood')">
+                            Jar-by-Jar Hood Mode
+                        </button>
+                        <button type="button" id="btn-mode-table" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3" onclick="switchMode('table')">
+                            Table Overview (3 Tiers)
+                        </button>
+                    </div>
+                    <a href="/stu/receiving_reports/{{ job_id }}" target="_blank" class="btn btn-sm wb-btn-nav px-2" title="Open Multi-Manifest Waste Receiving Reports PDF">
+                        Receiving PDF
+                    </a>
+                    <a href="/stu/bench_sheet/{{ job_id }}" target="_blank" class="btn btn-sm wb-btn-nav px-2" title="Open Printable Lab Bench Sheet PDF">
+                        Bench Sheet
+                    </a>
+                    <a href="/waste_acceptance/checklist/{{ job_id }}" class="btn btn-outline-dark bg-white btn-sm fw-bold px-2" title="Open Unified Drum Coding &amp; WIN Entry Workbench">
+                        WIN Coding &amp; Tagging
+                    </a>
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary bg-white text-dark btn-sm fw-semibold dropdown-toggle" style="border-color: #CBD5E1;" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Tools
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/departments/lab">Lab Dept Hub</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/chemist">Bulk Truck Lab</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/stu/picklist/{{ job_id }}" target="_blank">Trailer Sampling Picklist PDF</a></li>
+                        </ul>
+                    </div>
+                    <a href="/stu/hub?view=pipeline" class="btn btn-sm wb-btn-nav px-3">&larr; Queue</a>
+                </div>
+            </header>
+
+            <div class="container-fluid mt-3 px-2 px-md-4">
+
+        <!-- Tablet Draft Recovery Banner (shown only when an unsaved local draft exists) -->
+        <div id="draftRestoreBanner" class="alert alert-info border border-info py-2 px-3 mb-3 d-none d-flex flex-wrap align-items-center justify-content-between gap-2" role="status" style="border-radius: 6px;">
+            <div class="small fw-semibold">
+                <strong>Unsaved Tablet Draft Found</strong> (<span id="draftRestoreTime">recently</span>). Restore your in-progress jar readings?
+            </div>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-dark fw-bold px-3" onclick="restoreBenchDraft()">Restore Draft</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-semibold" onclick="discardBenchDraft()">Discard</button>
+            </div>
         </div>
 
         <!-- ========================================================================= -->
-
-        <!-- MODE 1: JAR-BY-JAR "KNUCKLE TAPPER" HOOD MODE (DEFAULT)                   -->
-
+        <!-- MODE 1: JAR-BY-JAR HOOD MODE (FLUSH LEDGER + 48PX+ GLOVE TARGETS)         -->
         <!-- ========================================================================= -->
-
         <div id="hood-mode-container">
 
             <!-- Filter Bar + Scrubber Strip -->
-
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-
                 <div class="btn-group btn-group-sm" role="group">
-
                     <button type="button" class="btn btn-dark fw-bold filter-btn active" onclick="setJarFilter('all', this)">
-
                         All Jars ({{ total_count }})
-
                     </button>
-
-                    <button type="button" class="btn btn-outline-dark fw-bold filter-btn" onclick="setJarFilter('pending', this)">
-
-                        ⏳ Pending Only
-
+                    <button type="button" class="btn btn-outline-dark bg-white fw-semibold filter-btn" onclick="setJarFilter('pending', this)">
+                        Pending Only
                     </button>
-
-                    <button type="button" class="btn btn-outline-warning text-dark fw-bold filter-btn" onclick="setJarFilter('voc', this)">
-
-                        🧪 VOC / GC Jars ({{ (cp1_drums|length) + (voc_fp_drums|length) }})
-
+                    <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-semibold filter-btn" onclick="setJarFilter('voc', this)">
+                        VOC / GC Jars ({{ (cp1_drums|length) + (voc_fp_drums|length) }})
                     </button>
-
-                    <button type="button" class="btn btn-outline-danger fw-bold filter-btn" onclick="setJarFilter('exception', this)">
-
-                        ⚠️ Exceptions
-
+                    <button type="button" class="btn btn-outline-danger bg-white fw-semibold filter-btn" onclick="setJarFilter('exception', this)">
+                        Exceptions
                     </button>
-
                 </div>
 
                 <div class="d-flex align-items-center gap-2">
-
                     <span class="text-muted small d-none d-md-inline">
-
-                        <i class="bi bi-Explicit me-1"></i><strong>Tip:</strong> Tap pH &rarr; Tap Save &amp; Next. Every jar saves immediately.
-
+                        <strong>Tip:</strong> Tap pH &rarr; Save &amp; Next. Every jar saves automatically.
                     </span>
-
-                    <button type="button" class="btn btn-sm btn-success fw-bold px-3" onclick="passAllRemainingFingerprints()">
-
-                        ⚡ Auto-Pass Remaining Solid Fingerprints
-
+                    <button type="button" class="btn btn-sm btn-outline-success bg-white fw-bold px-3" onclick="passAllRemainingFingerprints()">
+                        Auto-Pass Remaining Solid Fingerprints
                     </button>
-
                 </div>
-
             </div>
 
             <!-- Horizontal Jar Scrubber Strip -->
-
-            <div class="jar-scrubber mb-3 shadow-sm" id="jar-scrubber-strip">
-
+            <div class="jar-scrubber mb-3" id="jar-scrubber-strip">
                 <!-- Populated dynamically by JS -->
-
             </div>
 
-            <!-- Main Giant Single-Jar Card -->
-
-            <div class="card border-0 shadow" style="border-radius: 16px; overflow: hidden;">
-
+            <!-- Main Single-Jar Flush Ledger Workbench Card -->
+            <div class="bench-flush-card">
                 <div class="card-body p-3 p-lg-4">
-
                     <div class="row g-4">
 
                         <!-- LEFT COLUMN: JAR IDENTITY & EXPECTED SPEC -->
-
                         <div class="col-lg-4 border-end-lg">
-
                             <div class="d-flex align-items-center gap-3 mb-3">
-
                                 <div class="sample-lid-circle" id="card-sample-num">#1</div>
-
                                 <div>
-
-                                    <div class="text-muted small fw-bold text-uppercase">Drum ID</div>
-
-                                    <div class="fs-3 fw-black font-monospace text-dark" id="card-drum-id" style="font-weight: 800;">-</div>
-
+                                    <div class="text-muted small fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Drum ID</div>
+                                    <div class="fs-4 fw-bold font-monospace text-dark" id="card-drum-id">-</div>
                                     <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
                                         <div id="card-tier-badge"></div>
                                         <div id="card-tag-badge"></div>
                                     </div>
-
                                 </div>
-
                             </div>
 
                             <!-- Profile & Waste Code Box -->
-
-                            <div class="p-3 rounded-3 mb-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
-
+                            <div class="p-3 mb-3" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px;">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
-
                                     <div>
-
-                                        <span class="text-muted small fw-bold d-block">PROFILE</span>
-
-                                        <span class="fs-4 fw-bold text-primary" id="card-profile">-</span>
-
+                                        <span class="text-muted small fw-bold d-block" style="font-size: 0.7rem;">PROFILE</span>
+                                        <span class="fs-5 fw-bold mono-num text-primary" id="card-profile">-</span>
                                     </div>
-
                                     <div class="text-end">
-
-                                        <span class="text-muted small fw-bold d-block">WASTE CODE</span>
-
-                                        <span class="badge bg-dark fs-6 px-3 py-1" id="card-waste-code">-</span>
-
+                                        <span class="text-muted small fw-bold d-block" style="font-size: 0.7rem;">WIN CODE</span>
+                                        <span class="badge bg-dark mono-num px-2 py-1" style="font-size: 0.85rem;" id="card-waste-code">-</span>
                                     </div>
-
                                 </div>
-
-                                <div class="small text-muted mb-2">
-
-                                    Manifest: <strong class="text-dark" id="card-manifest">-</strong>
-
-                                    <span id="card-batch-pill" class="badge bg-primary-subtle text-primary ms-2"></span>
-
+                                <div class="small text-muted mb-1">
+                                    Manifest: <strong class="text-dark mono-num" id="card-manifest">-</strong>
+                                    <span id="card-batch-pill" class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1"></span>
                                 </div>
-
                                 <div class="small text-secondary fw-medium" id="card-waste-desc"></div>
-
                             </div>
 
-                            <!-- Liquid vs Solid State Toggle ("only flashpoint for liquid samples CBPS or if liquid yes") -->
-
-                            <div class="p-3 rounded-3 mb-3 d-flex justify-content-between align-items-center" id="card-state-box" style="background: #f1f5f9; border: 2px solid #cbd5e1;">
-
+                            <!-- Liquid vs Solid State Toggle -->
+                            <div class="p-2 px-3 mb-2 d-flex justify-content-between align-items-center" id="card-state-box" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px;">
                                 <div>
-
-                                    <div class="small fw-bold text-muted text-uppercase">Sample State</div>
-
-                                    <div class="fs-5 fw-bold" id="card-state-label">🧱 Solid Sample</div>
-
+                                    <div class="small fw-bold text-muted text-uppercase" style="font-size: 0.68rem;">Sample State</div>
+                                    <div class="fw-bold text-dark" id="card-state-label">Solid Sample</div>
                                 </div>
-
-                                <button type="button" class="btn btn-outline-primary fw-bold px-3 py-2" id="btn-toggle-liquid" onclick="toggleLiquidState()">
-
-                                    💧 Liquid: NO
-
+                                <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-bold px-3 py-2" style="min-height: 44px;" id="btn-toggle-liquid" onclick="toggleLiquidState()">
+                                    Liquid: NO
                                 </button>
-
                             </div>
 
                             <!-- Monolith / No Sample Possible (Visual Inspection) -->
-                            <div class="p-3 rounded-3 mb-3 d-flex justify-content-between align-items-center" id="card-monolith-box" style="background: #f8fafc; border: 2px dashed #94a3b8; transition: all 0.2s ease;">
+                            <div class="p-2 px-3 mb-3 d-flex justify-content-between align-items-center" id="card-monolith-box" style="background: #F8FAFC; border: 1px dashed #94A3B8; border-radius: 6px; transition: all 0.15s ease;">
                                 <div>
-                                    <div class="small fw-bold text-muted text-uppercase">
-                                        <i class="bi bi-box-seam me-1"></i>Container Physical Form
-                                    </div>
-                                    <div class="fs-6 fw-bold text-dark" id="card-monolith-label">📦 Standard Sample</div>
+                                    <div class="small fw-bold text-muted text-uppercase" style="font-size: 0.68rem;">Container Physical Form</div>
+                                    <div class="fw-bold text-dark small" id="card-monolith-label">Standard Sample</div>
                                 </div>
-                                <button type="button" class="btn btn-outline-dark fw-bold px-3 py-2 shadow-sm" id="btn-toggle-monolith" onclick="toggleMonolith()">
-                                    🗿 Monolith / No Sample
+                                <button type="button" class="btn btn-outline-dark bg-white fw-bold px-3 py-2" style="min-height: 44px;" id="btn-toggle-monolith" onclick="toggleMonolith()">
+                                    Monolith / No Sample
                                 </button>
                             </div>
 
-                            <!-- WVI Expected Reference Specs -->
-
-                            <div class="p-3 rounded-3" style="background: #fffbeb; border: 1px solid #fde68a;">
-
-                                <div class="fw-bold text-dark mb-1 small text-uppercase">
-
-                                    <i class="bi bi-clipboard2-check me-1"></i>Expected Profile Spec (WVI)
-
+                            <!-- Expected Profile Spec Ledger Table (WVI) -->
+                            <div class="mb-3 overflow-hidden" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                                <div class="px-3 py-1 fw-bold text-dark small text-uppercase" style="background: #F1F5F9; border-bottom: 1px solid #CBD5E1; font-size: 0.7rem; letter-spacing: 0.04em;">
+                                    Expected Profile Spec (WVI)
                                 </div>
-
-                                <div class="d-flex justify-content-between small mb-1">
-
-                                    <span class="text-muted">Allowed pH Range:</span>
-
-                                    <strong class="text-dark" id="card-wvi-ph">2.0 - 12.5</strong>
-
-                                </div>
-
-                                <div class="d-flex justify-content-between small mb-1">
-
-                                    <span class="text-muted">Baseline VOC:</span>
-
-                                    <strong class="text-dark" id="card-wvi-voc">-</strong>
-
-                                </div>
-
-                                <div class="d-flex justify-content-between small">
-
-                                    <span class="text-muted">Free Liquids / Color:</span>
-
-                                    <strong class="text-dark" id="card-wvi-liq">-</strong>
-
-                                </div>
-
+                                <table class="table table-sm mb-0 small" style="background: #FFFFFF;">
+                                    <tbody>
+                                        <tr>
+                                            <td class="text-muted px-3 py-1">Allowed pH Range</td>
+                                            <td class="text-end fw-bold mono-num text-dark px-3 py-1" id="card-wvi-ph">2.0 - 12.5</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="text-muted px-3 py-1">Baseline VOC</td>
+                                            <td class="text-end fw-bold mono-num text-dark px-3 py-1" id="card-wvi-voc">-</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="text-muted px-3 py-1 border-0">Free Liquids / Color</td>
+                                            <td class="text-end fw-bold text-dark px-3 py-1 border-0" id="card-wvi-liq">-</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
                             </div>
 
                             <!-- CP-1 / New Profile Analytical Stamp Toggle & Report Shortcut -->
-                            <div class="p-3 rounded-3 mt-3 d-flex justify-content-between align-items-center gap-2" id="card-cp1-toggle-box" style="background: #eff6ff; border: 2px solid #93c5fd;">
+                            <div class="p-2 px-3 d-flex justify-content-between align-items-center gap-2" id="card-cp1-toggle-box" style="background: #EFF6FF; border: 1px solid #93C5FD; border-radius: 6px;">
                                 <div>
-                                    <div class="small fw-bold text-primary text-uppercase">
-                                        <i class="bi bi-patch-check-fill me-1"></i>New Profile / CP-1
-                                    </div>
+                                    <div class="small fw-bold text-primary text-uppercase" style="font-size: 0.68rem;">New Profile / CP-1</div>
                                     <div class="fw-bold text-dark small" id="card-cp1-status-label">Right Analytical Stamp</div>
                                 </div>
                                 <div class="d-flex gap-1">
-                                    <button type="button" class="btn btn-primary btn-sm fw-bold px-3 py-2 shadow-sm" id="btn-toggle-cp1-stamp" onclick="toggleCp1StampCard()">
-                                        💮 CP-1 Stamp
+                                    <button type="button" class="btn btn-primary btn-sm fw-bold px-3 py-2" id="btn-toggle-cp1-stamp" onclick="toggleCp1StampCard()">
+                                        CP-1 Stamp
                                     </button>
-                                    <button type="button" class="btn btn-outline-dark btn-sm fw-bold px-2 py-2 shadow-sm" id="btn-open-cp1-report-side" onclick="saveAndOpenCp1Report()" title="Open Printable CP-1 Receiving Report">
-                                        📄 Report
+                                    <button type="button" class="btn btn-outline-dark bg-white btn-sm fw-bold px-2 py-2" id="btn-open-cp1-report-side" onclick="saveAndOpenCp1Report()" title="Open Printable CP-1 Receiving Report">
+                                        Report
                                     </button>
                                 </div>
                             </div>
-
                         </div>
 
-                        <!-- RIGHT COLUMN: GIANT KNUCKLE-TAPPER CONTROLS -->
-
+                        <!-- RIGHT COLUMN: GLOVE-FRIENDLY BENCH CONTROLS (48PX+ TARGETS) -->
                         <div class="col-lg-8">
-
                             <div class="row g-3">
 
                                 <!-- MAIN CONTROLS (LEFT SIDE OF RIGHT PANEL) -->
-
                                 <div class="col-md-7">
 
                                     <!-- Monolith / No Sample Active Banner (Defaults to Visual) -->
-                                    <div id="monolith-alert-banner" class="alert border-2 rounded-3 mb-3 p-3 shadow-sm" style="display: none; background: #faf5ff; border-color: #9333ea !important; color: #581c87;">
+                                    <div id="monolith-alert-banner" class="alert mb-3 p-3" style="display: none; background: #FAF5FF; border: 1.5px solid #9333EA; border-radius: 6px; color: #581C87;">
                                         <div class="d-flex align-items-center justify-content-between">
                                             <div>
-                                                <h6 class="fw-bold mb-1"><i class="bi bi-box-seam me-2 fs-5"></i>🗿 MONOLITH — NO SAMPLE POSSIBLE</h6>
+                                                <h6 class="fw-bold mb-1">MONOLITH — NO SAMPLE POSSIBLE</h6>
                                                 <div class="small fw-semibold">Bench testing bypassed. Verification defaults to Visual (physical appearance match).</div>
                                             </div>
-                                            <span class="badge bg-success fs-6 px-3 py-2">✅ Visual Verified</span>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1">Visual Verified</span>
                                         </div>
                                     </div>
 
                                     <!-- 1. pH VALUE (REQUIRED FOR ALL SAMPLES - NUMPAD DRIVEN) -->
-                                    <div class="p-3 rounded-3 mb-3 bg-white border shadow-sm">
+                                    <div class="p-3 mb-3 bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px;">
                                         <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <label class="fw-bold fs-5 text-dark mb-0">
-                                                <i class="bi bi-droplet-half text-primary me-1"></i>1. pH Value
+                                            <label class="fw-bold text-dark mb-0" style="font-size: 0.95rem;">
+                                                1. pH Value
                                             </label>
                                             <span id="hood-ph-spec-badge" class="badge bg-secondary-subtle text-secondary border">
                                                 Allowed: 2.0 - 12.5
@@ -968,8 +655,8 @@
                                         <!-- Active pH Display Box (Wired to Large 10-Key Decimal Pad) -->
                                         <div class="calc-display-box active-target" id="display-box-ph" onclick="setPadTarget('ph')">
                                             <div class="me-2" style="min-width: 0; flex: 1 1 auto;">
-                                                <div class="text-muted small fw-bold text-uppercase text-truncate" id="ph-display-title" style="font-size: 0.8rem; font-family: 'Inter', sans-serif;">
-                                                    <i class="bi bi-calculator me-1"></i>pH Reading (Decimal Pad)
+                                                <div class="text-muted small fw-bold text-uppercase text-truncate" id="ph-display-title" style="font-size: 0.78rem;">
+                                                    pH Reading (Decimal Pad)
                                                 </div>
                                                 <small class="text-secondary text-truncate d-block" id="ph-display-subtitle" style="font-size: 0.72rem;">Tested for all samples (solid &amp; liquid)</small>
                                             </div>
@@ -980,50 +667,31 @@
                                     </div>
 
                                     <!-- 2. FLASHPOINT (ONLY FOR LIQUIDS: CBPS OR LIQUID = YES) -->
-
-                                    <div class="p-3 rounded-3 mb-3 bg-white border shadow-sm" id="hood-fp-section">
-
+                                    <div class="p-3 mb-3 bg-white" id="hood-fp-section" style="border: 1px solid #CBD5E1; border-radius: 6px;">
                                         <div class="d-flex justify-content-between align-items-center mb-2">
-
-                                            <label class="fw-bold fs-5 text-dark mb-0">
-
-                                                2. Flashpoint <span class="badge bg-info text-dark ms-1">💧 Liquid Required</span>
-
+                                            <label class="fw-bold text-dark mb-0" style="font-size: 0.95rem;">
+                                                2. Flashpoint <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.7rem;">Liquid Required</span>
                                             </label>
-
                                         </div>
-
                                         <div class="row g-2">
-
                                             <div class="col-6">
-
                                                 <div class="knuckle-btn-fp fp-pass selected" id="btn-fp-pass" onclick="selectFlashpoint('>140 (PASS)')">
-
-                                                    <i class="bi bi-check-circle-fill"></i> PASS (&gt;140&deg;F)
-
+                                                    PASS (&gt;140&deg;F)
                                                 </div>
-
                                             </div>
-
                                             <div class="col-6">
-
                                                 <div class="knuckle-btn-fp fp-fail" id="btn-fp-fail" onclick="selectFlashpoint('<140 (FAIL)')">
-
-                                                    <i class="bi bi-fire"></i> FAIL (&lt;140&deg;F)
-
+                                                    FAIL (&lt;140&deg;F)
                                                 </div>
-
                                             </div>
-
                                         </div>
-
                                     </div>
 
                                     <!-- 3. VOC SECTION (GC FOR NEW PROFILES, ANALYZER FOR RECERT / 1-IN-10) -->
-                                    <div class="p-3 rounded-3 mb-3 border shadow-sm" id="hood-voc-section" style="background: #fffbeb; border-color: #f59e0b !important;">
+                                    <div class="p-3 mb-3" id="hood-voc-section" style="background: #FFFBEB; border: 1.5px solid #D97706; border-radius: 6px;">
                                         <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <label class="fw-bold fs-5 text-dark mb-0" id="hood-voc-title">
-                                                📟 3. VOC Analyzer (Recert / 1-in-10)
+                                            <label class="fw-bold text-dark mb-0" id="hood-voc-title" style="font-size: 0.95rem;">
+                                                3. VOC Analyzer (Recert / 1-in-10)
                                             </label>
                                             <span id="hood-voc-badge" class="badge bg-secondary-subtle text-secondary border fw-bold px-2 py-1">Optional (Blank)</span>
                                         </div>
@@ -1031,8 +699,8 @@
                                         <!-- Active VOC Display Box (Wired to 10-Key Pad) -->
                                         <div class="calc-display-box mb-2" id="display-box-voc" onclick="setPadTarget('voc')">
                                             <div>
-                                                <div class="text-muted small fw-bold text-uppercase" id="hood-voc-input-label" style="font-size: 0.8rem; font-family: 'Inter', sans-serif;">
-                                                    <i class="bi bi-calculator me-1"></i>VOC READING (ppm)
+                                                <div class="text-muted small fw-bold text-uppercase" id="hood-voc-input-label" style="font-size: 0.78rem;">
+                                                    VOC READING (ppm)
                                                 </div>
                                                 <small class="text-secondary" style="font-size: 0.72rem;">Compliance pass: &lt; 500 ppm</small>
                                             </div>
@@ -1046,26 +714,21 @@
                                     </div>
 
                                     <!-- Unscheduled VOC Toggle for Standard Fingerprint Jars -->
-
                                     <div id="hood-voc-collapsed" class="mb-3 text-end" style="display: none;">
-
-                                        <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="enableUnscheduledVoc()">
-
+                                        <button type="button" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-semibold" onclick="enableUnscheduledVoc()">
                                             + Add Unscheduled VOC Reading
-
                                         </button>
-
                                     </div>
 
                                     <!-- 4. DIGITAL CP-1 ANALYTICAL LAB STAMP (RIGHT STAMP FOR NEW PROFILES) -->
-                                    <div id="hood-cp1-stamp-card" class="p-3 rounded-3 mb-3 shadow-sm" style="display: none; background: #fffdf9; border: 3px solid #1e3a8a; box-shadow: inset 0 0 0 1px #1e3a8a;">
-                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2" style="border-bottom: 2px solid #1e3a8a;">
+                                    <div id="hood-cp1-stamp-card" class="p-3 mb-3" style="display: none; background: #FFFDF9; border: 2px solid #1B202A; border-radius: 6px;">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2" style="border-bottom: 1.5px solid #1B202A;">
                                             <div>
-                                                <span class="badge bg-primary fw-bold me-1">💮 CP-1 LAB STAMP</span>
+                                                <span class="badge bg-dark fw-bold me-1">CP-1 LAB STAMP</span>
                                                 <span class="fw-bold text-dark small text-uppercase">Right Analytical Stamp (New Profile)</span>
                                             </div>
-                                            <button type="button" class="btn btn-sm btn-warning fw-bold text-dark px-3 shadow-sm" onclick="saveAndOpenCp1Report()">
-                                                <i class="bi bi-printer-fill me-1"></i>Save &amp; Open CP-1 Report
+                                            <button type="button" class="btn btn-sm btn-dark fw-bold px-3" onclick="saveAndOpenCp1Report()">
+                                                Save &amp; Open CP-1 Report
                                             </button>
                                         </div>
 
@@ -1191,112 +854,72 @@
                                 <div class="col-md-5">
 
                                     <!-- Built-In 10-Key Decimal Pad (Zero iOS Keyboard Popup!) -->
-
-                                    <div class="p-3 rounded-3 bg-light border mb-3">
-
+                                    <div class="p-3 mb-3" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px;">
                                         <div class="d-flex justify-content-between align-items-center mb-2">
-
                                             <span class="small fw-bold text-uppercase text-muted">
-
-                                                <i class="bi bi-calculator me-1"></i>Exact Decimal Pad
-
+                                                Exact Decimal Pad
                                             </span>
-
-                                            <span class="badge bg-primary" id="pad-target-indicator">Target: pH</span>
-
+                                            <span class="badge bg-dark mono-num" id="pad-target-indicator">Target: pH</span>
                                         </div>
 
                                         <div class="numpad-grid">
-
                                             <button type="button" class="numpad-key" onclick="padPress('7')">7</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('8')">8</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('9')">9</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('4')">4</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('5')">5</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('6')">6</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('1')">1</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('2')">2</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('3')">3</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('0')">0</button>
-
                                             <button type="button" class="numpad-key" onclick="padPress('.')">.</button>
-
-                                            <button type="button" class="numpad-key text-danger" onclick="padPress('BACK')"><i class="bi bi-backspace"></i></button>
-
+                                            <button type="button" class="numpad-key text-danger" onclick="padPress('BACK')" aria-label="Backspace">&larr;</button>
                                         </div>
 
-                                        <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2 fw-bold" onclick="padPress('CLEAR')">
-
+                                        <button type="button" class="btn btn-sm btn-outline-secondary bg-white text-dark w-100 mt-2 fw-bold" style="min-height: 38px;" onclick="padPress('CLEAR')">
                                             Clear Value
-
                                         </button>
-
                                     </div>
 
-                                    <!-- 1-Tap Exception Chips -->
-
-                                    <div class="p-3 rounded-3 bg-white border">
-
-                                        <div class="fw-bold small text-uppercase text-danger mb-2">
-
-                                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Exceptions &amp; Discrepancies
-
+                                    <!-- 1-Tap Exception Chips (44px+ Touch Height, Zero Emojis) -->
+                                    <div class="p-3 bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+                                        <div class="fw-bold small text-uppercase text-danger mb-2" style="letter-spacing: 0.04em;">
+                                            Exceptions &amp; Discrepancies
                                         </div>
 
                                         <div class="d-flex flex-wrap gap-1 mb-2" id="exception-chips-container">
-
-                                            <span class="exception-chip" data-tag="Monolith - No Sample" onclick="toggleMonolith()">🗿 Monolith / No Sample</span>
-                                            <span class="exception-chip" data-tag="Unexpected Liquid" onclick="toggleExceptionChip(this)">💧 Liquid Found</span>
-
-                                            <span class="exception-chip" data-tag="Off-Spec pH" onclick="toggleExceptionChip(this)">🧪 Off-Spec pH</span>
-
-                                            <span class="exception-chip" data-tag="Flash <140F" onclick="toggleExceptionChip(this)">🔥 Flash &lt;140&deg;F</span>
-
-                                            <span class="exception-chip" data-tag="Color/Odor Mismatch" onclick="toggleExceptionChip(this)">🎨 Color/Odor</span>
-
-                                            <span class="exception-chip" data-tag="Sulfide Positive" onclick="toggleExceptionChip(this)">☣️ Sulfide +</span>
-
-                                            <span class="exception-chip" data-tag="Cyanide Positive" onclick="toggleExceptionChip(this)">☠️ Cyanide +</span>
-
-                                            <span class="exception-chip" data-tag="HOLD DRUM" onclick="toggleExceptionChip(this)">🛑 Hold Drum</span>
-
+                                            <span class="exception-chip" data-tag="Monolith - No Sample" onclick="toggleMonolith()">Monolith / No Sample</span>
+                                            <span class="exception-chip" data-tag="Unexpected Liquid" onclick="toggleExceptionChip(this)">Liquid Found</span>
+                                            <span class="exception-chip" data-tag="Off-Spec pH" onclick="toggleExceptionChip(this)">Off-Spec pH</span>
+                                            <span class="exception-chip" data-tag="Flash <140F" onclick="toggleExceptionChip(this)">Flash &lt;140&deg;F</span>
+                                            <span class="exception-chip" data-tag="Color/Odor Mismatch" onclick="toggleExceptionChip(this)">Color/Odor</span>
+                                            <span class="exception-chip" data-tag="Sulfide Positive" onclick="toggleExceptionChip(this)">Sulfide +</span>
+                                            <span class="exception-chip" data-tag="Cyanide Positive" onclick="toggleExceptionChip(this)">Cyanide +</span>
+                                            <span class="exception-chip" data-tag="HOLD DRUM" onclick="toggleExceptionChip(this)">Hold Drum</span>
                                         </div>
 
                                         <input type="text" class="form-control form-control-sm" id="hood-notes-input" placeholder="Additional chemist notes...">
-
                                     </div>
 
                                 </div>
-
                             </div>
 
-                            <!-- GIANT BOTTOM ACTION BAR INSIDE CARD -->
-
+                            <!-- GLOVE-FRIENDLY BOTTOM ACTION BAR INSIDE CARD -->
                             <div class="row g-2 mt-3 pt-3 border-top align-items-center">
                                 <div class="col-4 col-md-2">
-                                    <button type="button" class="btn btn-outline-secondary w-100 fw-bold d-flex align-items-center justify-content-center gap-1" style="height: 64px;" onclick="prevJar()">
-                                        <i class="bi bi-arrow-left-circle fs-4"></i>
-                                        <span>Prev</span>
+                                    <button type="button" class="btn btn-outline-secondary bg-white text-dark w-100 fw-bold d-flex align-items-center justify-content-center gap-1" style="height: 64px;" onclick="prevJar()">
+                                        <span>&larr; Prev</span>
                                     </button>
                                 </div>
                                 <div class="col-8 col-md-4" id="batch-apply-col">
-                                    <button type="button" class="btn btn-outline-primary w-100 fw-bold" style="height: 64px;" id="btn-hood-batch" onclick="saveAndApplyToProfileBatch()">
-                                        ⚡ Apply to All Profile Jars
+                                    <button type="button" class="btn btn-outline-dark bg-white w-100 fw-bold" style="height: 64px;" id="btn-hood-batch" onclick="saveAndApplyToProfileBatch()">
+                                        Apply to All Profile Jars
                                     </button>
                                 </div>
                                 <div class="col-12 col-md-6" id="save-next-col">
                                     <button type="button" class="btn-save-next w-100 d-flex align-items-center justify-content-center gap-2" id="btn-save-next-jar" onclick="saveCurrentJarAndAdvance()">
-                                        <span id="save-btn-text">✅ SAVE &amp; NEXT JAR</span>
-                                        <i class="bi bi-arrow-right-circle-fill fs-3"></i>
+                                        <span id="save-btn-text">SAVE &amp; NEXT JAR &rarr;</span>
                                     </button>
                                 </div>
                             </div>
@@ -1328,412 +951,235 @@
                 <!-- TIER 1: NEW PROFILE & RECERTIFICATION -->
 
                 {% if cp1_drums %}
-
-                <div class="card shadow-sm mb-4 border-0 rounded-3 overflow-hidden">
-
-                    <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-cp1">
-
+                <div class="bench-flush-card mb-3">
+                    <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center tier-header-cp1">
                         <div class="d-flex align-items-center gap-2">
-
-                            <span class="badge bg-white text-danger fw-bold fs-6">TIER 1</span>
-
-                            <h5 class="mb-0 fw-bold">1. NEW PROFILE (VOC GC) &amp; RECERTIFICATION (VOC ANALYZER)</h5>
-
+                            <span class="badge bg-danger text-white fw-bold">TIER 1</span>
+                            <h6 class="mb-0 fw-bold">1. NEW PROFILE (VOC GC) &amp; RECERTIFICATION (VOC ANALYZER)</h6>
                         </div>
-
-                        <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ cp1_drums|length }} Samples</span>
-
+                        <span class="badge bg-white text-dark fw-bold mono-num px-2 py-1">{{ cp1_drums|length }} Samples</span>
                     </div>
-
                     <div class="card-body p-0">
-
                         <div class="table-responsive">
-
                             <table class="table table-hover align-middle mb-0 text-nowrap">
-
                                 <thead class="table-sticky-header">
-
                                     <tr>
-
                                         <th class="sticky-col-sample">Sample #</th>
-
                                         <th class="sticky-col-drum">Drum ID</th>
-
                                         <th>Profile</th>
-
                                         <th>Code</th>
-
                                         <th>Instrument / Trigger</th>
-
                                         <th>pH Result</th>
-
                                         <th>Flashpoint (Liquids)</th>
-
                                         <th>VOC Reading (ppm)</th>
-
                                         <th>Notes / Exceptions</th>
                                         <th class="text-center" style="width: 140px;">Physical Form</th>
-
                                     </tr>
-
                                 </thead>
-
                                 <tbody>
-
                                     {% for drum in cp1_drums %}
-
                                     <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
-
-                                        <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
-
+                                        <td class="sticky-col-sample fw-bold text-dark bg-white mono-num">
                                             <a href="javascript:void(0)" onclick="jumpToJarById({{ drum.id }})" class="text-decoration-none fw-bold">{{ drum.sample_num }}</a>
-
                                             <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
-
                                         </td>
-
                                         <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">{{ drum.drum_id }}</td>
-
-                                        <td class="fw-bold text-primary">{{ drum.profile }}</td>
-
-                                        <td><span class="badge bg-secondary">{{ drum.waste_code }}</span></td>
-
+                                        <td class="fw-bold text-primary mono-num">{{ drum.profile }}</td>
+                                        <td><span class="badge bg-light text-dark border mono-num">{{ drum.waste_code }}</span></td>
                                         <td>
-
                                             {% if drum.voc_mode == 'GC' %}
-
-                                                <span class="badge bg-danger">🔬 VOC GC (New Profile)</span>
-
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-bold">VOC GC (New Profile)</span>
                                             {% else %}
-
-                                                <span class="badge bg-warning text-dark">📟 VOC Analyzer (Recert)</span>
-
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-bold">VOC Analyzer (Recert)</span>
                                             {% endif %}
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-ph" name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" value="{{ drum.ph_result if drum.ph_result is not none else '' }}" placeholder="pH or N/A">
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-fp" name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" value="{{ drum.flashpoint or ('>140 (PASS)' if drum.is_liquid else 'N/A - Solid') }}">
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-voc" name="voc_{{ drum.id }}" id="voc_{{ drum.id }}" value="{{ drum.voc_result if drum.voc_result is not none else '' }}" placeholder="ppm">
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-notes" name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" value="{{ drum.notes or '' }}" placeholder="Notes / CP1 #">
-
                                         </td>
-
-                                                                            <td class="text-center">
-                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
-                                                {% if drum.is_monolith %}🗿 Monolith (Visual){% else %}📦 Sample{% endif %}
+                                        <td class="text-center">
+                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark bg-white{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
+                                                {% if drum.is_monolith %}Monolith (Visual){% else %}Sample{% endif %}
                                             </button>
                                         </td>
                                     </tr>
-
                                     {% endfor %}
-
                                 </tbody>
-
                             </table>
-
                         </div>
-
                     </div>
-
                 </div>
-
                 {% endif %}
 
                 <!-- TIER 2: 1-IN-10 VOC ANALYZER -->
-
                 {% if voc_fp_drums %}
-
-                <div class="card shadow-sm mb-4 border-0 rounded-3 overflow-hidden">
-
-                    <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-voc">
-
+                <div class="bench-flush-card mb-3">
+                    <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center tier-header-voc">
                         <div class="d-flex align-items-center gap-2">
-
-                            <span class="badge bg-white text-dark fw-bold fs-6">TIER 2</span>
-
-                            <h5 class="mb-0 fw-bold">2. COMPLIANCE FINGERPRINT with VOC ANALYZER (1-in-10 Rule)</h5>
-
+                            <span class="badge bg-warning text-dark fw-bold">TIER 2</span>
+                            <h6 class="mb-0 fw-bold">2. COMPLIANCE FINGERPRINT with VOC ANALYZER (1-in-10 Rule)</h6>
                         </div>
-
-                        <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ voc_fp_drums|length }} Samples</span>
-
+                        <span class="badge bg-white text-dark fw-bold mono-num px-2 py-1">{{ voc_fp_drums|length }} Samples</span>
                     </div>
-
                     <div class="card-body p-0">
-
                         <div class="table-responsive">
-
                             <table class="table table-hover align-middle mb-0 text-nowrap">
-
                                 <thead class="table-sticky-header">
-
                                     <tr>
-
                                         <th class="sticky-col-sample">Sample #</th>
-
                                         <th class="sticky-col-drum">Drum ID</th>
-
                                         <th>Profile</th>
-
                                         <th>Code</th>
-
                                         <th>Instrument</th>
-
                                         <th>pH Result</th>
-
                                         <th>Flashpoint (Liquids)</th>
-
                                         <th>VOC Analyzer (ppm)</th>
-
                                         <th>Notes / Exceptions</th>
                                         <th class="text-center" style="width: 140px;">Physical Form</th>
-
                                     </tr>
-
                                 </thead>
-
                                 <tbody>
-
                                     {% for drum in voc_fp_drums %}
-
                                     <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
-
-                                        <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
-
+                                        <td class="sticky-col-sample fw-bold text-dark bg-white mono-num">
                                             <a href="javascript:void(0)" onclick="jumpToJarById({{ drum.id }})" class="text-decoration-none fw-bold">{{ drum.sample_num }}</a>
-
                                             <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
-
                                         </td>
-
                                         <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">{{ drum.drum_id }}</td>
-
-                                        <td class="fw-bold text-primary">{{ drum.profile }}</td>
-
-                                        <td><span class="badge bg-secondary">{{ drum.waste_code }}</span></td>
-
-                                        <td><span class="badge bg-warning text-dark">📟 VOC Analyzer (1-in-10)</span></td>
-
+                                        <td class="fw-bold text-primary mono-num">{{ drum.profile }}</td>
+                                        <td><span class="badge bg-light text-dark border mono-num">{{ drum.waste_code }}</span></td>
+                                        <td><span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-bold">VOC Analyzer (1-in-10)</span></td>
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-ph" name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" value="{{ drum.ph_result if drum.ph_result is not none else '' }}" placeholder="pH or N/A">
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-fp" name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" value="{{ drum.flashpoint or ('>140 (PASS)' if drum.is_liquid else 'N/A - Solid') }}">
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-voc" name="voc_{{ drum.id }}" id="voc_{{ drum.id }}" value="{{ drum.voc_result if drum.voc_result is not none else '' }}" placeholder="ppm">
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-notes" name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" value="{{ drum.notes or '' }}" placeholder="Notes">
-
                                         </td>
-
-                                                                            <td class="text-center">
-                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
-                                                {% if drum.is_monolith %}🗿 Monolith (Visual){% else %}📦 Sample{% endif %}
+                                        <td class="text-center">
+                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark bg-white{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
+                                                {% if drum.is_monolith %}Monolith (Visual){% else %}Sample{% endif %}
                                             </button>
                                         </td>
                                     </tr>
-
                                     {% endfor %}
-
                                 </tbody>
-
                             </table>
-
                         </div>
-
                     </div>
-
                 </div>
-
                 {% endif %}
 
                 <!-- TIER 3: STANDARD FINGERPRINT ONLY -->
-
                 {% if standard_drums %}
-
-                <div class="card shadow-sm mb-4 border-0 rounded-3 overflow-hidden">
-
-                    <div class="card-header py-3 d-flex justify-content-between align-items-center tier-header-standard">
-
+                <div class="bench-flush-card mb-3">
+                    <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center tier-header-standard">
                         <div class="d-flex align-items-center gap-2">
-
-                            <span class="badge bg-white text-dark fw-bold fs-6">TIER 3</span>
-
-                            <h5 class="mb-0 fw-bold">3. STANDARD FINGERPRINT ONLY (No VOC Required)</h5>
-
+                            <span class="badge bg-success text-white fw-bold">TIER 3</span>
+                            <h6 class="mb-0 fw-bold">3. STANDARD FINGERPRINT ONLY (No VOC Required)</h6>
                         </div>
-
-                        <span class="badge bg-light text-dark fw-bold px-3 py-2 fs-6">{{ standard_drums|length }} Samples</span>
-
+                        <span class="badge bg-white text-dark fw-bold mono-num px-2 py-1">{{ standard_drums|length }} Samples</span>
                     </div>
-
                     <div class="card-body p-0">
-
                         <div class="table-responsive">
-
                             <table class="table table-hover align-middle mb-0 text-nowrap">
-
                                 <thead class="table-sticky-header">
-
                                     <tr>
-
                                         <th class="sticky-col-sample">Sample #</th>
-
                                         <th class="sticky-col-drum">Drum ID</th>
-
                                         <th>Profile</th>
-
                                         <th>Code</th>
-
                                         <th>State</th>
-
                                         <th>pH Result</th>
-
                                         <th>Flashpoint (Liquids Only)</th>
-
                                         <th>Notes / Exceptions</th>
                                         <th class="text-center" style="width: 140px;">Physical Form</th>
-
                                     </tr>
-
                                 </thead>
-
                                 <tbody>
-
                                     {% for drum in standard_drums %}
-
                                     <tr class="bench-row" data-drum-id="{{ drum.drum_id }}" data-profile="{{ drum.profile }}" id="row-{{ drum.id }}">
-
-                                        <td class="sticky-col-sample fw-bold text-dark fs-6 bg-white">
-
+                                        <td class="sticky-col-sample fw-bold text-dark bg-white mono-num">
                                             <a href="javascript:void(0)" onclick="jumpToJarById({{ drum.id }})" class="text-decoration-none fw-bold">{{ drum.sample_num }}</a>
-
                                             <input type="hidden" name="drum_db_id" value="{{ drum.id }}">
-
                                         </td>
-
                                         <td class="sticky-col-drum fw-bold text-dark font-monospace bg-white">{{ drum.drum_id }}</td>
-
-                                        <td class="fw-bold text-primary">{{ drum.profile }}</td>
-
-                                        <td><span class="badge bg-secondary">{{ drum.waste_code }}</span></td>
-
+                                        <td class="fw-bold text-primary mono-num">{{ drum.profile }}</td>
+                                        <td><span class="badge bg-light text-dark border mono-num">{{ drum.waste_code }}</span></td>
                                         <td>
-
                                             {% if drum.is_liquid %}
-
-                                                <span class="badge bg-info text-dark">💧 Liquid</span>
-
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold">Liquid</span>
                                             {% else %}
-
-                                                <span class="badge bg-light text-secondary border">🧱 Solid</span>
-
+                                                <span class="badge bg-light text-secondary border fw-semibold">Solid</span>
                                             {% endif %}
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-ph" name="ph_{{ drum.id }}" id="ph_{{ drum.id }}" value="{{ drum.ph_result if drum.ph_result is not none else '' }}" placeholder="pH or N/A">
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-fp" name="flashpoint_{{ drum.id }}" id="fp_{{ drum.id }}" value="{{ drum.flashpoint or ('>140 (PASS)' if drum.is_liquid else 'N/A - Solid') }}">
-
                                         </td>
-
                                         <td>
-
                                             <input type="text" class="form-control form-control-sm bench-input col-notes" name="notes_{{ drum.id }}" id="notes_{{ drum.id }}" value="{{ drum.notes or '' }}" placeholder="Notes">
-
                                         </td>
-
-                                                                            <td class="text-center">
-                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
-                                                {% if drum.is_monolith %}🗿 Monolith (Visual){% else %}📦 Sample{% endif %}
+                                        <td class="text-center">
+                                            <button type="button" class="btn btn-sm {% if drum.is_monolith %}btn-purple text-white{% else %}btn-outline-dark bg-white{% endif %} fw-bold px-2 py-1 btn-table-monolith" id="btn-tbl-mono-{{ drum.id }}" onclick="toggleTableMonolith({{ drum.id }})">
+                                                {% if drum.is_monolith %}Monolith (Visual){% else %}Sample{% endif %}
                                             </button>
                                         </td>
                                     </tr>
-
                                     {% endfor %}
-
                                 </tbody>
-
                             </table>
-
                         </div>
-
                     </div>
-
                 </div>
-
                 {% endif %}
 
                 <!-- Sticky Bottom Bar for Table View -->
-
                 <div class="fixed-bottom-bar d-flex justify-content-between align-items-center">
-
-                    <div class="fw-bold">
-
-                        Table Overview Mode • Click any Sample # to open in Hood Knuckle Mode
-
+                    <div class="fw-semibold small">
+                        Table Overview Mode &bull; Click any Sample # to open in Hood Mode
                     </div>
-
-                    <button type="submit" class="btn btn-success fw-bold px-5 py-2 fs-5 shadow">
-
-                        💾 Save All Table Edits
-
+                    <button type="submit" class="btn btn-success fw-bold px-4 py-2">
+                        Save All Table Edits
                     </button>
-
                 </div>
 
             </form>
 
         </div>
 
+            </div>
+        </main>
     </div>
 
     <!-- Bootstrap 5 JS -->
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('bulkBenchNavOffcanvas', 'bulkBenchDockedSidebar') | indent(4) }}
 
     <!-- Embedded Drum Dataset for Instant Zero-Latency Jar Stepping -->
 
     <script>
         const JOB_ID = {{ job_id | tojson }};
         const DRUMS = {{ drums | tojson }};
+        const HOOD_CLIENT_ID = 'hood_' + Math.random().toString(36).slice(2, 10);
 
         let currentIndex = 0;
         let currentFilter = 'all'; // 'all', 'pending', 'voc', 'exception'
@@ -1829,15 +1275,15 @@
             if (mode === 'hood') {
                 hood.style.display = 'block';
                 table.style.display = 'none';
-                btnHood.className = 'btn btn-warning fw-bold text-dark px-3';
-                btnTable.className = 'btn btn-outline-light fw-bold px-3';
+                btnHood.className = 'btn btn-dark fw-bold px-3';
+                btnTable.className = 'btn btn-outline-secondary bg-white text-dark fw-semibold px-3';
                 renderScrubber();
                 loadJar(currentIndex);
             } else {
                 hood.style.display = 'none';
                 table.style.display = 'block';
-                btnHood.className = 'btn btn-outline-light fw-bold px-3';
-                btnTable.className = 'btn btn-warning fw-bold text-dark px-3';
+                btnHood.className = 'btn btn-outline-secondary bg-white text-dark fw-semibold px-3';
+                btnTable.className = 'btn btn-dark fw-bold px-3';
             }
         }
 
@@ -1904,20 +1350,20 @@
 
                 let subLabel = '';
                 if (d.is_monolith) {
-                    subLabel = '🗿 Visual';
+                    subLabel = 'Visual';
                 } else if (complete) {
                     const dispPh = d.cached_ph || d.ph_result;
-                    subLabel = '✅ ' + (dispPh ? dispPh : 'Done');
+                    subLabel = dispPh ? ('pH ' + dispPh) : 'Done';
                 } else if (d.cached_fp && !d.cached_ph) {
-                    subLabel = 'FP ✅';
+                    subLabel = 'FP OK';
                 } else if (d.cached_ph && !d.cached_fp && d.is_liquid) {
-                    subLabel = 'pH: ' + d.cached_ph;
+                    subLabel = 'pH ' + d.cached_ph;
                 } else if (d.voc_mode === 'GC') {
-                    subLabel = '🔬GC';
+                    subLabel = 'GC';
                 } else if (d.voc_mode === 'ANALYZER') {
-                    subLabel = '📟VOC';
+                    subLabel = 'VOC';
                 } else {
-                    subLabel = d.is_liquid ? '💧LIQ' : '🧱SOL';
+                    subLabel = d.is_liquid ? 'LIQ' : 'SOL';
                 }
 
                 pill.className = cls;
@@ -1945,7 +1391,24 @@
             }
         }
 
+        let _autoSaveTimer = null;
+        function scheduleDebouncedAutoSave() {
+            if (_autoSaveTimer) clearTimeout(_autoSaveTimer);
+            flushCurrentJarToCacheAndSync(false);
+            _autoSaveTimer = setTimeout(() => {
+                _autoSaveTimer = null;
+                flushCurrentJarToCacheAndSync(true);
+            }, 800);
+        }
+        function cancelDebouncedAutoSave() {
+            if (_autoSaveTimer) {
+                clearTimeout(_autoSaveTimer);
+                _autoSaveTimer = null;
+            }
+        }
+
         function flushCurrentJarToCacheAndSync(autoSaveDb = true) {
+            if (autoSaveDb) cancelDebouncedAutoSave();
             if (currentIndex < 0 || currentIndex >= DRUMS.length) return;
             const d = DRUMS[currentIndex];
             if (!d) return;
@@ -1978,10 +1441,10 @@
             if (btnTblMono) {
                 if (d.is_monolith) {
                     btnTblMono.className = 'btn btn-sm btn-purple fw-bold px-2 py-1 text-white';
-                    btnTblMono.innerHTML = '🗿 Monolith (Visual)';
+                    btnTblMono.innerHTML = 'Monolith (Visual)';
                 } else {
-                    btnTblMono.className = 'btn btn-sm btn-outline-dark fw-bold px-2 py-1';
-                    btnTblMono.innerHTML = '📦 Sample';
+                    btnTblMono.className = 'btn btn-sm btn-outline-dark bg-white fw-bold px-2 py-1';
+                    btnTblMono.innerHTML = 'Sample';
                 }
             }
 
@@ -2003,14 +1466,14 @@
                     sulfide: activeState.exceptions.has('Sulfide Positive') ? 'Positive' : 'Negative',
                     cyanide: activeState.exceptions.has('Cyanide Positive') ? 'Yes' : 'No',
                     notes: d.cached_notes,
-                    status: complete ? 'COMPLETED' : (d.status === 'COMPLETED' ? 'COMPLETED' : 'PENDING SAMPLING')
+                    status: d.status === 'FINAL CODED' ? 'FINAL CODED' : (complete ? 'COMPLETED' : (d.status === 'COMPLETED' ? 'COMPLETED' : (d.status === 'RECEIVED' ? 'RECEIVED' : 'PENDING')))
                 };
                 fetch('/api/chemist/save_single_drum', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 }).then(r => r.json()).then(res => {
-                    if (res && res.success && complete) {
+                    if (res && res.success && complete && d.status !== 'FINAL CODED') {
                         d.status = 'COMPLETED';
                     }
                     if (res && res.cp1_stamp_id) {
@@ -2043,35 +1506,36 @@
 
             if (activeState.is_monolith) {
                 if (monoBox) {
-                    monoBox.style.background = '#faf5ff';
-                    monoBox.style.borderColor = '#9333ea';
+                    monoBox.style.background = '#FAF5FF';
+                    monoBox.style.borderColor = '#9333EA';
                     monoBox.style.borderStyle = 'solid';
                 }
-                if (monoLabel) monoLabel.innerHTML = '🗿 Monolith (No Sample Possible)';
+                if (monoLabel) monoLabel.innerHTML = 'Monolith (No Sample Possible)';
                 if (btnMono) {
-                    btnMono.className = 'btn btn-purple fw-bold px-3 py-2 text-white shadow-sm';
-                    btnMono.textContent = '🗿 Monolith: YES';
+                    btnMono.className = 'btn btn-purple fw-bold px-3 py-2 text-white';
+                    btnMono.style.minHeight = '44px';
+                    btnMono.textContent = 'Monolith: YES';
                 }
                 if (banner) banner.style.display = 'block';
                 if (chip) chip.classList.add('active');
 
                 // Visual default
                 if (phValEl) {
-                    phValEl.innerHTML = '<span class="badge bg-success text-white fw-bold px-3 py-2 fs-5 shadow-sm" style="letter-spacing: 0.5px; font-family: \'Inter\', -apple-system, sans-serif;"><i class="bi bi-eye-fill me-1"></i>VISUAL</span>';
+                    phValEl.innerHTML = '<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-3 py-2 fs-6" style="letter-spacing: 0.04em;">VISUAL</span>';
                     phValEl.className = 'd-inline-flex align-items-center';
                 }
                 const phTitle = document.getElementById('ph-display-title');
                 const phSub = document.getElementById('ph-display-subtitle');
-                if (phTitle) phTitle.innerHTML = '<i class="bi bi-box-seam me-1 text-purple"></i>Container Verification';
+                if (phTitle) phTitle.textContent = 'Container Verification';
                 if (phSub) phSub.textContent = 'Monolith Core / No Sample (Visual Match)';
 
                 if (specBadge) {
-                    specBadge.className = 'badge bg-success text-white fw-bold px-2 py-1';
-                    specBadge.innerHTML = '✅ Visual Verification Pass';
+                    specBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1';
+                    specBadge.textContent = 'Visual Verification Pass';
                 }
                 if (dispBox) {
-                    dispBox.style.borderColor = '#16a34a';
-                    dispBox.style.background = '#f0fdf4';
+                    dispBox.style.borderColor = '#16A34A';
+                    dispBox.style.background = '#F0FDF4';
                     dispBox.classList.remove('invalid-target');
                 }
 
@@ -2080,21 +1544,22 @@
                 if (vocSection) vocSection.style.display = 'none';
             } else {
                 if (monoBox) {
-                    monoBox.style.background = '#f8fafc';
-                    monoBox.style.borderColor = '#94a3b8';
+                    monoBox.style.background = '#F8FAFC';
+                    monoBox.style.borderColor = '#94A3B8';
                     monoBox.style.borderStyle = 'dashed';
                 }
-                if (monoLabel) monoLabel.innerHTML = '📦 Standard Sample';
+                if (monoLabel) monoLabel.innerHTML = 'Standard Sample';
                 if (btnMono) {
-                    btnMono.className = 'btn btn-outline-dark fw-bold px-3 py-2 shadow-sm';
-                    btnMono.textContent = '🗿 Monolith / No Sample';
+                    btnMono.className = 'btn btn-outline-dark bg-white fw-bold px-3 py-2';
+                    btnMono.style.minHeight = '44px';
+                    btnMono.textContent = 'Monolith / No Sample';
                 }
                 if (banner) banner.style.display = 'none';
                 if (chip) chip.classList.remove('active');
 
                 const phTitle = document.getElementById('ph-display-title');
                 const phSub = document.getElementById('ph-display-subtitle');
-                if (phTitle) phTitle.innerHTML = '<i class="bi bi-calculator me-1"></i>pH Reading (Decimal Pad)';
+                if (phTitle) phTitle.textContent = 'pH Reading (Decimal Pad)';
                 if (phSub) phSub.textContent = 'Tested for all samples (solid & liquid)';
 
                 if (dispBox) {
@@ -2135,7 +1600,7 @@
             const nextIdx = (currentIndex + 1 < DRUMS.length) ? (currentIndex + 1) : findNextJarIndex(0);
             const btnNext = document.getElementById('btn-save-next-jar');
             if (btnNext && nextIdx !== -1 && nextIdx !== currentIndex) {
-                btnNext.innerHTML = `<span>✅ SAVE &amp; NEXT (${DRUMS[nextIdx].sample_num})</span> <i class="bi bi-arrow-right-circle-fill fs-3"></i>`;
+                btnNext.innerHTML = `<span>SAVE &amp; NEXT (${DRUMS[nextIdx].sample_num}) &rarr;</span>`;
             }
         }
 
@@ -2167,7 +1632,7 @@
                 }
                 if (btn) {
                     btn.className = 'btn btn-sm btn-purple fw-bold px-2 py-1 text-white';
-                    btn.innerHTML = '🗿 Monolith (Visual)';
+                    btn.innerHTML = 'Monolith (Visual)';
                 }
             } else {
                 d.cached_ph = null;
@@ -2180,8 +1645,8 @@
                     d.cached_notes = notesEl.value;
                 }
                 if (btn) {
-                    btn.className = 'btn btn-sm btn-outline-dark fw-bold px-2 py-1';
-                    btn.innerHTML = '📦 Sample';
+                    btn.className = 'btn btn-sm btn-outline-dark bg-white fw-bold px-2 py-1';
+                    btn.innerHTML = 'Sample';
                 }
             }
 
@@ -2225,11 +1690,11 @@
 
             const tierBadge = document.getElementById('card-tier-badge');
             if (d.voc_mode === 'GC') {
-                tierBadge.innerHTML = `<span class="badge bg-danger">🔴 NEW PROFILE — VOC GC REQUIRED</span>`;
+                tierBadge.innerHTML = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-bold">NEW PROFILE &mdash; VOC GC REQUIRED</span>`;
             } else if (d.voc_mode === 'ANALYZER') {
-                tierBadge.innerHTML = `<span class="badge bg-warning text-dark">🟡 RECERT / 1-IN-10 — VOC ANALYZER</span>`;
+                tierBadge.innerHTML = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-bold">RECERT / 1-IN-10 &mdash; VOC ANALYZER</span>`;
             } else {
-                tierBadge.innerHTML = `<span class="badge bg-success">🟢 STANDARD FINGERPRINT</span>`;
+                tierBadge.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">STANDARD FINGERPRINT</span>`;
             }
 
             const tagBadge = document.getElementById('card-tag-badge');
@@ -2237,7 +1702,7 @@
                 const curTag = d.final_tag_code || d.auto_tag_code || (d.tag_eval ? d.tag_eval.tag_code : '');
                 const curProc = d.final_process_desc || d.auto_process_desc || (d.tag_eval ? d.tag_eval.process_description : '');
                 if (curTag) {
-                    tagBadge.innerHTML = `<span class="badge bg-dark font-monospace fw-bold" style="font-size:0.8rem; border: 1px solid #cbd5e1;" title="${curProc}"><i class="bi bi-tag-fill me-1 text-warning"></i>TAG: ${curTag}</span>`;
+                    tagBadge.innerHTML = `<span class="badge bg-dark font-monospace fw-bold" style="font-size:0.78rem; border: 1px solid #cbd5e1;" title="${curProc}">TAG: ${curTag}</span>`;
                 } else {
                     tagBadge.innerHTML = '';
                 }
@@ -2254,7 +1719,7 @@
                 batchPill.textContent = `${sameProfileJars.length} Jars of ${d.profile}`;
                 batchCol.style.display = 'block';
                 saveNextCol.className = 'col-12 col-md-6';
-                btnHoodBatch.innerHTML = `⚡ Save &amp; Apply to All ${sameProfileJars.length} <span class="text-decoration-underline">${d.profile}</span> Jars`;
+                btnHoodBatch.innerHTML = `Apply to All ${sameProfileJars.length} <span class="text-decoration-underline">${d.profile}</span> Jars`;
             } else {
                 batchPill.textContent = '';
                 batchCol.style.display = 'none';
@@ -2335,9 +1800,9 @@
             const btnNext = document.getElementById('btn-save-next-jar');
             const isDone = isDrumDone(d);
             if (nextIdx !== -1 && nextIdx !== idx) {
-                btnNext.innerHTML = `<span>${isDone ? '✅' : '💾'} SAVE &amp; NEXT (${DRUMS[nextIdx].sample_num})</span> <i class="bi bi-arrow-right-circle-fill fs-3"></i>`;
+                btnNext.innerHTML = `<span>SAVE &amp; NEXT (${DRUMS[nextIdx].sample_num}) &rarr;</span>`;
             } else {
-                btnNext.innerHTML = `<span>✅ SAVE FINAL JAR (${d.sample_num})</span> <i class="bi bi-check-circle-fill fs-3"></i>`;
+                btnNext.innerHTML = `<span>SAVE FINAL JAR (${d.sample_num})</span>`;
             }
         }
 
@@ -2350,11 +1815,12 @@
             const btnFpFail = document.getElementById('btn-fp-fail');
 
             if (activeState.is_liquid) {
-                stateBox.style.background = '#e0f2fe';
-                stateBox.style.borderColor = '#0284c7';
-                stateLabel.innerHTML = '💧 Liquid Sample <small class="text-primary d-block" style="font-size:0.75rem;">Flashpoint Required</small>';
+                stateBox.style.background = '#EFF6FF';
+                stateBox.style.borderColor = '#2563EB';
+                stateLabel.innerHTML = 'Liquid Sample <small class="text-primary d-block" style="font-size:0.74rem;">Flashpoint Required</small>';
                 btnToggle.className = 'btn btn-primary fw-bold px-3 py-2';
-                btnToggle.textContent = '💧 Liquid: YES';
+                btnToggle.style.minHeight = '44px';
+                btnToggle.textContent = 'Liquid: YES';
                 fpSection.style.display = 'block';
 
                 if (activeState.fp.includes('FAIL') || activeState.fp.includes('<140')) {
@@ -2366,11 +1832,12 @@
                     btnFpFail.classList.remove('selected');
                 }
             } else {
-                stateBox.style.background = '#f1f5f9';
-                stateBox.style.borderColor = '#cbd5e1';
-                stateLabel.innerHTML = '🧱 Solid Sample <small class="text-muted d-block" style="font-size:0.75rem;">No Flashpoint Needed</small>';
-                btnToggle.className = 'btn btn-outline-secondary fw-bold px-3 py-2';
-                btnToggle.textContent = '💧 Liquid: NO';
+                stateBox.style.background = '#F8FAFC';
+                stateBox.style.borderColor = '#CBD5E1';
+                stateLabel.innerHTML = 'Solid Sample <small class="text-muted d-block" style="font-size:0.74rem;">No Flashpoint Needed</small>';
+                btnToggle.className = 'btn btn-outline-secondary bg-white text-dark fw-bold px-3 py-2';
+                btnToggle.style.minHeight = '44px';
+                btnToggle.textContent = 'Liquid: NO';
                 fpSection.style.display = 'none';
                 if (!activeState.is_monolith) {
                     activeState.fp = 'N/A - Solid';
@@ -2431,20 +1898,20 @@
             const phChip = document.querySelector('.exception-chip[data-tag="Off-Spec pH"]');
 
             if (isOutOfSpec) {
-                specBadge.className = 'badge bg-danger text-white fw-bold px-2 py-1';
-                specBadge.innerHTML = `🚨 OUT OF SPEC (Allowed: ${phMin} - ${phMax})`;
+                specBadge.className = 'badge bg-danger-subtle text-danger border border-danger-subtle fw-bold px-2 py-1';
+                specBadge.textContent = `OUT OF SPEC (Allowed: ${phMin} - ${phMax})`;
                 dispBox.classList.add('invalid-target');
                 activeState.exceptions.add('Off-Spec pH');
                 if (phChip) phChip.classList.add('active');
             } else if (hasValue) {
-                specBadge.className = 'badge bg-success-subtle text-success border border-success-subtle';
-                specBadge.innerHTML = `✅ In Spec (${phMin} - ${phMax})`;
+                specBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1';
+                specBadge.textContent = `In Spec (${phMin} - ${phMax})`;
                 dispBox.classList.remove('invalid-target');
                 activeState.exceptions.delete('Off-Spec pH');
                 if (phChip) phChip.classList.remove('active');
             } else {
                 specBadge.className = 'badge bg-secondary-subtle text-secondary border';
-                specBadge.innerHTML = `Allowed: ${phMin} - ${phMax}`;
+                specBadge.textContent = `Allowed: ${phMin} - ${phMax}`;
                 dispBox.classList.remove('invalid-target');
                 activeState.exceptions.delete('Off-Spec pH');
                 if (phChip) phChip.classList.remove('active');
@@ -2463,17 +1930,17 @@
             if (d.voc_mode === 'GC') {
                 vocSec.style.display = 'block';
                 vocCollapsed.style.display = 'none';
-                vocSec.style.background = '#fef2f2';
-                vocSec.style.borderColor = '#dc2626';
-                vocTitle.innerHTML = '🔬 3. VOC GC Value <span class="text-danger">(New Profile)</span>';
+                vocSec.style.background = '#FEF2F2';
+                vocSec.style.borderColor = '#DC2626';
+                vocTitle.innerHTML = '3. VOC GC Value <span class="text-danger">(New Profile)</span>';
                 vocLabel.textContent = 'VOC GC VALUE (ppm)';
                 cp1Box.style.display = 'block';
             } else if (d.voc_mode === 'ANALYZER') {
                 vocSec.style.display = 'block';
                 vocCollapsed.style.display = 'none';
-                vocSec.style.background = '#fffbeb';
-                vocSec.style.borderColor = '#f59e0b';
-                vocTitle.innerHTML = '📟 3. VOC Analyzer <span class="text-warning-emphasis">(Recert / 1-in-10)</span>';
+                vocSec.style.background = '#FFFBEB';
+                vocSec.style.borderColor = '#D97706';
+                vocTitle.innerHTML = '3. VOC Analyzer <span class="text-warning-emphasis">(Recert / 1-in-10)</span>';
                 vocLabel.textContent = 'VOC ANALYZER (ppm)';
                 cp1Box.style.display = 'block';
             } else {
@@ -2512,11 +1979,11 @@
             }
             const num = parseFloat(val);
             if (!isNaN(num) && num > 500) {
-                vocBadge.className = 'badge bg-danger text-white fw-bold px-2 py-1';
-                vocBadge.textContent = '🚨 >500 ppm FAIL (Permit Alert)';
+                vocBadge.className = 'badge bg-danger-subtle text-danger border border-danger-subtle fw-bold px-2 py-1';
+                vocBadge.textContent = '>500 ppm FAIL (Permit Alert)';
             } else {
-                vocBadge.className = 'badge bg-success text-white fw-bold px-2 py-1';
-                vocBadge.textContent = '✅ <500 ppm (PASS)';
+                vocBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1';
+                vocBadge.textContent = '<500 ppm (PASS)';
             }
         }
 
@@ -2558,7 +2025,7 @@
                     if (cp1Input) cp1Input.value = cur;
                 }
                 renderStampDisplays(d);
-                flushCurrentJarToCacheAndSync(true);
+                scheduleDebouncedAutoSave();
                 return;
             }
 
@@ -2594,7 +2061,7 @@
                 activeState.voc = cur;
                 updateVocDisplayBadge();
             }
-            flushCurrentJarToCacheAndSync(true);
+            scheduleDebouncedAutoSave();
             renderScrubber();
         }
 
@@ -2720,9 +2187,9 @@
             if (legacyCp1Box) legacyCp1Box.style.display = d.stamp_active ? 'none' : ((d.voc_mode === 'GC' || d.voc_mode === 'ANALYZER') ? 'block' : 'none');
             if (toggleBtn) {
                 toggleBtn.className = d.stamp_active
-                    ? 'btn btn-primary btn-sm fw-bold px-3 py-2 shadow-sm'
-                    : 'btn btn-outline-primary btn-sm fw-bold px-3 py-2 shadow-sm';
-                toggleBtn.innerHTML = d.stamp_active ? '💮 Stamp: ON' : '💮 CP-1 Stamp';
+                    ? 'btn btn-primary btn-sm fw-bold px-3 py-2'
+                    : 'btn btn-outline-primary bg-white btn-sm fw-bold px-3 py-2';
+                toggleBtn.textContent = d.stamp_active ? 'Stamp: ON' : 'CP-1 Stamp';
             }
             renderStampDisplays(d);
         }
@@ -2871,6 +2338,7 @@
 
             return {
                 job_id: JOB_ID,
+                client_id: HOOD_CLIENT_ID,
                 drum_db_ids: drumIds,
                 is_monolith: d.is_monolith,
                 ph_result: d.is_monolith ? 'Visual' : ((activeState.ph === 'N/A' || activeState.ph === '' || activeState.ph === 'Visual') ? null : activeState.ph),
@@ -2882,7 +2350,7 @@
                 sulfide: activeState.exceptions.has('Sulfide Positive') ? 'Positive' : 'Negative',
                 cyanide: activeState.exceptions.has('Cyanide Positive') ? 'Yes' : 'No',
                 notes: notesVal,
-                status: complete ? 'COMPLETED' : (d.status === 'COMPLETED' ? 'COMPLETED' : 'PENDING SAMPLING')
+                status: d.status === 'FINAL CODED' ? 'FINAL CODED' : (complete ? 'COMPLETED' : (d.status === 'COMPLETED' ? 'COMPLETED' : (d.status === 'RECEIVED' ? 'RECEIVED' : 'PENDING')))
             };
         }
 
@@ -2917,10 +2385,10 @@
                 if (btnTblMono) {
                     if (payload.is_monolith) {
                         btnTblMono.className = 'btn btn-sm btn-purple fw-bold px-2 py-1 text-white';
-                        btnTblMono.innerHTML = '🗿 Monolith (Visual)';
+                        btnTblMono.innerHTML = 'Monolith (Visual)';
                     } else {
-                        btnTblMono.className = 'btn btn-sm btn-outline-dark fw-bold px-2 py-1';
-                        btnTblMono.innerHTML = '📦 Sample';
+                        btnTblMono.className = 'btn btn-sm btn-outline-dark bg-white fw-bold px-2 py-1';
+                        btnTblMono.innerHTML = 'Sample';
                     }
                 }
             });
@@ -2940,7 +2408,8 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
-            }).catch(err => console.error('Save error:', err));
+            }).then(r => { if (r.ok) clearBenchDraft('Saved to Server'); })
+              .catch(err => console.error('Save error:', err));
 
             renderScrubber();
 
@@ -2954,8 +2423,8 @@
                 loadJar(nextIdx);
             } else {
                 const allDone = DRUMS.every(isDrumDone);
-                if (allDone && confirm("🎉 All " + DRUMS.length + " sample jars in Load " + JOB_ID + " are complete! Return to Drum Lab Queue?")) {
-                    window.location.href = '/chemist/drums';
+                if (allDone && confirm("All " + DRUMS.length + " sample jars in Load " + JOB_ID + " are complete. Open WIN Coding & Tagging Workbench now?")) {
+                    window.location.href = '/waste_acceptance/checklist/' + encodeURIComponent(JOB_ID);
                 }
             }
         }
@@ -2977,7 +2446,8 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
-            }).catch(err => console.error('Batch save error:', err));
+            }).then(r => { if (r.ok) clearBenchDraft('✓ Batch Saved'); })
+              .catch(err => console.error('Batch save error:', err));
 
             renderScrubber();
             let nextIdx = currentIndex + 1;
@@ -3057,12 +2527,173 @@
             }
         });
 
+        // --- DEBOUNCED TABLET DRAFT AUTO-SAVE & UNSAVED GUARD ---
+        const BENCH_DRAFT_KEY = 'drum_bench_draft_' + String(JOB_ID || '');
+        let _draftSaveTimer = null;
+        let _benchDirtyGuard = null;
+
+        function setDraftBadge(text, cls, dotColor) {
+            const b = document.getElementById('draftAutoSaveBadge');
+            if (!b) return;
+            const c = dotColor || '#16A34A';
+            b.innerHTML = `<span class="d-inline-block rounded-circle" style="width:7px;height:7px;background:${c};"></span><span>${text}</span>`;
+            b.className = 'badge mono-num px-2 py-1 d-inline-flex align-items-center gap-1 ' + (cls || 'bg-light text-secondary border');
+        }
+
+        function saveBenchDraftNow() {
+            try {
+                if (typeof flushCurrentJarToCacheAndSync === 'function') {
+                    flushCurrentJarToCacheAndSync(false);
+                }
+                const tableInputs = {};
+                const formEl = document.getElementById('bench-form');
+                if (formEl) {
+                    formEl.querySelectorAll('input[id], select[id], textarea[id]').forEach(el => {
+                        if (el.type === 'checkbox') tableInputs[el.id] = el.checked;
+                        else tableInputs[el.id] = el.value;
+                    });
+                }
+                const jarSnapshots = (DRUMS || []).map(d => ({
+                    id: d.id,
+                    cached_ph: d.cached_ph,
+                    cached_fp: d.cached_fp,
+                    cached_voc: d.cached_voc,
+                    cached_notes: d.cached_notes,
+                    cached_cp1: d.cached_cp1,
+                    is_monolith: Boolean(d.is_monolith)
+                }));
+                const nowIso = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                localStorage.setItem(BENCH_DRAFT_KEY, JSON.stringify({
+                    savedAt: nowIso,
+                    savedTs: Date.now(),
+                    currentIndex: currentIndex,
+                    jars: jarSnapshots,
+                    tableInputs: tableInputs
+                }));
+                setDraftBadge('Draft saved ' + nowIso, 'bg-success-subtle text-success border border-success-subtle', '#16A34A');
+            } catch (_) {}
+        }
+
+        function scheduleBenchDraftSave() {
+            setDraftBadge('Saving draft...', 'bg-warning-subtle text-dark border border-warning-subtle', '#D97706');
+            clearTimeout(_draftSaveTimer);
+            _draftSaveTimer = setTimeout(saveBenchDraftNow, 650);
+        }
+
+        function clearBenchDraft(labelText) {
+            try { localStorage.removeItem(BENCH_DRAFT_KEY); } catch (_) {}
+            if (_benchDirtyGuard) _benchDirtyGuard.clear();
+            const banner = document.getElementById('draftRestoreBanner');
+            if (banner) banner.classList.add('d-none');
+            setDraftBadge(labelText || 'Synced to Server', 'bg-light text-success border border-success-subtle', '#16A34A');
+        }
+
+        function restoreBenchDraft() {
+            try {
+                const raw = localStorage.getItem(BENCH_DRAFT_KEY);
+                if (!raw) return;
+                const draft = JSON.parse(raw);
+                if (draft.jars && Array.isArray(draft.jars)) {
+                    draft.jars.forEach(snap => {
+                        const target = DRUMS.find(x => x.id === snap.id);
+                        if (target) {
+                            if (snap.cached_ph !== undefined) target.cached_ph = snap.cached_ph;
+                            if (snap.cached_fp !== undefined) target.cached_fp = snap.cached_fp;
+                            if (snap.cached_voc !== undefined) target.cached_voc = snap.cached_voc;
+                            if (snap.cached_notes !== undefined) target.cached_notes = snap.cached_notes;
+                            if (snap.cached_cp1 !== undefined) target.cached_cp1 = snap.cached_cp1;
+                            target.is_monolith = Boolean(snap.is_monolith);
+                        }
+                    });
+                }
+                if (draft.tableInputs && typeof draft.tableInputs === 'object') {
+                    Object.keys(draft.tableInputs).forEach(elId => {
+                        const el = document.getElementById(elId);
+                        if (!el) return;
+                        if (el.type === 'checkbox') el.checked = Boolean(draft.tableInputs[elId]);
+                        else el.value = draft.tableInputs[elId];
+                    });
+                }
+                if (typeof draft.currentIndex === 'number' && draft.currentIndex >= 0 && draft.currentIndex < DRUMS.length) {
+                    currentIndex = draft.currentIndex;
+                }
+                renderScrubber();
+                loadJar(currentIndex);
+                const banner = document.getElementById('draftRestoreBanner');
+                if (banner) banner.classList.add('d-none');
+                setDraftBadge('✓ Draft restored', 'bg-info-subtle text-dark border border-info-subtle');
+                if (window.showWorkbenchToast) window.showWorkbenchToast('Restored unsaved tablet draft readings.', 'info');
+            } catch (_) {}
+        }
+
+        function discardBenchDraft() {
+            clearBenchDraft('Auto-Save Ready');
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
             // Start on first pending jar if available
             const firstPending = DRUMS.findIndex(x => !isDrumDone(x));
             currentIndex = firstPending !== -1 ? firstPending : 0;
             renderScrubber();
             loadJar(currentIndex);
+
+            // Check if a recent (<24h) unsaved local draft exists
+            try {
+                const rawDraft = localStorage.getItem(BENCH_DRAFT_KEY);
+                if (rawDraft) {
+                    const parsed = JSON.parse(rawDraft);
+                    const ageMs = Date.now() - (parsed.savedTs || 0);
+                    if (ageMs < 24 * 60 * 60 * 1000) {
+                        const timeEl = document.getElementById('draftRestoreTime');
+                        if (timeEl) timeEl.textContent = parsed.savedAt || 'recently';
+                        const banner = document.getElementById('draftRestoreBanner');
+                        if (banner) banner.classList.remove('d-none');
+                    } else {
+                        localStorage.removeItem(BENCH_DRAFT_KEY);
+                    }
+                }
+            } catch (_) {}
+
+            // Attach unsaved guard + debounced auto-save listeners
+            const benchForm = document.getElementById('bench-form');
+            if (benchForm) {
+                if (window.attachUnsavedChangesGuard) {
+                    _benchDirtyGuard = window.attachUnsavedChangesGuard(benchForm);
+                }
+                benchForm.addEventListener('input', scheduleBenchDraftSave);
+                benchForm.addEventListener('change', scheduleBenchDraftSave);
+                benchForm.addEventListener('submit', () => clearBenchDraft('✓ Saving...'));
+            }
+            const hoodBox = document.getElementById('hood-mode-container');
+            if (hoodBox) {
+                hoodBox.addEventListener('input', scheduleBenchDraftSave);
+                hoodBox.addEventListener('change', scheduleBenchDraftSave);
+                hoodBox.addEventListener('click', (e) => {
+                    if (e.target && e.target.closest('button') && !e.target.closest('#btn-save-next-jar')) {
+                        scheduleBenchDraftSave();
+                    }
+                });
+            }
+
+            // Live multi-chemist synchronization via Socket.IO
+            if (typeof io === 'function') {
+                const drumSocket = (typeof io === 'function') ? io() : { on: function() {} };
+                drumSocket.on('drum_update', (evt) => {
+                    if (!evt || evt.job_id !== JOB_ID || evt.client_id === HOOD_CLIENT_ID) return;
+                    if (!evt.payload || !Array.isArray(evt.drum_ids) || !evt.drum_ids.length) return;
+                    const activeDrum = DRUMS[currentIndex];
+                    const activeId = activeDrum ? activeDrum.id : null;
+                    const focusedEl = document.activeElement;
+                    const editingActiveInput = focusedEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(focusedEl.tagName);
+                    const idsToSync = evt.drum_ids.filter(id => !(editingActiveInput && id === activeId));
+                    if (!idsToSync.length) return;
+                    applyLocalUpdates(idsToSync, evt.payload);
+                    renderScrubber();
+                    if (activeId && idsToSync.includes(activeId)) {
+                        loadJar(currentIndex);
+                    }
+                });
+            }
         });
     </script>
 

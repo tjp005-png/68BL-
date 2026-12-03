@@ -1,18 +1,32 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Secondary Drum Receiving & Tagging Report - {{ job_id }}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.11.1/bootstrap-icons.css">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #f1f5f9;
+            background-color: #F3F4F6;
             color: #0f172a;
             padding-bottom: 80px;
+            margin: 0;
+        }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid #CBD5E1; padding: 0.65rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
+        .workbench-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.02em; color: #0F172A; }
+        .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748B; }
+        .btn-crimson { background-color: #DC2626; border-color: #DC2626; color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: #991B1B; border-color: #991B1B; }
+        @media (min-width: 992px) {
+            body:has(#secReportDockedSidebar:not(.d-none)) .action-toolbar { left: 248px; }
         }
         .mono {
             font-family: 'JetBrains Mono', monospace;
@@ -199,13 +213,22 @@
 
         /* PRINT STYLES */
         @media print {
+            @page {
+                size: landscape;
+                margin: 0.3in;
+            }
             body {
                 background: #ffffff !important;
                 color: #000000 !important;
                 padding: 0 !important;
-                font-size: 9pt !important;
+                font-size: 8.5pt !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
-            .no-print, .action-toolbar, .btn, .filter-bar {
+            .schedule-app-container {
+                display: block !important;
+            }
+            .no-print, .d-print-none, .action-toolbar, .btn, .filter-bar {
                 display: none !important;
             }
             .header-banner {
@@ -269,6 +292,62 @@
     </style>
 </head>
 <body>
+
+<div class="schedule-app-container">
+    <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none no-print" tabindex="-1" id="secReportNavOffcanvas" aria-labelledby="secReportNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+        {{ render_offcanvas_drawer_header('secReportNavLabel') | indent(8) }}
+        <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+            {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=false) }}
+            {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </div>
+    </div>
+
+    <aside id="secReportDockedSidebar" class="schedule-sidebar-docked d-none d-print-none no-print">
+        {{ render_docked_sidebar_header() | indent(8) }}
+        <div class="flex-grow-1" style="overflow-y: auto;">
+            {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=true) }}
+        </div>
+        {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(8) }}
+    </aside>
+
+    <main class="schedule-main">
+        <header id="topWorkbenchHeader" class="d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none no-print">
+            <div class="d-flex align-items-center gap-3">
+                <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#secReportNavOffcanvas" aria-controls="secReportNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                    <span class="fs-6 lh-1">☰</span>
+                    <span class="d-none d-sm-inline">Menu</span>
+                </button>
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h5 class="workbench-title mb-0">Drum Receiving &amp; Secondary Tagging Report</h5>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.74rem;">68BL</span>
+                        <span class="badge bg-dark text-white mono-num" style="font-size: 0.68rem;">JOB: {{ job_id }}</span>
+                    </div>
+                    <div class="workbench-eyebrow">Plant Drum Pick List &amp; Secondary Tagging &bull; Clean Harbors 68BL</div>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a href="/chemist/drums/bulk/{{ job_id }}" class="btn btn-outline-secondary btn-sm fw-semibold">
+                    <i class="bi bi-arrow-left me-1"></i>Chemist Workbench
+                </a>
+                <button onclick="window.print()" class="btn btn-outline-secondary btn-sm fw-semibold">
+                    <i class="bi bi-printer-fill me-1"></i>Print Yard Sheet
+                </button>
+                <a href="/chemist/secondary_report/{{ job_id }}/excel" class="btn btn-success btn-sm fw-semibold">
+                    <i class="bi bi-file-earmark-excel-fill me-1"></i>Export WIN Excel
+                </a>
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-sm fw-semibold dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        Tools
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>
+                        <li><a class="dropdown-item fw-semibold" href="/departments/lab">Lab Dept Hub</a></li>
+                        <li><a class="dropdown-item fw-semibold" href="/waste_acceptance/checklist/{{ job_id }}">WIN Acceptance Checklist</a></li>
+                    </ul>
+                </div>
+            </div>
+        </header>
 
 <div class="container-fluid px-4 py-3">
 
@@ -344,7 +423,7 @@
                     <span class="badge text-white fw-bold" style="background-color: #6b21a8;">H, R, 13</span>
                 </div>
                 <div class="card-stat-val" style="color: #6b21a8;">{{ summary.count_quarantine }}</div>
-                <div class="small text-muted" style="font-size: 0.72rem;">Hold / Reject / Transfer to Grassy Mtn</div>
+                <div class="small text-muted" style="font-size: 0.72rem;">Hold / Area-3 (Flammables &amp; Rejects) / Offsite GM</div>
             </div>
         </div>
     </div>
@@ -541,6 +620,8 @@
     </div>
 
 </div>
+    </main>
+</div>
 
 <!-- Sticky Action Toolbar -->
 <div class="action-toolbar d-flex justify-content-between align-items-center text-white no-print fixed-bottom m-3">
@@ -720,6 +801,9 @@
         }
     }
 </script>
+<script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+<script src="/static/js/workbench.js"></script>
+{{ render_sidebar_pin_script('secReportNavOffcanvas', 'secReportDockedSidebar') }}
 
 </body>
 </html>

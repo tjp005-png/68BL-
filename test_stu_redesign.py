@@ -79,6 +79,15 @@ class TestSTURedesignFlow(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_stu_hub_default_view_is_inventory(self):
+        """Test default /stu/hub route lands on STU Yard Inventory"""
+        response = self.client.get('/stu/hub')
+        self.assertEqual(response.status_code, 200)
+        html = response.data.decode('utf-8')
+        self.assertIn('Active STU Inventory', html)
+        self.assertIn('Active Inventory Queue', html)
+        self.assertNotIn('<h2 class="workbench-card-title">Active Loads in Progress</h2>', html)
+
     def test_stu_hub_pipeline(self):
         """Test STU hub pipeline view"""
         response = self.client.get('/stu/hub?view=pipeline')
@@ -201,16 +210,17 @@ class TestSTURedesignFlow(unittest.TestCase):
     def test_chemist_drums_queue_and_scan(self):
         """Test STU drum queue list view and barcode scanner check-in API"""
         job_id = "LOAD-777"
+        from datetime import date
         conn = original_connect(TEST_DB_PATH)
         conn.execute('''
-            INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, tests_required, status)
-            VALUES (?, 'DRUM-SCAN', 'P-STU-TEST', 'MAN-777', 'FingerPrint', 'PENDING')
-        ''', (job_id,))
+            INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, tests_required, status, created_at)
+            VALUES (?, 'DRUM-SCAN', 'P-STU-TEST', 'MAN-777', 'FingerPrint', 'PENDING', ?)
+        ''', (job_id, date.today().isoformat()))
         conn.commit()
         conn.close()
 
-        # Check queue view
-        res = self.client.get('/chemist/drums')
+        # Check consolidated queue view (/chemist/drums -> /stu/hub?view=pipeline)
+        res = self.client.get('/chemist/drums', follow_redirects=True)
         self.assertEqual(res.status_code, 200)
         self.assertIn(b'LOAD-777', res.data)
 
@@ -793,6 +803,8 @@ class TestSTURedesignFlow(unittest.TestCase):
         conn.commit()
         conn.close()
 
+        with self.client.session_transaction() as sess:
+            sess['admin_logged_in'] = True
         res = self.client.post('/clear_stale_drums')
         self.assertEqual(res.status_code, 302)
 
@@ -1006,8 +1018,400 @@ class TestSTURedesignFlow(unittest.TestCase):
         self.assertEqual(d2['job_id'], job_id)
         conn.close()
 
-        # Clean up packet file via delete load API
+        # Clean up packet file via delete load API (admin-protected)
+        with self.client.session_transaction() as sess:
+            sess['admin_logged_in'] = True
         self.client.post('/api/stu/clear_load', json={'job_ids': [job_id], 'action': 'delete'})
+
+    def test_15_area3_flammables_rejects_location(self):
+        """Verify Area-3 (Flammables / Rejects) is always available in STU Yard Inventory, inline editable, and default on Reject."""
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cur = conn.execute("""
+            INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location)
+            VALUES ('DRM-AREA3-01', 'P-STU-TEST', 'STABSOLIDS 1', 410.0, 7.2, 2.0, 15.0, 6150.0, '2026-12-01', 'FINAL CODED', 'A-1')
+        """)
+        drum_id = cur.lastrowid
+        conn.commit()
+        conn.close()
+
+        # 1. Area-3 always rendered in #locationFilter and Reject modal even before any drum is placed there
+        res = self.client.get('/stu/hub?view=inventory')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn('value="AREA-3"', html)
+        self.assertIn('Area-3 — Flammables / Rejects', html)
+        self.assertIn('id="sharedRejectLocation"', html)
+
+        # 2. Inline UPDATE_LOCATION moves drum to Area-3
+        upd_res = self.client.post('/stu/drum_action', data={
+            'drum_id': drum_id,
+            'action': 'UPDATE_LOCATION',
+            'location': 'Area-3',
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(upd_res.status_code, 200)
+        upd_json = json.loads(upd_res.data.decode('utf-8'))
+        self.assertEqual(upd_json['status'], 'success')
+        self.assertEqual(upd_json['location'], 'Area-3')
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT location FROM drum_inventory WHERE id = ?", (drum_id,)).fetchone()
+        self.assertEqual(row['location'], 'Area-3')
+        conn.close()
+
+        # 3. REJECT with location='Area-3' updates status and location together
+        rej_res = self.client.post('/stu/drum_action', data={
+            'drum_id': drum_id,
+            'action': 'REJECT',
+            'outgoing_manifest': 'OUT-A3-999',
+            'location': 'Area-3',
+            'reject_notes': 'Flashpoint < 140F flammable reject',
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(rej_res.status_code, 200)
+        rej_json = json.loads(rej_res.data.decode('utf-8'))
+        self.assertEqual(rej_json['new_status'], 'REJECTED')
+        self.assertEqual(rej_json['location'], 'Area-3')
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        row2 = conn.execute("SELECT status, location, outgoing_manifest FROM drum_inventory WHERE id = ?", (drum_id,)).fetchone()
+        self.assertEqual(row2['status'], 'REJECTED')
+        self.assertEqual(row2['location'], 'Area-3')
+        self.assertEqual(row2['outgoing_manifest'], 'OUT-A3-999')
+        conn.execute("DELETE FROM drum_inventory WHERE id = ?", (drum_id,))
+        conn.commit()
+        conn.close()
+
+    def test_chemist_bench_flush_ledger_and_pipeline_reopen(self):
+        """Verify Chemist Drum Bench uses Flush Ledger styling (48px+ targets preserved, zero emojis,
+        packet PDF links, no btn-outline-light bug) and STU Hub Pipeline keeps Re-open Bench for completed loads."""
+        job_id = 'LOAD_BENCH_FLUSH_99'
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute("DELETE FROM drum_lab_queue WHERE job_id = ?", (job_id,))
+        conn.execute("DELETE FROM drum_inventory WHERE job_id = ?", (job_id,))
+        conn.execute(
+            """INSERT INTO drum_inventory
+               (track_no, inb_prof, manifest, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, job_id, status)
+               VALUES ('BENCH-DM-01', 'PROF-BENCH', '02220001FLE', 'PENDING SAMPLING', 400, 7.0, 1, 0, 0, '2026-12-02', ?, 'PLANT RECEIVED')""",
+            (job_id,),
+        )
+        conn.execute(
+            """INSERT INTO drum_lab_queue
+               (job_id, drum_id, profile, manifest, tests_required, status, sample_num, waste_code, ph_result)
+               VALUES (?, 'BENCH-DM-01', 'PROF-BENCH', '02220001FLE', 'FingerPrint', 'COMPLETED', '#1', 'CBP', 7.2)""",
+            (job_id,),
+        )
+        conn.commit()
+        conn.close()
+
+        # 1. Completed load in STU Hub Pipeline still shows 'Re-open Bench'
+        res_pipe = self.client.get('/stu/hub?view=pipeline')
+        self.assertEqual(res_pipe.status_code, 200)
+        pipe_html = res_pipe.get_data(as_text=True)
+        self.assertIn(job_id, pipe_html)
+        self.assertIn('Re-open Bench', pipe_html)
+        self.assertIn(f'/chemist/drums/bulk/{job_id}', pipe_html)
+
+        # 2. Chemist Drum Bench renders Flush Ledger header, packet PDF links, preserved 48px+ targets, no emojis
+        res_bench = self.client.get(f'/chemist/drums/bulk/{job_id}')
+        self.assertEqual(res_bench.status_code, 200)
+        bench_html = res_bench.get_data(as_text=True)
+        self.assertIn(f'/stu/receiving_reports/{job_id}', bench_html)
+        self.assertIn(f'/stu/bench_sheet/{job_id}', bench_html)
+        self.assertIn('bench-flush-card', bench_html)
+        self.assertIn('height: 48px;', bench_html)
+        self.assertIn('height: 52px;', bench_html)
+        self.assertIn('height: 64px;', bench_html)
+        # Mode toggle JS must NOT use white-on-white btn-outline-light
+        sw_fn = bench_html[bench_html.index('function switchMode'):bench_html.index('function jumpToJarById')]
+        self.assertNotIn('btn-outline-light', sw_fn)
+        for emoji in ('💾', '⏳', '🧪', '🗿', '💮', '🚀'):
+            self.assertNotIn(emoji, bench_html)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute("DELETE FROM drum_lab_queue WHERE job_id = ?", (job_id,))
+        conn.execute("DELETE FROM drum_inventory WHERE job_id = ?", (job_id,))
+        conn.commit()
+        conn.close()
+
+    def test_unified_coding_bridge_vpi_reconciliation_and_missed_in_win(self):
+        """Verify unified coding bridge: partial sync, multi-jar safety, Reject->Area-3,
+        zero fake disposals on pre-VPI drums, MISSED_IN_WIN detection & reset, VPI confirmation,
+        off-VPI historical guard, and secondary report redirect."""
+        from datetime import date
+        import io
+        today_iso = date.today().isoformat()
+        job_id = 'LOAD_BRIDGE_VPI_01'
+        old_job = '05-07-2026_HIST_GUARD'
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        for j in (job_id, old_job):
+            conn.execute("DELETE FROM drum_lab_queue WHERE job_id = ?", (j,))
+            conn.execute("DELETE FROM drum_inventory WHERE job_id = ?", (j,))
+        conn.execute("DELETE FROM vpi_disposal_log WHERE track_no LIKE 'BRG-%'")
+        conn.execute("DELETE FROM profiles WHERE profile_number IN ('PROF-BRG', 'PROF-ASB-BRG')")
+        conn.execute(
+            "INSERT INTO profiles (profile_number, win_code, waste_description, status) VALUES ('PROF-BRG', 'CBP', 'Contaminated Solids', 'A')"
+        )
+        conn.execute(
+            "INSERT INTO profiles (profile_number, win_code, waste_description, status) VALUES ('PROF-ASB-BRG', 'CNIA', 'Asbestos Debris', 'A')"
+        )
+
+        # Seed pre-VPI drums (vpi_confirmed = 0)
+        for trk, prof, man, lbl_wt in [
+            ('BRG-01', 'PROF-BRG', '09990001FLE', 420.0),
+            ('BRG-02', 'PROF-BRG', '09990001FLE', 410.0),
+            ('BRG-03', 'PROF-BRG', '09990001FLE', 405.0),  # Non-sampled batch member
+            ('BRG-04', 'PROF-BRG', '09990002FLE', 380.0),  # Pending at lab
+            ('BRG-05', 'PROF-BRG', '09990003FLE', 390.0),  # Reject drum
+            ('BRG-ASB-06', 'PROF-ASB-BRG', '09990004FLE', 350.0),  # Unsampled Asbestos
+        ]:
+            conn.execute(
+                """INSERT INTO drum_inventory
+                   (track_no, inb_prof, manifest, process_type, weight, label_weight, ph, age, voc_ppm, voc_weight,
+                    import_date, job_id, status, vpi_confirmed, local_coded, win_sync_flag)
+                   VALUES (?, ?, ?, 'PENDING SAMPLING', 0, ?, 0, 0, 0, 0, ?, ?, 'PLANT RECEIVED', 0, 0, '')""",
+                (trk, prof, man, lbl_wt, today_iso, job_id),
+            )
+
+        # Seed 4 lab jars (BRG-01 & BRG-02 share manifest+profile; BRG-04 still PENDING; BRG-05 completed)
+        conn.execute(
+            """INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, status, sample_num, ph_result, voc_result)
+               VALUES (?, 'BRG-01', 'PROF-BRG', '09990001FLE', 'COMPLETED', '#1', 7.2, 5.0),
+                      (?, 'BRG-02', 'PROF-BRG', '09990001FLE', 'COMPLETED', '#2', 1.5, 0.0),
+                      (?, 'BRG-04', 'PROF-BRG', '09990002FLE', 'PENDING', '#3', NULL, NULL),
+                      (?, 'BRG-05', 'PROF-BRG', '09990003FLE', 'COMPLETED', '#4', 7.0, 0.0)""",
+            (job_id, job_id, job_id, job_id),
+        )
+        # Seed off-VPI historical load (0 rows in drum_inventory)
+        conn.execute(
+            """INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, status, sample_num, ph_result, voc_result)
+               VALUES (?, 'HIST-DM-99', 'PROF-BRG', '08880001FLE', 'COMPLETED', '#1', 7.1, 0.0)""",
+            (old_job,),
+        )
+        conn.commit()
+        q_rows = {r['drum_id']: r['id'] for r in conn.execute("SELECT id, drum_id FROM drum_lab_queue WHERE job_id = ?", (job_id,)).fetchall()}
+        conn.close()
+
+        # 1. Legacy secondary_report URL redirects cleanly to unified checklist
+        res_redir = self.client.get(f'/chemist/secondary_report/{job_id}')
+        self.assertEqual(res_redir.status_code, 302)
+        self.assertIn(f'/waste_acceptance/checklist/{job_id}', res_redir.headers.get('Location', ''))
+
+        # 2. Unified checklist renders inline tag overrides, Check All Tested, and off-VPI guard on historical load
+        res_chk = self.client.get(f'/waste_acceptance/checklist/{job_id}')
+        self.assertEqual(res_chk.status_code, 200)
+        chk_html = res_chk.get_data(as_text=True)
+        self.assertIn('Check All Tested', chk_html)
+        self.assertIn('tag-override-select', chk_html)
+        self.assertIn('BRG-ASB-06', chk_html)
+
+        res_old = self.client.get(f'/waste_acceptance/checklist/{old_job}')
+        self.assertEqual(res_old.status_code, 200)
+        self.assertIn('Off-VPI Historical Load', res_old.get_data(as_text=True))
+
+        # 3. Partial unified sync (BRG-04 still pending at lab)
+        res_sync = self.client.post('/api/waste_acceptance/sync_load', json={
+            'job_id': job_id,
+            'sync_unsampled': True,
+            'close_if_complete': True,
+            'items': [
+                {'lab_id': q_rows['BRG-01'], 'drum_id': 'BRG-01', 'coded_in_win': 1, 'final_tag_code': 'T', 'final_process_desc': 'Stabsolids1'},
+                {'lab_id': q_rows['BRG-02'], 'drum_id': 'BRG-02', 'coded_in_win': 1, 'final_tag_code': 'TA', 'final_process_desc': 'Stabsolids5'},
+                {'lab_id': q_rows['BRG-04'], 'drum_id': 'BRG-04', 'coded_in_win': 0, 'final_tag_code': 'T', 'final_process_desc': 'Stabsolids1'},
+                {'lab_id': q_rows['BRG-05'], 'drum_id': 'BRG-05', 'coded_in_win': 1, 'final_tag_code': 'R', 'final_process_desc': 'Stabsolids15'},
+            ]
+        })
+        self.assertEqual(res_sync.status_code, 200)
+        sync_data = res_sync.get_json()
+        self.assertTrue(sync_data['success'])
+        self.assertFalse(sync_data['load_closed'])  # Partial sync keeps load open while BRG-04 is PENDING
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        inv_map = {r['track_no']: dict(r) for r in conn.execute("SELECT * FROM drum_inventory WHERE job_id = ?", (job_id,)).fetchall()}
+        # Multi-jar safety: BRG-01 gets STABSOLIDS 1, BRG-02 gets STABSOLIDS 5, unsampled BRG-03 gets majority non-outlier STABSOLIDS 1
+        self.assertEqual(inv_map['BRG-01']['process_type'], 'STABSOLIDS 1')
+        self.assertEqual(inv_map['BRG-02']['process_type'], 'STABSOLIDS 5')
+        self.assertEqual(inv_map['BRG-03']['process_type'], 'STABSOLIDS 1')
+        self.assertEqual(inv_map['BRG-01']['vpi_confirmed'], 0)
+        self.assertEqual(inv_map['BRG-01']['local_coded'], 1)
+        self.assertEqual(inv_map['BRG-01']['win_sync_flag'], 'PRE_VPI_CODED')
+        self.assertEqual(inv_map['BRG-01']['status'], 'PLANT RECEIVED')
+        # Reject tag 'R' routes to status=REJECTED + location=Area-3
+        self.assertEqual(inv_map['BRG-05']['status'], 'REJECTED')
+        self.assertEqual(inv_map['BRG-05']['location'], 'Area-3')
+        # Unsampled Asbestos auto-tagged to DIRECTLANDASBES
+        self.assertEqual(inv_map['BRG-ASB-06']['process_type'], 'DIRECTLANDASBES')
+        conn.close()
+
+        # 4. Upload unrelated VPI CSV (BRG-01..06 absent, preserve_pipeline=1):
+        #    Must preserve pre-VPI locally coded drums AND log 0 fake Unit 35 landfill disposals!
+        vpi_csv_1 = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            f"UNRELATED-99,STABSOLIDS 1,400.0,7.0,PROF-BRG,1,DM,A-1,{today_iso}\n"
+        ).encode('utf-8')
+        res_vpi1 = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(vpi_csv_1), 'vpi1.csv'),
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+        self.assertEqual(res_vpi1.status_code, 302)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        brg1_after_vpi1 = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'BRG-01'").fetchone()
+        self.assertIsNotNone(brg1_after_vpi1)
+        self.assertEqual(brg1_after_vpi1['process_type'], 'STABSOLIDS 1')
+        self.assertEqual(brg1_after_vpi1['vpi_confirmed'], 0)
+        fake_disposals = conn.execute("SELECT COUNT(*) FROM vpi_disposal_log WHERE track_no LIKE 'BRG-%'").fetchone()[0]
+        self.assertEqual(fake_disposals, 0)
+        conn.close()
+
+        # 5. Upload VPI CSV where BRG-01 arrives with real weight 445 lbs, STILL UNCODED -> triggers MISSED_IN_WIN!
+        vpi_csv_2 = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            f"BRG-01,UNCODED,445.0,0.0,PROF-BRG,1,DM,BAY-4,{today_iso}\n"
+        ).encode('utf-8')
+        res_vpi2 = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(vpi_csv_2), 'vpi2.csv'),
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+        self.assertEqual(res_vpi2.status_code, 302)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        brg1_missed = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'BRG-01'").fetchone()
+        self.assertEqual(brg1_missed['vpi_confirmed'], 1)
+        self.assertEqual(brg1_missed['weight'], 445.0)
+        self.assertEqual(brg1_missed['win_sync_flag'], 'MISSED_IN_WIN')
+        self.assertEqual(brg1_missed['process_type'], 'STABSOLIDS 1')
+        q1_missed = conn.execute("SELECT win_sync_flag FROM drum_lab_queue WHERE id = ?", (q_rows['BRG-01'],)).fetchone()
+        self.assertEqual(q1_missed['win_sync_flag'], 'MISSED_IN_WIN')
+        conn.close()
+
+        # 6. Re-confirming on unified sync clears MISSED_IN_WIN -> PRE_VPI_CODED immediately
+        res_fix = self.client.post('/api/waste_acceptance/sync_load', json={
+            'job_id': job_id,
+            'sync_unsampled': False,
+            'close_if_complete': False,
+            'items': [
+                {'lab_id': q_rows['BRG-01'], 'drum_id': 'BRG-01', 'coded_in_win': 1, 'final_tag_code': 'T', 'final_process_desc': 'Stabsolids1'},
+            ]
+        })
+        self.assertEqual(res_fix.status_code, 200)
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        self.assertEqual(conn.execute("SELECT win_sync_flag FROM drum_inventory WHERE track_no = 'BRG-01'").fetchone()['win_sync_flag'], 'PRE_VPI_CODED')
+        self.assertEqual(conn.execute("SELECT win_sync_flag FROM drum_lab_queue WHERE id = ?", (q_rows['BRG-01'],)).fetchone()['win_sync_flag'], '')
+        conn.close()
+
+        # 7. Next VPI CSV confirms official STABSOLIDS 1 -> clears bridge flags & closes lab row
+        vpi_csv_3 = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            f"BRG-01,STABSOLIDS 1,445.0,0.0,PROF-BRG,2,DM,BAY-4,{today_iso}\n"
+        ).encode('utf-8')
+        self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(vpi_csv_3), 'vpi3.csv'),
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        brg1_final = conn.execute("SELECT * FROM drum_inventory WHERE track_no = 'BRG-01'").fetchone()
+        self.assertEqual(brg1_final['vpi_confirmed'], 1)
+        self.assertEqual(brg1_final['local_coded'], 0)
+        self.assertEqual(brg1_final['win_sync_flag'], '')
+        self.assertEqual(brg1_final['status'], 'FINAL CODED')
+        self.assertEqual(conn.execute("SELECT status, win_sync_flag FROM drum_lab_queue WHERE id = ?", (q_rows['BRG-01'],)).fetchone()['status'], 'FINAL CODED')
+        conn.close()
+
+        # 8. Off-VPI historical load sync never re-injects old drums into drum_inventory
+        res_hist_sync = self.client.post('/api/waste_acceptance/sync_load', json={
+            'job_id': old_job,
+            'items': [{'drum_id': 'HIST-DM-99', 'coded_in_win': 1, 'final_tag_code': 'T', 'final_process_desc': 'Stabsolids1'}],
+        })
+        self.assertEqual(res_hist_sync.status_code, 200)
+        h_data = res_hist_sync.get_json()
+        self.assertTrue(h_data['is_off_vpi'])
+        self.assertEqual(h_data['synced_drums'], 0)
+        self.assertTrue(h_data['load_closed'])
+
+        conn = original_connect(TEST_DB_PATH)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM drum_inventory WHERE track_no = 'HIST-DM-99'").fetchone()[0], 0)
+        # Cleanup test rows
+        for j in (job_id, old_job):
+            conn.execute("DELETE FROM drum_lab_queue WHERE job_id = ?", (j,))
+            conn.execute("DELETE FROM drum_inventory WHERE job_id = ?", (j,))
+        conn.execute("DELETE FROM drum_inventory WHERE track_no IN ('UNRELATED-99', 'BRG-01')")
+        conn.execute("DELETE FROM vpi_disposal_log WHERE track_no IN ('UNRELATED-99', 'BRG-01')")
+        conn.commit()
+        conn.close()
+
+    def test_pipeline_active_vs_off_vpi_tabs_and_bulk_archive(self):
+        """Verify Active Yard vs. Off-VPI Historical tab separation and 1-click Archive All Off-VPI endpoint."""
+        from datetime import date
+        import io
+        today_iso = date.today().isoformat()
+        act_job = 'LOAD_ACT_YARD_01'
+        old_off_job = '05-07-2026_OFFVPI_99'
+
+        conn = original_connect(TEST_DB_PATH)
+        for j in (act_job, old_off_job):
+            conn.execute("DELETE FROM drum_lab_queue WHERE job_id = ?", (j,))
+            conn.execute("DELETE FROM drum_inventory WHERE job_id = ?", (j,))
+        conn.execute(
+            """INSERT INTO drum_inventory
+               (track_no, inb_prof, manifest, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, job_id, status, vpi_confirmed)
+               VALUES ('ACT-DM-01', 'PROF-ACT', '07770001FLE', 'UNCODED', 400, 0, 1, 0, 0, ?, ?, 'PLANT RECEIVED', 1)""",
+            (today_iso, act_job),
+        )
+        conn.execute(
+            """INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, status, sample_num, created_at)
+               VALUES (?, 'ACT-DM-01', 'PROF-ACT', '07770001FLE', 'PENDING', '#1', ?)""",
+            (act_job, today_iso),
+        )
+        conn.execute(
+            """INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, status, sample_num, created_at)
+               VALUES (?, 'OLD-DM-99', 'PROF-OLD', '06660001FLE', 'PENDING', '#1', '2026-05-07 10:00:00')""",
+            (old_off_job,),
+        )
+        conn.commit()
+        conn.close()
+
+        # Active Yard tab shows act_job + Manifest, excludes old_off_job
+        res_act = self.client.get('/stu/hub?view=pipeline&tab=active')
+        self.assertEqual(res_act.status_code, 200)
+        act_html = res_act.get_data(as_text=True)
+        self.assertIn(act_job, act_html)
+        self.assertIn('07770001FLE', act_html)
+        self.assertNotIn(old_off_job, act_html)
+
+        # Off-VPI tab shows old_off_job + 1-click Archive All button
+        res_off = self.client.get('/stu/hub?view=pipeline&tab=off_vpi')
+        self.assertEqual(res_off.status_code, 200)
+        off_html = res_off.get_data(as_text=True)
+        self.assertIn(old_off_job, off_html)
+        self.assertIn('Archive All Off-VPI Loads', off_html)
+
+        # 1-click Archive All Off-VPI closes old_off_job without touching act_job or drum_inventory
+        res_arc = self.client.post('/api/stu/archive_off_vpi_loads', json={})
+        self.assertEqual(res_arc.status_code, 200)
+        arc_data = res_arc.get_json()
+        self.assertTrue(arc_data['success'])
+        self.assertIn(old_off_job, arc_data['job_ids'])
+        self.assertNotIn(act_job, arc_data['job_ids'])
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        self.assertEqual(conn.execute("SELECT status FROM drum_lab_queue WHERE job_id = ?", (old_off_job,)).fetchone()['status'], 'FINAL CODED')
+        self.assertEqual(conn.execute("SELECT status FROM drum_lab_queue WHERE job_id = ?", (act_job,)).fetchone()['status'], 'PENDING')
+        for j in (act_job, old_off_job):
+            conn.execute("DELETE FROM drum_lab_queue WHERE job_id = ?", (j,))
+            conn.execute("DELETE FROM drum_inventory WHERE job_id = ?", (j,))
+        conn.commit()
+        conn.close()
 
 if __name__ == '__main__':
     unittest.main()

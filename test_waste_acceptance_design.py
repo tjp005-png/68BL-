@@ -38,6 +38,9 @@ class TestWasteAcceptanceDesignConsistency(unittest.TestCase):
         self.assertIn('tabBtnReviewsLog', html)
         self.assertIn('tabBtnMasterRegistry', html)
         self.assertIn('btnBackLog', html)
+        self.assertIn('dropdownApprovalsTools', html)
+        self.assertIn('profileModeIndicator', html)
+        self.assertIn('navActiveProfileChip', html)
 
         # 3. Telemetry KPI Strip
         self.assertIn('kpiTotalProfiles', html)
@@ -56,6 +59,10 @@ class TestWasteAcceptanceDesignConsistency(unittest.TestCase):
         self.assertIn('addLogInput', html)
         self.assertIn('logFilterSearch', html)
         self.assertIn('logFilterStatus', html)
+        self.assertIn('wa-status-select', html)
+        self.assertIn('wa-status-pending-las', html)
+        self.assertIn('wa-status-pending-lab', html)
+        self.assertIn('getReviewLogStatusClass', html)
 
         # 5. Master Registry Panel
         self.assertIn('masterRegistryPanel', html)
@@ -83,7 +90,10 @@ class TestWasteAcceptanceDesignConsistency(unittest.TestCase):
         self.assertIn('sticky-form-col', html)
 
         # Left: Profile Entry Form & PDF Extractor
+        self.assertIn('wa-card-header', html)
+        self.assertIn('formModeBadge', html)
         self.assertIn('profileEntryForm', html)
+        self.assertIn('profileAuditExportBtn', html)
         self.assertIn('pdfUpload', html)
         self.assertIn('extractBtn', html)
         self.assertIn('loadingSpinner', html)
@@ -162,14 +172,28 @@ class TestWasteAcceptanceDesignConsistency(unittest.TestCase):
         self.assertIn('modalLogId', html)
         self.assertIn('modalLogNotes', html)
 
+        # Sulfide Acceptance Suite gating: shown for Yes / Quant Required, excluded for No Quant Required
+        self.assertIn('requiresSulfideAcceptanceLog', html)
+        self.assertIn('clearSulfideHistoryDisplay', html)
+        self.assertNotIn("['Yes', 'Quant Required', 'No Quant Required']", html)
+
+        # Drum WVI New Profile 1-click promotion into #profileEntryForm + status normalization
+        self.assertIn('id="labelPromotionBanner"', html)
+        self.assertIn('Promote &rarr; Profile', html)
+        self.assertIn('NEW FROM LABEL', html)
+        self.assertIn('normalizedFormStatus', html)
+
     def test_03_waste_acceptance_checklist_render(self):
-        """Verify WIN Entry Checklist (/waste_acceptance/checklist/<job_id>) renders cleanly."""
+        """Verify WIN Entry Checklist (/waste_acceptance/checklist/<job_id>) renders Flush Ledger UI cleanly."""
         response = self.client.get('/waste_acceptance/checklist/05-07-2026_1304')
         self.assertEqual(response.status_code, 200)
         html = response.data.decode('utf-8')
 
         self.assertIn('topWorkbenchHeader', html)
         self.assertIn('WIN ENTRY CHECKLIST', html)
+        self.assertIn('win-ledger-table', html)
+        self.assertIn('/stu/receiving_reports/05-07-2026_1304', html)
+        self.assertIn('/stu/bench_sheet/05-07-2026_1304', html)
         self.assertIn('total-samples-badge', html)
         self.assertIn('win-progress-bar', html)
         self.assertIn('coded-count-text', html)
@@ -178,6 +202,9 @@ class TestWasteAcceptanceDesignConsistency(unittest.TestCase):
         self.assertIn('mono-num', html)
         self.assertIn('toggleCoded', html)
         self.assertIn('updateProgress', html)
+        # Flush Ledger polish: legacy emojis removed
+        for emoji in ('🚀', '📈', '🏷️', '💮', '📋'):
+            self.assertNotIn(emoji, html)
 
 if __name__ == '__main__':
     unittest.main()

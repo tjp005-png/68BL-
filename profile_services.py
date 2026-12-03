@@ -15,14 +15,98 @@ from datetime import datetime, date
 # 1. CONSTANTS & SQL SNIPPETS
 # -------------------------------------------------------------
 
-EFFECTIVE_PROFILE_STATUS_SQL = """CASE 
-    WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
-    WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
-    WHEN w.status IN ('Approved', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
+_P_TS_SQL = "COALESCE(p.last_modified_epoch, CAST(strftime('%s', p.last_modified_date) AS REAL))"
+_W_TS_SQL = "COALESCE(w.status_updated_epoch, CAST(strftime('%s', COALESCE(w.status_updated_at, w.last_updated)) AS REAL))"
+_HUB_BEATS_WA_SQL = (
+    f"(COALESCE(p.is_user_modified, 0) = 1 AND ("
+    f"({_P_TS_SQL} IS NOT NULL AND ({_W_TS_SQL} IS NULL OR {_P_TS_SQL} >= {_W_TS_SQL})) "
+    f"OR ({_P_TS_SQL} IS NULL AND p.status IN ('S', 'PENDING', 'NOT APPROVED', 'EXPIRED'))"
+    f"))"
+)
+
+EFFECTIVE_PROFILE_STATUS_SQL = f"""CASE 
+    WHEN {_HUB_BEATS_WA_SQL} THEN
+        CASE
+            WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE', 'ACT', 'APPROVED') THEN 'ACTIVE'
+            ELSE p.status
+        END
+    WHEN w.status IN ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS') THEN 'S'
+    WHEN w.status IN ('Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
     WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
     WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
     ELSE p.status 
 END"""
+
+EFFECTIVE_EXPIRATION_DATE_SQL = (
+    f"CASE WHEN {_HUB_BEATS_WA_SQL} THEN "
+    f"COALESCE(NULLIF(NULLIF(TRIM(p.expiration_date), ''), 'No Date'), NULLIF(NULLIF(TRIM(w.expiration_date), ''), 'No Date'), p.expiration_date) "
+    f"ELSE COALESCE(NULLIF(NULLIF(TRIM(w.expiration_date), ''), 'No Date'), p.expiration_date) END"
+)
+
+WA_ACTIVE_STATUSES = {'Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE'}
+WA_PENDING_LAS_STATUSES = {'Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS'}
+WA_HOLD_STATUSES = {'Expired', 'Needs Review', 'Rejected', 'INACTIVE'}
+
+
+def _hub_profile_beats_wa_log(p_dict, wa_dict):
+    """Return True when Hub-edited profile record is newer than or outranks WA log."""
+    if not p_dict or not p_dict.get('is_user_modified'):
+        return False
+    if not wa_dict:
+        return True
+    from database import parse_timestamp_epoch
+    p_ts = parse_timestamp_epoch(p_dict.get('last_modified_epoch') or p_dict.get('last_modified_date'))
+    wa_ts = parse_timestamp_epoch(
+        wa_dict.get('status_updated_epoch')
+        or wa_dict.get('status_updated_at')
+        or wa_dict.get('last_updated')
+    )
+    if p_ts is not None:
+        return wa_ts is None or p_ts >= wa_ts
+    return str(p_dict.get('status') or '').strip().upper() in ('S', 'PENDING', 'NOT APPROVED', 'EXPIRED')
+
+
+def resolve_effective_profile_state(p_dict, wa_dict=None):
+    """Resolve effective (status, expiration_date) matching schedule board precedence."""
+    p_dict = dict(p_dict) if p_dict else {}
+    wa_dict = dict(wa_dict) if wa_dict else {}
+
+    raw_p_status = str(p_dict.get('status') or '').strip()
+    p_upper = raw_p_status.upper()
+    wa_status = str(wa_dict.get('status') or '').strip() if wa_dict else ''
+    wa_exp = str(wa_dict.get('expiration_date') or '').strip() if wa_dict else ''
+    p_exp = str(p_dict.get('expiration_date') or '').strip()
+
+    if _hub_profile_beats_wa_log(p_dict, wa_dict):
+        if p_upper in ('A', 'ACTIVE', 'ACT', 'APPROVED'):
+            effective_status = 'ACTIVE'
+        else:
+            effective_status = p_upper or raw_p_status
+        if p_exp and p_exp.lower() not in ('no date', 'none', 'null', 'nan'):
+            effective_exp = p_exp
+        elif wa_exp and wa_exp.lower() not in ('no date', 'none', 'null', 'nan'):
+            effective_exp = wa_exp
+        else:
+            effective_exp = p_exp
+        return effective_status, effective_exp
+
+    if wa_status in WA_PENDING_LAS_STATUSES:
+        effective_status = 'S'
+    elif wa_status in WA_ACTIVE_STATUSES:
+        effective_status = 'ACTIVE'
+    elif wa_status in WA_HOLD_STATUSES:
+        effective_status = 'EXPIRED' if wa_status == 'Expired' else 'INACTIVE'
+    elif p_upper in ('A', 'ACTIVE'):
+        effective_status = 'ACTIVE'
+    else:
+        effective_status = raw_p_status
+
+    if wa_exp and wa_exp.lower() not in ('no date', 'none', 'null', 'nan'):
+        effective_exp = wa_exp
+    else:
+        effective_exp = p_exp
+
+    return effective_status, effective_exp
 
 T_TABLE_90_CONFIDENCE = {
     1: 3.078, 2: 1.886, 3: 1.638, 4: 1.533, 5: 1.476,
@@ -38,23 +122,30 @@ T_TABLE_90_CONFIDENCE = {
 # -------------------------------------------------------------
 
 def parse_ph_range(ph_range):
-    """Parse pH minimum and maximum floats from a text string (e.g. '7.0 to 12.4', '7 (NEUTRAL)')."""
+    """Parse pH minimum and maximum floats from a text string (e.g. '7.0 to 12.4', '<= 2', '>= 12.5', '7 (NEUTRAL)')."""
     if not ph_range:
         return None, None
-        
+
     ph_str = str(ph_range).strip().upper()
     if "7 (NEUTRAL)" in ph_str or ph_str == "7" or "7 NEUTRAL" in ph_str:
         return 4.0, 10.0
-        
-    m = re.findall(r'(\d+\.?\d*)', str(ph_range))
+
+    # Handle explicit range first (e.g. '2.0 - 12.0', '4 to 10')
+    m = re.findall(r'(\d+\.?\d*)', ph_str)
     if len(m) >= 2:
         try:
             return float(m[0]), float(m[1])
         except (ValueError, TypeError):
             pass
-    elif len(m) == 1:
+
+    if len(m) == 1:
         try:
-            return float(m[0]), float(m[0])
+            val = float(m[0])
+            if re.search(r'(?:<=|<|UNDER|BELOW)\s*\d', ph_str):
+                return 0.0, min(14.0, val)
+            if re.search(r'(?:>=|>|OVER|ABOVE)\s*\d', ph_str):
+                return max(0.0, val), 14.0
+            return val, val
         except (ValueError, TypeError):
             pass
     return None, None
@@ -71,6 +162,74 @@ def get_voc_ppm(percentage):
         return None
 
 
+def clean_wvi_sulfide_spec(*raw_cells, notes_text=None):
+    """Parse raw sulfide cell(s) and WVI notes into a clean canonical WVI sulfide string."""
+    parts = []
+    for cell in raw_cells:
+        if cell is None:
+            continue
+        try:
+            if isinstance(cell, float) and math.isnan(cell):
+                continue
+        except TypeError:
+            pass
+        text = str(cell).replace('*', ' ').strip()
+        text = re.sub(r'\s+', ' ', text).strip()
+        if not text or text.upper() in ('NAN', 'NONE', 'NULL'):
+            continue
+        parts.append(text)
+
+    if notes_text:
+        notes_up = str(notes_text).upper()
+        if 'SULFIDE' in notes_up and 'NO QUANT' in notes_up:
+            return 'No Quant Required'
+
+    joined = ' '.join(parts).strip()
+    if not joined:
+        return None
+
+    up = joined.upper()
+    if up in ('N/A', 'NA', '-', '--', 'NOT REQUIRED', 'NR'):
+        return None
+    if 'NO QUANT' in up:
+        return 'No Quant Required'
+    if any(k in up for k in ('QUANT REQUIRED', 'QUANT. REQUIRED', 'QUANTIFY', 'REQUIRES TESTING')):
+        return 'Quant Required'
+
+    has_neg = bool(re.search(r'\b(NEG|NEGATIVE|NO|NONE|ND)\b', up)) or ('<0.1' in up)
+    has_pos = bool(re.search(r'\b(POS|POSITIVE|YES)\b', up))
+    if has_neg and has_pos:
+        return 'Neg or Pos'
+    if has_pos:
+        return 'Positive'
+    if has_neg:
+        return 'Negative'
+    return joined
+
+
+def normalize_profile_sulfide_choice(val):
+    """Map any WVI or profile sulfide value to one of the 5 Workspace select options, or None."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s == '---':
+        return None
+    up = s.upper()
+    if up == 'NOT SPECIFIED':
+        return 'Not Specified'
+    if 'NO QUANT' in up:
+        return 'No Quant Required'
+    if 'QUANT' in up or 'REQUIRES TESTING' in up:
+        return 'Quant Required'
+    if 'NEG' in up and 'POS' in up:
+        return 'No Quant Required'
+    if up in ('YES', 'POS', 'POSITIVE') or 'POSITIVE' in up:
+        return 'Yes'
+    if up in ('NO', 'NEG', 'NEGATIVE', 'NONE', 'ND', '<0.1') or 'NEGATIVE' in up:
+        return 'No'
+    return None
+
+
 # -------------------------------------------------------------
 # 3. UNIFIED PROFILE MERGER
 # -------------------------------------------------------------
@@ -85,12 +244,18 @@ def get_merged_profile_data(conn, profile_number):
     if not clean_profile:
         return None
 
-    p_row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
+    p_row = conn.execute(
+        'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+        'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+        (clean_profile,)
+    ).fetchone()
     w_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (clean_profile,)).fetchone()
     wa_row = conn.execute('''
-        SELECT id, expiration_date, status, assigned_to, notes, date_added, last_updated 
+        SELECT id, expiration_date, status, assigned_to, notes, date_added, last_updated,
+               status_updated_at, status_updated_epoch, cp1_lab_number 
         FROM waste_acceptance_log 
         WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0
+        ORDER BY id DESC LIMIT 1
     ''', (clean_profile,)).fetchone()
 
     if not p_row and not w_row and not wa_row:
@@ -105,25 +270,10 @@ def get_merged_profile_data(conn, profile_number):
     lab_num_clean = str(w_dict.get('lab_num') or p_dict.get('lab_number') or '').strip().upper()
     is_monolith = "MONOLITH" in lab_num_clean or "MONO" in lab_num_clean
 
-    # 1. Effective status & expiration date
-    status_val = p_dict.get('status') or 'ACTIVE'
-    exp_date = p_dict.get('expiration_date') or ''
-
-    if is_user_mod and p_dict.get('status') in ['S', 'PENDING', 'NOT APPROVED', 'EXPIRED']:
-        status_val = p_dict.get('status')
-        exp_date = p_dict.get('expiration_date') or exp_date
-    elif wa_dict:
-        if wa_dict.get('expiration_date') and str(wa_dict['expiration_date']).strip() and str(wa_dict['expiration_date']).strip() != 'No Date':
-            exp_date = str(wa_dict['expiration_date']).strip()
-        if wa_dict.get('status') in ['Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
-            status_val = 'S'
-        elif wa_dict.get('status') in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
-            status_val = 'ACTIVE'
-        elif wa_dict.get('status') in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
-            status_val = 'EXPIRED' if wa_dict['status'] == 'Expired' else 'INACTIVE'
-    elif is_user_mod:
-        status_val = p_dict.get('status') or status_val
-        exp_date = p_dict.get('expiration_date') or exp_date
+    # 1. Effective status & expiration date (shared timestamp-aware resolver)
+    status_val, exp_date = resolve_effective_profile_state(p_dict, wa_dict)
+    if not status_val:
+        status_val = p_dict.get('status') or 'ACTIVE'
 
     # 2. Generator, description, codes
     if is_user_mod:
@@ -138,7 +288,7 @@ def get_merged_profile_data(conn, profile_number):
         free_liq = p_dict.get('free_liquids') or w_dict.get('free_liquids') or ''
         flash_val = p_dict.get('flash_point') or w_dict.get('flashpoint') or ''
         lab_val = p_dict.get('lab_number') or w_dict.get('lab_num') or ''
-        color_val = p_dict.get('color') or w_dict.get('w_color') or ''
+        color_val = p_dict.get('color') or w_dict.get('color') or w_dict.get('w_color') or ''
         voc_val = p_dict.get('voc_percentage')
         ph_range_val = p_dict.get('ph_range')
     else:
@@ -153,12 +303,22 @@ def get_merged_profile_data(conn, profile_number):
         free_liq = w_dict.get('free_liquids') or p_dict.get('free_liquids') or ''
         flash_val = w_dict.get('flashpoint') or p_dict.get('flash_point') or ''
         lab_val = p_dict.get('lab_number') or wa_dict.get('cp1_lab_number') or w_dict.get('lab_num') or ''
-        color_val = w_dict.get('w_color') or p_dict.get('color') or ''
+        color_val = w_dict.get('color') or w_dict.get('w_color') or p_dict.get('color') or ''
         voc_val = p_dict.get('voc_percentage')
         ph_range_val = p_dict.get('ph_range')
 
     # Sulfide
-    sulfide_val = p_dict.get('sulfide') if (p_dict.get('sulfide') and str(p_dict['sulfide']).strip()) else (w_dict.get('sulfides') or '')
+    if is_user_mod:
+        sulfide_val = (
+            p_dict.get('sulfide')
+            or normalize_profile_sulfide_choice(w_dict.get('sulfides'))
+            or w_dict.get('sulfides')
+            or ''
+        )
+    elif w_dict.get('filename'):
+        sulfide_val = normalize_profile_sulfide_choice(w_dict.get('sulfides')) or 'Not Specified'
+    else:
+        sulfide_val = p_dict.get('sulfide') or ''
 
     # pH min/max
     ph_min, ph_max = None, None
@@ -212,7 +372,14 @@ def get_merged_profile_data(conn, profile_number):
     if p_dict.get('ldr_option') is not None and str(p_dict['ldr_option']).isdigit():
         ldr_opt = int(p_dict['ldr_option'])
 
-    return {
+    p_notes = p_dict.get('notes_revisions')
+    w_notes = w_dict.get('notes_revisions')
+    if is_user_mod and p_notes is not None:
+        resolved_notes = p_notes
+    else:
+        resolved_notes = p_notes if (p_notes and str(p_notes).strip()) else (w_notes or '')
+
+    merged_result = {
         'profile_number': clean_profile,
         'profile': clean_profile,
         'generator': gen,
@@ -259,11 +426,25 @@ def get_merged_profile_data(conn, profile_number):
         'treatment_information': treatment_info,
         'reactivity_codes': w_dict.get('reactivity_codes') or 'NONE',
         'approved_date': w_dict.get('approved_date') or '',
-        'notes_revisions': w_dict.get('notes_revisions') or '',
+        'notes_revisions': resolved_notes,
+        'wvi_notes_revisions': w_notes or '',
         'comments': p_dict.get('comments') or '',
         'shipping_container_type': p_dict.get('shipping_container_type') or 'Containerized',
-        'wa_status': wa_dict.get('status')
+        'wa_status': wa_dict.get('status'),
+        'drum_wvi_text': p_dict.get('drum_wvi_text') or '',
+        'drum_wvi_template_key': p_dict.get('drum_wvi_template_key') or '',
+        'drum_wvi_winweb_synced': int(p_dict.get('drum_wvi_winweb_synced') or 0),
+        'drum_wvi_synced_at': p_dict.get('drum_wvi_synced_at') or '',
+        'drum_wvi_special_flags': p_dict.get('drum_wvi_special_flags') or '',
     }
+    try:
+        from drum_wvi_templates import recommend_drum_wvi_template, resolve_profile_drum_wvi
+        merged_result['recommended_drum_wvi_template'] = recommend_drum_wvi_template(merged_result)
+        merged_result['resolved_drum_wvi'] = resolve_profile_drum_wvi(merged_result)
+    except Exception:
+        merged_result['recommended_drum_wvi_template'] = 'nrs_cbp_ph7_neutral'
+        merged_result['resolved_drum_wvi'] = None
+    return merged_result
 
 
 # -------------------------------------------------------------
@@ -283,10 +464,16 @@ def assign_wap_sample_type(conn, profile_number, received_date, shipping_mode, j
     from database import ensure_profile_exists
     ensure_profile_exists(conn, clean_profile, commit=False)
     
-    profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
+    profile = conn.execute(
+        'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+        'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+        (clean_profile,)
+    ).fetchone()
     wa_entry = conn.execute('''
-        SELECT status FROM waste_acceptance_log 
+        SELECT status, expiration_date, last_updated, status_updated_at, status_updated_epoch
+        FROM waste_acceptance_log 
         WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0
+        ORDER BY id DESC LIMIT 1
     ''', (clean_profile,)).fetchone()
 
     # Query counts for this profile (excluding current record if editing)
@@ -316,45 +503,37 @@ def assign_wap_sample_type(conn, profile_number, received_date, shipping_mode, j
         except (ValueError, TypeError):
             pass
 
-    # Evaluate LAS profile status
+    # Evaluate LAS profile status against the target received_date
     is_las_profile = False
     is_asbestos = False
 
-    if profile:
-        p_dict = dict(profile)
+    if profile or wa_entry:
+        from schedule_utils import _parse_iso_or_flex_date, resolve_las_evaluation_date
+
+        p_dict = dict(profile) if profile else {}
+        wa_dict = dict(wa_entry) if wa_entry else {}
         win_code = str(p_dict.get('win_code', '')).strip().upper()
         if 'CNIA' in win_code or 'CNIA' in clean_profile:
             is_asbestos = True
 
-        raw_exp = str(p_dict.get('expiration_date') or '').strip().lower()
+        effective_status, effective_exp = resolve_effective_profile_state(p_dict, wa_dict)
+        raw_exp = str(effective_exp or '').strip().lower()
         clean_exp = re.sub(r'[^a-z0-9]', '', raw_exp)
-        prof_status = str(p_dict.get('status') or '').strip().upper()
-        wa_status = str(wa_entry['status']).strip() if wa_entry else None
+        prof_status = str(effective_status or '').strip().upper()
+        eval_date = resolve_las_evaluation_date(reference_date=received_date)
+        exp_date = _parse_iso_or_flex_date(raw_exp)
 
-        # 1. Waste Acceptance Log hold takes highest priority
-        if wa_status in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected', 'Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
+        if prof_status in ['INACTIVE', 'EXPIRED', 'REJECTED', 'PENDING', 'S', 'NEEDS REVIEW', 'NOT APPROVED', 'RECERTIFICATION', 'EXP']:
             is_las_profile = True
-        elif wa_status in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
-            is_las_profile = False
-        # 2. Check profile status & expiration date
-        elif prof_status in ['INACTIVE', 'EXPIRED', 'REJECTED', 'PENDING', 'S']:
+        elif exp_date is not None and exp_date < eval_date:
             is_las_profile = True
         elif clean_exp in ['nodate', '', 'blank']:
             if prof_status.startswith('A') or 'HISTORICAL' in prof_status or prof_status == 'ACTIVE':
                 is_las_profile = False
             else:
                 is_las_profile = True
-        elif clean_exp in ['none', 'nan', 'nat', 'null', 'na', 'tbd', '0', 'false']:
-            is_las_profile = False
         else:
-            if any(char.isdigit() for char in raw_exp):
-                try:
-                    import pandas as pd
-                    exp_date = pd.to_datetime(raw_exp, errors='coerce')
-                    if pd.notna(exp_date) and exp_date.date() < datetime.now().date():
-                        is_las_profile = True
-                except Exception:
-                    pass
+            is_las_profile = False
 
     if is_asbestos or clean_profile == 'BLCBPNONEB':
         is_las_profile = False
@@ -393,9 +572,148 @@ def assign_wap_sample_type(conn, profile_number, received_date, shipping_mode, j
     return test_assigned, is_las_profile, voc_percentage
 
 
+def evaluate_profile_las_for_dates(
+    conn,
+    profile_number,
+    target_dates=None,
+    routing_code='',
+    special_notes='',
+    voc_level='',
+    profile_row=None,
+    wa_row=None,
+):
+    """Evaluate effective status, expiration, and date-specific LAS triggers for a profile."""
+    from schedule_utils import calculate_las_tags, _parse_iso_or_flex_date
+
+    clean_prof = str(profile_number or '').strip().upper()
+    today_str = date.today().isoformat()
+    clean_dates = [str(d).strip() for d in (target_dates or []) if str(d).strip()]
+    if not clean_dates:
+        clean_dates = [today_str]
+
+    if profile_row is None and clean_prof:
+        profile_row = conn.execute(
+            'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+            'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+            (clean_prof,),
+        ).fetchone()
+    if wa_row is None and clean_prof:
+        wa_row = conn.execute(
+            'SELECT id, status, expiration_date, last_updated, status_updated_at, status_updated_epoch '
+            'FROM waste_acceptance_log '
+            'WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0 '
+            'ORDER BY id DESC LIMIT 1',
+            (clean_prof,),
+        ).fetchone()
+
+    p_dict = dict(profile_row) if profile_row else {}
+    wa_dict = dict(wa_row) if wa_row else {}
+
+    eff_status, eff_exp = resolve_effective_profile_state(p_dict, wa_dict)
+    eff_win = str(routing_code or p_dict.get('win_code') or '').strip().upper()
+    eff_notes = str(special_notes or p_dict.get('special_instructions') or '').strip().upper()
+
+    eval_load = {
+        'profile_number': clean_prof,
+        'routing_code': eff_win,
+        'special_notes': eff_notes,
+        'special_handling': p_dict.get('special_handling') or '',
+        'profile_status': eff_status,
+        'expiration_date': eff_exp,
+        'voc_level': str(voc_level or '').strip().upper(),
+        'profile_voc_percentage': p_dict.get('voc_percentage'),
+    }
+
+    tags_today = calculate_las_tags(eval_load, reference_date=today_str)
+    tags_by_date = {}
+    tag_order = ['LAS RECERT', 'LAS VOC', 'LAS']
+    seen_tags = set()
+    future_recert_dates = []
+    las_dates = []
+
+    for d_str in clean_dates:
+        d_tags = calculate_las_tags(eval_load, reference_date=d_str)
+        tags_by_date[d_str] = d_tags
+        if d_tags:
+            las_dates.append(d_str)
+            seen_tags.update(d_tags)
+        if 'LAS RECERT' in d_tags and 'LAS RECERT' not in tags_today:
+            future_recert_dates.append(d_str)
+
+    all_tags = [t for t in tag_order if t in seen_tags]
+    exp_parsed = _parse_iso_or_flex_date(eff_exp)
+    first_date_tags = tags_by_date.get(clean_dates[0], tags_today)
+
+    display_status = eff_status or 'ACTIVE'
+    if 'LAS RECERT' in first_date_tags:
+        display_status = 'EXPIRED'
+    elif display_status == 'S':
+        display_status = 'PENDING LAS'
+
+    warning_message = ''
+    if clean_prof != 'BLCBPNONEB' and all_tags:
+        exp_disp = eff_exp if eff_exp else 'No Date'
+        if future_recert_dates and not tags_today:
+            warning_message = (
+                f"FUTURE LAS RECERT TRIGGER: Profile expires {exp_disp} (active today), "
+                f"but will be EXPIRED on scheduled date(s): {', '.join(future_recert_dates)}."
+            )
+        elif 'LAS RECERT' in all_tags:
+            if future_recert_dates:
+                warning_message = (
+                    f"LAS RECERT REQUIRED ({', '.join(all_tags)}): Profile expires {exp_disp} "
+                    f"and will be EXPIRED by {', '.join(future_recert_dates)}."
+                )
+            else:
+                warning_message = (
+                    f"LAS RECERT REQUIRED ({', '.join(all_tags)}): Profile is EXPIRED "
+                    f"(Exp: {exp_disp}) and requires recertification / LAS sampling."
+                )
+        else:
+            exp_note = f", Exp: {exp_disp}" if eff_exp else ""
+            warning_message = (
+                f"LAS TRIGGER ({', '.join(all_tags)}): Status {display_status}{exp_note} "
+                f"— Load will flag as LAS on the schedule and scale."
+            )
+
+    return {
+        'profile_number': clean_prof,
+        'found': bool(profile_row or wa_row),
+        'raw_status': str(p_dict.get('status') or '').strip().upper(),
+        'effective_status': eff_status,
+        'display_status': display_status,
+        'expiration_date': eff_exp,
+        'is_expired_today': 'LAS RECERT' in tags_today,
+        'is_las_today': len(tags_today) > 0,
+        'tags_today': tags_today,
+        'is_las': len(all_tags) > 0,
+        'tags': all_tags,
+        'first_date_tags': first_date_tags,
+        'las_by_date': tags_by_date,
+        'las_dates': las_dates,
+        'future_recert_dates': future_recert_dates,
+        'exp_iso': exp_parsed.isoformat() if exp_parsed else '',
+        'warning_message': warning_message,
+    }
+
+
 # -------------------------------------------------------------
 # 5. SULFIDE STATISTICAL SUITE
 # -------------------------------------------------------------
+
+def _lookup_t_90(df):
+    """Return one-sided 90% confidence Student-t value for any df >= 1 (with linear interpolation)."""
+    df_int = max(1, int(df))
+    if df_int in T_TABLE_90_CONFIDENCE:
+        return T_TABLE_90_CONFIDENCE[df_int]
+    if df_int > 120:
+        return 1.282
+    keys = sorted(T_TABLE_90_CONFIDENCE.keys())
+    lower = max(k for k in keys if k < df_int)
+    upper = min(k for k in keys if k > df_int)
+    frac = (df_int - lower) / float(upper - lower)
+    return round(T_TABLE_90_CONFIDENCE[lower] + frac * (T_TABLE_90_CONFIDENCE[upper] - T_TABLE_90_CONFIDENCE[lower]), 3)
+
 
 def calculate_sulfide_summary_stats(logs):
     """Compute 90% confidence interval statistics for sulfide test results.
@@ -441,6 +759,7 @@ def calculate_sulfide_summary_stats(logs):
     if n == 0:
         return {
             'n': 0, 'df': 0, 't_value': 1.638,
+            'reactive_n': 0, 'reactive_df': 0, 'reactive_t_value': 1.638,
             'total_sulfide': {'mean': 0.0, 'stddev': 0.0, 'ci90': 0.0},
             'reactive_sulfide': {'mean': 0.0, 'stddev': 0.0, 'ci90': 0.0},
             'reactive_pass': False,
@@ -449,7 +768,10 @@ def calculate_sulfide_summary_stats(logs):
         }
         
     df = max(1, n - 1)
-    t_val = T_TABLE_90_CONFIDENCE.get(df, 1.476)
+    t_val = _lookup_t_90(df)
+    react_n = len(react_samples)
+    react_df = max(1, react_n - 1) if react_n > 0 else 0
+    react_t_val = _lookup_t_90(react_df) if react_n > 0 else 1.638
     
     def calc(samples):
         cnt = len(samples)
@@ -457,7 +779,8 @@ def calculate_sulfide_summary_stats(logs):
             return 0.0, 0.0, 0.0
         mean = sum(samples) / float(cnt)
         stddev = math.sqrt(sum((x - mean)**2 for x in samples) / float(cnt - 1)) if cnt > 1 else 0.0
-        ci90 = mean + (stddev * t_val)
+        sample_t = _lookup_t_90(max(1, cnt - 1))
+        ci90 = mean + (stddev * sample_t)
         return round(mean, 2), round(stddev, 2), round(ci90, 2)
         
     tot_mean, tot_stddev, tot_ci90 = calc(tot_samples)
@@ -472,6 +795,9 @@ def calculate_sulfide_summary_stats(logs):
         'n': n,
         'df': df,
         't_value': t_val,
+        'reactive_n': react_n,
+        'reactive_df': react_df,
+        'reactive_t_value': react_t_val,
         'total_sulfide': {'mean': tot_mean, 'stddev': tot_stddev, 'ci90': tot_ci90},
         'reactive_sulfide': {'mean': react_mean, 'stddev': react_stddev, 'ci90': react_ci90},
         'reactive_pass': bool(reactive_pass),
@@ -487,150 +813,146 @@ def calculate_sulfide_summary_stats(logs):
 def seed_missing_profiles_from_excel(conn, excel_path=None):
     """Seed missing profiles from MASTERPROFILE.xlsx into SQLite.
 
-    Ensures 100% of legacy Excel profiles are populated into the database
-    so they are searchable by Generator Name, WIN Code, etc., without
-    overwriting any Hub-customized profiles (is_user_modified=1) or active
-    Waste Acceptance Log entries.
+    Ensures legacy Excel profiles are populated into the database using the same
+    timestamp and per-row Excel baseline resolution rules as ensure_profile_exists,
+    so Hub modifications are preserved unless MASTERPROFILE.xlsx was genuinely
+    updated more recently on a specific profile row.
     """
     import os
-    import pandas as pd
-    import numpy as np
     import shared_state
+    from database import (
+        _load_excel_dataframe,
+        normalize_profile_code,
+        parse_excel_profile_row,
+        promote_pending_las_log_on_active,
+        resolve_profile_sync_state,
+    )
 
     excel_path = excel_path or (shared_state.get_master_excel_path() if hasattr(shared_state, 'get_master_excel_path') else shared_state.MASTER_EXCEL_PATH)
     if not excel_path or not os.path.exists(excel_path):
         return {'success': False, 'error': 'Master Profile Excel file not found.'}
 
     try:
-        df = pd.read_excel(excel_path, sheet_name='Data')
+        df = _load_excel_dataframe(excel_path).copy()
     except Exception as e:
         return {'success': False, 'error': f"Failed to read Excel: {e}"}
 
-    # Clean profile numbers
-    prof_col = next((c for c in df.columns if str(c).strip().lower() in ['profile #', 'profile_number', 'profile']), None)
+    prof_col = next((c for c in df.columns if str(c).strip().upper() in ['PROFILE #', 'PROFILE_NUMBER', 'PROFILE', 'PROFILE NUMBER']), None)
     if not prof_col:
         return {'success': False, 'error': 'Profile column not found in Excel.'}
 
     df = df.dropna(subset=[prof_col])
-    df[prof_col] = df[prof_col].astype(str).str.strip()
-    df = df[df[prof_col] != '']
-    df = df[df[prof_col].str.lower() != 'nan']
-    df = df.drop_duplicates(subset=[prof_col], keep='last')
+    df['_NORM_PROF_'] = df[prof_col].map(normalize_profile_code)
+    df = df[(df['_NORM_PROF_'] != '') & (df['_NORM_PROF_'] != 'NAN')]
+    if 'STATUS' in df.columns:
+        df['_XL_ACTIVE_'] = df['STATUS'].astype(str).str.strip().str.upper().isin(['A', 'ACTIVE']).astype(int)
+        df = df.sort_values('_XL_ACTIVE_', kind='mergesort')
+    df = df.drop_duplicates(subset=['_NORM_PROF_'], keep='last')
 
-    # Find existing and user-modified profiles
-    existing_rows = conn.execute("SELECT profile_number, is_user_modified, expiration_date, lab_number FROM profiles").fetchall()
-    existing_map = {str(r['profile_number']).strip().upper(): r for r in existing_rows}
+    existing_rows = conn.execute(
+        "SELECT * FROM profiles ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC"
+    ).fetchall()
+    existing_map = {}
+    for r in existing_rows:
+        key = normalize_profile_code(r['profile_number'])
+        if key not in existing_map:
+            existing_map[key] = r
 
-    # Find active WA log entries
-    wa_rows = conn.execute("SELECT profile_number, status, expiration_date FROM waste_acceptance_log WHERE COALESCE(is_archived, 0) = 0").fetchall()
-    wa_map = {str(r['profile_number']).strip().upper(): r for r in wa_rows}
+    wa_rows = conn.execute(
+        "SELECT id, profile_number, status, expiration_date, cp1_lab_number, last_updated, status_updated_at, status_updated_epoch "
+        "FROM waste_acceptance_log WHERE COALESCE(is_archived, 0) = 0 ORDER BY id ASC"
+    ).fetchall()
+    wa_map = {normalize_profile_code(r['profile_number']): r for r in wa_rows}
 
     excel_mtime = os.path.getmtime(excel_path)
+    col_map = {str(c).strip().upper(): c for c in df.columns}
     seeded_count = 0
     updated_unmodified_count = 0
     skipped_user_modified = 0
 
-    gen_col = next((c for c in df.columns if str(c).strip().upper() == 'GENERATOR'), None)
-    status_col = next((c for c in df.columns if str(c).strip().upper() == 'STATUS'), None)
-    exp_col = next((c for c in df.columns if str(c).strip().upper() == 'EXP DATE'), None)
-    waste_col = next((c for c in df.columns if str(c).strip().upper() == 'WASTE NAME'), None)
-    voc_col = next((c for c in df.columns if str(c).strip().upper() == 'VOC #'), None)
-    win_col = next((c for c in df.columns if str(c).strip().upper() == 'WIN CODE'), None)
-    epa_col = next((c for c in df.columns if str(c).strip().upper() == 'EPA ID'), None)
-    lab_col = next((c for c in df.columns if str(c).strip().upper() == 'LAB #'), None)
-    haz_col = next((c for c in df.columns if str(c).strip().upper() == 'HAZ'), None)
-    rcra_col = next((c for c in df.columns if str(c).strip().upper() == 'RCRA'), None)
-    comments_col = next((c for c in df.columns if str(c).strip().upper() == 'COMMENTS'), None)
+    meta_updates = []
+    full_updates = []
+    inserts = []
 
-    for _, row_data in df.iterrows():
-        prof_num = str(row_data[prof_col]).strip().upper()
+    for row_data in df.to_dict('records'):
+        prof_num = row_data.get('_NORM_PROF_')
         if not prof_num:
             continue
 
-        if existing_map.get(prof_num) and existing_map[prof_num]['is_user_modified']:
-            # Hub modified: do not overwrite
-            skipped_user_modified += 1
-            continue
+        excel_fields = parse_excel_profile_row(row_data, col_map, prof_num)
+        existing_row = existing_map.get(prof_num)
+        wa_row = wa_map.get(prof_num)
 
-        # Extract values
-        generator = str(row_data[gen_col]).strip() if gen_col and pd.notna(row_data[gen_col]) else None
-        status_val = str(row_data[status_col]).strip().upper() if status_col and pd.notna(row_data[status_col]) else 'ACTIVE'
-        if status_val in ['A', 'ACT', 'APPROVED', 'NAN', '']:
-            status_val = 'ACTIVE'
+        resolved = resolve_profile_sync_state(
+            existing_row,
+            excel_fields,
+            excel_mtime,
+            wa_override=wa_row,
+            force_overwrite_user=False,
+        )
+        if resolved['promote_pending_las']:
+            promote_pending_las_log_on_active(conn, prof_num, expiration_date=resolved['exp_date'])
 
-        exp_raw = row_data[exp_col] if exp_col and pd.notna(row_data[exp_col]) else None
-        exp_date = 'No Date'
-        if exp_raw is not None:
-            try:
-                exp_date = pd.to_datetime(exp_raw, errors='coerce').strftime('%Y-%m-%d')
-                if not exp_date or exp_date == 'NaT':
-                    exp_date = 'No Date'
-            except Exception:
-                exp_date = 'No Date'
-
-        waste_name = str(row_data[waste_col]).strip() if waste_col and pd.notna(row_data[waste_col]) else None
-        
-        # VOC
-        voc_percentage = None
-        if voc_col and pd.notna(row_data[voc_col]):
-            v_match = re.search(r'(\d+\.?\d*)', str(row_data[voc_col]))
-            if v_match:
-                try:
-                    voc_percentage = float(v_match.group(1))
-                except Exception:
-                    voc_percentage = None
-
-        win_code = str(row_data[win_col]).strip().upper() if win_col and pd.notna(row_data[win_col]) else None
-        epa_id = str(row_data[epa_col]).strip().upper() if epa_col and pd.notna(row_data[epa_col]) else None
-        lab_number = str(row_data[lab_col]).strip().upper() if lab_col and pd.notna(row_data[lab_col]) else None
-        haz = str(row_data[haz_col]).strip() if haz_col and pd.notna(row_data[haz_col]) else None
-        rcra = str(row_data[rcra_col]).strip() if rcra_col and pd.notna(row_data[rcra_col]) else None
-        comments = str(row_data[comments_col]).strip() if comments_col and pd.notna(row_data[comments_col]) else None
-
-        # Container type
-        w_upper = str(win_code or '').upper()
-        if w_upper in ['TOTE', 'DRUM', 'DM', 'TT', 'BOX', 'CYL']:
-            container_type = 'Containerized'
-        elif w_upper in ['CNOS', 'CBPS']:
-            container_type = 'Bulk Liquid'
+        if existing_row is not None:
+            if resolved['action'] == 'preserve_hub':
+                stored_status = existing_row['last_excel_status'] if 'last_excel_status' in existing_row.keys() else None
+                stored_exp = existing_row['last_excel_exp_date'] if 'last_excel_exp_date' in existing_row.keys() else None
+                if (
+                    existing_row['last_synced_mtime'] != excel_mtime
+                    or stored_status != resolved['next_excel_status']
+                    or stored_exp != resolved['next_excel_exp_date']
+                ):
+                    meta_updates.append((excel_mtime, resolved['next_excel_status'], resolved['next_excel_exp_date'], prof_num))
+                skipped_user_modified += 1
+            else:
+                full_updates.append((
+                    resolved['generator'], resolved['status_val'], resolved['exp_date'],
+                    resolved['waste_name'], resolved['voc_percentage'], resolved['win_code'],
+                    excel_mtime, resolved['epa_id'], resolved['lab_number'], resolved['haz'],
+                    resolved['rcra'], resolved['comments'], resolved['container_type'],
+                    resolved['next_is_user_modified'], resolved['next_last_modified_date'],
+                    resolved['next_last_modified_epoch'], resolved['next_excel_status'],
+                    resolved['next_excel_exp_date'], prof_num
+                ))
+                updated_unmodified_count += 1
         else:
-            container_type = 'Bulk Solid'
-
-        # WA log override
-        wa = wa_map.get(prof_num)
-        if wa:
-            if wa['expiration_date'] and str(wa['expiration_date']).strip() and str(wa['expiration_date']).strip() != 'No Date':
-                exp_date = str(wa['expiration_date']).strip()
-            if wa['status'] in ['Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
-                status_val = 'S'
-            elif wa['status'] in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
-                status_val = 'ACTIVE'
-            elif wa['status'] in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
-                status_val = 'EXPIRED' if wa['status'] == 'Expired' else 'INACTIVE'
-
-        if prof_num in existing_map:
-            # Existing, unmodified profile: update metadata from Excel
-            conn.execute('''
-                UPDATE profiles 
-                SET generator = ?, status = ?, expiration_date = ?, 
-                    waste_description = ?, voc_percentage = ?, win_code = ?,
-                    last_synced_mtime = ?, epa_id = ?, lab_number = ?, haz = ?, rcra = ?, comments = ?,
-                    shipping_container_type = ?
-                WHERE TRIM(UPPER(profile_number)) = ?
-            ''', (generator, status_val, exp_date, waste_name, voc_percentage, win_code, excel_mtime, epa_id, lab_number, haz, rcra, comments, container_type, prof_num))
-            updated_unmodified_count += 1
-        else:
-            # Brand new profile missing from SQLite: insert
-            conn.execute('''
-                INSERT INTO profiles (
-                    profile_number, generator, status, expiration_date, 
-                    waste_description, voc_percentage, win_code, last_synced_mtime, epa_id,
-                    lab_number, haz, rcra, comments, shipping_container_type, is_user_modified
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-            ''', (prof_num, generator, status_val, exp_date, waste_name, voc_percentage, win_code, excel_mtime, epa_id, lab_number, haz, rcra, comments, container_type))
+            inserts.append((
+                prof_num, resolved['generator'], resolved['status_val'], resolved['exp_date'],
+                resolved['waste_name'], resolved['voc_percentage'], resolved['win_code'], excel_mtime,
+                resolved['epa_id'], resolved['lab_number'], resolved['haz'], resolved['rcra'],
+                resolved['comments'], resolved['container_type'],
+                resolved['next_excel_status'], resolved['next_excel_exp_date']
+            ))
             seeded_count += 1
-            existing_map[prof_num] = False
+            existing_map[prof_num] = None
+
+    if meta_updates:
+        conn.executemany('''
+            UPDATE profiles
+            SET last_synced_mtime = ?, last_excel_status = ?, last_excel_exp_date = ?
+            WHERE TRIM(UPPER(profile_number)) = ?
+        ''', meta_updates)
+    if full_updates:
+        conn.executemany('''
+            UPDATE profiles 
+            SET generator = ?, status = ?, expiration_date = ?, 
+                waste_description = ?, voc_percentage = ?, win_code = ?,
+                last_synced_mtime = ?, epa_id = ?, lab_number = ?, haz = ?, rcra = ?, comments = ?,
+                shipping_container_type = ?, is_user_modified = ?,
+                last_modified_date = ?, last_modified_epoch = ?,
+                last_excel_status = ?, last_excel_exp_date = ?
+            WHERE TRIM(UPPER(profile_number)) = ?
+        ''', full_updates)
+    if inserts:
+        conn.executemany('''
+            INSERT INTO profiles (
+                profile_number, generator, status, expiration_date, 
+                waste_description, voc_percentage, win_code, last_synced_mtime, epa_id,
+                lab_number, haz, rcra, comments, shipping_container_type, is_user_modified,
+                last_excel_status, last_excel_exp_date
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+        ''', inserts)
 
     conn.commit()
     return {

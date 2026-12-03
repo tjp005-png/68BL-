@@ -367,6 +367,8 @@ class TestVpiLandfillEstimation(unittest.TestCase):
             updated_date = conn.execute("SELECT processed_date FROM vpi_disposal_log WHERE batch_id = 'BATCH-EDIT-TEST' LIMIT 1").fetchone()[0]
             self.assertEqual(updated_date, '2026-11-05')
 
+        with self.client.session_transaction() as sess:
+            sess['admin_logged_in'] = True
         resp = self.client.post('/api/stu/vpi_disposals/delete_batch', json={
             'batch_id': 'BATCH-EDIT-TEST'
         })

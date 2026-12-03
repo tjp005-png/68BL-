@@ -292,6 +292,17 @@ class TestDrumTaggingRules(unittest.TestCase):
                 for ec in expected_cols:
                     self.assertIn(ec, cols, f"Column {ec} missing from table {tbl}")
 
+    def test_22_area3_storage_directive_for_flammables_and_rejects(self):
+        # Flammable / ignitable fail (<140F) directs to Area-3 (Flammables / Rejects)
+        res_flam = evaluate_drum_coding({'flashpoint': '115F', 'ph': 7.0, 'voc_ppm': 10})
+        self.assertEqual(res_flam['storage_directive'], 'Area-3 (Flammables / Rejects)')
+
+        # Explicit reject directs to Area-3 (Flammables / Rejects)
+        res_rej = evaluate_drum_coding({'status': 'REJECTED', 'ph': 7.0, 'voc_ppm': 10})
+        self.assertEqual(res_rej['tag_code'], 'R')
+        self.assertEqual(res_rej['storage_directive'], 'Area-3 (Flammables / Rejects)')
+        self.assertEqual(RECIPE_OVERRIDE_OPTIONS['R']['storage_directive'], 'Area-3 (Flammables / Rejects)')
+
 
 if __name__ == '__main__':
     unittest.main()

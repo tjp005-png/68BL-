@@ -121,7 +121,7 @@ RECIPE_OVERRIDE_OPTIONS: Dict[str, Dict[str, str]] = {
     'R': {
         'tag_code': 'R',
         'process_description': 'Stabsolids15',
-        'storage_directive': 'Quarantine Hold Area (Reject Drum)',
+        'storage_directive': 'Area-3 (Flammables / Rejects)',
         'operational_group': 'QUARANTINE_OFFSITE'
     },
     'Stabsolids7': {
@@ -131,6 +131,94 @@ RECIPE_OVERRIDE_OPTIONS: Dict[str, Dict[str, str]] = {
         'operational_group': 'ADMIN'
     }
 }
+
+_TAG_TO_VPI_PROCESS_MAP: Dict[str, str] = {
+    'D': 'DIRECT LAND HAZ',
+    'A': 'DIRECTLANDASBES',
+    'DX': 'STABSOLIDS 14',
+    'CT': 'STABSOLIDS 6',
+    'S': 'SOLIDIFY NORMAL',
+    'SX': 'STABSOLIDS 8',
+    'T': 'STABSOLIDS 1',
+    'TF': 'STABSOLIDS 2',
+    'TL': 'STABSOLIDS 3',
+    'TA': 'STABSOLIDS 5',
+    'TLA': 'STABSOLIDS 5',
+    'TX': 'STABSOLIDS 9',
+    'TLX': 'STABSOLIDS 9',
+    'E': 'STABSOLIDS 11',
+    'EX': 'STABSOLIDS 12',
+    '13': 'STABSOLIDS 13',
+    'H': 'STABSOLIDS 15',
+    'R': 'STABSOLIDS 15',
+}
+
+
+def tag_code_to_vpi_process_type(tag_code: Any, fallback_desc: Any = '') -> str:
+    """Map an operational drum tag code / process description to its canonical uppercase WIN VPI process_type."""
+    tag_u = str(tag_code or '').strip().upper()
+    desc_u = ' '.join(str(fallback_desc or '').strip().upper().split())
+
+    if tag_u == 'D':
+        if 'NH' in desc_u or 'NON-HAZ' in desc_u or 'NONHAZ' in desc_u:
+            return 'DIRECT LAND NH'
+        return 'DIRECT LAND HAZ'
+
+    if tag_u in _TAG_TO_VPI_PROCESS_MAP:
+        return _TAG_TO_VPI_PROCESS_MAP[tag_u]
+
+    # Fallback by description normalization (e.g. 'Stabsolids1' -> 'STABSOLIDS 1', 'Direct Land NH' -> 'DIRECT LAND NH')
+    if desc_u:
+        compact = re.sub(r'[\s_-]+', '', desc_u)
+        m_stab = re.match(r'^STABSOLIDS?(\d+)$', compact)
+        if m_stab:
+            return f"STABSOLIDS {m_stab.group(1)}"
+        if compact == 'DIRECTLANDNH':
+            return 'DIRECT LAND NH'
+        if compact == 'DIRECTLANDHAZ':
+            return 'DIRECT LAND HAZ'
+        if compact in ('DIRECTLANDASBES', 'DIRECTLANDASBESTOS', 'ASBESTOS'):
+            return 'DIRECTLANDASBES'
+        if compact == 'SOLIDIFYNORMAL':
+            return 'SOLIDIFY NORMAL'
+    return ''
+
+
+def tag_code_for_unsampled_drum(profile: Optional[Dict[str, Any]] = None,
+                                wvi: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+    """Return deterministic auto-tag metadata for non-sampled (visual-only) drums such as Asbestos or Direct Land."""
+    prof = profile or {}
+    wvi_d = wvi or {}
+    win_code = str(prof.get('win_code') or prof.get('wcc') or '').strip().upper()
+    desc = ' '.join([
+        str(prof.get('waste_description') or ''),
+        str(wvi_d.get('waste_name') or ''),
+        str(prof.get('special_handling') or ''),
+        str(wvi_d.get('handling_instruction') or ''),
+    ]).upper()
+    if win_code in ('CNIA', 'CNIF', 'ASB', 'ASBESTOS') or 'ASBESTOS' in desc or 'FRIABLE' in desc:
+        return {
+            'tag_code': 'A',
+            'process_description': 'DirectLandAsbes',
+            'vpi_process_type': 'DIRECTLANDASBES',
+        }
+    if win_code in ('D80L', 'D80N', 'DLNH', 'LLFNH') or 'NON-HAZ' in desc or 'NON HAZ' in desc:
+        return {
+            'tag_code': 'D',
+            'process_description': 'Direct Land NH',
+            'vpi_process_type': 'DIRECT LAND NH',
+        }
+    if win_code in ('D80', 'DL', 'DLHZ', 'LLF', 'LLFH', 'CBPD', 'CNON', 'NORM'):
+        return {
+            'tag_code': 'D',
+            'process_description': 'Direct Land Haz',
+            'vpi_process_type': 'DIRECT LAND HAZ',
+        }
+    return {
+        'tag_code': 'D',
+        'process_description': 'Direct Land Haz',
+        'vpi_process_type': 'DIRECT LAND HAZ',
+    }
 
 
 def _parse_ph(val: Any) -> Optional[float]:
@@ -177,7 +265,9 @@ def _parse_flashpoint(val: Any) -> Tuple[Optional[float], bool]:
         return (139.0, True)
     if '>140' in s or '> 140' in s:
         return (141.0, False)
-    m = re.search(r'\d+', s)
+    # Strip RCRA waste codes like D001/NON-D001 so 'NO D001' doesn't parse as 1.0 F
+    s_clean = re.sub(r'\bD00[1-9]\b', '', s)
+    m = re.search(r'\d+(?:\.\d+)?', s_clean)
     if m:
         try:
             num = float(m.group(0))
@@ -241,6 +331,16 @@ def evaluate_drum_coding(
         str(s.get('texture') or '')
     ]
     context_text = ' '.join(notes_parts).upper()
+    waste_desc_context = ' '.join([
+        str(drum.get('notes') or ''),
+        str(drum.get('status_or_notes') or ''),
+        str(p.get('waste_description') or ''),
+        str(w.get('waste_name') or ''),
+        str(w.get('physical_description') or ''),
+        str(w.get('handling_instruction') or ''),
+        str(s.get('screening_comments') or ''),
+        str(s.get('custody_notes') or ''),
+    ]).upper()
 
     # 4. Analytical Parsing
     ph_raw = drum.get('ph') if drum.get('ph') is not None else (drum.get('ph_result') or s.get('ph_value'))
@@ -286,14 +386,22 @@ def evaluate_drum_coding(
 
     # Container / Oversize
     cont_type = str(drum.get('container_type') or s.get('cont_type') or '').strip().upper()
-    is_oversize = _parse_bool_flag(drum.get('is_oversize')) or cont_type in ('CYB', 'RO', 'BLK', 'OVERSIZE') or _contains_any(context_text, ['BULK', 'OVERSIZE', 'PIPE', 'STRUCTURAL'])
+    is_oversize = (
+        _parse_bool_flag(drum.get('is_oversize'))
+        or cont_type in ('CYB', 'RO', 'BLK', 'OVERSIZE')
+        or _contains_any(context_text, ['BULK', 'OVERSIZE', 'STRUCTURAL'])
+        or bool(re.search(r'\bPIPES?\b', context_text))
+    )
 
     # Offsite GM / Dummy
     is_offsite_gm = _parse_bool_flag(drum.get('is_offsite_gm')) or _contains_any(context_text, ['GRASSY MOUNTAIN', 'HOC > 1000', 'HOC >1000', 'SHIP TO GM'])
     is_dummy = _parse_bool_flag(drum.get('is_dummy')) or _contains_any(context_text, ['GHOST DRUM', 'DUMMY CODE']) or str(drum.get('status') or '').upper() == 'GHOST'
 
-    # State waste code helper
-    has_ca_ldr = any(c in state_code for c in ('591', '571', '613')) or _contains_any(context_text, ['591', '571', '613', 'BAGHOUSE', 'FLY ASH', 'AUTOSHREDDER'])
+    # State waste code helper (anchor 591/571/613 to state_code tokens, and exclude WVI treatment_information from FLY ASH)
+    has_ca_ldr = (
+        bool(re.search(r'\b(591|571|613)\b', state_code))
+        or _contains_any(waste_desc_context, ['BAGHOUSE', 'FLY ASH', 'AUTOSHREDDER'])
+    )
 
     # Warnings accumulator
     warnings: List[str] = []
@@ -308,12 +416,23 @@ def evaluate_drum_coding(
     # -------------------------------------------------------------------------
     # PRIORITY 0: HOLD / REJECT / OFF-SPEC
     # -------------------------------------------------------------------------
-    is_explicit_hold = _contains_any(context_text, ['[EXCEPTION: HOLD DRUM]', 'HOLD DRUM', 'REJECT']) or str(drum.get('status') or '').upper() in ('HOLD', 'REJECT')
+    explicit_reject = (
+        str(drum.get('status') or '').upper() in ('REJECT', 'REJECTED')
+        or (
+            bool(re.search(r'\b(?:REJECT\s+DRUM|REJECTED\s+DRUM|DO\s+NOT\s+ACCEPT|RETURN\s+TO\s+GENERATOR)\b', context_text))
+            or (bool(re.search(r'\bREJECT\b', context_text)) and not re.search(r'PLASTIC\s+REJECT|DO\s+NOT\s+REJECT|NO\s+REJECT', context_text))
+        )
+    )
+    is_explicit_hold = (
+        _contains_any(context_text, ['[EXCEPTION: HOLD DRUM]', 'HOLD DRUM'])
+        or explicit_reject
+        or str(drum.get('status') or '').upper() in ('HOLD', 'REJECT', 'REJECTED')
+    )
     is_wet_asbestos = (wcc == 'CNIA' or 'ASBESTOS' in context_text) and has_free_liquids
     is_encap_violation = (wcc == 'CCSM') and (has_free_liquids or (ph is not None and ph <= 2.0))
 
     if is_explicit_hold or flash_fail or sulfide_pos or cyanide_pos or voc_exceeded or is_wet_asbestos or is_encap_violation:
-        tag = 'R' if ('REJECT' in context_text or str(drum.get('status') or '').upper() == 'REJECT') else 'H'
+        tag = 'R' if explicit_reject else 'H'
         hold_reasons = []
         if is_explicit_hold: hold_reasons.append("Chemist/Workbench Hold Exception")
         if flash_fail: hold_reasons.append("Flashpoint <140°F (D001 Ignitable Fail)")
@@ -323,10 +442,11 @@ def evaluate_drum_coding(
         if is_wet_asbestos: hold_reasons.append("Asbestos (CNIA) contains illegal free liquids")
         if is_encap_violation: hold_reasons.append("Micro-encapsulation (CCSM) has illegal free liquids or pH <= 2.0")
 
+        storage_dir = 'Area-3 (Flammables / Rejects)' if (explicit_reject or flash_fail) else 'Quarantine Hold Area'
         return {
             'tag_code': tag,
             'process_description': 'Stabsolids15',
-            'storage_directive': 'Quarantine Hold Area',
+            'storage_directive': storage_dir,
             'operational_group': 'QUARANTINE_OFFSITE',
             'rule_id': 'RULE-00-HOLD-REJECT',
             'rule_explanation': f"Hold/Reject triggered: {'; '.join(hold_reasons)}",
@@ -405,7 +525,7 @@ def evaluate_drum_coding(
     if has_ca_ldr:
         matched_code = '591/571/613'
         for c in ('591', '571', '613'):
-            if c in state_code or c in context_text:
+            if re.search(rf'\b{c}\b', state_code) or c in waste_desc_context:
                 matched_code = c
                 break
         if has_free_liquids:

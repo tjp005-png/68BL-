@@ -22,14 +22,16 @@ class TestChemistDrumEntry(unittest.TestCase):
             # Clean up and seed test drum lab queue
             conn.execute("DELETE FROM drum_lab_queue WHERE job_id = 'TEST_JOB_BENCH'")
             conn.execute("DELETE FROM voc_analyzer_logs WHERE profile_number IN ('PROF_CP1', 'PROF_VOC', 'PROF_STD')")
+            from datetime import date
+            today_iso = date.today().isoformat()
             conn.execute('''
-                INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, tests_required, status, sample_num, waste_code)
+                INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, tests_required, status, sample_num, waste_code, created_at)
                 VALUES 
-                ('TEST_JOB_BENCH', 'DRUM-001', 'PROF_CP1', 'MAN-101', 'NEW PROFILE CP1 VOC', 'PENDING', '#1', 'CBP-1'),
-                ('TEST_JOB_BENCH', 'DRUM-002', 'PROF_VOC', 'MAN-101', 'VOC TEST 1-IN-10', 'PENDING', '#2', 'CNOS'),
-                ('TEST_JOB_BENCH', 'DRUM-003', 'PROF_STD', 'MAN-101', 'FingerPrint', 'PENDING', '#3', 'CBP-1'),
-                ('TEST_JOB_BENCH', 'DRUM-004', 'PROF_STD', 'MAN-101', 'FingerPrint', 'PENDING', '#4', 'CBP-1')
-            ''')
+                ('TEST_JOB_BENCH', 'DRUM-001', 'PROF_CP1', 'MAN-101', 'NEW PROFILE CP1 VOC', 'PENDING', '#1', 'CBP-1', ?),
+                ('TEST_JOB_BENCH', 'DRUM-002', 'PROF_VOC', 'MAN-101', 'VOC TEST 1-IN-10', 'PENDING', '#2', 'CNOS', ?),
+                ('TEST_JOB_BENCH', 'DRUM-003', 'PROF_STD', 'MAN-101', 'FingerPrint', 'PENDING', '#3', 'CBP-1', ?),
+                ('TEST_JOB_BENCH', 'DRUM-004', 'PROF_STD', 'MAN-101', 'FingerPrint', 'PENDING', '#4', 'CBP-1', ?)
+            ''', (today_iso, today_iso, today_iso, today_iso))
             conn.commit()
 
     def tearDown(self):
@@ -44,10 +46,10 @@ class TestChemistDrumEntry(unittest.TestCase):
         self.assertIn(b'Drum Lab Queue', res.data)
 
     def test_02_chemist_drums_queue_displays_progress(self):
-        res = self.client.get('/chemist/drums')
+        res = self.client.get('/chemist/drums', follow_redirects=True)
         self.assertEqual(res.status_code, 200)
         self.assertIn(b'TEST_JOB_BENCH', res.data)
-        self.assertIn(b'4 Samples', res.data)
+        self.assertIn(b'0/4', res.data)
 
     def test_03_knuckle_tapper_hood_mode_and_table_overview_render(self):
         res = self.client.get('/chemist/drums/bulk/TEST_JOB_BENCH')

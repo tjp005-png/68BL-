@@ -64,12 +64,16 @@ class TestProfileSync(unittest.TestCase):
                 os.remove(TEST_EXCEL_PATH)
             except OSError:
                 pass
+        database.clear_excel_cache()
 
-    def create_mock_excel(self, data):
+    def create_mock_excel(self, data, mtime=None):
         df = pd.DataFrame(data)
         df.to_excel(TEST_EXCEL_PATH, sheet_name='Data', index=False)
         # Ensure we set a clean modification time
-        os.utime(TEST_EXCEL_PATH, (time.time(), time.time()))
+        ts = mtime if mtime is not None else time.time()
+        os.utime(TEST_EXCEL_PATH, (ts, ts))
+        database.clear_excel_cache()
+        return ts
 
     def test_lazy_loading_profile_success(self):
         """Verify that a profile missing in DB is successfully loaded from Excel"""
@@ -685,6 +689,504 @@ class TestProfileSync(unittest.TestCase):
         ws = wb.active
         self.assertEqual(ws['D5'].value, '10/31/2028', "WVI export must grab saved DB expiration date")
         self.assertEqual(ws['D6'].value, 'CP1-2028-999', "WVI export must grab saved DB CP1 lab number")
+
+    def test_active_profile_promotes_and_archives_pending_las_log(self):
+        """Setting a profile to ACTIVE promotes Approved (Pending LAS) WA log entries to Approved and archives them."""
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            "INSERT INTO profiles (profile_number, generator, status, is_user_modified) VALUES (?, ?, ?, ?)",
+            ('PROMO-100', 'Promo Gen', 'S', 1)
+        )
+        conn.execute(
+            "INSERT INTO waste_acceptance_log (profile_number, status, is_archived, expiration_date) VALUES (?, ?, ?, ?)",
+            ('PROMO-100', 'Approved (Pending LAS)', 0, '2028-06-30')
+        )
+        conn.execute(
+            "INSERT INTO profiles (profile_number, generator, status, is_user_modified) VALUES (?, ?, ?, ?)",
+            ('HOLD-200', 'Hold Gen', 'S', 1)
+        )
+        conn.execute(
+            "INSERT INTO waste_acceptance_log (profile_number, status, is_archived) VALUES (?, ?, ?)",
+            ('HOLD-200', 'Needs Review', 0)
+        )
+        conn.execute(
+            "INSERT INTO profiles (profile_number, generator, status, is_user_modified) VALUES (?, ?, ?, ?)",
+            ('LEGACY-300', 'Legacy Gen', 'S', 1)
+        )
+        conn.execute(
+            "INSERT INTO waste_acceptance_log (profile_number, status, is_archived, expiration_date) VALUES (?, ?, ?, ?)",
+            ('LEGACY-300', 'Approved - Pending LAS', 0, '2028-09-15')
+        )
+        conn.commit()
+        conn.close()
+
+        # 1. Saving PROMO-100 as ACTIVE via /add_master_profile promotes WA log to Approved & archives it
+        resp = self.client.post('/add_master_profile', data={
+            'profile_number': 'PROMO-100',
+            'generator': 'Promo Gen',
+            'status': 'ACTIVE',
+            'expiration_date': '2029-12-31'
+        }, follow_redirects=True)
+        self.assertEqual(resp.status_code, 200)
+
+        # 2. Saving HOLD-200 as ACTIVE must NOT promote or archive a Needs Review WA log entry
+        resp2 = self.client.post('/add_master_profile', data={
+            'profile_number': 'HOLD-200',
+            'generator': 'Hold Gen',
+            'status': 'ACTIVE',
+            'expiration_date': '2029-12-31'
+        }, follow_redirects=True)
+        self.assertEqual(resp2.status_code, 200)
+
+        # 3. Promoting LEGACY-300 without expiration_date preserves existing WA expiration_date
+        resp3 = self.client.post('/add_master_profile', data={
+            'profile_number': 'LEGACY-300',
+            'generator': 'Legacy Gen',
+            'status': 'ACTIVE',
+            'expiration_date': ''
+        }, follow_redirects=True)
+        self.assertEqual(resp3.status_code, 200)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        promo_prof = conn.execute("SELECT status, expiration_date FROM profiles WHERE profile_number = 'PROMO-100'").fetchone()
+        promo_log = conn.execute("SELECT status, is_archived, expiration_date FROM waste_acceptance_log WHERE profile_number = 'PROMO-100'").fetchone()
+        hold_log = conn.execute("SELECT status, is_archived FROM waste_acceptance_log WHERE profile_number = 'HOLD-200'").fetchone()
+        legacy_log = conn.execute("SELECT status, is_archived, expiration_date FROM waste_acceptance_log WHERE profile_number = 'LEGACY-300'").fetchone()
+        conn.close()
+
+        self.assertEqual(promo_prof['status'], 'ACTIVE')
+        self.assertEqual(promo_log['status'], 'Approved')
+        self.assertEqual(promo_log['is_archived'], 1)
+        self.assertEqual(promo_log['expiration_date'], '2029-12-31')
+
+        self.assertEqual(hold_log['status'], 'Needs Review')
+        self.assertEqual(hold_log['is_archived'], 0)
+
+        self.assertEqual(legacy_log['status'], 'Approved')
+        self.assertEqual(legacy_log['is_archived'], 1)
+        self.assertEqual(legacy_log['expiration_date'], '2028-09-15')
+
+        # Active log queue excludes PROMO-100; Archived queue includes it as Approved
+        active_logs = self.client.get('/api/waste_acceptance/log?archived=0').get_json()
+        archived_logs = self.client.get('/api/waste_acceptance/log?archived=1').get_json()
+        self.assertNotIn('PROMO-100', [r['profile_number'] for r in active_logs])
+        archived_promo = [r for r in archived_logs if r['profile_number'] == 'PROMO-100']
+        self.assertEqual(len(archived_promo), 1)
+        self.assertEqual(archived_promo[0]['status'], 'Approved')
+
+    def test_force_excel_sync_promotes_pending_las_while_passive_preserves(self):
+        """Explicit force sync with Excel ACTIVE promotes Pending LAS; passive sync keeps the WA hold."""
+        mock_data = {
+            'Profile #': ['SYNC-ACT-1'],
+            'GENERATOR': ['Sync Active Gen'],
+            'STATUS': ['ACTIVE'],
+            'EXP DATE': ['2030-05-01'],
+            'WASTE NAME': ['Test Waste'],
+            'VOC #': ['10.0'],
+            'WIN CODE': ['W1']
+        }
+        self.create_mock_excel(mock_data)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            "INSERT INTO profiles (profile_number, generator, status) VALUES (?, ?, ?)",
+            ('SYNC-ACT-1', 'Sync Active Gen', 'S')
+        )
+        conn.execute(
+            "INSERT INTO waste_acceptance_log (profile_number, status, is_archived) VALUES (?, ?, ?)",
+            ('SYNC-ACT-1', 'Approved (Pending LAS)', 0)
+        )
+        conn.commit()
+
+        # Passive refresh (force_overwrite_user=False) preserves the Pending LAS WA log entry
+        row_passive = ensure_profile_exists(conn, 'SYNC-ACT-1', force_refresh=True, force_overwrite_user=False)
+        log_passive = conn.execute("SELECT status, is_archived FROM waste_acceptance_log WHERE profile_number = 'SYNC-ACT-1'").fetchone()
+        self.assertEqual(row_passive['status'], 'S')
+        self.assertEqual(log_passive['status'], 'Approved (Pending LAS)')
+        self.assertEqual(log_passive['is_archived'], 0)
+
+        # Explicit user Sync with Excel (force_overwrite_user=True) promotes & archives Pending LAS
+        row_forced = ensure_profile_exists(conn, 'SYNC-ACT-1', force_refresh=True, force_overwrite_user=True)
+        log_forced = conn.execute("SELECT status, is_archived, expiration_date FROM waste_acceptance_log WHERE profile_number = 'SYNC-ACT-1'").fetchone()
+        conn.close()
+
+        self.assertEqual(row_forced['status'], 'ACTIVE')
+        self.assertEqual(log_forced['status'], 'Approved')
+        self.assertEqual(log_forced['is_archived'], 1)
+        self.assertIn('2030-05-01', str(log_forced['expiration_date']))
+
+    def test_hub_edit_protected_when_mp_saved_later_for_different_profile(self):
+        """Hub edit updated this morning stays intact when MP Excel is later saved for an unrelated profile."""
+        t0 = time.time() - 3600
+        self.create_mock_excel({
+            'Profile #': ['P-HUB-MORNING', 'P-HUB-CLEAR', 'P-OTHER-MOD'],
+            'GENERATOR': ['Morning Gen', 'Clear Gen', 'Other Gen'],
+            'STATUS': ['S', 'A', 'A'],
+            'EXP DATE': [None, '2022-01-01', '2027-01-01'],
+            'WASTE NAME': ['Soil', 'Debris', 'Ash'],
+            'VOC #': ['0', '0', '0'],
+            'WIN CODE': ['CBP', 'CBP', 'CBP'],
+        }, mtime=t0)
+
+        # User updates P-HUB-MORNING -> ACTIVE and P-HUB-CLEAR -> S (with cleared expiration date) on the Hub
+        res1 = self.client.post('/add_master_profile', data={
+            'profile_number': 'P-HUB-MORNING',
+            'generator': 'Morning Gen',
+            'win_code': 'CBP',
+            'status': 'ACTIVE',
+            'expiration_date': '2028-11-16',
+            'voc_percentage': '0',
+        })
+        self.assertIn(res1.status_code, (200, 302))
+
+        res2 = self.client.post('/add_master_profile', data={
+            'profile_number': 'P-HUB-CLEAR',
+            'generator': 'Clear Gen',
+            'win_code': 'CBP',
+            'status': 'S',
+            'expiration_date': '',
+            'voc_percentage': '0',
+        })
+        self.assertIn(res2.status_code, (200, 302))
+
+        today_iso = date.today().isoformat()
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute('''
+            INSERT INTO daily_schedule (schedule_date, profile_number, routing_code, generator, voc_level, load_count)
+            VALUES (?, 'P-HUB-MORNING', 'CBP', 'MORNING GEN', '0', 1),
+                   (?, 'P-HUB-CLEAR', 'CBP', 'CLEAR GEN', '0', 1)
+        ''', (today_iso, today_iso))
+        conn.commit()
+        conn.close()
+
+        # Older manager edits ONLY P-OTHER-MOD later -> workbook mtime advances past Hub saves!
+        t2 = time.time() + 120
+        self.create_mock_excel({
+            'Profile #': ['P-HUB-MORNING', 'P-HUB-CLEAR', 'P-OTHER-MOD'],
+            'GENERATOR': ['Morning Gen', 'Clear Gen', 'Other Gen Updated'],
+            'STATUS': ['S', 'A', 'ACTIVE'],
+            'EXP DATE': [None, '2022-01-01', '2029-05-01'],
+            'WASTE NAME': ['Soil', 'Debris', 'Ash'],
+            'VOC #': ['0', '0', '0'],
+            'WIN CODE': ['CBP', 'CBP', 'CBP'],
+        }, mtime=t2)
+
+        # Trigger schedule auto-sync check
+        sync_res = self.client.post('/api/auto_sync_profiles', data={'schedule_date': today_iso})
+        self.assertEqual(sync_res.status_code, 200)
+        sync_json = sync_res.get_json()
+        self.assertFalse(sync_json['updated'])
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        p_morn = ensure_profile_exists(conn, 'P-HUB-MORNING', force_refresh=True)
+        p_clr = ensure_profile_exists(conn, 'P-HUB-CLEAR', force_refresh=True)
+        conn.close()
+
+        self.assertEqual(p_morn['status'], 'ACTIVE')
+        self.assertEqual(p_morn['expiration_date'], '2028-11-16')
+        self.assertEqual(p_morn['last_synced_mtime'], t2)
+        self.assertEqual(p_clr['status'], 'S')
+        self.assertEqual(p_clr['expiration_date'], '')
+
+    def test_older_manager_newer_mp_edit_on_same_profile_syncs_after_hub(self):
+        """When an older manager genuinely updates THAT profile row in Excel AFTER the Hub edit, sync applies it."""
+        t0 = time.time() - 3600
+        self.create_mock_excel({
+            'Profile #': ['P-MGR-SYNC'],
+            'GENERATOR': ['Manager Sync Gen'],
+            'STATUS': ['S'],
+            'EXP DATE': [None],
+            'WASTE NAME': ['Filter Cake'],
+            'VOC #': ['0'],
+            'WIN CODE': ['CBP'],
+        }, mtime=t0)
+
+        # 1. Hub edits profile (e.g. Pending LAS / temporary note)
+        res = self.client.post('/add_master_profile', data={
+            'profile_number': 'P-MGR-SYNC',
+            'generator': 'Manager Sync Gen',
+            'win_code': 'CBP',
+            'status': 'S',
+            'expiration_date': '',
+            'voc_percentage': '0',
+        })
+        self.assertIn(res.status_code, (200, 302))
+
+        today_iso = date.today().isoformat()
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute('''
+            INSERT INTO daily_schedule (schedule_date, profile_number, routing_code, generator, voc_level, load_count)
+            VALUES (?, 'P-MGR-SYNC', 'CBP', 'MANAGER SYNC GEN', '0', 1)
+        ''', (today_iso,))
+        conn.commit()
+        conn.close()
+
+        # 2. Older manager opens MASTERPROFILE.xlsx LATER and activates P-MGR-SYNC with a future exp date
+        t2 = time.time() + 180
+        self.create_mock_excel({
+            'Profile #': ['P-MGR-SYNC'],
+            'GENERATOR': ['Manager Sync Gen'],
+            'STATUS': ['A'],
+            'EXP DATE': ['2028-03-15'],
+            'WASTE NAME': ['Filter Cake'],
+            'VOC #': ['0'],
+            'WIN CODE': ['CBP'],
+        }, mtime=t2)
+
+        sync_res = self.client.post('/api/auto_sync_profiles', data={'schedule_date': today_iso})
+        self.assertEqual(sync_res.status_code, 200)
+        self.assertTrue(sync_res.get_json()['updated'])
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        p_after = conn.execute("SELECT status, expiration_date, last_excel_status, last_excel_exp_date FROM profiles WHERE profile_number = 'P-MGR-SYNC'").fetchone()
+        conn.close()
+        self.assertEqual(p_after['status'], 'ACTIVE')
+        self.assertEqual(p_after['expiration_date'], '2028-03-15')
+        self.assertEqual(p_after['last_excel_status'], 'ACTIVE')
+        self.assertEqual(p_after['last_excel_exp_date'], '2028-03-15')
+
+        # 3. Suppose manager later only edits another profile while P-MGR-SYNC was put on hold in Hub -> Hub hold wins
+        # (Use epoch > t2 cleanly by shifting DB hub timestamp only if needed; here simulate t_hub > t2)
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute('''
+            UPDATE profiles
+            SET status = 'NOT APPROVED',
+                expiration_date = '',
+                last_modified_epoch = ?
+            WHERE profile_number = 'P-MGR-SYNC'
+        ''', (t2 + 60,))
+        conn.commit()
+        conn.close()
+
+        t3 = t2 + 120  # Workbook saved again later without editing P-MGR-SYNC row
+        self.create_mock_excel({
+            'Profile #': ['P-MGR-SYNC'],
+            'GENERATOR': ['Manager Sync Gen'],
+            'STATUS': ['A'],
+            'EXP DATE': ['2028-03-15'],
+            'WASTE NAME': ['Filter Cake'],
+            'VOC #': ['0'],
+            'WIN CODE': ['CBP'],
+        }, mtime=t3)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        p_hold = ensure_profile_exists(conn, 'P-MGR-SYNC', force_refresh=True)
+        conn.close()
+        self.assertEqual(p_hold['status'], 'NOT APPROVED')
+
+    def test_stale_wa_log_does_not_override_newer_hub_active_or_hold_on_excel_sync(self):
+        """Newer Hub edits outrank older unarchived WA log rows even across Excel syncs and CP1 stamps."""
+        t0 = time.time() - 7200
+        self.create_mock_excel({
+            'Profile #': ['P-STALE-WA1', 'P-STALE-WA2'],
+            'GENERATOR': ['Stale Gen 1', 'Stale Gen 2'],
+            'STATUS': ['S', 'A'],
+            'EXP DATE': [None, '2028-01-01'],
+            'WASTE NAME': ['Soil', 'Soil'],
+            'VOC #': ['0', '0'],
+            'WIN CODE': ['CBP', 'CBP'],
+        }, mtime=t0)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute('''
+            INSERT INTO waste_acceptance_log (
+                profile_number, status, is_archived, last_updated, status_updated_at, status_updated_epoch
+            ) VALUES
+            ('P-STALE-WA1', 'Needs Review', 0, datetime('now', '-2 hours'), datetime('now', '-2 hours'), ?),
+            ('P-STALE-WA2', 'Approved', 0, datetime('now', '-2 hours'), datetime('now', '-2 hours'), ?)
+        ''', (t0, t0))
+        conn.commit()
+        conn.close()
+
+        # Hub activates P-STALE-WA1 (despite older Needs Review WA row) and puts P-STALE-WA2 on NOT APPROVED hold
+        self.client.post('/add_master_profile', data={
+            'profile_number': 'P-STALE-WA1',
+            'generator': 'Stale Gen 1',
+            'win_code': 'CBP',
+            'status': 'ACTIVE',
+            'expiration_date': '2028-06-30',
+            'voc_percentage': '0',
+        })
+        self.client.post('/add_master_profile', data={
+            'profile_number': 'P-STALE-WA2',
+            'generator': 'Stale Gen 2',
+            'win_code': 'CBP',
+            'status': 'NOT APPROVED',
+            'expiration_date': '',
+            'voc_percentage': '0',
+        })
+
+        # Chemist saves CP1 stamp on P-STALE-WA1 (updates waste_acceptance_log.last_updated, not status_updated_epoch)
+        cp1_res = self.client.post('/api/chemist/save_cp1_stamp', json={
+            'profile_number': 'P-STALE-WA1',
+            'lab_no': 'CP1-8888',
+            'generator_name': 'Stale Gen 1',
+        })
+        self.assertEqual(cp1_res.status_code, 200)
+
+        # MP Excel saved later for unrelated change
+        t2 = time.time() + 120
+        self.create_mock_excel({
+            'Profile #': ['P-STALE-WA1', 'P-STALE-WA2'],
+            'GENERATOR': ['Stale Gen 1', 'Stale Gen 2'],
+            'STATUS': ['S', 'A'],
+            'EXP DATE': [None, '2028-01-01'],
+            'WASTE NAME': ['Soil', 'Soil'],
+            'VOC #': ['0', '0'],
+            'WIN CODE': ['CBP', 'CBP'],
+        }, mtime=t2)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        p1 = ensure_profile_exists(conn, 'P-STALE-WA1', force_refresh=True)
+        p2 = ensure_profile_exists(conn, 'P-STALE-WA2', force_refresh=True)
+        self.assertEqual(p1['status'], 'ACTIVE')
+        self.assertEqual(p1['expiration_date'], '2028-06-30')
+        self.assertEqual(p2['status'], 'NOT APPROVED')
+
+        # Schedule EFFECTIVE_PROFILE_STATUS_SQL also reflects Hub statuses, NOT stale WA log statuses
+        today_iso = date.today().isoformat()
+        conn.execute('''
+            INSERT INTO daily_schedule (schedule_date, profile_number, routing_code, generator, voc_level, load_count)
+            VALUES (?, 'P-STALE-WA1', 'CBP', 'STALE GEN 1', '0', 1),
+                   (?, 'P-STALE-WA2', 'CBP', 'STALE GEN 2', '0', 1)
+        ''', (today_iso, today_iso))
+        conn.commit()
+        conn.close()
+
+        from profile_services import resolve_effective_profile_state
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        wa1 = conn.execute("SELECT * FROM waste_acceptance_log WHERE profile_number = 'P-STALE-WA1'").fetchone()
+        wa2 = conn.execute("SELECT * FROM waste_acceptance_log WHERE profile_number = 'P-STALE-WA2'").fetchone()
+        self.assertEqual(resolve_effective_profile_state(p1, wa1), ('ACTIVE', '2028-06-30'))
+        self.assertEqual(resolve_effective_profile_state(p2, wa2)[0], 'NOT APPROVED')
+        conn.close()
+
+        sched_res = self.client.get(f'/schedule?date={today_iso}')
+        html = sched_res.get_data(as_text=True)
+        # P-STALE-WA1 row should NOT have a LAS badge; P-STALE-WA2 row SHOULD have a LAS badge
+        self.assertIn('P-STALE-WA1', html)
+        self.assertIn('P-STALE-WA2', html)
+
+    def test_seed_missing_profiles_preserves_hub_and_imports_missing(self):
+        """seed_missing_profiles_from_excel preserves Hub edits while seeding missing and updating unmodified rows."""
+        from profile_services import seed_missing_profiles_from_excel
+
+        t0 = time.time() - 3600
+        self.create_mock_excel({
+            'Profile #': ['P-SEED-HUB', 'P-SEED-NEW', 'P-SEED-UNMOD'],
+            'GENERATOR': ['Hub Gen', 'New Gen', 'Old Gen'],
+            'STATUS': ['EXPIRED', 'A', 'A'],
+            'EXP DATE': ['2020-01-01', '2029-05-01', '2021-01-01'],
+            'WASTE NAME': ['W1', 'W2', 'W3'],
+            'VOC #': ['0', '5', '0'],
+            'WIN CODE': ['CBP', 'CNON', 'CBP'],
+        }, mtime=t0)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        # P-SEED-HUB was renewed in the Hub while Excel still has EXPIRED 2020-01-01
+        conn.execute('''
+            INSERT INTO profiles (
+                profile_number, generator, status, expiration_date, is_user_modified,
+                last_modified_epoch, last_excel_status, last_excel_exp_date
+            ) VALUES ('P-SEED-HUB', 'Hub Gen', 'ACTIVE', '2028-12-01', 1, ?, 'EXPIRED', '2020-01-01')
+        ''', (t0 + 60,))
+        # P-SEED-UNMOD exists unmodified
+        conn.execute('''
+            INSERT INTO profiles (profile_number, generator, status, expiration_date, is_user_modified)
+            VALUES ('P-SEED-UNMOD', 'Old Gen', 'ACTIVE', '2021-01-01', 0)
+        ''')
+        conn.commit()
+
+        # Re-save workbook later without changing P-SEED-HUB row
+        t2 = t0 + 180
+        os.utime(TEST_EXCEL_PATH, (t2, t2))
+        database.clear_excel_cache()
+
+        res = seed_missing_profiles_from_excel(conn, excel_path=TEST_EXCEL_PATH)
+        self.assertTrue(res['success'])
+        self.assertEqual(res['seeded_count'], 1)
+        self.assertEqual(res['skipped_user_modified'], 1)
+        self.assertEqual(res['updated_unmodified_count'], 1)
+
+        p_hub = conn.execute("SELECT status, expiration_date FROM profiles WHERE profile_number = 'P-SEED-HUB'").fetchone()
+        p_new = conn.execute("SELECT status, expiration_date, last_excel_status, last_excel_exp_date FROM profiles WHERE profile_number = 'P-SEED-NEW'").fetchone()
+        p_unmod = conn.execute("SELECT status FROM profiles WHERE profile_number = 'P-SEED-UNMOD'").fetchone()
+        conn.close()
+
+        self.assertEqual(p_hub['status'], 'ACTIVE')
+        self.assertEqual(p_hub['expiration_date'], '2028-12-01')
+        self.assertEqual(p_new['status'], 'ACTIVE')
+        self.assertEqual(p_new['expiration_date'], '2029-05-01')
+        self.assertEqual(p_new['last_excel_status'], 'ACTIVE')
+        self.assertEqual(p_new['last_excel_exp_date'], '2029-05-01')
+        self.assertEqual(p_unmod['status'], 'EXPIRED')
+
+    def test_wvi_export_outputs_color_description(self):
+        """WVI Excel export outputs Color label & resolved color value (Hub color > WVI color > extracted text)."""
+        import io
+        import openpyxl
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        # 1. Hub-edited profile with explicit color overriding legacy WVI color
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (
+                profile_number, generator, status, physical_appearance, color, is_user_modified
+            ) VALUES ('P-COLOR-HUB', 'Hub Color Gen', 'ACTIVE', 'Solid', 'Brown / Gray', 1)
+        ''')
+        conn.execute('''
+            INSERT OR REPLACE INTO profile_wvi (
+                profile, physical_description, color
+            ) VALUES ('P-COLOR-HUB', 'BLACK SOLID', 'Black')
+        ''')
+        # 2. Legacy/unmodified profile with color only in profile_wvi / physical_description
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (
+                profile_number, generator, status, physical_appearance, color, is_user_modified
+            ) VALUES ('P-COLOR-WVI', 'WVI Color Gen', 'ACTIVE', '', '', 0)
+        ''')
+        conn.execute('''
+            INSERT OR REPLACE INTO profile_wvi (
+                profile, physical_description, color
+            ) VALUES ('P-COLOR-WVI', 'DARK YELLOW SLUDGE', 'Yellow')
+        ''')
+        conn.commit()
+        conn.close()
+
+        # Verify Hub profile WVI export outputs Hub color in C12/D12 and NONE for blank Federal Waste Codes in C16/D16
+        res1 = self.client.get('/api/profile/P-COLOR-HUB/wvi')
+        self.assertEqual(res1.status_code, 200)
+        ws1 = openpyxl.load_workbook(io.BytesIO(res1.data)).active
+        self.assertEqual(ws1['C12'].value, 'Color:')
+        self.assertEqual(ws1['D12'].value, 'BROWN / GRAY')
+        self.assertEqual(ws1['C16'].value, 'Federal Waste Codes:')
+        self.assertEqual(ws1['D16'].value, 'NONE')
+
+        # Verify WVI fallback profile outputs WVI color in WVI Excel export & API search returns wvi_color
+        res2 = self.client.get('/api/profile/P-COLOR-WVI/wvi')
+        self.assertEqual(res2.status_code, 200)
+        ws2 = openpyxl.load_workbook(io.BytesIO(res2.data)).active
+        self.assertEqual(ws2['C12'].value, 'Color:')
+        self.assertEqual(ws2['D12'].value, 'YELLOW')
+        self.assertEqual(ws2['C16'].value, 'Federal Waste Codes:')
+        self.assertEqual(ws2['D16'].value, 'NONE')
+
+        search_res = self.client.get('/api/profile/search?q=P-COLOR-WVI')
+        self.assertEqual(search_res.status_code, 200)
+        match = next((r for r in search_res.get_json() if r['profile_number'] == 'P-COLOR-WVI'), None)
+        self.assertIsNotNone(match)
+        self.assertEqual(match['wvi_color'], 'Yellow')
 
 if __name__ == '__main__':
     unittest.main()

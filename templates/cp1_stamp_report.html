@@ -1,20 +1,30 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CP-1 Waste Receiving & Analytical Stamp Report — {{ stamp.profile_number }}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=JetBrains+Mono:wght@500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.11.1/bootstrap-icons.css">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
         body {
-            background-color: #cbd5e1;
+            background-color: #F3F4F6;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             color: #0f172a;
             margin: 0;
             padding: 0;
         }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid #CBD5E1; padding: 0.65rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
+        .workbench-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.02em; color: #0F172A; }
+        .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748B; }
+        .btn-crimson { background-color: #DC2626; border-color: #DC2626; color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: #991B1B; border-color: #991B1B; }
         .action-bar {
             background: #0f172a;
             color: #fff;
@@ -221,7 +231,10 @@
             body {
                 background: #fff !important;
             }
-            .no-print {
+            .schedule-app-container {
+                display: block !important;
+            }
+            .no-print, .d-print-none {
                 display: none !important;
             }
             .report-sheet {
@@ -239,52 +252,78 @@
 </head>
 <body>
 
-    <!-- Top Control Bar (Hidden when Printing) -->
-    <div class="action-bar no-print d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center gap-3">
-            {% if stamp.job_id %}
-            <a href="/chemist/drums/bulk/{{ stamp.job_id }}" class="btn btn-outline-light btn-sm fw-bold">
-                <i class="bi bi-arrow-left me-1"></i>Back to Drum Bench ({{ stamp.job_id }})
-            </a>
-            {% else %}
-            <a href="/waste_acceptance" class="btn btn-outline-light btn-sm fw-bold">
-                <i class="bi bi-arrow-left me-1"></i>Back to Waste Acceptance
-            </a>
-            {% endif %}
-            <div>
-                <span class="badge bg-primary fw-bold me-1">CP-1 LAB STAMP REPORT</span>
-                <span class="fw-bold font-monospace">{{ stamp.profile_number }}</span>
-                {% if stamp.lab_no %}
-                <span class="badge bg-warning text-dark font-monospace ms-1">Lab # {{ stamp.lab_no }}</span>
-                {% endif %}
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none no-print" tabindex="-1" id="cp1NavOffcanvas" aria-labelledby="cp1NavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('cp1NavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
             </div>
-            {% if all_profile_stamps and all_profile_stamps|length > 1 %}
-            <select class="form-select form-select-sm bg-dark text-white border-secondary ms-2" style="width: auto;" onchange="if(this.value) window.location.href='/chemist/cp1_report/' + this.value">
-                {% for ps in all_profile_stamps %}
-                <option value="{{ ps.id }}" {% if ps.id == stamp.id %}selected{% endif %}>
-                    Drum {{ ps.drum_id or '#' ~ ps.id }} (Lab: {{ ps.lab_no or 'Pending' }})
-                </option>
-                {% endfor %}
-            </select>
-            {% endif %}
         </div>
 
-        <div class="d-flex align-items-center gap-2">
-            <span id="save-status-badge" class="badge bg-success d-none"><i class="bi bi-check2-circle me-1"></i>Saved & Synced</span>
-            <button type="button" class="btn btn-success btn-sm fw-bold px-3" onclick="saveReportChanges()">
-                <i class="bi bi-floppy2-fill me-1"></i>Save Report Edits
-            </button>
-            <a href="/chemist/cp1_report/{{ stamp.id }}/excel" class="btn btn-info btn-sm fw-bold text-dark px-3">
-                <i class="bi bi-file-earmark-excel-fill me-1"></i>Export Excel (.xlsx)
-            </a>
-            <a href="/api/profile/{{ stamp.profile_number }}/audit_export" target="_blank" class="btn btn-outline-warning btn-sm fw-bold">
-                <i class="bi bi-shield-check me-1"></i>Full Profile Audit
-            </a>
-            <button type="button" class="btn btn-warning btn-sm fw-bold text-dark px-3" onclick="window.print()">
-                <i class="bi bi-printer-fill me-1"></i>Print / Save PDF
-            </button>
-        </div>
-    </div>
+        <aside id="cp1DockedSidebar" class="schedule-sidebar-docked d-none d-print-none no-print">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=true) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <main class="schedule-main">
+            <!-- Top Control Bar (Hidden when Printing) -->
+            <header id="topWorkbenchHeader" class="no-print d-print-none d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#cp1NavOffcanvas" aria-controls="cp1NavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h5 class="workbench-title mb-0">CP-1 Lab Stamp Report</h5>
+                            <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.74rem;">68BL</span>
+                            <span class="badge bg-primary fw-bold mono-num" style="font-size: 0.7rem;">{{ stamp.profile_number }}</span>
+                            {% if stamp.lab_no %}
+                            <span class="badge bg-warning text-dark mono-num" style="font-size: 0.7rem;">Lab # {{ stamp.lab_no }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="workbench-eyebrow">Waste Receiving Report &amp; CP-1 Analytical Record &bull; Clean Harbors 68BL</div>
+                    </div>
+                    {% if all_profile_stamps and all_profile_stamps|length > 1 %}
+                    <select class="form-select form-select-sm border-secondary ms-1" style="width: auto;" onchange="if(this.value) window.location.href='/chemist/cp1_report/' + this.value">
+                        {% for ps in all_profile_stamps %}
+                        <option value="{{ ps.id }}" {% if ps.id == stamp.id %}selected{% endif %}>
+                            Drum {{ ps.drum_id or '#' ~ ps.id }} (Lab: {{ ps.lab_no or 'Pending' }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% endif %}
+                </div>
+
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span id="save-status-badge" class="badge bg-success d-none"><i class="bi bi-check2-circle me-1"></i>Saved &amp; Synced</span>
+                    <button type="button" class="btn btn-success btn-sm fw-bold px-3" onclick="saveReportChanges()">
+                        <i class="bi bi-floppy2-fill me-1"></i>Save Report Edits
+                    </button>
+                    <button type="button" class="btn btn-crimson btn-sm px-3" onclick="window.print()">
+                        <i class="bi bi-printer-fill me-1"></i>Print / Save PDF
+                    </button>
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm fw-semibold dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Tools
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li><a class="dropdown-item fw-semibold" href="/chemist/cp1_report/{{ stamp.id }}/excel">Export Excel (.xlsx)</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/api/profile/{{ stamp.profile_number }}/audit_export" target="_blank">Full Profile Audit</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            {% if stamp.job_id %}
+                            <li><a class="dropdown-item fw-semibold" href="/chemist/drums/bulk/{{ stamp.job_id }}">Back to Drum Bench ({{ stamp.job_id }})</a></li>
+                            {% endif %}
+                            <li><a class="dropdown-item fw-semibold" href="/approvals">Waste Acceptance</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </header>
 
     <!-- Printable Waste Receiving Report Sheet -->
     <div class="report-sheet" id="cp1-report-sheet">
@@ -527,7 +566,12 @@
             <div>Profile: <strong>{{ stamp.profile_number }}</strong> | Last Updated: <span id="last-updated-ts">{{ stamp.updated_at or stamp.created_at or 'Today' }}</span></div>
         </div>
     </div>
+        </main>
+    </div>
 
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('cp1NavOffcanvas', 'cp1DockedSidebar') | indent(4) }}
     <script>
         async function saveReportChanges() {
             const fields = [

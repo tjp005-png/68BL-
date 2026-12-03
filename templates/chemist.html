@@ -1,343 +1,694 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Laboratory Portal</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>Analytical Chemist Queue — Clean Harbors 68BL</title>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+    <style>
+        :root {
+            --ch-red: #970000;
+            --ch-red-dark: #7A0000;
+            --ch-navy: #1B202A;
+            --ch-canvas: #F5F6F8;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
+        }
+        body { font-family: var(--font-sans); background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        .workbench-title { font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
+        .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red-dark); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: var(--ch-red-dark); border-color: var(--ch-red-dark); }
+        .kpi-strip-panel { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; }
+        @media (max-width: 991.98px) { .kpi-strip-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .kpi-cell { padding: 0.75rem 1rem; border-right: 1px solid #E2E8F0; }
+        .kpi-cell:last-child { border-right: none; }
+        .kpi-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 0.15rem; }
+        .kpi-val { font-size: 1.35rem; font-weight: 800; line-height: 1.15; color: var(--ch-text); }
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid #CBD5E1; }
+        .workbench-card-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; margin: 0; }
+    </style>
 </head>
-<body class="bg-light">
+<body>
 
-    <div class="container mt-4 px-5">
-        
-        <div class="card shadow mb-4">
-            <div class="card-header text-white d-flex justify-content-between align-items-center" style="background-color: #970000; border-bottom: 4px solid #5a0000;">
-                <h2 class="mb-0 fw-bold">🧪 LABORATORY PORTAL</h2>
-                <div>
-                    <a href="/chemist/drums" class="btn btn-warning text-dark fw-bold shadow-sm me-2">🧪 Drum Lab Queue{% if pending_drum_loads and pending_drum_loads > 0 %} <span class="badge bg-danger ms-1">{{ pending_drum_loads }}</span>{% endif %}</a>
-                    <a href="/" class="btn btn-dark fw-bold shadow-sm me-2">⬅️ Back to Hub</a>
-                    <a href="/reports" class="btn btn-outline-light fw-bold shadow-sm">📊 Dashboard</a>
-                </div>
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="chemistNavOffcanvas" aria-labelledby="chemistNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('chemistNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist', nav_date='', is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
             </div>
         </div>
 
-        <div class="card shadow border-danger">
-            <div class="card-body">
-                <h4 class="mb-4 fw-bold text-center text-dark">PENDING LAB TESTS</h4>
-                
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle">
-                        <thead class="table-dark">
-                            <tr>
-                                <th class="py-3">Load #</th>
-                                <th class="py-3">Manifest #</th>
-                                <th class="py-3">Profile</th>
-                                <th class="py-3">Tests Required</th>
-                                <th class="py-3">Gross Weight</th>
-                                <th class="py-3 text-center">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for truck in pending_trucks %}
-                            <tr>
-                                <td class="fw-bold">{{ truck.load_number }}</td>
-                                <td>{{ truck.manifest_number }}</td>
-                                <td class="fw-bold">{{ truck.profile_number }}</td>
-                                
-                                <td>
-                                    {% if 'LAS' in truck.test_assigned %}
-                                        <span class="badge bg-danger">LAS</span>
-                                    {% elif 'FINGERPRINT' in truck.test_assigned %}
-                                        <span class="badge bg-warning text-dark">FINGERPRINT</span>
-                                    {% endif %}
+        <aside id="chemistDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist', nav_date='', is_docked=true) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
 
-                                    {% if 'VOC TEST' in truck.test_assigned %}
-                                        <br><span class="badge bg-dark text-white mt-1 shadow-sm border border-secondary">🧪 VOC TEST (10th Load)</span>
-                                    {% endif %}
-                                </td>
+        <main class="schedule-main p-3">
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#chemistNavOffcanvas" aria-controls="chemistNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">Analytical Chemist Queue</h5>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    {% if enabled_modules.get('chemist_drums', true) %}<a href="/chemist/drums" class="btn btn-sm wb-btn-nav">Drum Lab Queue <span class="badge bg-danger text-white ms-1 {% if not pending_drum_loads or pending_drum_loads <= 0 %}d-none{% endif %}" id="headerDrumQueueBadge">{{ pending_drum_loads|default(0) }}</span></a>{% endif %}
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold dropdown-toggle" style="border-color: #CBD5E1; font-size: 0.76rem;" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Tools
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            {% if enabled_modules.get('home', true) %}<li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>{% endif %}
+                            {% if enabled_modules.get('dept_lab', true) %}<li><a class="dropdown-item fw-semibold" href="/departments/lab">Lab Dept Hub</a></li>{% endif %}
+                            {% if enabled_modules.get('lab_inventory', true) %}<li><a class="dropdown-item fw-semibold" href="/lab/inventory">Reagents &amp; Supplies</a></li>{% endif %}
+                            {% if enabled_modules.get('receiving_log', true) %}<li><a class="dropdown-item fw-semibold" href="/receiving">Truck Receiving Log</a></li>{% endif %}
+                            {% if enabled_modules.get('reports', true) %}<li><a class="dropdown-item fw-semibold" href="/reports">Daily Reports</a></li>{% endif %}
+                        </ul>
+                    </div>
+                    {% if enabled_modules.get('dept_lab', true) %}<a href="/departments/lab" class="btn btn-sm wb-btn-nav px-3">Lab Dept</a>{% endif %}
+                </div>
+            </header>
 
-                                <td>{{ truck.gross_weight }} lbs</td>
-                                <td class="text-center">
-                                    <button type="button" class="btn btn-sm btn-danger fw-bold px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#labModal{{ truck.id }}">
-                                        Enter Results
-                                    </button>
+            <div class="container-fluid px-0">
+                {% set kpi = namespace(las=0, fp=0, voc=0) %}
+                {% for t in pending_trucks %}
+                    {% if 'LAS' in (t.test_assigned or '') %}{% set kpi.las = kpi.las + 1 %}{% endif %}
+                    {% if 'FINGERPRINT' in (t.test_assigned or '') %}{% set kpi.fp = kpi.fp + 1 %}{% endif %}
+                    {% if 'VOC TEST' in (t.test_assigned or '') %}{% set kpi.voc = kpi.voc + 1 %}{% endif %}
+                {% endfor %}
+                <div class="kpi-strip-panel shadow-xs mb-3">
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Pending Bulk Loads</div>
+                        <div class="kpi-val mono-num" id="kpiPendingBulk">{{ pending_trucks|length }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">LAS Tests</div>
+                        <div class="kpi-val mono-num text-danger" id="kpiLasCount">{{ kpi.las }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">VOC (10th Load)</div>
+                        <div class="kpi-val mono-num text-dark" id="kpiVocCount">{{ kpi.voc }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Drum Packets Queued</div>
+                        <div class="kpi-val mono-num text-primary" id="kpiDrumPackets">{{ pending_drum_loads|default(0) }}</div>
+                    </div>
+                </div>
 
-                                    <div class="modal fade" id="labModal{{ truck.id }}" tabindex="-1" aria-hidden="true">
-                                        <div class="modal-dialog modal-lg text-start">
-                                            <div class="modal-content border-danger">
-                                                <form action="/update_lab" method="POST">
-                                                    <div class="modal-header text-white" style="background-color: #970000;">
-                                                        <h5 class="modal-title fw-bold">🧪 Lab Results: Load {{ truck.load_number }}</h5>
-                                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                                    </div>
-                                                    <div class="modal-body">
-                                                        <input type="hidden" name="log_id" value="{{ truck.id }}">
-                                                        
-                                                        <div class="row">
-                                                            <!-- Left Column: WVI Specs Reference -->
-                                                            <div class="col-md-6 border-end pe-3">
-                                                                <h6 class="fw-bold text-danger mb-3 border-bottom pb-2">📋 WVI Profile Specifications ({{ truck.profile_number }})</h6>
-                                                                
-                                                                {% if truck.ph_min is not none or truck.ph_max is not none or truck.sulfides is not none or truck.cyanide is not none or truck.flashpoint is not none or truck.generator_name %}
-                                                                    <div class="mb-2">
-                                                                        <label class="text-muted small fw-bold d-block mb-0">Generator</label>
-                                                                        <span class="small fw-semibold text-dark">{{ truck.generator_name or 'N/A' }}</span>
-                                                                    </div>
-                                                                    <div class="mb-2">
-                                                                        <label class="text-muted small fw-bold d-block mb-0">Waste Name</label>
-                                                                        <span class="small text-secondary">{{ truck.waste_name or 'N/A' }}</span>
-                                                                    </div>
-                                                                    
-                                                                    <div class="row g-2 mt-1">
-                                                                        <div class="col-6 mb-2">
-                                                                            <label class="text-muted small fw-bold d-block mb-0">pH Range</label>
-                                                                            <span class="badge bg-light text-dark border fw-bold px-2 py-1">
-                                                                                {% if truck.ph_min is not none or truck.ph_max is not none %}
-                                                                                    {{ truck.ph_min | default('None') }} - {{ truck.ph_max | default('None') }}
-                                                                                {% else %}
-                                                                                    N/A
-                                                                                {% endif %}
-                                                                            </span>
-                                                                        </div>
-                                                                        <div class="col-6 mb-2">
-                                                                            <label class="text-muted small fw-bold d-block mb-0">Flashpoint</label>
-                                                                            <span class="badge bg-light text-dark border fw-bold px-2 py-1">{{ truck.flashpoint or 'N/A' }}</span>
-                                                                        </div>
-                                                                        <div class="col-6 mb-2">
-                                                                            <label class="text-muted small fw-bold d-block mb-0">VOC Limit</label>
-                                                                            <span class="badge bg-light text-dark border fw-bold px-2 py-1">{{ truck.voc_ppm if truck.voc_ppm is not none else 'N/A' }} ppm</span>
-                                                                        </div>
-                                                                        <div class="col-6 mb-2">
-                                                                            <label class="text-muted small fw-bold d-block mb-0">Sulfides</label>
-                                                                            <span class="badge bg-light text-dark border px-2 py-1">{{ truck.sulfides or 'N/A' }}</span>
-                                                                        </div>
-                                                                        <div class="col-6 mb-2">
-                                                                            <label class="text-muted small fw-bold d-block mb-0">Cyanide</label>
-                                                                            <span class="badge bg-light text-dark border px-2 py-1">{{ truck.cyanide or 'N/A' }}</span>
-                                                                        </div>
-                                                                        <div class="col-6 mb-2">
-                                                                            <label class="text-muted small fw-bold d-block mb-0">Free Liquids</label>
-                                                                            <span class="badge bg-light text-dark border px-2 py-1">{{ truck.free_liquids or 'N/A' }}</span>
-                                                                        </div>
-                                                                         <div class="col-6 mb-2">
-                                                                             <label class="text-muted small fw-bold d-block mb-0">Physical Desc.</label>
-                                                                             <span class="small text-dark fw-semibold">{{ truck.physical_description or 'N/A' }}</span>
-                                                                         </div>
-                                                                         <div class="col-6 mb-2">
-                                                                             <label class="text-muted small fw-bold d-block mb-0">Color</label>
-                                                                             <span class="small text-dark fw-semibold">{{ truck.color or 'N/A' }}</span>
-                                                                         </div>
-                                                                     </div>
+                <div class="workbench-card shadow-xs">
+                    <div class="workbench-card-header wb-subcard-header">
+                        <h6 class="workbench-card-title">Pending Lab Tests</h6>
+                        <span class="badge bg-white text-dark border mono-num" id="queueCountBadge">{{ pending_trucks|length }} In Queue</span>
+                    </div>
+                    <div class="p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="wb-light-thead">
+                                    <tr>
+                                        <th class="py-2 ps-3">Load #</th>
+                                        <th class="py-2">Manifest #</th>
+                                        <th class="py-2">Profile</th>
+                                        <th class="py-2">Tests Required</th>
+                                        <th class="py-2">Gross Weight</th>
+                                        <th class="py-2 text-center pe-3">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="chemistQueueTbody">
+                                    {% for truck in pending_trucks %}
+                                    <tr>
+                                        <td class="fw-bold ps-3 mono-num">{{ truck.load_number }}</td>
+                                        <td class="mono-num">{{ truck.manifest_number }}</td>
+                                        <td class="fw-bold mono-num text-primary">{{ truck.profile_number }}</td>
+                                        <td>
+                                            {% if 'LAS' in (truck.test_assigned or '') %}
+                                                <span class="badge bg-danger">LAS</span>
+                                            {% elif 'FINGERPRINT' in (truck.test_assigned or '') %}
+                                                <span class="badge bg-warning text-dark">FINGERPRINT</span>
+                                            {% endif %}
+                                            {% if 'VOC TEST' in (truck.test_assigned or '') %}
+                                                <br><span class="badge bg-dark text-white mt-1 shadow-xs border border-secondary">VOC TEST (10th Load)</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="mono-num">{{ truck.gross_weight }} lbs</td>
+                                        <td class="text-center">
+                                            <button type="button" class="btn btn-sm btn-crimson fw-bold px-3 shadow-xs" onclick="openUnifiedLabModal({{ truck.id }})">
+                                                Enter Results
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% else %}
+                                    <tr>
+                                        <td colspan="6" class="text-center text-muted py-5">
+                                            <em>No pending Lab tests — the queue is clear.</em>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
 
-                                                                    {% if truck.treatment_information %}
-                                                                    <div class="mt-2 p-2 bg-warning bg-opacity-10 rounded border border-warning text-warning-emphasis">
-                                                                        <label class="small fw-bold d-block mb-0">⚠️ Treatment Info</label>
-                                                                        <span class="small fw-semibold">{{ truck.treatment_information }}</span>
-                                                                    </div>
-                                                                    {% endif %}
+    <!-- Single Reusable Analytical Lab Results Modal (outside tbody so live refreshes never close/reset it) -->
+    <div class="modal fade" id="unifiedLabModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg text-start">
+            <div class="modal-content border-danger">
+                <form action="/update_lab" method="POST" id="unifiedLabForm">
+                    <div class="modal-header text-white" style="background-color: #970000;">
+                        <h5 class="modal-title fw-bold" id="labModalTitle">Lab Results</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="log_id" id="labLogId" value="">
+                        <div class="row">
+                            <!-- Left Column: WVI Specs Reference -->
+                            <div class="col-md-6 border-end pe-3" id="labWviSpecColumn">
+                                <h6 class="fw-bold text-danger mb-3 border-bottom pb-2" id="labWviHeading">WVI Profile Specifications</h6>
+                                <div id="labWviSpecBody"></div>
+                            </div>
 
-                                                                    {% if truck.handling_instruction %}
-                                                                    <div class="mt-2">
-                                                                        <label class="text-muted small fw-bold d-block mb-0">Handling Instruction</label>
-                                                                        <span class="small text-secondary">{{ truck.handling_instruction }}</span>
-                                                                    </div>
-                                                                    {% endif %}
+                            <!-- Right Column: Results Entry with Real-Time Spec Highlighting -->
+                            <div class="col-md-6 ps-3">
+                                <h6 class="fw-bold text-dark mb-3 border-bottom pb-2">Enter Lab Results</h6>
 
-                                                                    {% if truck.notes_revisions %}
-                                                                    <div class="mt-2">
-                                                                        <label class="text-muted small fw-bold d-block mb-0">Notes/Revisions</label>
-                                                                        <span class="small text-secondary" style="font-size: 0.85em;">{{ truck.notes_revisions }}</span>
-                                                                    </div>
-                                                                    {% endif %}
-                                                                {% else %}
-                                                                    <div class="alert alert-light text-center py-4 border mt-2">
-                                                                        <span class="text-muted small">⚠️ No WVI specifications found in database for this profile.</span>
-                                                                    </div>
-                                                                {% endif %}
-                                                            </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small fw-bold mb-1">Assigned Tests</label>
+                                    <input type="text" class="form-control bg-light fw-bold text-danger" id="labAssignedTests" readonly>
+                                </div>
 
-                                                            <!-- Right Column: Results Entry -->
-                                                            <div class="col-md-6 ps-3">
-                                                                <h6 class="fw-bold text-dark mb-3 border-bottom pb-2">✍️ Enter Lab Results</h6>
-                                                                
-                                                                <div class="mb-3">
-                                                                    <label class="form-label text-muted small fw-bold mb-1">Assigned Tests</label>
-                                                                    <input type="text" class="form-control bg-light fw-bold text-danger" value="{{ truck.test_assigned }}" readonly>
-                                                                </div>
+                                <!-- Conditional Specific Gravity for CNOS loads -->
+                                <div class="mb-3 p-3 bg-danger bg-opacity-10 border border-danger-subtle rounded d-none" id="labSgSection">
+                                    <label class="form-label text-dark fw-bold mb-1">Specific Gravity <span class="text-danger">*</span></label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-danger text-white border-danger">📐</span>
+                                        <input type="number" inputmode="decimal" step="0.001" min="0.001" max="5.0" class="form-control border-danger fw-bold" name="specific_gravity" id="labSpecificGravity" placeholder="e.g. 1.050">
+                                    </div>
+                                    <div class="form-text text-danger small mt-1">Specific Gravity is required for CNOS loads.</div>
+                                </div>
 
-                                                                <!-- Conditional Specific Gravity for CNOS loads -->
-                                                                {% if 'CNOS' in truck.profile_number|upper %}
-                                                                <div class="mb-3 p-3 bg-danger bg-opacity-10 border border-danger-subtle rounded animate-fade-in">
-                                                                    <label class="form-label text-dark fw-bold mb-1">Specific Gravity <span class="text-danger">*</span></label>
-                                                                    <div class="input-group">
-                                                                        <span class="input-group-text bg-danger text-white border-danger">📐</span>
-                                                                        <input type="number" step="0.001" min="0.001" max="5.0" class="form-control border-danger fw-bold" name="specific_gravity" placeholder="e.g. 1.050" required>
-                                                                    </div>
-                                                                    <div class="form-text text-danger small mt-1">Specific Gravity is required for CNOS loads.</div>
-                                                                </div>
-                                                                {% endif %}
+                                <!-- Measured pH and Flashpoint -->
+                                <div class="row g-2 mb-3">
+                                    <div class="col-6">
+                                        <label class="form-label text-muted small fw-bold mb-1">Measured pH</label>
+                                        <input type="number" inputmode="decimal" step="0.1" min="0" max="14" class="form-control border-secondary-subtle" name="measured_ph" id="labMeasuredPh" placeholder="e.g. 7.2" oninput="evaluateChemistSpecs()">
+                                        <div class="small fw-semibold mt-1 d-none" id="labPhFeedback" style="font-size: 0.72rem;"></div>
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label text-muted small fw-bold mb-1">Measured Flashpoint</label>
+                                        <input type="text" class="form-control border-secondary-subtle" name="measured_flashpoint" id="labMeasuredFlashpoint" placeholder="e.g. >200 or 140°F" oninput="evaluateChemistSpecs()">
+                                        <div class="small fw-semibold mt-1 d-none" id="labFpFeedback" style="font-size: 0.72rem;"></div>
+                                    </div>
+                                </div>
 
-                                                                <!-- Measured pH and Flashpoint -->
-                                                                <div class="row g-2 mb-3">
-                                                                    <div class="col-6">
-                                                                        <label class="form-label text-muted small fw-bold mb-1">Measured pH</label>
-                                                                        <input type="number" step="0.1" min="0" max="14" class="form-control border-secondary-subtle" name="measured_ph" placeholder="e.g. 7.2">
-                                                                    </div>
-                                                                    <div class="col-6">
-                                                                        <label class="form-label text-muted small fw-bold mb-1">Measured Flashpoint</label>
-                                                                        <input type="text" class="form-control border-secondary-subtle" name="measured_flashpoint" value="{{ truck.flashpoint or '' }}" placeholder="e.g. >200 or 140°F">
-                                                                    </div>
-                                                                </div>
-
-                                                                <!-- Measured VOC and Pass/Fail (Broken Out) -->
-                                                                {% set has_voc_test = 'VOC TEST' in truck.test_assigned|upper %}
-                                                                {% if has_voc_test %}
-                                                                <div class="alert alert-warning p-2 border border-warning-subtle mb-3 animate-fade-in" style="font-size: 0.85rem;">
-                                                                    <strong>⚠️ VOC TEST REQUIRED</strong> (10th Load Compliance Check)
-                                                                </div>
-                                                                {% endif %}
-                                                                
-                                                                <div class="mb-3 p-3 {% if has_voc_test %}bg-warning bg-opacity-10 border border-warning{% else %}bg-light border border-secondary-subtle{% endif %} rounded">
-                                                                    <label class="form-label text-dark fw-bold mb-1" style="font-size: 0.85rem;">Measured VOC (ppm) {% if has_voc_test %}<span class="text-danger">*</span>{% endif %}</label>
-                                                                    <div class="row g-2">
-                                                                        <div class="col-8">
-                                                                            <input type="number" step="0.1" min="0" class="form-control border-secondary-subtle fw-bold" name="measured_voc" id="measured_voc_{{ truck.id }}" placeholder="e.g. 12.5" oninput="checkVocPassFail('{{ truck.id }}', {{ truck.voc_ppm | default(50) }}, '{{ truck.profile_number }}', '{{ truck.win_code or '' }}')" {% if has_voc_test %}required{% endif %}>
-                                                                        </div>
-                                                                        <div class="col-4">
-                                                                            <select class="form-select border-secondary-subtle fw-bold" name="voc_pass_fail" id="voc_pass_fail_{{ truck.id }}">
-                                                                                <option value="PASS" class="text-success">PASS</option>
-                                                                                <option value="FAIL" class="text-danger">FAIL</option>
-                                                                                <option value="N/A" {% if not has_voc_test %}selected{% endif %}>N/A</option>
-                                                                            </select>
-                                                                        </div>
-                                                                    </div>
-                                                                    <div class="form-text text-muted small mt-1" style="font-size: 0.75rem;">
-                                                                        {% if has_voc_test %}
-                                                                        VOC compliance test is required. Max limit is {{ truck.voc_ppm | default(50) }} ppm.
-                                                                        {% else %}
-                                                                        Optional VOC entry (VOC test is not assigned).
-                                                                        {% endif %}
-                                                                    </div>
-                                                                </div>
-
-                                                                <!-- Measured Sulfides, Cyanide, Free Liquids (defaulted to WVI values) -->
-                                                                <div class="row g-2 mb-3">
-                                                                    <div class="col-4">
-                                                                        <label class="form-label text-muted small fw-bold mb-1">Sulfides</label>
-                                                                        <select class="form-select border-secondary-subtle" name="measured_sulfides">
-                                                                            <option value="">--</option>
-                                                                            <option value="Negative" {% if truck.sulfides == 'No' or truck.sulfides == 'Negative' %}selected{% endif %}>Negative</option>
-                                                                            <option value="Positive" {% if truck.sulfides == 'Yes' or truck.sulfides == 'Positive' %}selected{% endif %}>Positive</option>
-                                                                            <option value="Quant Required" {% if truck.sulfides == 'Quant Required' %}selected{% endif %}>Quant Required</option>
-                                                                            <option value="No Quant Required" {% if truck.sulfides == 'No Quant Required' %}selected{% endif %}>No Quant Required</option>
-                                                                        </select>
-                                                                    </div>
-                                                                    <div class="col-4">
-                                                                        <label class="form-label text-muted small fw-bold mb-1">Cyanide</label>
-                                                                        <select class="form-select border-secondary-subtle" name="measured_cyanide">
-                                                                            <option value="">--</option>
-                                                                            <option value="Negative" {% if truck.cyanide == 'No' or truck.cyanide == 'Negative' %}selected{% endif %}>Negative</option>
-                                                                            <option value="Positive" {% if truck.cyanide == 'Yes' or truck.cyanide == 'Positive' %}selected{% endif %}>Positive</option>
-                                                                        </select>
-                                                                    </div>
-                                                                    <div class="col-4">
-                                                                        <label class="form-label text-muted small fw-bold mb-1">Free Liquids</label>
-                                                                        <select class="form-select border-secondary-subtle" name="measured_free_liquids">
-                                                                            <option value="">--</option>
-                                                                            <option value="No" {% if truck.free_liquids == 'No' or truck.free_liquids == 'Negative' or truck.free_liquids == 'No Free' %}selected{% endif %}>No</option>
-                                                                            <option value="Yes" {% if truck.free_liquids == 'Yes' or truck.free_liquids == 'Positive' or truck.free_liquids == 'Free' %}selected{% endif %}>Yes</option>
-                                                                        </select>
-                                                                    </div>
-                                                                </div>
-
-                                                                <div class="mb-3">
-                                                                    <label class="form-label text-muted small fw-bold mb-1">Lab Notes / Results (Optional)</label>
-                                                                    <textarea class="form-control border-danger" name="lab_results" rows="3" placeholder="Enter additional lab notes or observations..."></textarea>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <div class="modal-footer bg-light">
-                                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                                        <button type="submit" class="btn btn-danger fw-bold text-white shadow-sm">Save & Complete Lab</button>
-                                                    </div>
-                                                </form>
-                                            </div>
+                                <!-- Measured VOC and Pass/Fail -->
+                                <div class="alert alert-warning p-2 border border-warning-subtle mb-2 d-none" id="labVocReqAlert" style="font-size: 0.85rem;">
+                                    <strong>⚠️ VOC TEST REQUIRED</strong> (10th Load Compliance Check)
+                                </div>
+                                <div class="mb-3 p-3 bg-light border border-secondary-subtle rounded" id="labVocBox">
+                                    <label class="form-label text-dark fw-bold mb-1" style="font-size: 0.85rem;" id="labVocLabel">Measured VOC (ppm)</label>
+                                    <div class="row g-2">
+                                        <div class="col-8">
+                                            <input type="number" inputmode="decimal" step="0.1" min="0" class="form-control border-secondary-subtle fw-bold" name="measured_voc" id="labMeasuredVoc" placeholder="e.g. 12.5" oninput="checkUnifiedVocPassFail()">
+                                        </div>
+                                        <div class="col-4">
+                                            <select class="form-select border-secondary-subtle fw-bold" name="voc_pass_fail" id="labVocPassFail" onchange="evaluateChemistSpecs()">
+                                                <option value="PASS" class="text-success">PASS</option>
+                                                <option value="FAIL" class="text-danger">FAIL</option>
+                                                <option value="N/A">N/A</option>
+                                            </select>
                                         </div>
                                     </div>
+                                    <div class="form-text text-muted small mt-1" id="labVocHelperText" style="font-size: 0.75rem;"></div>
+                                </div>
 
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="6" class="text-center text-muted py-5">
-                                    <em>🎉 No pending Lab tests! The queue is clear.</em>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+                                <!-- Sulfides, Cyanide, Free Liquids -->
+                                <div class="row g-2 mb-3">
+                                    <div class="col-4">
+                                        <label class="form-label text-muted small fw-bold mb-1">Sulfides</label>
+                                        <select class="form-select border-secondary-subtle" name="measured_sulfides" id="labMeasuredSulfides" onchange="evaluateChemistSpecs()">
+                                            <option value="">--</option>
+                                            <option value="Negative">Negative</option>
+                                            <option value="Positive">Positive</option>
+                                            <option value="Quant Required">Quant Required</option>
+                                            <option value="No Quant Required">No Quant Required</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-4">
+                                        <label class="form-label text-muted small fw-bold mb-1">Cyanide</label>
+                                        <select class="form-select border-secondary-subtle" name="measured_cyanide" id="labMeasuredCyanide" onchange="evaluateChemistSpecs()">
+                                            <option value="">--</option>
+                                            <option value="Negative">Negative</option>
+                                            <option value="Positive">Positive</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-4">
+                                        <label class="form-label text-muted small fw-bold mb-1">Free Liquids</label>
+                                        <select class="form-select border-secondary-subtle" name="measured_free_liquids" id="labMeasuredFreeLiquids" onchange="evaluateChemistSpecs()">
+                                            <option value="">--</option>
+                                            <option value="No">No</option>
+                                            <option value="Yes">Yes</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- Real-Time Out-of-Spec Summary Banner -->
+                                <div class="alert py-2 px-3 small fw-semibold mb-3 d-none" id="labSpecSummaryBanner" role="status"></div>
+
+                                <div class="mb-2">
+                                    <label class="form-label text-muted small fw-bold mb-1">Lab Notes / Results (Optional)</label>
+                                    <textarea class="form-control border-danger" name="lab_results" id="labNotesTextarea" rows="3" placeholder="Enter additional lab notes or observations..."></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger fw-bold text-white shadow-sm" id="btnSaveLabSubmit">Save &amp; Complete Lab</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('chemistNavOffcanvas', 'chemistDockedSidebar') | indent(4) }}
     <script>
-        // Real-Time Socket-driven Auto-Refresh
-        const socket = io();
-        function refreshTableData() {
-            if (document.body.classList.contains('modal-open')) {
-                return; 
-            }
-            fetch('/chemist')
-                .then(response => response.text())
-                .then(html => {
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(html, 'text/html');
-                    const newTableBody = doc.querySelector('tbody').innerHTML;
-                    document.querySelector('tbody').innerHTML = newTableBody;
-                })
-                .catch(err => console.log("WebSocket sync paused..."));
-        }
-        
-        socket.on('truck_update', refreshTableData); 
+        let CHEMIST_TRUCKS = {{ pending_trucks | tojson }};
+        let ACTIVE_TRUCK = null;
 
-        // VOC pass/fail auto check
-        function checkVocPassFail(truckId, limit, profileNum, winCode) {
-            const vocInput = document.getElementById('measured_voc_' + truckId);
-            const passFailSelect = document.getElementById('voc_pass_fail_' + truckId);
-            if (!vocInput || !passFailSelect) return;
-            
+        function getTruckById(id) {
+            return CHEMIST_TRUCKS.find(t => String(t.id) === String(id)) || null;
+        }
+
+        function setFieldAlertStyle(el, level) {
+            if (!el) return;
+            el.classList.remove('border-danger', 'bg-danger', 'bg-opacity-10', 'border-warning', 'bg-warning', 'border-success', 'border-secondary-subtle');
+            if (level === 'danger') {
+                el.classList.add('border-danger', 'bg-danger', 'bg-opacity-10');
+            } else if (level === 'warning') {
+                el.classList.add('border-warning', 'bg-warning', 'bg-opacity-10');
+            } else if (level === 'ok') {
+                el.classList.add('border-success');
+            } else {
+                el.classList.add('border-secondary-subtle');
+            }
+        }
+
+        function parseFlashpointNumber(raw) {
+            const s = String(raw || '').trim();
+            if (!s) return { num: null, isGreater: false };
+            const isGreater = s.startsWith('>');
+            const m = s.match(/(\d+(?:\.\d+)?)/);
+            return { num: m ? parseFloat(m[1]) : null, isGreater: isGreater };
+        }
+
+        function isWviNegative(val) {
+            const s = String(val || '').trim().toUpperCase();
+            return s === 'NO' || s === 'NEGATIVE' || s === 'NO FREE' || s === 'NONE';
+        }
+
+        function evaluateChemistSpecs() {
+            const t = ACTIVE_TRUCK;
+            const flags = [];
+            const phEl = document.getElementById('labMeasuredPh');
+            const phFb = document.getElementById('labPhFeedback');
+            const fpEl = document.getElementById('labMeasuredFlashpoint');
+            const fpFb = document.getElementById('labFpFeedback');
+            const vocEl = document.getElementById('labMeasuredVoc');
+            const vocPfEl = document.getElementById('labVocPassFail');
+            const sulfEl = document.getElementById('labMeasuredSulfides');
+            const cyanEl = document.getElementById('labMeasuredCyanide');
+            const flEl = document.getElementById('labMeasuredFreeLiquids');
+            const banner = document.getElementById('labSpecSummaryBanner');
+
+            if (!t) return;
+
+            // 1. pH check against WVI ph_min / ph_max
+            const phVal = parseFloat(phEl.value);
+            phFb.classList.add('d-none');
+            if (!isNaN(phVal)) {
+                const pMin = (t.ph_min !== null && t.ph_min !== undefined && t.ph_min !== '') ? parseFloat(t.ph_min) : null;
+                const pMax = (t.ph_max !== null && t.ph_max !== undefined && t.ph_max !== '') ? parseFloat(t.ph_max) : null;
+                const lowOut = (pMin !== null && !isNaN(pMin) && phVal < pMin);
+                const highOut = (pMax !== null && !isNaN(pMax) && phVal > pMax);
+                if (lowOut || highOut) {
+                    setFieldAlertStyle(phEl, 'danger');
+                    phFb.className = 'small fw-bold mt-1 text-danger';
+                    phFb.textContent = `⚠️ Outside WVI pH (${pMin ?? '?'}–${pMax ?? '?'})`;
+                    flags.push(`pH ${phVal} outside WVI range (${pMin ?? '?'}–${pMax ?? '?'})`);
+                } else if (phVal <= 2.0 || phVal >= 12.5) {
+                    setFieldAlertStyle(phEl, 'warning');
+                    phFb.className = 'small fw-bold mt-1 text-warning-emphasis';
+                    phFb.textContent = '⚠️ Corrosive pH (≤2 or ≥12.5)';
+                    flags.push(`Corrosive pH reading (${phVal})`);
+                } else {
+                    setFieldAlertStyle(phEl, 'ok');
+                }
+            } else {
+                setFieldAlertStyle(phEl, null);
+            }
+
+            // 2. Flashpoint check (< 140°F RCRA D001 ignitable or below WVI floor)
+            const fpRaw = (fpEl.value || '').trim();
+            fpFb.classList.add('d-none');
+            if (fpRaw) {
+                const meas = parseFlashpointNumber(fpRaw);
+                const spec = parseFlashpointNumber(t.flashpoint);
+                if (meas.num !== null && !meas.isGreater && meas.num < 140) {
+                    setFieldAlertStyle(fpEl, 'danger');
+                    fpFb.className = 'small fw-bold mt-1 text-danger';
+                    fpFb.textContent = '⚠️ Ignitable (<140°F D001)';
+                    flags.push(`Flashpoint ${fpRaw} below 140°F ignitability limit`);
+                } else if (meas.num !== null && spec.num !== null && !meas.isGreater && meas.num < spec.num) {
+                    setFieldAlertStyle(fpEl, 'warning');
+                    fpFb.className = 'small fw-bold mt-1 text-warning-emphasis';
+                    fpFb.textContent = `⚠️ Below WVI (${t.flashpoint})`;
+                    flags.push(`Flashpoint ${fpRaw} below WVI spec (${t.flashpoint})`);
+                } else {
+                    setFieldAlertStyle(fpEl, 'ok');
+                }
+            } else {
+                setFieldAlertStyle(fpEl, null);
+            }
+
+            // 3. VOC check
+            const vocVal = parseFloat(vocEl.value);
+            const vocLimit = (t.voc_ppm !== null && t.voc_ppm !== undefined && t.voc_ppm !== '') ? parseFloat(t.voc_ppm) : null;
+            if (vocPfEl.value === 'FAIL') {
+                setFieldAlertStyle(vocEl, 'danger');
+                flags.push(`VOC FAIL (${vocVal} ppm > 500 ppm CCS limit)`);
+            } else if (!isNaN(vocVal) && vocLimit !== null && !isNaN(vocLimit) && vocLimit > 0 && vocVal > vocLimit) {
+                setFieldAlertStyle(vocEl, 'warning');
+                flags.push(`VOC ${vocVal} ppm exceeds WVI baseline (${vocLimit} ppm)`);
+            } else if (!isNaN(vocVal)) {
+                setFieldAlertStyle(vocEl, 'ok');
+            } else {
+                setFieldAlertStyle(vocEl, null);
+            }
+
+            // 4. Sulfides vs WVI
+            if (sulfEl.value === 'Positive' || sulfEl.value === 'Quant Required') {
+                const unexpected = isWviNegative(t.sulfides);
+                setFieldAlertStyle(sulfEl, unexpected ? 'danger' : 'warning');
+                if (unexpected) flags.push(`Sulfides "${sulfEl.value}" vs WVI "${t.sulfides}"`);
+            } else {
+                setFieldAlertStyle(sulfEl, null);
+            }
+
+            // 5. Cyanide vs WVI
+            if (cyanEl.value === 'Positive') {
+                setFieldAlertStyle(cyanEl, 'danger');
+                flags.push(`Positive Cyanide detected (WVI: ${t.cyanide || 'N/A'})`);
+            } else {
+                setFieldAlertStyle(cyanEl, null);
+            }
+
+            // 6. Free Liquids vs WVI
+            if (flEl.value === 'Yes' && isWviNegative(t.free_liquids)) {
+                setFieldAlertStyle(flEl, 'danger');
+                flags.push(`Free Liquids "Yes" vs WVI "${t.free_liquids}"`);
+            } else {
+                setFieldAlertStyle(flEl, null);
+            }
+
+            // Summary Banner
+            if (flags.length > 0) {
+                banner.className = 'alert alert-danger py-2 px-3 small fw-semibold mb-3';
+                banner.innerHTML = '<strong>⚠️ Out-of-Spec / Attention Flags:</strong><ul class="mb-0 mt-1 ps-3">' +
+                    flags.map(f => `<li>${window.escapeHtml(f)}</li>`).join('') + '</ul>';
+            } else if (!isNaN(phVal) || !isNaN(vocVal) || fpRaw) {
+                banner.className = 'alert alert-success py-1 px-3 small fw-semibold mb-3';
+                banner.textContent = '✓ Entered readings match WVI profile specifications.';
+            } else {
+                banner.className = 'alert d-none';
+                banner.textContent = '';
+            }
+        }
+
+        function checkUnifiedVocPassFail() {
+            const t = ACTIVE_TRUCK;
+            const vocInput = document.getElementById('labMeasuredVoc');
+            const passFailSelect = document.getElementById('labVocPassFail');
+            if (!t || !vocInput || !passFailSelect) return;
+
             const val = parseFloat(vocInput.value);
             if (isNaN(val)) {
                 passFailSelect.value = 'N/A';
+                passFailSelect.classList.remove('text-success', 'text-danger');
+                evaluateChemistSpecs();
                 return;
             }
-            
-            // Check if it is a CCS load (profile number or win_code contains 'CCS')
-            const isCcs = (profileNum && profileNum.toUpperCase().includes('CCS')) || 
-                          (winCode && winCode.toUpperCase().includes('CCS'));
-            
-            if (isCcs) {
-                // CCS loads fail if greater than 500ppm
-                if (val > 500.0) {
-                    passFailSelect.value = 'FAIL';
-                    passFailSelect.classList.remove('text-success');
-                    passFailSelect.classList.add('text-danger');
-                } else {
-                    passFailSelect.value = 'PASS';
-                    passFailSelect.classList.remove('text-danger');
-                    passFailSelect.classList.add('text-success');
-                }
+            const isCcs = (String(t.profile_number || '').toUpperCase().includes('CCS')) ||
+                          (String(t.win_code || '').toUpperCase().includes('CCS'));
+            if (isCcs && val > 500.0) {
+                passFailSelect.value = 'FAIL';
+                passFailSelect.classList.remove('text-success');
+                passFailSelect.classList.add('text-danger');
             } else {
-                // Non-CCS loads: accepted regardless of WVI limit, purely for record keeping
                 passFailSelect.value = 'PASS';
                 passFailSelect.classList.remove('text-danger');
                 passFailSelect.classList.add('text-success');
             }
+            evaluateChemistSpecs();
         }
+
+        function mapSelectDefault(val, mapping) {
+            const key = String(val || '').trim();
+            return mapping[key] || '';
+        }
+
+        function openUnifiedLabModal(truckId) {
+            const t = getTruckById(truckId);
+            if (!t) return;
+            ACTIVE_TRUCK = t;
+
+            const esc = window.escapeHtml;
+            document.getElementById('labModalTitle').textContent = `🧪 Lab Results: Load ${t.load_number || ''}`;
+            document.getElementById('labLogId').value = t.id;
+            document.getElementById('labWviHeading').textContent = `📋 WVI Profile Specifications (${t.profile_number || ''})`;
+            document.getElementById('labAssignedTests').value = t.test_assigned || '';
+
+            const hasSpec = (t.ph_min !== null && t.ph_min !== undefined) ||
+                            (t.ph_max !== null && t.ph_max !== undefined) ||
+                            t.sulfides || t.cyanide || t.flashpoint || t.generator_name;
+            const specBody = document.getElementById('labWviSpecBody');
+            if (hasSpec) {
+                const phText = (t.ph_min !== null && t.ph_min !== undefined) || (t.ph_max !== null && t.ph_max !== undefined)
+                    ? `${t.ph_min ?? 'None'} - ${t.ph_max ?? 'None'}`
+                    : 'N/A';
+                let html = `
+                    <div class="mb-2">
+                        <label class="text-muted small fw-bold d-block mb-0">Generator</label>
+                        <span class="small fw-semibold text-dark">${esc(t.generator_name || 'N/A')}</span>
+                    </div>
+                    <div class="mb-2">
+                        <label class="text-muted small fw-bold d-block mb-0">Waste Name</label>
+                        <span class="small text-secondary">${esc(t.waste_name || 'N/A')}</span>
+                    </div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-6 mb-2"><label class="text-muted small fw-bold d-block mb-0">pH Range</label><span class="badge bg-light text-dark border fw-bold px-2 py-1">${esc(phText)}</span></div>
+                        <div class="col-6 mb-2"><label class="text-muted small fw-bold d-block mb-0">Flashpoint</label><span class="badge bg-light text-dark border fw-bold px-2 py-1">${esc(t.flashpoint || 'N/A')}</span></div>
+                        <div class="col-6 mb-2"><label class="text-muted small fw-bold d-block mb-0">VOC Limit</label><span class="badge bg-light text-dark border fw-bold px-2 py-1">${t.voc_ppm !== null && t.voc_ppm !== undefined ? esc(t.voc_ppm) + ' ppm' : 'N/A'}</span></div>
+                        <div class="col-6 mb-2"><label class="text-muted small fw-bold d-block mb-0">Sulfides</label><span class="badge bg-light text-dark border px-2 py-1">${esc(t.sulfides || 'N/A')}</span></div>
+                        <div class="col-6 mb-2"><label class="text-muted small fw-bold d-block mb-0">Cyanide</label><span class="badge bg-light text-dark border px-2 py-1">${esc(t.cyanide || 'N/A')}</span></div>
+                        <div class="col-6 mb-2"><label class="text-muted small fw-bold d-block mb-0">Free Liquids</label><span class="badge bg-light text-dark border px-2 py-1">${esc(t.free_liquids || 'N/A')}</span></div>
+                        <div class="col-6 mb-2"><label class="text-muted small fw-bold d-block mb-0">Physical Desc.</label><span class="small text-dark fw-semibold">${esc(t.physical_description || 'N/A')}</span></div>
+                        <div class="col-6 mb-2"><label class="text-muted small fw-bold d-block mb-0">Color</label><span class="small text-dark fw-semibold">${esc(t.color || 'N/A')}</span></div>
+                    </div>`;
+                if (t.treatment_information) {
+                    html += `<div class="mt-2 p-2 bg-warning bg-opacity-10 rounded border border-warning text-warning-emphasis"><label class="small fw-bold d-block mb-0">⚠️ Treatment Info</label><span class="small fw-semibold">${esc(t.treatment_information)}</span></div>`;
+                }
+                if (t.handling_instruction) {
+                    html += `<div class="mt-2"><label class="text-muted small fw-bold d-block mb-0">Handling Instruction</label><span class="small text-secondary">${esc(t.handling_instruction)}</span></div>`;
+                }
+                if (t.notes_revisions) {
+                    html += `<div class="mt-2"><label class="text-muted small fw-bold d-block mb-0">Notes/Revisions</label><span class="small text-secondary" style="font-size: 0.85em;">${esc(t.notes_revisions)}</span></div>`;
+                }
+                specBody.innerHTML = html;
+            } else {
+                specBody.innerHTML = '<div class="alert alert-light text-center py-4 border mt-2"><span class="text-muted small">⚠️ No WVI specifications found in database for this profile.</span></div>';
+            }
+
+            // CNOS Specific Gravity toggle
+            const isCnos = String(t.profile_number || '').toUpperCase().includes('CNOS');
+            const sgSection = document.getElementById('labSgSection');
+            const sgInput = document.getElementById('labSpecificGravity');
+            sgSection.classList.toggle('d-none', !isCnos);
+            sgInput.required = isCnos;
+            sgInput.value = '';
+
+            // VOC requirement state
+            const hasVoc = String(t.test_assigned || '').toUpperCase().includes('VOC TEST');
+            document.getElementById('labVocReqAlert').classList.toggle('d-none', !hasVoc);
+            const vocBox = document.getElementById('labVocBox');
+            vocBox.className = hasVoc
+                ? 'mb-3 p-3 bg-warning bg-opacity-10 border border-warning rounded'
+                : 'mb-3 p-3 bg-light border border-secondary-subtle rounded';
+            document.getElementById('labVocLabel').innerHTML = hasVoc
+                ? 'Measured VOC (ppm) <span class="text-danger">*</span>'
+                : 'Measured VOC (ppm)';
+            const vocInput = document.getElementById('labMeasuredVoc');
+            vocInput.value = '';
+            vocInput.required = hasVoc;
+            const vocPf = document.getElementById('labVocPassFail');
+            vocPf.value = hasVoc ? 'PASS' : 'N/A';
+            vocPf.classList.remove('text-success', 'text-danger');
+            document.getElementById('labVocHelperText').textContent = hasVoc
+                ? `VOC compliance test is required. Max limit is ${t.voc_ppm ?? 50} ppm.`
+                : 'Optional VOC entry (VOC test is not assigned).';
+
+            // Reset & pre-fill defaults from WVI
+            document.getElementById('labMeasuredPh').value = '';
+            document.getElementById('labMeasuredFlashpoint').value = t.flashpoint || '';
+            document.getElementById('labMeasuredSulfides').value = mapSelectDefault(t.sulfides, {
+                'No': 'Negative', 'Negative': 'Negative',
+                'Yes': 'Positive', 'Positive': 'Positive',
+                'Quant Required': 'Quant Required', 'No Quant Required': 'No Quant Required'
+            });
+            document.getElementById('labMeasuredCyanide').value = mapSelectDefault(t.cyanide, {
+                'No': 'Negative', 'Negative': 'Negative',
+                'Yes': 'Positive', 'Positive': 'Positive'
+            });
+            document.getElementById('labMeasuredFreeLiquids').value = mapSelectDefault(t.free_liquids, {
+                'No': 'No', 'Negative': 'No', 'No Free': 'No',
+                'Yes': 'Yes', 'Positive': 'Yes', 'Free': 'Yes'
+            });
+            document.getElementById('labNotesTextarea').value = '';
+
+            evaluateChemistSpecs();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('unifiedLabModal')).show();
+        }
+
+        function renderChemistTable(trucks) {
+            const tbody = document.getElementById('chemistQueueTbody');
+            if (!tbody) return;
+            const esc = window.escapeHtml;
+            if (!trucks || !trucks.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-5"><em>🎉 No pending Lab tests! The queue is clear.</em></td></tr>';
+                return;
+            }
+            tbody.innerHTML = trucks.map(t => {
+                const ta = String(t.test_assigned || '');
+                let badges = '';
+                if (ta.includes('LAS')) badges += '<span class="badge bg-danger">LAS</span>';
+                else if (ta.includes('FINGERPRINT')) badges += '<span class="badge bg-warning text-dark">FINGERPRINT</span>';
+                if (ta.includes('VOC TEST')) badges += '<br><span class="badge bg-dark text-white mt-1 shadow-sm border border-secondary">🧪 VOC TEST (10th Load)</span>';
+                return `<tr>
+                    <td class="fw-bold ps-3">${esc(t.load_number)}</td>
+                    <td>${esc(t.manifest_number)}</td>
+                    <td class="fw-bold">${esc(t.profile_number)}</td>
+                    <td>${badges}</td>
+                    <td class="mono-num">${esc(t.gross_weight)} lbs</td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-sm btn-danger fw-bold px-4 shadow-sm" onclick="openUnifiedLabModal(${Number(t.id)})">
+                            Enter Results
+                        </button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        // Real-Time Socket-driven JSON Queue + KPI Sync (updates table & KPIs safely even while modal is open!)
+        const socket = (typeof io === 'function') ? io() : { on: function() {}, emit: function() {} };
+        function refreshTableData() {
+            fetch('/api/chemist/queue')
+                .then(response => response.ok ? response.json() : null)
+                .then(data => {
+                    if (!data) return;
+                    CHEMIST_TRUCKS = data.pending_trucks || [];
+                    renderChemistTable(CHEMIST_TRUCKS);
+                    const kpi = data.kpi || {};
+                    const elBulk = document.getElementById('kpiPendingBulk');
+                    const elLas = document.getElementById('kpiLasCount');
+                    const elVoc = document.getElementById('kpiVocCount');
+                    const elDrums = document.getElementById('kpiDrumPackets');
+                    const elQueueBadge = document.getElementById('queueCountBadge');
+                    const elHeaderDrum = document.getElementById('headerDrumQueueBadge');
+                    if (elBulk) elBulk.textContent = kpi.pending_total ?? CHEMIST_TRUCKS.length;
+                    if (elLas) elLas.textContent = kpi.las ?? 0;
+                    if (elVoc) elVoc.textContent = kpi.voc ?? 0;
+                    if (elDrums) elDrums.textContent = kpi.drum_packets ?? 0;
+                    if (elQueueBadge) elQueueBadge.textContent = `${CHEMIST_TRUCKS.length} In Queue`;
+                    if (elHeaderDrum) {
+                        const dc = Number(kpi.drum_packets || 0);
+                        elHeaderDrum.textContent = dc;
+                        elHeaderDrum.classList.toggle('d-none', dc <= 0);
+                    }
+                })
+                .catch(() => console.log("WebSocket sync paused..."));
+        }
+
+        let _chemistRefreshTimer = null;
+        function scheduleChemistRefresh() {
+            clearTimeout(_chemistRefreshTimer);
+            _chemistRefreshTimer = setTimeout(refreshTableData, 300);
+        }
+        socket.on('truck_update', scheduleChemistRefresh);
+        socket.on('lab_update', scheduleChemistRefresh);
+        socket.on('drum_update', scheduleChemistRefresh);
+
+        // Zero-reload AJAX submit for Bulk Lab Results Modal
+        (function initUnifiedLabAjaxSubmit() {
+            const labForm = document.getElementById('unifiedLabForm');
+            if (!labForm) return;
+            labForm.addEventListener('submit', async function(e) {
+                e.preventDefault();
+                const submitBtn = labForm.querySelector('button[type="submit"]');
+                const origTxt = submitBtn ? submitBtn.innerHTML : '';
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = 'Saving...';
+                }
+                try {
+                    const resp = await fetch(labForm.action || '/update_lab', {
+                        method: 'POST',
+                        body: new FormData(labForm),
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+                    const resJson = await resp.json().catch(() => null);
+                    if (resp.ok && resJson && resJson.success) {
+                        const modalEl = document.getElementById('unifiedLabModal');
+                        if (modalEl && window.bootstrap && bootstrap.Modal) {
+                            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                        }
+                        refreshTableData();
+                    } else {
+                        alert('Error saving lab results: ' + ((resJson && resJson.error) || resp.statusText));
+                    }
+                } catch (err) {
+                    alert('Network error saving lab results: ' + err.message);
+                } finally {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = origTxt;
+                    }
+                }
+            });
+        })();
     </script>
 </body>
 </html>

@@ -215,7 +215,7 @@ class TestCP1StampAndReport(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.data.decode('utf-8')
         self.assertIn(f'/chemist/cp1_report/{self.stamp_id}', html)
-        self.assertIn('💮 CP-1 Stamp', html)
+        self.assertIn('CP-1 Stamp', html)
 
     def test_10_voc_defaults_blank_and_preset_buttons_removed(self):
         res = self.client.get(f'/chemist/drums/bulk/{self.test_job}')

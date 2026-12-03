@@ -1,17 +1,15 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WIN Entry Checklist - {{ job_id }} | 68BL Enterprise</title>
-    <!-- 68BL Industrial Typography -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>WIN Entry Checklist &amp; Drum Coding - {{ job_id }} | 68BL Enterprise</title>
+    <!-- 68BL Industrial Typography & Offline Vendor Assets -->
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
     <style>
         :root {
-            --bg-canvas: #F5F6F8;
+            --bg-canvas: #FFFFFF;
             --bg-surface: #FFFFFF;
             --header-dark: #1B202A;
             --border-color: #CBD5E1;
@@ -28,11 +26,11 @@
 
         body {
             font-family: var(--font-sans);
-            background-color: var(--bg-canvas);
+            background-color: #F8FAFC;
             color: var(--text-primary);
-            font-size: 0.875rem;
+            font-size: 0.85rem;
             margin: 0;
-            line-height: 1.45;
+            line-height: 1.4;
         }
 
         h1, h2, h3, h4, h5, h6, .font-heading {
@@ -45,40 +43,109 @@
             font-variant-numeric: tabular-nums;
         }
 
-        .shadow-xs {
-            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-        }
-
         .workbench-card {
             background-color: #FFFFFF;
             border: 1px solid var(--border-color);
             border-radius: 6px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
             overflow: hidden;
         }
 
         .card-header-dark {
-            background-color: #1B202A !important;
-            color: #FFFFFF !important;
-            font-weight: 700;
-            border-bottom: 2px solid #334155 !important;
+            background-color: #F8FAFC !important;
+            color: #0F172A !important;
+            font-weight: 800;
+            border-bottom: 1px solid #CBD5E1 !important;
         }
 
+        .win-ledger-table thead th {
+            background-color: #1B202A !important;
+            color: #F8FAFC !important;
+            font-size: 0.69rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 7px 7px;
+            border-bottom: 2px solid #334155 !important;
+            white-space: nowrap;
+        }
+        .win-ledger-table tbody td {
+            padding: 7px 7px;
+            vertical-align: middle;
+            border-color: #E2E8F0;
+        }
         .lab-row {
-            transition: background-color 0.2s ease, border-color 0.2s ease;
-            border-left: 4px solid #CBD5E1 !important;
-            border: 1px solid #CBD5E1;
-            border-radius: 6px;
+            transition: background-color 0.15s ease;
             background-color: #FFFFFF;
         }
         .lab-row.coded-active {
             background-color: #F0FDF4 !important;
-            border-left-color: #16A34A !important;
+        }
+        .lab-row.coded-active td:first-child {
+            box-shadow: inset 3px 0 0 #16A34A;
         }
         .lab-row.pending-chemist {
-            background-color: #FEFCE8 !important;
-            border-left-color: #CA8A04 !important;
-            opacity: 0.9;
+            background-color: #FFFBEB !important;
+        }
+        .lab-row.pending-chemist td:first-child {
+            box-shadow: inset 3px 0 0 #D97706;
+        }
+        .lab-row.missed-in-win-row {
+            background-color: #FEF2F2 !important;
+        }
+        .lab-row.missed-in-win-row td:first-child {
+            box-shadow: inset 3px 0 0 #DC2626;
+        }
+
+        .spec-chip {
+            display: inline-block;
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 1px 5px;
+            border-radius: 4px;
+            border: 1px solid #CBD5E1;
+            background: #F8FAFC;
+            color: #334155;
+        }
+        .spec-chip-ok {
+            border-color: #BBF7D0;
+            background: #F0FDF4;
+            color: #15803D;
+        }
+        .spec-chip-warn {
+            border-color: #FCD34D;
+            background: #FFFBEB;
+            color: #92400E;
+        }
+        .spec-chip-alert {
+            border-color: #FCA5A5;
+            background: #FEF2F2;
+            color: #991B1B;
+        }
+
+        .tag-override-select {
+            font-family: var(--font-mono);
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 3px 6px;
+            border: 1px solid #CBD5E1;
+            border-radius: 4px;
+            background-color: #FFFFFF;
+            color: #0F172A;
+            width: 100%;
+            min-width: 132px;
+        }
+        .tag-override-select.is-overridden {
+            border-color: #D97706;
+            background-color: #FFFBEB;
+            color: #92400E;
+        }
+        .override-reason-input {
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            border: 1px solid #F59E0B;
+            border-radius: 4px;
+            background: #FFFBEB;
+            width: 100%;
         }
 
         .form-check-input:checked {
@@ -86,438 +153,854 @@
             border-color: #16A34A;
         }
         .form-check-input {
-            width: 1.35em;
-            height: 1.35em;
+            width: 1.2em;
+            height: 1.2em;
             cursor: pointer;
             border-color: #94A3B8;
         }
 
         .progress-bar-custom {
-            background: linear-gradient(90deg, #16A34A 0%, #22C55E 100%);
-            transition: width 0.3s ease;
+            background-color: #16A34A;
+            transition: width 0.25s ease;
         }
 
         .sticky-summary {
             position: sticky;
-            top: 20px;
+            top: 64px;
         }
 
         .schedule-table thead th {
             background-color: #1B202A !important;
             color: #F8FAFC !important;
-            font-size: 0.74rem;
+            font-size: 0.7rem;
             font-weight: 700;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.04em;
             text-transform: uppercase;
-            padding: 7px 9px;
+            padding: 6px 8px;
             border-bottom: 2px solid #334155 !important;
         }
 
-        /* Custom Scrollbar */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
+        .yard-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            overflow: hidden;
         }
-        ::-webkit-scrollbar-track {
-            background: #F1F5F9;
+        .yard-strip-cell {
+            padding: 0.55rem 0.85rem;
+            border-right: 1px solid #E2E8F0;
         }
-        ::-webkit-scrollbar-thumb {
-            background: #CBD5E1;
-            border-radius: 3px;
+        .yard-strip-cell:last-child {
+            border-right: none;
         }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #94A3B8;
+        .yard-strip-label {
+            font-size: 0.66rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: #64748B;
+        }
+        .yard-strip-val {
+            font-family: var(--font-mono);
+            font-size: 1.15rem;
+            font-weight: 800;
+            color: #0F172A;
+            line-height: 1.2;
+        }
+
+        .print-only-header { display: none; }
+        .print-tag-text { display: none; }
+        .print-check-box { display: none; }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #F1F5F9; }
+        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+        {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+        {{ render_workbench_sidebar_styles() }}
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid #CBD5E1; padding: 0.6rem 1.1rem; position: sticky; top: 0; z-index: 1020; }
+        .workbench-title { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; color: #0F172A; }
+
+        @media print {
+            @page { size: landscape; margin: 0.3in; }
+            body { background: #FFFFFF !important; color: #000000 !important; font-size: 8.5pt !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            .schedule-app-container, .schedule-main { display: block !important; width: 100% !important; padding: 0 !important; }
+            #topWorkbenchHeader, .d-print-none, .btn, .modal, .modal-backdrop, .tag-override-select, .override-reason-input, .lab-checkbox { display: none !important; }
+            .print-only-header { display: flex !important; justify-content: space-between; align-items: center; border: 2px solid #0F172A; padding: 8px 12px; margin-bottom: 10px; }
+            .print-tag-text { display: inline-block !important; font-family: var(--font-mono); font-weight: 800; font-size: 9.5pt; border: 1.5px solid #0F172A; padding: 2px 6px; border-radius: 3px; }
+            .print-check-box { display: inline-block !important; width: 16px; height: 16px; border: 1.5px solid #0F172A; border-radius: 2px; }
+            .col-xl-9 { width: 100% !important; max-width: 100% !important; flex: 0 0 100% !important; }
+            .workbench-card { border: 1px solid #0F172A !important; box-shadow: none !important; }
+            .win-ledger-table thead th { background: #E2E8F0 !important; color: #000000 !important; border-bottom: 2px solid #000000 !important; }
+            .lab-row { break-inside: avoid; }
         }
     </style>
 </head>
-<body class="bg-light">
+<body>
 
-    <div class="container-fluid p-3 p-lg-4">
-        
-        <!-- Header & Command Bar -->
-        <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white border" style="border-color: #CBD5E1 !important; border-radius: 6px;">
-            <div class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="badge py-1.5 px-2 fw-bold text-white shadow-xs" style="background-color: #970000; font-family: var(--font-mono); font-size: 0.76rem; letter-spacing: 0.5px;">68BL</span>
-                    <div>
-                        <h1 class="h6 mb-0 fw-bold text-dark d-flex align-items-center gap-2" style="font-family: var(--font-display); letter-spacing: 0.02em;">
-                            <span>WIN ENTRY CHECKLIST &bull; LOAD: {{ job_id }}</span>
-                        </h1>
-                        <div class="text-muted" style="font-size: 0.72rem;">Laboratory analysis findings, WIN coding checklist &amp; direct active inventory promotion</div>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <a href="/chemist/secondary_report/{{ job_id }}" class="btn btn-sm btn-outline-dark fw-bold shadow-xs py-1 px-2.5" style="font-size: 0.82rem;">
-                        📋 Secondary Tagging Report
-                    </a>
-                    <a href="/stu/hub?view=pipeline" class="btn btn-sm btn-outline-dark fw-bold shadow-xs py-1 px-2.5" style="font-size: 0.82rem;">
-                        ⬅️ STU Hub
-                    </a>
-                    <a href="/approvals" class="btn btn-sm btn-outline-dark fw-bold shadow-xs py-1 px-2.5" style="font-size: 0.82rem;">
-                        ✅ Approvals Portal
-                    </a>
-                    <a href="/" class="btn btn-sm btn-outline-dark fw-bold shadow-xs py-1 px-2.5" style="font-size: 0.82rem;">
-                        🏠 Hub
-                    </a>
-                </div>
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="waNavOffcanvas" aria-labelledby="waNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('waNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
             </div>
         </div>
 
-        <div class="row g-3">
-            
-            <!-- Left side: List of drum lab findings in this load -->
-            <div class="col-lg-8">
-                <div class="workbench-card mb-3">
-                    <div class="card-header py-2 d-flex justify-content-between align-items-center card-header-dark">
-                        <span class="fw-bold d-flex align-items-center" style="font-family: var(--font-display); font-size: 0.92rem; letter-spacing: 0.02em;">
-                            🧪 Laboratory Analysis &amp; Verification
-                        </span>
-                        <span class="badge bg-secondary mono-num shadow-xs" id="total-samples-badge" style="font-size: 0.78rem;">{{ labs|length }} Total Samples</span>
+        <aside id="waDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='chemist_drums', nav_date='', is_docked=true) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <main class="schedule-main p-3">
+            <!-- Printable Landscape Yard Tagging Header -->
+            <div class="print-only-header">
+                <div>
+                    <div style="font-size: 12pt; font-weight: 800;">CLEAN HARBORS 68BL &mdash; DRUM CODING &amp; YARD TAGGING SHEET</div>
+                    <div style="font-size: 8.5pt;">Load: <strong class="mono-num">{{ job_id }}</strong> &bull; Manifest: <strong class="mono-num">{{ yard_summary.manifest_first or 'Multiple' }}</strong> &bull; Date: <strong>{{ date_display }}</strong> &bull; Samples: <strong>{{ labs|length }}</strong> &bull; Unsampled: <strong>{{ unsampled_drums|length }}</strong></div>
+                </div>
+                <div style="font-size: 8pt; text-align: right;">
+                    Landfill (D/A/DX): <strong>{{ drum_tag_summary.count_landfill }}</strong> &bull; STU: <strong>{{ drum_tag_summary.count_stu }}</strong> &bull; Area 4 Acid: <strong>{{ drum_tag_summary.count_area4 }}</strong> &bull; Hold/Offsite: <strong>{{ drum_tag_summary.count_quarantine }}</strong>
+                </div>
+            </div>
+
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#waNavOffcanvas" aria-controls="waNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                        <h1 class="h6 mb-0 workbench-title" style="font-size: 0.94rem;">WIN ENTRY CHECKLIST &amp; DRUM CODING &bull; LOAD: {{ job_id }}</h1>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
                     </div>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <a href="/stu/receiving_reports/{{ job_id }}" target="_blank" class="btn btn-sm wb-btn-nav" title="Open Multi-Manifest Waste Receiving Reports PDF">
+                        Receiving PDF
+                    </a>
+                    <a href="/stu/bench_sheet/{{ job_id }}" target="_blank" class="btn btn-sm wb-btn-nav" title="Open Printable Lab Bench Sheet PDF">
+                        Bench Sheet
+                    </a>
+                    <button type="button" onclick="window.print()" class="btn btn-sm wb-btn-nav" title="Print Landscape Yard Tagging &amp; Pick Sheet">
+                        Print Yard Sheet
+                    </button>
+                    <a href="/chemist/secondary_report/{{ job_id }}/excel" class="btn btn-sm btn-outline-success bg-white fw-semibold" style="font-size: 0.76rem;" title="Export WIN Upload Excel (.xlsx)">
+                        WIN Excel (.xlsx)
+                    </a>
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold dropdown-toggle" style="border-color: #CBD5E1; font-size: 0.76rem;" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Tools
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li><a class="dropdown-item fw-semibold" href="/chemist/drums/bulk/{{ job_id }}">Chemist Drum Bench</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/stu/picklist/{{ job_id }}" target="_blank">Trailer Sampling Picklist PDF</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item fw-semibold" href="/stu/hub?view=inventory">Active STU Inventory</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/approvals">Waste Acceptance Portal</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>
+                        </ul>
+                    </div>
+                    <a href="/stu/hub?view=pipeline" class="btn btn-sm wb-btn-nav px-3">&larr; Pipeline</a>
+                </div>
+            </header>
 
-                    <div class="p-3">
-                        {% if not labs %}
-                            <div class="alert alert-info text-center py-5 border-0 rounded-3 mb-0" style="background-color: #EFF6FF; color: #1E3A8A;">
-                                <h6 class="fw-bold mb-1">No Lab Entries Found</h6>
-                                <p class="mb-0 small text-muted">This load doesn't contain any sampled drums. You can finalize it immediately.</p>
-                            </div>
-                        {% else %}
-                            <div class="d-flex flex-column gap-2.5">
-                                {% for lab in labs %}
-                                {% set is_pending = (lab.status in ['PENDING', 'RECEIVED'] or (lab.status not in ['COMPLETED', 'FINAL CODED'] and lab.ph_result is none)) %}
-                                <div class="card p-3 lab-row shadow-xs {% if lab.coded_in_win == 1 %}coded-active{% elif is_pending %}pending-chemist{% endif %}" id="lab-row-{{ lab.id }}">
-                                    <div class="row align-items-center">
-                                        <!-- Checkbox -->
-                                        <div class="col-auto">
-                                            <input class="form-check-input lab-checkbox" 
-                                                   type="checkbox" 
-                                                   id="chk-lab-{{ lab.id }}" 
-                                                   {% if lab.coded_in_win == 1 %}checked{% endif %}
-                                                   {% if is_pending %}disabled{% endif %}
-                                                   onchange="toggleCoded('{{ lab.id }}', this)">
-                                        </div>
-                                        
-                                        <!-- Drum & Profile info -->
-                                        <div class="col-md-3">
-                                            <div class="fw-bold mono-num text-dark fs-5">{{ lab.drum_id }}</div>
-                                            <div class="text-muted small">Manifest: <span class="fw-semibold text-dark mono-num">{{ lab.manifest }}</span></div>
-                                            <div class="text-muted small">Profile: <span class="fw-bold text-primary mono-num">{{ lab.profile }}</span></div>
-                                            {% if lab.cp1_stamp_id %}
-                                            <a href="/chemist/cp1_report/{{ lab.cp1_stamp_id }}" target="_blank" class="badge bg-primary text-decoration-none mt-1 shadow-xs" style="font-size: 0.7rem;">💮 CP-1 Stamp</a>
-                                            {% endif %}
-                                        </div>
+            <!-- VPI / Yard Context Banner -->
+            <div class="d-print-none mb-3">
+                {% if yard_summary.missed_in_win_count > 0 %}
+                <div class="alert alert-danger border-danger py-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+                    <div class="small">
+                        <strong>MISSED IN WIN ({{ yard_summary.missed_in_win_count }}):</strong>
+                        The latest WIN VPI upload still reports <code>UNCODED</code> for drum(s) previously marked coded here. Verify entry in WINWeb, then click <strong>Confirm Fixed in WIN &amp; Sync</strong> to reset the flag.
+                    </div>
+                    <button type="button" class="btn btn-xs btn-danger fw-bold" onclick="setLedgerFilter('MISSED_IN_WIN', document.getElementById('flt-missed-btn'))">Show Missed Rows</button>
+                </div>
+                {% elif yard_summary.is_off_vpi %}
+                <div class="alert alert-secondary border py-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2" role="status" style="background: #F1F5F9; border-color: #CBD5E1 !important;">
+                    <div class="small text-dark">
+                        <strong>Off-VPI Historical Load (0 drums currently in Active STU Inventory):</strong>
+                        Physical drums for this load have already left active VPI yard inventory. Saving or archiving here updates historical lab/coding records only and will <strong>never</strong> re-inject old drums into active yard inventory or Unit 35 disposal totals.
+                    </div>
+                </div>
+                {% endif %}
 
-                                        <!-- Chemical Findings Badges -->
-                                        <div class="col-md-6 my-2 my-md-0">
-                                            {% if is_pending %}
-                                                <div class="text-warning-emphasis d-flex align-items-center gap-2 small">
-                                                    <span class="spinner-border spinner-border-sm text-warning" role="status" aria-hidden="true"></span>
-                                                    <span class="fw-semibold">Chemist is analyzing...</span>
-                                                </div>
-                                            {% else %}
-                                                {% set safe_ph = lab.ph_result | default(7.0, true) | float %}
-                                                {% set safe_voc = lab.voc_result | default(0.0, true) | float %}
-                                                <div class="d-flex flex-wrap gap-1.5 align-items-center">
-                                                    <!-- pH Badge -->
-                                                    {% if lab.ph_result is none %}
-                                                        <span class="badge bg-secondary text-white px-2 py-1 mono-num" style="font-size: 0.75rem;">pH: N/A (Solid)</span>
-                                                    {% elif safe_ph < 2 or safe_ph > 12 %}
-                                                        <span class="badge bg-danger text-white px-2 py-1 mono-num" style="font-size: 0.75rem;">pH: {{ lab.ph_result }}</span>
-                                                    {% elif safe_ph > 8 or safe_ph < 6 %}
-                                                        <span class="badge bg-warning text-dark px-2 py-1 mono-num" style="font-size: 0.75rem;">pH: {{ lab.ph_result }}</span>
-                                                    {% else %}
-                                                        <span class="badge bg-success text-white px-2 py-1 mono-num" style="font-size: 0.75rem;">pH: {{ lab.ph_result }}</span>
-                                                    {% endif %}
-
-                                                    <!-- VOC Badge -->
-                                                    {% if safe_voc > 50 %}
-                                                        <span class="badge bg-danger text-white px-2 py-1 mono-num" style="font-size: 0.75rem;">VOC: {{ lab.voc_result }} ppm</span>
-                                                    {% elif safe_voc > 0 %}
-                                                        <span class="badge bg-warning text-dark px-2 py-1 mono-num" style="font-size: 0.75rem;">VOC: {{ lab.voc_result }} ppm</span>
-                                                    {% else %}
-                                                        <span class="badge bg-secondary text-white px-2 py-1 mono-num" style="font-size: 0.75rem;">VOC: 0 ppm</span>
-                                                    {% endif %}
-
-                                                    <!-- Other findings -->
-                                                    <span class="badge bg-light text-dark border px-2 py-1 mono-num" style="font-size: 0.75rem;">FP: {{ lab.flashpoint or 'N/A' }}</span>
-                                                    <span class="badge bg-light text-dark border px-2 py-1 mono-num" style="font-size: 0.75rem;">CN: {{ lab.cyanide or '-' }}</span>
-                                                    <span class="badge bg-light text-dark border px-2 py-1 mono-num" style="font-size: 0.75rem;">S: {{ lab.sulfide or '-' }}</span>
-                                                </div>
-                                                <div class="mt-2 text-muted border-top pt-1" style="font-size: 0.78rem; background-color: #F8FAFC; padding: 4px 8px; border-radius: 4px;">
-                                                    <span class="fw-bold text-secondary">📋 WVI Reference:</span>
-                                                    pH: <span class="fw-semibold text-dark">{{ lab.ph_min | default('None') }} - {{ lab.ph_max | default('None') }}</span> |
-                                                    VOC: <span class="fw-semibold text-dark">{{ lab.voc_ppm if lab.voc_ppm is not none else 'N/A' }} ppm</span> |
-                                                    FP: <span class="fw-semibold text-dark">{{ lab.flashpoint or 'N/A' }}</span> |
-                                                    CN/S/Liq: <span class="fw-semibold text-dark">{{ lab.cyanide or 'N/A' }} / {{ lab.sulfide or 'N/A' }} / {{ lab.free_liquids or 'N/A' }}</span> |
-                                                    Color: <span class="fw-semibold text-dark">{{ lab.color or 'N/A' }}</span>
-                                                </div>
-                                                <!-- Chemist Notes -->
-                                                {% if lab.notes %}
-                                                <div class="mt-2 small text-muted bg-white p-2 rounded border-start border-3 border-secondary" style="font-style: italic;">
-                                                    <strong>Chemist Notes:</strong> {{ lab.notes }}
-                                                </div>
-                                                {% endif %}
-                                            {% endif %}
-                                        </div>
-
-                                        <!-- Status Badge -->
-                                        <div class="col text-end">
-                                            {% if is_pending %}
-                                                <span class="badge bg-warning text-dark px-3 py-1.5 fw-semibold pending-chemist-badge shadow-xs">At Lab</span>
-                                            {% elif lab.coded_in_win == 1 %}
-                                                <span class="badge bg-success text-white px-3 py-1.5 fw-semibold status-label shadow-xs" id="status-label-{{ lab.id }}">Coded</span>
-                                            {% else %}
-                                                <span class="badge bg-secondary text-white px-3 py-1.5 fw-semibold status-label shadow-xs" id="status-label-{{ lab.id }}">Pending WIN</span>
-                                            {% endif %}
-                                        </div>
-                                    </div>
-
-                                    <!-- Collapsible represented batch drums -->
-                                    {% if lab.batch_drums %}
-                                    <div class="mt-2 border-top pt-2">
-                                        <button class="btn btn-xs btn-outline-secondary py-0.5 px-2 fw-bold d-flex align-items-center gap-1.5 shadow-xs" style="font-size: 0.76rem;" type="button" data-bs-toggle="collapse" data-bs-target="#batch-drums-{{ lab.id }}" aria-expanded="false" aria-controls="batch-drums-{{ lab.id }}">
-                                            <span>🛢️ Represented Batch Drums</span>
-                                            <span class="badge bg-secondary mono-num">{{ lab.batch_drums|length }}</span>
-                                        </button>
-                                        <div class="collapse mt-2" id="batch-drums-{{ lab.id }}">
-                                            <div class="card card-body p-2 bg-light border" style="font-size: 0.8rem; border-color: #E2E8F0 !important;">
-                                                <div class="table-responsive">
-                                                    <table class="table table-sm table-hover align-middle mb-0">
-                                                        <thead>
-                                                            <tr class="text-muted" style="font-size: 0.72rem; border-bottom: 1px solid #CBD5E1;">
-                                                                <th>Drum ID</th>
-                                                                <th>Weight</th>
-                                                                <th>Role</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {% for d in lab.batch_drums %}
-                                                            <tr>
-                                                                <td class="fw-bold mono-num" style="font-size: 0.85rem;">{{ d.track_no }}</td>
-                                                                <td class="mono-num">{{ d.weight }} lbs</td>
-                                                                <td>
-                                                                    {% if d.track_no == lab.drum_id %}
-                                                                        <span class="badge bg-primary text-white shadow-xs" style="font-size: 0.7rem;">🧪 Tested Sample Drum</span>
-                                                                    {% else %}
-                                                                        <span class="badge bg-light text-dark border shadow-xs" style="font-size: 0.7rem;">📦 Batch Member</span>
-                                                                    {% endif %}
-                                                                </td>
-                                                            </tr>
-                                                            {% endfor %}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    {% endif %}
-
-                                </div>
-                                {% endfor %}
-                            </div>
-                        {% endif %}
+                <div class="yard-strip">
+                    <div class="yard-strip-cell">
+                        <div class="yard-strip-label">In Active Yard</div>
+                        <div class="yard-strip-val">{{ yard_summary.in_yard_count }} <span class="small fw-normal text-muted" style="font-size: 0.72rem;">drums</span></div>
+                        <div class="small text-muted" style="font-size: 0.7rem;">{{ yard_summary.vpi_confirmed_count }} VPI-confirmed &bull; {{ yard_summary.pre_vpi_count }} Pre-VPI</div>
+                    </div>
+                    <div class="yard-strip-cell">
+                        <div class="yard-strip-label">Unit 31 Landfill</div>
+                        <div class="yard-strip-val text-primary">{{ drum_tag_summary.count_landfill }}</div>
+                        <div class="small text-muted" style="font-size: 0.7rem;">D / A / DX tags</div>
+                    </div>
+                    <div class="yard-strip-cell">
+                        <div class="yard-strip-label">STU Treatment</div>
+                        <div class="yard-strip-val text-success">{{ drum_tag_summary.count_stu }}</div>
+                        <div class="small text-muted" style="font-size: 0.7rem;">T / TL / S / E recipes</div>
+                    </div>
+                    <div class="yard-strip-cell">
+                        <div class="yard-strip-label">Area 4 Acid / Hold</div>
+                        <div class="yard-strip-val {% if (drum_tag_summary.count_area4 + drum_tag_summary.count_quarantine) > 0 %}text-danger{% endif %}">{{ drum_tag_summary.count_area4 }} <span class="text-muted fw-normal">/</span> {{ drum_tag_summary.count_quarantine }}</div>
+                        <div class="small text-muted" style="font-size: 0.7rem;">TA/TLA acid &bull; H/R/13 hold</div>
+                    </div>
+                    <div class="yard-strip-cell">
+                        <div class="yard-strip-label">Rule Warnings</div>
+                        <div class="yard-strip-val {% if drum_tag_summary.count_warnings > 0 %}text-warning-emphasis{% endif %}">{{ drum_tag_summary.count_warnings }}</div>
+                        <div class="small text-muted" style="font-size: 0.7rem;">Discrepancies flagged</div>
                     </div>
                 </div>
             </div>
 
-            <!-- Right side: Summary, Finalize button, and Unsampled drums list -->
-            <div class="col-lg-4">
-                <div class="sticky-summary d-flex flex-column gap-3">
-                    <!-- Progress Card -->
-                    <div class="workbench-card p-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                            <h6 class="fw-bold mb-0 text-dark" style="font-family: var(--font-display);">📈 WIN Coding Status</h6>
-                            <span class="fw-bold text-primary mono-num" id="coded-count-text">0/0 Coded</span>
-                        </div>
+            <!-- Live Sync Toast/Alert Area -->
+            <div id="syncFeedbackAlert" class="alert d-none py-2 px-3 mb-3 d-print-none small fw-semibold" role="status"></div>
 
-                        <div class="progress mb-3 shadow-xs" style="height: 14px; border-radius: 4px; background-color: #E2E8F0;">
-                            <div id="win-progress-bar" class="progress-bar progress-bar-custom progress-bar-striped progress-bar-animated mono-num fw-bold" role="progressbar" style="width: 0%; font-size: 0.72rem;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
-                        </div>
+            <div class="container-fluid px-0">
+                <div class="row g-3">
+                    <!-- Left: Unified Lab Analysis, Auto-Coding & WIN Verification Ledger -->
+                    <div class="col-xl-9">
+                        <div class="workbench-card mb-3">
+                            <div class="card-header py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 card-header-dark">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="fw-bold" style="font-family: var(--font-display); font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase;">
+                                        Laboratory Analysis, Auto-Coding &amp; WIN Verification Ledger
+                                    </span>
+                                    <span class="badge bg-white text-dark border mono-num" id="total-samples-badge" style="font-size: 0.72rem;">{{ labs|length }} Samples</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-1 flex-wrap d-print-none">
+                                    <button type="button" class="btn btn-xs btn-dark fw-semibold ledger-filter-btn" onclick="setLedgerFilter('ALL', this)">All</button>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold ledger-filter-btn" onclick="setLedgerFilter('READY_FOR_WIN', this)">Ready for WIN</button>
+                                    {% if yard_summary.missed_in_win_count > 0 %}
+                                    <button type="button" id="flt-missed-btn" class="btn btn-xs btn-outline-danger bg-white fw-bold ledger-filter-btn" onclick="setLedgerFilter('MISSED_IN_WIN', this)">Missed in WIN ({{ yard_summary.missed_in_win_count }})</button>
+                                    {% endif %}
+                                    {% if drum_tag_summary.count_warnings > 0 %}
+                                    <button type="button" class="btn btn-xs btn-outline-warning bg-white text-dark fw-semibold ledger-filter-btn" onclick="setLedgerFilter('WARNINGS', this)">Warnings ({{ drum_tag_summary.count_warnings }})</button>
+                                    {% endif %}
+                                    <span class="vr mx-1"></span>
+                                    <button type="button" class="btn btn-xs btn-outline-success bg-white fw-bold" id="btnCheckAllTested" onclick="toggleCheckAllTested()">Check All Tested</button>
+                                </div>
+                            </div>
 
-                        <form action="/waste_acceptance/finalize_load" method="POST" id="finalize-form">
-                            <input type="hidden" name="job_id" value="{{ job_id }}">
-                            <button type="submit" class="btn btn-secondary w-100 py-2.5 fw-bold shadow-xs" id="finalize-btn" disabled onclick="return confirm('Finalize load {{ job_id }}? This will push all {{ related_drums|length }} drums into active inventory and mark tests as complete.');" style="font-size: 0.95rem;">
-                                🚀 Finalize &amp; Push Inventory
-                            </button>
-                        </form>
-                        <small class="text-muted text-center d-block mt-2" id="finalize-helper-text" style="font-size: 0.75rem;">
-                            Please check off all completed drum results in WIN to finalize.
-                        </small>
-                    </div>
-
-                    <!-- Drum Tagging & Auto-Coding Summary Card -->
-                    <div class="workbench-card p-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                            <h6 class="fw-bold mb-0 text-dark" style="font-family: var(--font-display);">🏷️ Drum Auto-Coding</h6>
-                            {% if drum_tag_summary and drum_tag_summary.is_all_final %}
-                            <span class="badge bg-success fw-bold px-2 py-1 shadow-xs" style="font-size: 0.72rem;">FINAL CODED</span>
+                            {% if not labs %}
+                                <div class="p-4 text-center text-muted">
+                                    <h6 class="fw-bold text-dark mb-1">No Lab Sample Entries Found</h6>
+                                    <p class="mb-0 small">This load contains only visual-only / unsampled drums (e.g. Asbestos or Direct Land). You can sync and close it from the panel on the right.</p>
+                                </div>
                             {% else %}
-                            <span class="badge bg-warning text-dark fw-bold px-2 py-1 shadow-xs" style="font-size: 0.72rem;">DRAFT CODING</span>
+                                <div class="table-responsive">
+                                    <table class="table table-hover align-middle mb-0 win-ledger-table">
+                                        <thead>
+                                            <tr>
+                                                <th class="text-center" style="width: 38px;">WIN</th>
+                                                <th style="width: 112px;">Jar &amp; Drum</th>
+                                                <th style="width: 118px;">Manifest / Prof</th>
+                                                <th>Lab Readings vs. WVI</th>
+                                                <th style="width: 175px;">Assigned Tag &amp; Batch</th>
+                                                <th class="text-end" style="width: 102px;">VPI / WIN</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for lab in labs %}
+                                            {% set is_pending = lab.is_pending %}
+                                            {% set auto_tag = (lab.eval.tag_code or lab.auto_tag_code or '')|upper %}
+                                            {% set eff_tag = (lab.effective_tag_code or auto_tag or '')|upper %}
+                                            {% set eff_proc = lab.effective_process_desc or lab.eval.process_description or '' %}
+                                            {% set has_warn = 1 if lab.eval.has_discrepancy_warning else 0 %}
+                                            <tr class="lab-row {% if lab.vpi_sync_state == 'MISSED_IN_WIN' %}missed-in-win-row{% elif lab.coded_in_win == 1 %}coded-active{% elif is_pending %}pending-chemist{% endif %}"
+                                                id="lab-row-{{ lab.id }}"
+                                                data-lab-id="{{ lab.id }}"
+                                                data-drum-id="{{ lab.drum_id }}"
+                                                data-sync-state="{{ lab.vpi_sync_state }}"
+                                                data-has-warning="{{ has_warn }}"
+                                                data-auto-tag="{{ auto_tag }}">
+                                                <td class="text-center">
+                                                    <input class="form-check-input lab-checkbox"
+                                                           type="checkbox"
+                                                           id="chk-lab-{{ lab.id }}"
+                                                           data-lab-id="{{ lab.id }}"
+                                                           data-drum-id="{{ lab.drum_id }}"
+                                                           data-is-tested="{{ 0 if is_pending else 1 }}"
+                                                           {% if lab.coded_in_win == 1 %}checked{% endif %}
+                                                           {% if is_pending %}disabled{% endif %}
+                                                           onchange="toggleCoded('{{ lab.id }}', this)">
+                                                    <span class="print-check-box" aria-hidden="true"></span>
+                                                </td>
+                                                <td>
+                                                    <div class="fw-bold mono-num text-dark" style="font-size: 0.82rem;">
+                                                        {% if lab.sample_num %}<span class="text-danger me-1">{{ lab.sample_num }}</span>{% endif %}{{ lab.drum_id }}
+                                                    </div>
+                                                    <div class="text-muted mono-num" style="font-size: 0.68rem;">
+                                                        {{ lab.container_type }}
+                                                        {% if lab.inv_weight and lab.inv_weight > 0 %}
+                                                            &bull; {{ lab.inv_weight|round(0)|int }} lb
+                                                        {% elif lab.inv_label_weight and lab.inv_label_weight > 0 %}
+                                                            &bull; {{ lab.inv_label_weight|round(0)|int }} lb (Lbl)
+                                                        {% endif %}
+                                                    </div>
+                                                    {% if lab.cp1_stamp_id %}
+                                                    <a href="/chemist/cp1_report/{{ lab.cp1_stamp_id }}" target="_blank" class="badge bg-primary-subtle text-primary border border-primary-subtle text-decoration-none mt-1 mono-num d-print-none" style="font-size: 0.66rem;">CP-1 Stamp</a>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    <div class="fw-semibold text-dark mono-num" style="font-size: 0.77rem;">{{ lab.manifest or '---' }}</div>
+                                                    <div class="fw-bold text-primary mono-num" style="font-size: 0.78rem;">{{ lab.profile }}</div>
+                                                    {% if lab.state_code %}
+                                                    <div class="text-muted mono-num" style="font-size: 0.66rem;">CA: {{ lab.state_code }}</div>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    {% if is_pending %}
+                                                        <div class="text-warning-emphasis d-flex align-items-center gap-2 small">
+                                                            <span class="spinner-border spinner-border-sm text-warning" role="status" aria-hidden="true"></span>
+                                                            <span class="fw-semibold">Chemist analysis in progress...</span>
+                                                        </div>
+                                                    {% else %}
+                                                        {% set safe_ph = lab.ph_result | default(7.0, true) | float %}
+                                                        {% set safe_voc = lab.voc_result | default(0.0, true) | float %}
+                                                        <div class="d-flex flex-wrap gap-1 align-items-center mono-num">
+                                                            {% if lab.ph_result is none %}
+                                                                <span class="spec-chip">pH: N/A (Solid)</span>
+                                                            {% elif safe_ph < 2 or safe_ph > 12 %}
+                                                                <span class="spec-chip spec-chip-alert">pH: {{ lab.ph_result }}</span>
+                                                            {% elif safe_ph > 8 or safe_ph < 6 %}
+                                                                <span class="spec-chip spec-chip-warn">pH: {{ lab.ph_result }}</span>
+                                                            {% else %}
+                                                                <span class="spec-chip spec-chip-ok">pH: {{ lab.ph_result }}</span>
+                                                            {% endif %}
+
+                                                            {% if safe_voc > 50 %}
+                                                                <span class="spec-chip spec-chip-alert">VOC: {{ lab.voc_result }} ppm</span>
+                                                            {% elif safe_voc > 0 %}
+                                                                <span class="spec-chip spec-chip-warn">VOC: {{ lab.voc_result }} ppm</span>
+                                                            {% else %}
+                                                                <span class="spec-chip">VOC: 0 ppm</span>
+                                                            {% endif %}
+
+                                                            <span class="spec-chip">FP: {{ lab.flashpoint or 'N/A' }}</span>
+                                                            <span class="spec-chip">CN: {{ lab.cyanide or '-' }}</span>
+                                                            <span class="spec-chip">S: {{ lab.sulfide or '-' }}</span>
+                                                        </div>
+                                                        <div class="mt-1 text-muted" style="font-size: 0.72rem;">
+                                                            <span class="fw-bold text-secondary">WVI:</span>
+                                                            pH <span class="fw-semibold text-dark mono-num">{{ lab.ph_min | default('None') }}-{{ lab.ph_max | default('None') }}</span> &bull;
+                                                            VOC <span class="fw-semibold text-dark mono-num">{{ lab.voc_ppm if lab.voc_ppm is not none else 'N/A' }} ppm</span> &bull;
+                                                            Liq <span class="fw-semibold text-dark">{{ lab.free_liquids or 'N/A' }}</span> &bull;
+                                                            Color <span class="fw-semibold text-dark">{{ lab.color or 'N/A' }}</span>
+                                                        </div>
+                                                        {% if lab.eval.warnings %}
+                                                        <div class="mt-1 px-2 py-1 rounded border border-warning-subtle bg-warning-subtle text-warning-emphasis" style="font-size: 0.7rem;">
+                                                            <strong>Check:</strong> {{ lab.eval.warnings | join(' | ') }}
+                                                        </div>
+                                                        {% endif %}
+                                                        {% if lab.notes %}
+                                                        <div class="mt-1 small text-secondary bg-light px-2 py-1 rounded border-start border-2 border-secondary" style="font-size: 0.71rem;">
+                                                            <strong>Notes:</strong> {{ lab.notes }}
+                                                        </div>
+                                                        {% endif %}
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    <select class="tag-override-select {% if eff_tag and auto_tag and eff_tag != auto_tag %}is-overridden{% endif %}"
+                                                            id="tag-select-{{ lab.id }}"
+                                                            data-lab-id="{{ lab.id }}"
+                                                            data-auto-tag="{{ auto_tag }}"
+                                                            onchange="onTagSelectChange('{{ lab.id }}', this)"
+                                                            {% if is_pending %}disabled{% endif %}>
+                                                        {% set matched_ns = namespace(found=false) %}
+                                                        {% for opt_key, opt in override_options.items() %}
+                                                            {% set opt_tag = opt.tag_code or opt_key %}
+                                                            {% set is_sel = (eff_tag == opt_tag|upper and (not eff_proc or opt.process_description|upper == eff_proc|upper or opt_key|upper == eff_tag)) %}
+                                                            {% if is_sel %}{% set matched_ns.found = true %}{% endif %}
+                                                            <option value="{{ opt_tag }}" data-proc="{{ opt.process_description }}" {% if is_sel %}selected{% endif %}>
+                                                                {{ opt_tag or opt_key }} &mdash; {{ opt.process_description }}
+                                                            </option>
+                                                        {% endfor %}
+                                                        {% if eff_tag and not matched_ns.found %}
+                                                            <option value="{{ eff_tag }}" data-proc="{{ eff_proc }}" selected>{{ eff_tag }} &mdash; {{ eff_proc or eff_tag }}</option>
+                                                        {% endif %}
+                                                    </select>
+                                                    <span class="print-tag-text" id="print-tag-{{ lab.id }}">{{ eff_tag or '---' }} ({{ eff_proc or 'Pending' }})</span>
+                                                    <input type="text"
+                                                           class="override-reason-input mt-1 {% if not (lab.tag_override_reason or (eff_tag and auto_tag and eff_tag != auto_tag)) %}d-none{% endif %}"
+                                                           id="tag-reason-{{ lab.id }}"
+                                                           value="{{ lab.tag_override_reason or '' }}"
+                                                           placeholder="Override reason (optional)">
+                                                    {% if lab.batch_drums %}
+                                                    <div class="mt-1 d-print-none">
+                                                        <button class="btn btn-xs btn-outline-secondary bg-white text-dark py-0 px-2 fw-semibold" style="font-size: 0.69rem; border-color: #CBD5E1;" type="button" data-bs-toggle="collapse" data-bs-target="#batch-drums-{{ lab.id }}" aria-expanded="false" aria-controls="batch-drums-{{ lab.id }}">
+                                                            Batch ({{ lab.batch_drums|length }})
+                                                        </button>
+                                                    </div>
+                                                    {% endif %}
+                                                </td>
+                                                <td class="text-end">
+                                                    {% if lab.vpi_sync_state == 'MISSED_IN_WIN' %}
+                                                        <span class="badge bg-danger text-white px-2 py-1 fw-bold status-label" id="status-label-{{ lab.id }}" style="font-size: 0.69rem;" title="Latest VPI still shows UNCODED">MISSED IN WIN</span>
+                                                    {% elif is_pending %}
+                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 fw-bold pending-chemist-badge" style="font-size: 0.69rem;">At Lab</span>
+                                                    {% elif lab.vpi_sync_state == 'VPI_CONFIRMED' %}
+                                                        <span class="badge bg-success text-white px-2 py-1 fw-bold status-label" id="status-label-{{ lab.id }}" style="font-size: 0.69rem;" title="Confirmed coded in WIN VPI: {{ lab.inv_process_type }}">VPI Confirmed</span>
+                                                    {% elif lab.vpi_sync_state == 'PRE_VPI_CODED' %}
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold status-label" id="status-label-{{ lab.id }}" style="font-size: 0.69rem;">Coded (Pre-VPI)</span>
+                                                    {% else %}
+                                                        <span class="badge bg-light text-secondary border px-2 py-1 fw-bold status-label" id="status-label-{{ lab.id }}" style="font-size: 0.69rem;">Ready for WIN</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                            {% if lab.batch_drums %}
+                                            <tr class="bg-light batch-detail-row d-print-none" data-parent-lab="{{ lab.id }}">
+                                                <td colspan="6" class="p-0 border-0">
+                                                    <div class="collapse px-3 py-2 border-bottom" id="batch-drums-{{ lab.id }}" style="background-color: #F8FAFC;">
+                                                        <div class="small fw-bold text-secondary text-uppercase mb-1" style="font-size: 0.67rem; letter-spacing: 0.04em;">
+                                                            Represented Batch Drums ({{ lab.batch_drums|length }})
+                                                        </div>
+                                                        <div class="table-responsive">
+                                                            <table class="table table-sm align-middle mb-0 bg-white border" style="font-size: 0.76rem;">
+                                                                <thead>
+                                                                    <tr class="text-muted bg-light" style="font-size: 0.68rem;">
+                                                                        <th>Drum ID</th>
+                                                                        <th>Current Inventory Process</th>
+                                                                        <th>Weight</th>
+                                                                        <th>Source / Sync</th>
+                                                                        <th>Role</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody>
+                                                                    {% for d in lab.batch_drums %}
+                                                                    <tr>
+                                                                        <td class="fw-bold mono-num">{{ d.track_no }}</td>
+                                                                        <td class="mono-num text-secondary">{{ d.process_type or '---' }}</td>
+                                                                        <td class="mono-num">
+                                                                            {% if d.weight and d.weight > 0 %}
+                                                                                {{ d.weight|round(0)|int }} lbs
+                                                                            {% elif d.label_weight and d.label_weight > 0 %}
+                                                                                {{ d.label_weight|round(0)|int }} lbs <span class="text-muted">(Lbl)</span>
+                                                                            {% else %}
+                                                                                <span class="text-muted">WT REQD</span>
+                                                                            {% endif %}
+                                                                        </td>
+                                                                        <td>
+                                                                            {% if (d.win_sync_flag or '')|upper == 'MISSED_IN_WIN' %}
+                                                                                <span class="badge bg-danger text-white" style="font-size: 0.65rem;">MISSED IN WIN</span>
+                                                                            {% elif d.from_history %}
+                                                                                <span class="badge bg-secondary-subtle text-secondary border" style="font-size: 0.65rem;">Off-VPI History</span>
+                                                                            {% elif d.vpi_confirmed == 1 and not d.local_coded %}
+                                                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">VPI Confirmed</span>
+                                                                            {% else %}
+                                                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.65rem;">Pre-VPI Bridge</span>
+                                                                            {% endif %}
+                                                                        </td>
+                                                                        <td>
+                                                                            {% if d.track_no == lab.drum_id %}
+                                                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.65rem;">Tested Sample</span>
+                                                                            {% else %}
+                                                                                <span class="badge bg-light text-secondary border" style="font-size: 0.65rem;">Batch Member</span>
+                                                                            {% endif %}
+                                                                        </td>
+                                                                    </tr>
+                                                                    {% endfor %}
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                            {% endif %}
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
                             {% endif %}
                         </div>
-
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="text-muted small fw-semibold">Committed Drums:</span>
-                            <span class="fw-bold mono-num text-dark">{{ drum_tag_summary.final_coded if drum_tag_summary else 0 }} / {{ drum_tag_summary.total if drum_tag_summary else labs|length }} Coded</span>
-                        </div>
-
-                        {% if drum_tag_summary and drum_tag_summary.tags %}
-                        <div class="d-flex flex-wrap gap-1 mb-3">
-                            {% for tag, cnt in drum_tag_summary.tags.items() %}
-                            <span class="badge bg-light text-dark border mono-num fw-bold px-2 py-1 shadow-xs" style="font-size: 0.72rem;">
-                                <strong>{{ tag }}</strong>: {{ cnt }}
-                            </span>
-                            {% endfor %}
-                        </div>
-                        {% endif %}
-
-                        <div class="d-grid gap-2">
-                            <a href="/chemist/secondary_report/{{ job_id }}" class="btn btn-outline-dark fw-bold btn-sm shadow-xs" style="font-size: 0.8rem;">
-                                📋 Open Secondary Receiving Report
-                            </a>
-                            <a href="/chemist/secondary_report/{{ job_id }}/excel" class="btn btn-outline-success fw-bold btn-sm shadow-xs" style="font-size: 0.8rem;">
-                                📥 Export WIN Upload Excel
-                            </a>
-                        </div>
                     </div>
 
-                    <!-- Unsampled drums card -->
-                    <div class="workbench-card">
-                        <div class="card-header py-2 d-flex justify-content-between align-items-center card-header-dark">
-                            <span class="fw-bold" style="font-family: var(--font-display); font-size: 0.88rem;">
-                                📦 Unsampled Drums ({{ unsampled_drums|length }})
-                            </span>
-                        </div>
-                        <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
-                            <table class="table table-sm table-hover align-middle mb-0 schedule-table">
-                                <thead>
-                                    <tr>
-                                        <th>Drum ID</th>
-                                        <th>Weight</th>
-                                        <th>Profile</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for drum in unsampled_drums %}
-                                    <tr>
-                                        <td class="fw-bold mono-num text-secondary" style="font-size: 0.82rem;">{{ drum.track_no }}</td>
-                                        <td class="mono-num text-muted" style="font-size: 0.8rem;">{{ drum.weight }} lbs</td>
-                                        <td><span class="badge bg-light text-dark border mono-num" style="font-size: 0.72rem;">{{ drum.profile_no }}</span></td>
-                                    </tr>
-                                    {% else %}
-                                    <tr>
-                                        <td colspan="3" class="text-center text-muted py-3 small">No non-sampled drums (e.g. asbestos) in this load.</td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
+                    <!-- Right: Unified Coding & Inventory Bridge Summary Rail -->
+                    <div class="col-xl-3 d-print-none">
+                        <div class="sticky-summary d-flex flex-column gap-3">
+                            <!-- Unified Commit & Sync Card -->
+                            <div class="workbench-card p-3">
+                                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                    <h6 class="fw-bold mb-0 text-dark text-uppercase" style="font-family: var(--font-display); font-size: 0.78rem; letter-spacing: 0.04em;">WIN Coding &amp; Bridge</h6>
+                                    <span class="fw-bold text-primary mono-num small" id="coded-count-text">0/0 Coded</span>
+                                </div>
+
+                                <div class="progress mb-3" style="height: 12px; border-radius: 4px; background-color: #E2E8F0;">
+                                    <div id="win-progress-bar" class="progress-bar progress-bar-custom mono-num fw-bold" role="progressbar" style="width: 0%; font-size: 0.68rem;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+                                </div>
+
+                                <div id="liveTagSummaryPills" class="d-flex flex-wrap gap-1 mb-3">
+                                    {% if drum_tag_summary and drum_tag_summary.tags %}
+                                        {% for tag, cnt in drum_tag_summary.tags.items() %}
+                                        <span class="badge bg-light text-dark border mono-num fw-bold px-2 py-1" style="font-size: 0.71rem;">
+                                            <strong>{{ tag }}</strong>: {{ cnt }}
+                                        </span>
+                                        {% endfor %}
+                                    {% endif %}
+                                </div>
+
+                                <form id="finalize-form" onsubmit="event.preventDefault(); submitUnifiedSync();">
+                                    <input type="hidden" name="job_id" value="{{ job_id }}">
+                                    <button type="submit" class="btn btn-secondary w-100 py-2 fw-bold" id="finalize-btn" disabled style="font-size: 0.84rem;">
+                                        Commit Coding &amp; Bridge Inventory
+                                    </button>
+                                </form>
+                                <small class="text-muted text-center d-block mt-2" id="finalize-helper-text" style="font-size: 0.72rem;">
+                                    Check off tested rows entered in WIN to bridge inventory.
+                                </small>
+
+                                <hr class="my-2">
+                                <div class="d-grid gap-1">
+                                    <a href="/chemist/secondary_report/{{ job_id }}/excel" class="btn btn-outline-success bg-white fw-bold btn-sm" style="font-size: 0.75rem;">
+                                        Export WIN Upload Excel (.XLSX)
+                                    </a>
+                                    <button type="button" onclick="window.print()" class="btn btn-outline-dark bg-white fw-semibold btn-sm" style="font-size: 0.75rem;">
+                                        Print Yard Tagging Sheet
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Unsampled / Visual-Only Drums Card -->
+                            <div class="workbench-card">
+                                <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center card-header-dark">
+                                    <span class="fw-bold text-uppercase" style="font-family: var(--font-display); font-size: 0.74rem; letter-spacing: 0.04em;">
+                                        Unsampled Drums ({{ unsampled_drums|length }})
+                                    </span>
+                                </div>
+                                <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+                                    <table class="table table-sm table-hover align-middle mb-0 schedule-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Drum ID</th>
+                                                <th>Tag</th>
+                                                <th>Weight</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for drum in unsampled_drums %}
+                                            <tr>
+                                                <td>
+                                                    <div class="fw-bold mono-num text-dark" style="font-size: 0.76rem;">{{ drum.track_no }}</div>
+                                                    <div class="text-muted mono-num" style="font-size: 0.66rem;">{{ drum.profile_no or drum.inb_prof }}</div>
+                                                </td>
+                                                <td>
+                                                    <span class="badge bg-light text-dark border mono-num fw-bold" style="font-size: 0.68rem;" title="{{ drum.auto_process_desc }}">{{ drum.auto_tag_code or 'D' }}</span>
+                                                </td>
+                                                <td class="mono-num text-muted" style="font-size: 0.74rem;">
+                                                    {% if drum.weight and drum.weight > 0 %}
+                                                        {{ drum.weight|round(0)|int }} lb
+                                                    {% elif drum.label_weight and drum.label_weight > 0 %}
+                                                        {{ drum.label_weight|round(0)|int }} lb <span class="text-muted">(Lbl)</span>
+                                                    {% else %}
+                                                        WT REQD
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                            {% else %}
+                                            <tr>
+                                                <td colspan="3" class="text-center text-muted py-3 small">No non-sampled drums (e.g. asbestos) in this load.</td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
-
-        </div>
+        </main>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('waNavOffcanvas', 'waDockedSidebar') | indent(4) }}
     <script>
+        const JOB_ID = {{ job_id | tojson }};
+        const IS_OFF_VPI = {{ 'true' if yard_summary.is_off_vpi else 'false' }};
+        const HAS_MISSED_IN_WIN = {{ 'true' if yard_summary.missed_in_win_count > 0 else 'false' }};
+        const UNSAMPLED_COUNT = {{ unsampled_drums|length }};
+        const AUTO_PRINT_YARD = {{ 'true' if print_mode else 'false' }};
+
+        function setLedgerFilter(mode, btn) {
+            document.querySelectorAll('.ledger-filter-btn').forEach(b => {
+                b.classList.remove('btn-dark', 'btn-danger', 'btn-warning');
+                if (b.id === 'flt-missed-btn') {
+                    b.classList.add('btn-outline-danger', 'bg-white');
+                } else {
+                    b.classList.add('btn-outline-secondary', 'bg-white', 'text-dark');
+                }
+            });
+            if (btn) {
+                btn.classList.remove('btn-outline-secondary', 'btn-outline-danger', 'btn-outline-warning', 'bg-white', 'text-dark');
+                btn.classList.add(mode === 'MISSED_IN_WIN' ? 'btn-danger' : 'btn-dark');
+            }
+            document.querySelectorAll('tr.lab-row').forEach(row => {
+                const state = row.dataset.syncState || '';
+                const hasWarn = row.dataset.hasWarning === '1';
+                let show = true;
+                if (mode === 'READY_FOR_WIN') show = (state === 'READY_FOR_WIN');
+                else if (mode === 'MISSED_IN_WIN') show = (state === 'MISSED_IN_WIN');
+                else if (mode === 'WARNINGS') show = hasWarn;
+                row.classList.toggle('d-none', !show);
+                const detailRow = document.querySelector(`tr.batch-detail-row[data-parent-lab="${row.dataset.labId}"]`);
+                if (detailRow) detailRow.classList.toggle('d-none', !show);
+            });
+        }
+
+        function onTagSelectChange(labId, selectEl) {
+            const autoTag = (selectEl.dataset.autoTag || '').toUpperCase();
+            const chosenTag = (selectEl.value || '').toUpperCase();
+            const chosenProc = selectEl.options[selectEl.selectedIndex]?.dataset?.proc || '';
+            const isOverridden = Boolean(autoTag && chosenTag && chosenTag !== autoTag);
+            selectEl.classList.toggle('is-overridden', isOverridden);
+            const reasonEl = document.getElementById('tag-reason-' + labId);
+            if (reasonEl) {
+                if (isOverridden || reasonEl.value.trim()) {
+                    reasonEl.classList.remove('d-none');
+                } else {
+                    reasonEl.classList.add('d-none');
+                }
+            }
+            const printSpan = document.getElementById('print-tag-' + labId);
+            if (printSpan) {
+                printSpan.textContent = `${chosenTag || '---'} (${chosenProc || 'Pending'})`;
+            }
+            rebuildLiveTagSummary();
+        }
+
+        function rebuildLiveTagSummary() {
+            const counts = {};
+            document.querySelectorAll('.tag-override-select').forEach(sel => {
+                const t = (sel.value || '').trim().toUpperCase();
+                if (t) counts[t] = (counts[t] || 0) + 1;
+            });
+            const container = document.getElementById('liveTagSummaryPills');
+            if (!container) return;
+            const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+            container.innerHTML = entries.map(([tag, cnt]) =>
+                `<span class="badge bg-light text-dark border mono-num fw-bold px-2 py-1" style="font-size: 0.71rem;"><strong>${tag}</strong>: ${cnt}</span>`
+            ).join('');
+        }
+
         function toggleCoded(labId, checkboxEl) {
             const isChecked = checkboxEl.checked ? 1 : 0;
-            
-            // Disable checkbox temporarily during AJAX call
             checkboxEl.disabled = true;
-            
-            // Style the row during saving
             const row = document.getElementById('lab-row-' + labId);
             const label = document.getElementById('status-label-' + labId);
-            
+
             fetch('/waste_acceptance/mark_coded', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    lab_id: labId,
-                    coded: isChecked
-                })
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lab_id: labId, coded: isChecked })
             })
-            .then(response => response.json())
+            .then(r => r.json())
             .then(data => {
                 checkboxEl.disabled = false;
                 if (data.success) {
-                    if (isChecked) {
-                        row.classList.add('coded-active');
-                        if (label) {
-                            label.className = "badge bg-success text-white px-3 py-1.5 fw-semibold status-label shadow-xs";
-                            label.innerText = "Coded";
-                        }
-                    } else {
-                        row.classList.remove('coded-active');
-                        if (label) {
-                            label.className = "badge bg-secondary text-white px-3 py-1.5 fw-semibold status-label shadow-xs";
-                            label.innerText = "Pending WIN";
-                        }
-                    }
+                    applyRowCheckVisual(row, label, isChecked === 1);
                     updateProgress();
                 } else {
-                    // Revert state on error
                     checkboxEl.checked = !checkboxEl.checked;
                     alert('Error updating coding state.');
                 }
             })
-            .catch(error => {
+            .catch(err => {
                 checkboxEl.disabled = false;
                 checkboxEl.checked = !checkboxEl.checked;
-                console.error('Error:', error);
+                console.error('Error:', err);
                 alert('Network error updating coding state.');
             });
         }
 
-        function updateProgress() {
-            const checkboxes = document.querySelectorAll('.lab-checkbox');
-            const totalLabs = checkboxes.length;
-            let codedCount = 0;
-            
-            checkboxes.forEach(chk => {
-                if (chk.checked) {
-                    codedCount++;
+        function applyRowCheckVisual(row, label, isChecked) {
+            if (!row) return;
+            if (isChecked) {
+                row.classList.remove('missed-in-win-row');
+                row.classList.add('coded-active');
+                if (label && label.textContent.trim() !== 'VPI Confirmed') {
+                    label.className = "badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold status-label";
+                    label.textContent = "Coded (Pre-VPI)";
                 }
-            });
-            
-            // Update labels
-            document.getElementById('coded-count-text').innerText = `${codedCount}/${totalLabs} Drums Coded`;
-            
-            // Update progress bar width
-            const pct = totalLabs > 0 ? Math.round((codedCount / totalLabs) * 100) : 100;
-            const progressBar = document.getElementById('win-progress-bar');
-            progressBar.style.width = `${pct}%`;
-            progressBar.setAttribute('aria-valuenow', pct);
-            progressBar.innerText = `${pct}%`;
-            
-            // Update finalize button status
-            const finalizeBtn = document.getElementById('finalize-btn');
-            const pendingLabsCount = document.querySelectorAll('.pending-chemist-badge').length;
-            
-            if (codedCount === totalLabs && pendingLabsCount === 0) {
-                finalizeBtn.disabled = false;
-                finalizeBtn.classList.remove('btn-secondary');
-                finalizeBtn.classList.add('btn-success');
-                document.getElementById('finalize-helper-text').innerText = "All drums coded in WIN. Ready to finalize!";
             } else {
-                finalizeBtn.disabled = true;
-                finalizeBtn.classList.add('btn-secondary');
-                finalizeBtn.classList.remove('btn-success');
-                if (pendingLabsCount > 0) {
-                    document.getElementById('finalize-helper-text').innerText = "Waiting for chemist to finish pending tests.";
-                } else {
-                    document.getElementById('finalize-helper-text').innerText = "Please check off all completed drum results in WIN to finalize.";
+                row.classList.remove('coded-active');
+                if (label && label.textContent.trim() !== 'VPI Confirmed') {
+                    label.className = "badge bg-light text-secondary border px-2 py-1 fw-bold status-label";
+                    label.textContent = "Ready for WIN";
                 }
             }
         }
 
-        // Initialize progress counts on page load
+        function toggleCheckAllTested() {
+            const testedBoxes = Array.from(document.querySelectorAll('.lab-checkbox[data-is-tested="1"]'));
+            if (!testedBoxes.length) return;
+            const allChecked = testedBoxes.every(c => c.checked);
+            const targetState = !allChecked;
+
+            testedBoxes.forEach(chk => {
+                if (chk.checked !== targetState) {
+                    chk.checked = targetState;
+                    const row = document.getElementById('lab-row-' + chk.dataset.labId);
+                    const label = document.getElementById('status-label-' + chk.dataset.labId);
+                    applyRowCheckVisual(row, label, targetState);
+                }
+            });
+            updateProgress();
+
+            // Persist all toggled checkboxes cleanly in parallel
+            Promise.all(testedBoxes.map(chk =>
+                fetch('/waste_acceptance/mark_coded', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ lab_id: chk.dataset.labId, coded: targetState ? 1 : 0 })
+                }).catch(() => null)
+            ));
+        }
+
+        function updateProgress() {
+            const checkboxes = Array.from(document.querySelectorAll('.lab-checkbox'));
+            const testedBoxes = checkboxes.filter(c => c.dataset.isTested === '1');
+            const totalLabs = checkboxes.length;
+            const codedCount = checkboxes.filter(c => c.checked).length;
+            const pendingLabsCount = totalLabs - testedBoxes.length;
+
+            const countText = document.getElementById('coded-count-text');
+            if (countText) countText.textContent = `${codedCount}/${totalLabs} Coded`;
+
+            const pct = totalLabs > 0 ? Math.round((codedCount / totalLabs) * 100) : 100;
+            const progressBar = document.getElementById('win-progress-bar');
+            if (progressBar) {
+                progressBar.style.width = `${pct}%`;
+                progressBar.setAttribute('aria-valuenow', pct);
+                progressBar.textContent = `${pct}%`;
+            }
+
+            const btnAll = document.getElementById('btnCheckAllTested');
+            if (btnAll) {
+                if (!testedBoxes.length) {
+                    btnAll.disabled = true;
+                } else {
+                    btnAll.disabled = false;
+                    const allTestedChecked = testedBoxes.every(c => c.checked);
+                    btnAll.textContent = allTestedChecked ? 'Uncheck All Tested' : `Check All Tested (${testedBoxes.length})`;
+                }
+            }
+
+            const syncBtn = document.getElementById('finalize-btn');
+            const helper = document.getElementById('finalize-helper-text');
+            if (!syncBtn || !helper) return;
+
+            syncBtn.classList.remove('btn-secondary', 'btn-success', 'btn-primary', 'btn-danger');
+            const allCompleteAndCoded = (totalLabs === 0) || (codedCount === totalLabs && pendingLabsCount === 0);
+
+            if (IS_OFF_VPI) {
+                syncBtn.disabled = false;
+                syncBtn.classList.add('btn-dark');
+                syncBtn.textContent = allCompleteAndCoded ? 'Save Coding & Archive Historical Load' : 'Save Historical Coding Progress';
+                helper.textContent = 'Updates lab/coding records only (0 active yard drums affected).';
+            } else if (allCompleteAndCoded) {
+                syncBtn.disabled = false;
+                syncBtn.classList.add(HAS_MISSED_IN_WIN ? 'btn-danger' : 'btn-success');
+                syncBtn.textContent = HAS_MISSED_IN_WIN ? 'Confirm Fixed in WIN & Close Load' : 'Commit Coding & Close Load';
+                helper.textContent = 'Bridges all drums to Active STU Inventory (Pre-VPI safe) and closes load.';
+            } else if (codedCount > 0) {
+                syncBtn.disabled = false;
+                syncBtn.classList.add(HAS_MISSED_IN_WIN ? 'btn-danger' : 'btn-primary');
+                syncBtn.textContent = HAS_MISSED_IN_WIN
+                    ? `Confirm Fixed in WIN & Sync (${codedCount})`
+                    : `Sync ${codedCount} Coded Sample${codedCount === 1 ? '' : 's'} to Inventory`;
+                helper.textContent = pendingLabsCount > 0
+                    ? `Partial sync: bridges ${codedCount} ready batch(es) now; load stays open for ${pendingLabsCount} pending lab jar(s).`
+                    : `Partial sync: bridges ${codedCount} checked batch(es); check remaining ${totalLabs - codedCount} to close load.`;
+            } else {
+                syncBtn.disabled = true;
+                syncBtn.classList.add('btn-secondary');
+                syncBtn.textContent = 'Commit Coding & Bridge Inventory';
+                helper.textContent = pendingLabsCount > 0 && testedBoxes.length === 0
+                    ? 'Waiting for chemist to finish lab readings.'
+                    : 'Check off tested row(s) entered in WIN (or click Check All Tested) to sync.';
+            }
+        }
+
+        async function submitUnifiedSync() {
+            const syncBtn = document.getElementById('finalize-btn');
+            const feedback = document.getElementById('syncFeedbackAlert');
+            const rows = Array.from(document.querySelectorAll('tr.lab-row'));
+            const items = rows.map(row => {
+                const labId = row.dataset.labId;
+                const drumId = row.dataset.drumId;
+                const chk = document.getElementById('chk-lab-' + labId);
+                const sel = document.getElementById('tag-select-' + labId);
+                const reason = document.getElementById('tag-reason-' + labId);
+                const chosenProc = sel ? (sel.options[sel.selectedIndex]?.dataset?.proc || '') : '';
+                return {
+                    lab_id: parseInt(labId, 10),
+                    drum_id: drumId,
+                    coded_in_win: (chk && chk.checked) ? 1 : 0,
+                    final_tag_code: sel ? sel.value : '',
+                    final_process_desc: chosenProc,
+                    tag_override_reason: reason ? reason.value.trim() : '',
+                };
+            });
+
+            const origLabel = syncBtn.textContent;
+            syncBtn.disabled = true;
+            syncBtn.textContent = 'Syncing...';
+
+            try {
+                const res = await fetch('/api/waste_acceptance/sync_load', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        job_id: JOB_ID,
+                        items: items,
+                        sync_unsampled: true,
+                        close_if_complete: true,
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'Sync failed');
+                }
+
+                if (data.load_closed) {
+                    window.location.href = '/stu/hub?view=pipeline';
+                    return;
+                }
+
+                if (feedback) {
+                    feedback.className = 'alert alert-success border-success py-2 px-3 mb-3 d-print-none small fw-semibold';
+                    feedback.textContent = data.is_off_vpi
+                        ? `Saved coding for ${data.coded_samples}/${data.total_samples} historical samples (0 active yard drums touched).`
+                        : `Synced ${data.synced_drums} active yard drum(s) to STU Inventory (${data.coded_samples}/${data.total_samples} samples coded). Load stays open until remaining jars complete.`;
+                }
+                syncBtn.disabled = false;
+                syncBtn.textContent = origLabel;
+                updateProgress();
+            } catch (err) {
+                if (feedback) {
+                    feedback.className = 'alert alert-danger border-danger py-2 px-3 mb-3 d-print-none small fw-semibold';
+                    feedback.textContent = 'Error syncing load: ' + err.message;
+                }
+                syncBtn.disabled = false;
+                syncBtn.textContent = origLabel;
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             updateProgress();
+            rebuildLiveTagSummary();
+            if (AUTO_PRINT_YARD) {
+                setTimeout(() => window.print(), 350);
+            }
         });
     </script>
 </body>

@@ -86,15 +86,19 @@ class TestClearLoads(unittest.TestCase):
         res_hub = self.client.get('/stu/hub?view=pipeline')
         self.assertNotIn(b'TEST_CLEAR_ARCHIVE_1', res_hub.data)
 
-        # Verify it no longer appears in default /chemist/drums
-        res_chem = self.client.get('/chemist/drums')
+        # Verify /chemist/drums redirects cleanly to /stu/hub?view=pipeline and omits archived load
+        res_chem = self.client.get('/chemist/drums', follow_redirects=True)
+        self.assertEqual(res_chem.status_code, 200)
         self.assertNotIn(b'TEST_CLEAR_ARCHIVE_1', res_chem.data)
 
-        # Verify it DOES appear when ?show_archived=1
-        res_archived = self.client.get('/chemist/drums?show_archived=1')
+        # Verify it DOES appear when ?show_archived=1 (both directly and via /chemist/drums redirect)
+        res_archived = self.client.get('/chemist/drums?show_archived=1', follow_redirects=True)
+        self.assertEqual(res_archived.status_code, 200)
         self.assertIn(b'TEST_CLEAR_ARCHIVE_1', res_archived.data)
 
     def test_02_single_load_delete(self):
+        with self.client.session_transaction() as sess:
+            sess['admin_logged_in'] = True
         # Delete TEST_CLEAR_DELETE_2
         res = self.client.post('/api/stu/clear_load', json={
             'job_id': 'TEST_CLEAR_DELETE_2',
@@ -131,7 +135,7 @@ class TestClearLoads(unittest.TestCase):
             self.assertTrue(all(r['status'] == 'FINAL CODED' for r in rows))
 
     def test_04_ui_elements_render(self):
-        # Check /stu/hub?view=pipeline has checkboxes and clear dropdown
+        # Check consolidated /stu/hub?view=pipeline has checkboxes, clear dropdown, and Active/Off-VPI/Archived tabs
         res_hub = self.client.get('/stu/hub?view=pipeline')
         self.assertEqual(res_hub.status_code, 200)
         html_hub = res_hub.data.decode('utf-8')
@@ -140,27 +144,28 @@ class TestClearLoads(unittest.TestCase):
         self.assertIn('clearSelectedLoads', html_hub)
         self.assertIn('Archive / Complete', html_hub)
         self.assertIn('Delete Load', html_hub)
+        self.assertIn('Active Yard', html_hub)
+        self.assertIn('Off-VPI / Historical', html_hub)
+        self.assertIn('Archived', html_hub)
 
-        # Check /chemist/drums has checkboxes and clear dropdown
-        res_chem = self.client.get('/chemist/drums')
-        self.assertEqual(res_chem.status_code, 200)
-        html_chem = res_chem.data.decode('utf-8')
-        self.assertIn('selectAllChemLoads', html_chem)
-        self.assertIn('clearSingleChemLoad', html_chem)
-        self.assertIn('clearSelectedChemLoads', html_chem)
-        self.assertIn('Show Archived Loads', html_chem)
+        # Check /chemist/drums redirects cleanly to the consolidated pipeline view
+        res_chem_redir = self.client.get('/chemist/drums', follow_redirects=False)
+        self.assertEqual(res_chem_redir.status_code, 302)
+        self.assertIn('/stu/hub?view=pipeline', res_chem_redir.headers['Location'])
 
     def test_05_new_load_drum_sync_not_zero_or_empty(self):
         # Verify that a newly created load with queued drums never shows 0 Drums or Empty Load
+        from datetime import date
+        today_iso = date.today().isoformat()
         with closing(get_db_connection()) as conn:
             conn.execute("DELETE FROM drum_inventory WHERE job_id = 'TEST_CLEAR_NEW_5'")
             conn.execute("DELETE FROM drum_lab_queue WHERE job_id = 'TEST_CLEAR_NEW_5'")
             # Insert 3 queued drums
             for i in range(1, 4):
                 conn.execute('''
-                    INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, status)
-                    VALUES ('TEST_CLEAR_NEW_5', ?, 'PROF_5', 'MAN_5', 'PENDING')
-                ''', (f'DRUM-NEW-{i}',))
+                    INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, status, created_at)
+                    VALUES ('TEST_CLEAR_NEW_5', ?, 'PROF_5', 'MAN_5', 'PENDING', ?)
+                ''', (f'DRUM-NEW-{i}', today_iso))
             conn.commit()
 
         res = self.client.get('/stu/hub?view=pipeline')
