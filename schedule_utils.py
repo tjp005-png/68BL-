@@ -1,12 +1,54 @@
 # schedule_utils.py
 import re
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, date
 
-def calculate_las_tags(load):
+
+def _parse_iso_or_flex_date(val):
+    """Parse a date, datetime, or date string into datetime.date, or return None."""
+    if val is None or val == '':
+        return None
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    raw = str(val).strip()
+    clean = re.sub(r'[^a-z0-9]', '', raw.lower())
+    if clean in ['nodate', '', 'blank', 'none', 'nan', 'nat', 'null', 'na', 'tbd', '0', 'false']:
+        return None
+    if not any(ch.isdigit() for ch in raw):
+        return None
+    try:
+        parsed = pd.to_datetime(raw, errors='coerce')
+        if pd.notna(parsed):
+            return parsed.date()
+    except Exception:
+        pass
+    return None
+
+
+def resolve_las_evaluation_date(reference_date=None, load=None):
+    """Return the effective date used to evaluate profile expiration for LAS triggers.
+
+    Compares against max(today, target_date), where target_date is read from
+    reference_date or load['schedule_date'] / load['date_received']. That way
+    scheduling or printing a future day's schedule immediately flags LAS RECERT
+    when a profile expires before that scheduled date.
     """
-    Determines applicable LAS tag badges for a load:
-    - 'LAS RECERT': Profile expiration date has passed or profile status is EXPIRED
+    today_d = datetime.now().date()
+    ref_candidate = reference_date
+    if ref_candidate is None and hasattr(load, 'get'):
+        ref_candidate = load.get('schedule_date') or load.get('date_received')
+    target_d = _parse_iso_or_flex_date(ref_candidate)
+    if target_d and target_d > today_d:
+        return target_d
+    return today_d
+
+
+def calculate_las_tags(load, reference_date=None):
+    """
+    Determines applicable LAS tag badges for a load as of reference_date / schedule_date:
+    - 'LAS RECERT': Profile expiration date has passed by the evaluation date or status is EXPIRED
     - 'LAS VOC': VOC value is TBD
     - 'LAS': Standard LAS trigger (inactive status, explicit LAS note/handling, CNIA requirement)
     """
@@ -32,17 +74,15 @@ def calculate_las_tags(load):
     # Check CNIA and approval status
     is_cnia = ('CNIA' in win_code) or ('CNIA' in profile_num)
 
-    # 1. LAS RECERT Check: Expiration date has passed or profile status is EXPIRED
+    # 1. LAS RECERT Check: Expiration date has passed by target evaluation date or status is EXPIRED
+    eval_date = resolve_las_evaluation_date(reference_date=reference_date, load=load)
     is_expired = False
     if prof_status in ['EXPIRED', 'RECERTIFICATION', 'EXP']:
         is_expired = True
-    elif any(char.isdigit() for char in raw_exp):
-        try:
-            exp_date = pd.to_datetime(raw_exp, errors='coerce')
-            if pd.notna(exp_date) and exp_date.date() < datetime.now().date():
-                is_expired = True
-        except Exception:
-            pass
+    else:
+        exp_date = _parse_iso_or_flex_date(raw_exp)
+        if exp_date is not None and exp_date < eval_date:
+            is_expired = True
 
     if is_expired:
         tags.append('LAS RECERT')
@@ -80,12 +120,12 @@ def calculate_las_tags(load):
 
     return tags
 
-def calculate_las_status(load):
+def calculate_las_status(load, reference_date=None):
     """
     Determines if a load should be flagged as LAS based on WIN code, 
-    expiration date, profile status, and specific notes.
+    expiration date (evaluated against reference_date/schedule_date), profile status, and notes.
     """
-    tags = calculate_las_tags(load)
+    tags = calculate_las_tags(load, reference_date=reference_date)
     return len(tags) > 0
 
 def clean_display_notes(notes):
@@ -100,6 +140,64 @@ def clean_display_notes(notes):
     notes = re.sub(r',\s*,', ',', notes)
     
     return notes.strip()
+
+
+_NORM_NEGATION_RE = re.compile(r'\b(?:NON|NOT|NO)[\s\-]+(?:TE)?NORM\b')
+_NORM_TOKEN_RE = re.compile(r'(?:CNON|(?:^|[^A-Z])(?:TE)?NORM(?:[^A-Z]|$|\d))')
+_NORM_PROTOCOL_RE = re.compile(r'\bNORM\s+PROTOC[OA]L\b', re.IGNORECASE)
+
+
+def _text_indicates_norm(val):
+    """Return True if text indicates a NORM/TENORM load (e.g., CNON, CNONS, CBP_NORM, NORM, TENORM)
+    without false-matching unrelated words like NORMAL, NORMALLY, ABNORMAL, or negated phrases like NON-NORM."""
+    if not val:
+        return False
+    upper = str(val).strip().upper()
+    if not upper:
+        return False
+    cleaned = _NORM_NEGATION_RE.sub(' ', upper)
+    return bool(_NORM_TOKEN_RE.search(cleaned))
+
+
+def is_norm_schedule_load(load, include_notes=True):
+    """Determine whether a schedule load or profile mapping is a NORM load.
+
+    Checks routing_code, profile_win_code/win_code, profile_number,
+    profile_waste_description/waste_description, special_handling,
+    and optionally special_notes/clean_notes. Deliberately excludes `waste_type`
+    (which stores Requestor names on the daily schedule).
+    """
+    if not load:
+        return False
+    fields = (
+        'routing_code',
+        'profile_win_code',
+        'win_code',
+        'profile_number',
+        'profile_waste_description',
+        'waste_description',
+        'special_handling',
+    )
+    if include_notes:
+        fields = fields + ('special_notes', 'clean_notes')
+    for key in fields:
+        if hasattr(load, 'get'):
+            val = load.get(key)
+        else:
+            try:
+                val = load[key]
+            except (KeyError, IndexError, TypeError):
+                val = None
+        if _text_indicates_norm(val):
+            return True
+    return False
+
+
+def has_norm_protocol_note(notes):
+    """Return True if notes already include a NORM protocol directive (e.g., FOLLOW/USE NORM PROTOCOL)."""
+    if not notes:
+        return False
+    return bool(_NORM_PROTOCOL_RE.search(str(notes)))
 
 def evaluate_untested_las(las_tags, p_info, wa_info, measured_voc=None):
     """
@@ -245,10 +343,13 @@ def get_profile_historical_tonnage_map(conn, profile_numbers):
     clean_prof -> {
         'hist_loads': int,
         'hist_avg_tons': float,
-        'last_date': str
+        'last_date': str,
+        'hist_voc_loads': int,
+        'hist_avg_voc': float | None,
     }
-    Queries completed scale loads from truck_logs (excluding REJECTED/VOID/VOIDED and zero-ton in-yard loads).
-    Falls back to drum_inventory shipments for containerized drum profiles without scale receipts.
+    Queries completed scale loads from truck_logs (excluding REJECTED/VOID/VOIDED/WEIGHED IN
+    and zero-ton in-yard loads). Falls back to drum_inventory shipments for containerized drum
+    profiles without scale receipts.
     """
     if not profile_numbers:
         return {}
@@ -257,23 +358,36 @@ def get_profile_historical_tonnage_map(conn, profile_numbers):
         return {}
 
     placeholders = ','.join(['?'] * len(clean_profs))
+    tons_case_sql = '''
+        CASE
+            WHEN net_weight > 500 THEN net_weight / 2000.0
+            WHEN net_weight > 0 THEN net_weight
+            WHEN gross_weight > exit_weight AND exit_weight > 0 THEN (gross_weight - exit_weight) / 2000.0
+            ELSE NULL
+        END
+    '''
+    tons_zero_sql = '''
+        CASE
+            WHEN net_weight > 500 THEN net_weight / 2000.0
+            WHEN net_weight > 0 THEN net_weight
+            WHEN gross_weight > exit_weight AND exit_weight > 0 THEN (gross_weight - exit_weight) / 2000.0
+            ELSE 0.0
+        END
+    '''
 
     truck_rows = conn.execute(f'''
         SELECT 
             TRIM(UPPER(profile_number)) as prof,
             COUNT(*) as load_cnt,
-            AVG(
-                CASE
-                    WHEN net_weight > 500 THEN net_weight / 2000.0
-                    WHEN net_weight > 0 THEN net_weight
-                    WHEN gross_weight > exit_weight AND exit_weight > 0 THEN (gross_weight - exit_weight) / 2000.0
-                    ELSE NULL
-                END
-            ) as avg_tons,
-            MAX(COALESCE(date_received, '')) as last_date
+            AVG({tons_case_sql}) as avg_tons,
+            MAX(COALESCE(date_received, '')) as last_date,
+            SUM(CASE WHEN measured_voc IS NOT NULL THEN 1 ELSE 0 END) as voc_cnt,
+            SUM(CASE WHEN measured_voc IS NOT NULL THEN measured_voc * ({tons_zero_sql}) ELSE 0.0 END) as voc_wt_sum,
+            SUM(CASE WHEN measured_voc IS NOT NULL THEN ({tons_zero_sql}) ELSE 0.0 END) as voc_tons_sum,
+            AVG(CASE WHEN measured_voc IS NOT NULL THEN measured_voc ELSE NULL END) as simple_avg_voc
         FROM truck_logs
         WHERE TRIM(UPPER(profile_number)) IN ({placeholders})
-          AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+          AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED', 'WEIGHED IN')
           AND (
               (net_weight IS NOT NULL AND net_weight > 0)
               OR (gross_weight > exit_weight AND exit_weight > 0)
@@ -288,33 +402,92 @@ def get_profile_historical_tonnage_map(conn, profile_numbers):
             cnt = int(r['load_cnt'] or 0)
             avg_t = round(float(r['avg_tons'] or 0.0), 2) if r['avg_tons'] is not None else 0.0
             last_d = str(r['last_date'] or '')
+            voc_cnt = int(r['voc_cnt'] or 0)
+            voc_wt_sum = float(r['voc_wt_sum'] or 0.0)
+            voc_tons_sum = float(r['voc_tons_sum'] or 0.0)
+            simple_avg_voc = r['simple_avg_voc']
         else:
             pk = r[0]
             cnt = int(r[1] or 0)
             avg_t = round(float(r[2] or 0.0), 2) if r[2] is not None else 0.0
             last_d = str(r[3] or '')
+            voc_cnt = int(r[4] or 0)
+            voc_wt_sum = float(r[5] or 0.0)
+            voc_tons_sum = float(r[6] or 0.0)
+            simple_avg_voc = r[7]
+
+        if voc_cnt > 0:
+            if voc_tons_sum > 0:
+                hist_avg_voc = round(voc_wt_sum / voc_tons_sum, 2)
+            elif simple_avg_voc is not None:
+                hist_avg_voc = round(float(simple_avg_voc), 2)
+            else:
+                hist_avg_voc = None
+        else:
+            hist_avg_voc = None
+
         res[pk] = {
             'hist_loads': cnt,
             'hist_avg_tons': avg_t,
-            'last_date': last_d
+            'last_date': last_d,
+            'hist_voc_loads': voc_cnt,
+            'hist_avg_voc': hist_avg_voc,
         }
 
     missing_profs = [p for p in clean_profs if p not in res or res[p]['hist_loads'] == 0]
     if missing_profs:
         d_placeholders = ','.join(['?'] * len(missing_profs))
-        drum_rows = conn.execute(f'''
-            SELECT prof, COUNT(*) as load_cnt, AVG(shipment_tons) as avg_tons, MAX(import_date) as last_date FROM (
-                SELECT 
-                    TRIM(UPPER(inb_prof)) as prof,
-                    SUM(COALESCE(weight, 0)) / 2000.0 as shipment_tons,
-                    MAX(import_date) as import_date
-                FROM drum_inventory
-                WHERE TRIM(UPPER(inb_prof)) IN ({d_placeholders})
-                GROUP BY TRIM(UPPER(inb_prof)), COALESCE(job_id, manifest), import_date
-                HAVING SUM(COALESCE(weight, 0)) > 0
-            )
-            GROUP BY prof
-        ''', missing_profs).fetchall()
+        has_drum_hist = bool(conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='drum_receipt_history'"
+        ).fetchone())
+        if has_drum_hist:
+            hist_cols = {
+                (r['name'] if hasattr(r, 'keys') else r[1])
+                for r in conn.execute("PRAGMA table_info(drum_receipt_history)").fetchall()
+            }
+            wsrc_sel = "COALESCE(weight_source, '') as w_src" if 'weight_source' in hist_cols else "'' as w_src"
+            drum_rows = conn.execute(f'''
+                SELECT prof, COUNT(*) as load_cnt, AVG(shipment_tons) as avg_tons, MAX(rec_date) as last_date FROM (
+                    SELECT prof, grp_key, SUM(wt_lbs) / 2000.0 as shipment_tons, MIN(NULLIF(rec_date, '')) as rec_date
+                    FROM (
+                        SELECT
+                            TRIM(UPPER(track_no)) as tk,
+                            MAX(TRIM(UPPER(inb_prof))) as prof,
+                            MAX(COALESCE(NULLIF(TRIM(job_id), ''), NULLIF(TRIM(manifest), ''), TRIM(UPPER(track_no)))) as grp_key,
+                            COALESCE(NULLIF(MAX(CASE WHEN w_src = 'MANUAL' THEN wt_lbs END), 0), MAX(wt_lbs)) as wt_lbs,
+                            MIN(NULLIF(rec_date, '')) as rec_date
+                        FROM (
+                            SELECT track_no, inb_prof, job_id, manifest, COALESCE(weight, 0) as wt_lbs, import_date as rec_date, '' as w_src
+                            FROM drum_inventory
+                            WHERE TRIM(UPPER(inb_prof)) IN ({d_placeholders})
+                              AND UPPER(COALESCE(process_type, '')) NOT LIKE '%PUT%'
+                            UNION ALL
+                            SELECT track_no, inb_prof, job_id, manifest, COALESCE(weight_lbs, 0) as wt_lbs, received_date as rec_date, {wsrc_sel}
+                            FROM drum_receipt_history
+                            WHERE TRIM(UPPER(inb_prof)) IN ({d_placeholders})
+                              AND UPPER(COALESCE(process_type, '')) NOT LIKE '%PUT%'
+                        )
+                        GROUP BY TRIM(UPPER(track_no))
+                    )
+                    GROUP BY prof, grp_key
+                    HAVING SUM(wt_lbs) > 0
+                )
+                GROUP BY prof
+            ''', missing_profs + missing_profs).fetchall()
+        else:
+            drum_rows = conn.execute(f'''
+                SELECT prof, COUNT(*) as load_cnt, AVG(shipment_tons) as avg_tons, MAX(import_date) as last_date FROM (
+                    SELECT 
+                        TRIM(UPPER(inb_prof)) as prof,
+                        SUM(COALESCE(weight, 0)) / 2000.0 as shipment_tons,
+                        MAX(import_date) as import_date
+                    FROM drum_inventory
+                    WHERE TRIM(UPPER(inb_prof)) IN ({d_placeholders})
+                    GROUP BY TRIM(UPPER(inb_prof)), COALESCE(job_id, manifest), import_date
+                    HAVING SUM(COALESCE(weight, 0)) > 0
+                )
+                GROUP BY prof
+            ''', missing_profs).fetchall()
         for r in drum_rows:
             if hasattr(r, 'keys'):
                 pk = r['prof']
@@ -329,11 +502,61 @@ def get_profile_historical_tonnage_map(conn, profile_numbers):
             res[pk] = {
                 'hist_loads': cnt,
                 'hist_avg_tons': avg_t,
-                'last_date': last_d
+                'last_date': last_d,
+                'hist_voc_loads': 0,
+                'hist_avg_voc': None,
             }
 
     for p in clean_profs:
         if p not in res:
-            res[p] = {'hist_loads': 0, 'hist_avg_tons': 0.0, 'last_date': ''}
+            res[p] = {
+                'hist_loads': 0,
+                'hist_avg_tons': 0.0,
+                'last_date': '',
+                'hist_voc_loads': 0,
+                'hist_avg_voc': None,
+            }
 
     return res
+
+
+def _parse_voc_num(val):
+    """Parse numeric VOC ppm from a raw schedule/profile value, returning None for blanks or TBD."""
+    if val is None:
+        return None
+    s = str(val).strip().upper()
+    if s in ('', '?', 'NONE', 'TBD', 'NAN', 'NULL', 'N/A', 'NA'):
+        return None
+    try:
+        num = float(s)
+        return num if num >= 0 else None
+    except (ValueError, TypeError):
+        return None
+
+
+def resolve_expected_voc_ppm(sched_voc_level, profile_voc_percentage, hist_avg_voc, is_cnia=False):
+    """Resolve expected VOC (ppm) and source tag for a scheduled profile.
+
+    Priority:
+    1. Current schedule entry `voc_level`
+    2. Current Master Profile `voc_percentage`
+    3. Active CNIA asbestos exemption -> 0.0
+    4. Historical `truck_logs` tonnage-weighted average `measured_voc` fallback
+    5. Otherwise (None, 'tbd') so unknown loads stay flagged and do not dilute averages to 0
+    """
+    sv = _parse_voc_num(sched_voc_level)
+    if sv is not None:
+        return round(sv, 2), 'schedule'
+
+    pv = _parse_voc_num(profile_voc_percentage)
+    if pv is not None:
+        return round(pv, 2), 'profile'
+
+    if is_cnia:
+        return 0.0, 'cnia'
+
+    hv = _parse_voc_num(hist_avg_voc)
+    if hv is not None:
+        return round(hv, 2), 'history'
+
+    return None, 'tbd'

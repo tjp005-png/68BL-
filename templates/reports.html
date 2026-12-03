@@ -1,12 +1,14 @@
+﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daily Reports</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <script src="/static/vendor/chartjs-4.4.1/chart.umd.min.js"></script>
+    <script src="/static/vendor/html2pdf-0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         /* 68BL Industrial Workbench Typography & Layout */
         .mono-num {
@@ -29,80 +31,26 @@
             border-radius: 0.2rem;
         }
         .schedule-app-container {
-            background-color: #F5F6F8;
+            background-color: #FFFFFF;
             color: #111827;
             width: 100%;
             overflow-x: hidden;
         }
         .schedule-main {
-            background-color: #F5F6F8;
+            background-color: #FFFFFF;
             min-width: 0;
             width: 100%;
         }
-        /* Docked Sidebar (when pinned to side) */
-        .schedule-sidebar-docked {
-            width: 260px !important;
-            min-width: 260px !important;
-            max-width: 260px !important;
-            flex-shrink: 0 !important;
-            background-color: #14171D;
-            color: #E5E7EB;
-            min-height: 100vh;
-            box-shadow: 2px 0 8px rgba(0,0,0,0.15);
-            z-index: 1020;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            user-select: none;
-        }
-        /* Pop-Out Offcanvas Drawer */
-        #reportsNavOffcanvas {
-            width: 280px !important;
-            background-color: #14171D !important;
-            color: #E5E7EB !important;
-            border-right: 1px solid #252A35 !important;
-            box-shadow: 5px 0 25px rgba(0,0,0,0.3) !important;
-        }
-        .nav-item-link {
-            transition: background-color 0.15s ease, color 0.15s ease;
-            color: #D1D5DB;
-            text-decoration: none;
-            padding: 7px 10px;
-            border-radius: 5px;
-            font-size: 0.8rem;
-            white-space: nowrap !important;
-        }
-        .nav-item-link:hover {
-            background-color: #1E232D;
-            color: #FFFFFF !important;
-        }
-        .side-subtab-link {
-            color: #9CA3AF;
-            transition: color 0.15s ease, background-color 0.15s ease;
-            padding: 4px 8px;
-            border-radius: 4px;
-            font-size: 0.76rem;
-            cursor: pointer;
-            white-space: nowrap !important;
-        }
-        .side-subtab-link:hover {
-            color: #FFFFFF;
-            background-color: rgba(255,255,255,0.06);
-        }
-        .side-subtab-link.active {
-            color: #FFFFFF;
-            font-weight: 700;
-            background-color: rgba(255,255,255,0.12);
-        }
+        {{ render_workbench_sidebar_styles() | indent(8) }}
         .schedule-table thead th {
-            background-color: #1B202A !important;
-            color: #F8FAFC !important;
-            font-size: 0.76rem;
-            font-weight: 700;
-            letter-spacing: 0.5px;
+            background-color: #F8FAFC !important;
+            color: #475569 !important;
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
             padding: 9px 10px;
-            border-bottom: 2px solid #334155 !important;
+            border-bottom: 2px solid #CBD5E1 !important;
         }
         /* Unified 4-Panel Industrial Instrument Strip */
         .instrument-strip {
@@ -241,213 +189,96 @@
     <div class="d-flex min-vh-100 schedule-app-container">
 
         <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
-        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="reportsNavOffcanvas" aria-labelledby="reportsNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
-            <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="fs-4">📊</span>
-                    <div>
-                        <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
-                        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
-                        📌 Pin
-                    </button>
-                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-                </div>
-            </div>
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white shadow-lg d-print-none" tabindex="-1" id="reportsNavOffcanvas" aria-labelledby="reportsNavOffcanvasLabel">
+            {{ render_offcanvas_drawer_header('reportsNavOffcanvasLabel') | indent(12) }}
 
-            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
-                <nav class="p-3 d-flex flex-column gap-1" style="font-size: 0.85rem;">
-                    <a href="/" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🏢</span> <span>Facility Overview</span>
-                    </a>
-                    <a href="/schedule?date={{ selected_date }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📅</span> <span>Daily Schedule</span>
-                    </a>
-
-                    <!-- Daily Reports Active Group -->
-                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setReportsPortalView('summary'); closeNavDrawer();">
-                            <span class="d-flex align-items-center gap-2"><span>📊</span> Daily Reports</span>
-                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">{{ eod_metrics.total_received_loads }}</span>
-                        </div>
-                        <div class="ps-4 pe-3 pb-2 pt-1 d-flex flex-column gap-1" style="font-size: 0.8rem;">
-                            <div class="side-subtab-link active fw-bold cursor-pointer py-1 side-tab-summary" onclick="setReportsPortalView('summary'); closeNavDrawer();">
-                                &bull; Summary & Variance
-                            </div>
-                            <div class="side-subtab-link cursor-pointer py-1 side-tab-logs" onclick="setReportsPortalView('logs'); closeNavDrawer();">
-                                Flat Detailed Logs
-                            </div>
-                            <div class="side-subtab-link cursor-pointer py-1 side-tab-charts" onclick="setReportsPortalView('charts'); closeNavDrawer();">
-                                Visual Insights
-                            </div>
-                            <a href="/compliance" class="side-subtab-link text-decoration-none py-1">
-                                Compliance Portal
-                            </a>
-                        </div>
-                    </div>
-
-                    <!-- Other Modules Links -->
-                    <a href="/stu/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🛢️</span> <span>Drum Processing</span>
-                    </a>
-                    <a href="/yellow_entry?date={{ selected_date }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📝</span> <span>Yellow Entry</span>
-                    </a>
-                    <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>✅</span> <span>Waste Acceptance</span>
-                    </a>
-                </nav>
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='reports', nav_date=selected_date, is_docked=false, eod_received=eod_metrics.total_received_loads) }}
 
                 <!-- Bottom Utilities & Sandbox Indicator -->
-                <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                {% call render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) %}
                     <button type="button" onclick="closeNavDrawer(); openEodEmailModal('{{ selected_date }}');" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
-                        <span>📧 EOD Summary Email</span>
+                        <span>EOD Summary Email</span>
                         <span class="small text-muted font-monospace">{{ selected_date[5:] }}</span>
                     </button>
-                    {% if is_test_server %}
-                    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
-                        <span class="fw-bold">TEST :5002</span>
-                        <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
-                    </div>
-                    {% endif %}
-                </div>
+                {% endcall %}
             </div>
         </div>
 
-        <!-- 2. OPTIONAL DOCKED SIDEBAR (Visible when user chooses 📌 Pin) -->
+        <!-- 2. OPTIONAL DOCKED SIDEBAR (Visible when user chooses Pin) -->
         <aside id="reportsDockedSidebar" class="schedule-sidebar-docked d-print-none d-none select-none">
             <div>
                 <!-- Brand Header with Unpin Toggle -->
-                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
-                            <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.7rem;">68BL</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
-                            ✕ Unpin
-                        </button>
-                    </div>
-                    <div class="small mt-0" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
-                </div>
+                {{ render_docked_sidebar_header() | indent(16) }}
 
                 <!-- Navigation Rail -->
-                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
-                    <a href="/" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        🏢 Facility Overview
-                    </a>
-                    <a href="/schedule?date={{ selected_date }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        📅 Daily Schedule
-                    </a>
-
-                    <!-- Daily Reports Active Group -->
-                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setReportsPortalView('summary')">
-                            <span>📊 Daily Reports</span>
-                            <span class="badge mono-num" style="background-color: #374151; font-size: 0.7rem;">{{ eod_metrics.total_received_loads }}</span>
-                        </div>
-                        <div class="ps-4 pe-2 pb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
-                            <div class="side-subtab-link active fw-bold cursor-pointer side-tab-summary" onclick="setReportsPortalView('summary')">
-                                &bull; Summary & Variance
-                            </div>
-                            <div class="side-subtab-link cursor-pointer side-tab-logs" onclick="setReportsPortalView('logs')">
-                                Flat Detailed Logs
-                            </div>
-                            <div class="side-subtab-link cursor-pointer side-tab-charts" onclick="setReportsPortalView('charts')">
-                                Visual Insights
-                            </div>
-                            <a href="/compliance" class="side-subtab-link text-decoration-none">
-                                Compliance Portal
-                            </a>
-                        </div>
-                    </div>
-
-                    <!-- Other Modules Links -->
-                    <a href="/stu/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>🛢️ Drum Processing</span>
-                    </a>
-                    <a href="/yellow_entry?date={{ selected_date }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>📝 Yellow Entry</span>
-                    </a>
-                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>✅ Waste Acceptance</span>
-                    </a>
-                </nav>
+                {{ render_workbench_nav(active_page='reports', nav_date=selected_date, is_docked=true, eod_received=eod_metrics.total_received_loads) }}
             </div>
 
             <!-- Bottom Utilities & Sandbox Indicator -->
-            <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+            {% call render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) %}
                 <button type="button" onclick="openEodEmailModal('{{ selected_date }}')" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
-                    <span>📧 EOD Summary Email</span>
+                    <span>EOD Summary Email</span>
                     <span class="small text-muted font-monospace">{{ selected_date[5:] }}</span>
                 </button>
-                {% if is_test_server %}
-                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
-                    <span class="fw-bold">TEST :5002</span>
-                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
-                </div>
-                {% endif %}
-            </div>
+            {% endcall %}
         </aside>
 
         <!-- 3. MAIN WORKSPACE CANVAS -->
         <main class="schedule-main flex-grow-1 min-w-0 d-flex flex-column p-3">
 
             <!-- Unified Workbench Master Header Strip -->
-            <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none no-pdf" style="border: 1px solid #CBD5E1; border-radius: 6px;">
+            <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none no-pdf" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: visible;">
                 <!-- Row 1: Application Navigation, Clean Title, Date Navigator, Segmented View Tabs, and Primary Actions -->
-                <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap wb-command-bar-nowrap align-items-center justify-content-between gap-2">
                     <!-- Left Group: Menu + Uncrowded Title + Integrated Date Navigator -->
-                    <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#reportsNavOffcanvas" aria-controls="reportsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                    <div class="d-flex align-items-center gap-2 flex-nowrap">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-1 px-2 px-xl-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#reportsNavOffcanvas" aria-controls="reportsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
                             <span class="fs-6 lh-1">☰</span>
                             <span class="d-none d-sm-inline">Menu</span>
                         </button>
 
-                        <div class="d-flex align-items-baseline gap-2 border-end pe-3" title="Daily Yellow Ticket Operations & Historical Compliance Dashboard">
-                            <span class="fw-bold text-dark" style="font-size: 0.96rem; letter-spacing: -0.01em;">Daily Reports</span>
-                            <span class="text-muted font-monospace fw-semibold d-none d-xl-inline" style="font-size: 0.74rem;">68BL</span>
+                        <div class="d-flex align-items-baseline gap-2 border-end pe-2 me-1" title="Daily Yellow Ticket Operations & Historical Compliance Dashboard">
+                            <span class="fw-bold text-dark text-nowrap" style="font-size: 0.95rem; letter-spacing: -0.01em;">Daily Reports</span>
+                            <span class="text-muted font-monospace fw-semibold d-none d-xxl-inline" style="font-size: 0.72rem;">68BL</span>
                             <span class="d-none">Daily Yellow Ticket Operations & Historical Compliance Dashboard</span>
                         </div>
 
                         <!-- Integrated Date Navigator Widget -->
                         <form action="/reports" method="GET" class="d-flex align-items-center m-0" id="dateNavForm">
-                            <div class="input-group input-group-sm border rounded bg-white shadow-sm overflow-hidden" style="border-color: #CBD5E1 !important;">
+                            <div class="input-group input-group-sm border rounded bg-white shadow-xs overflow-hidden flex-nowrap" style="border-color: #CBD5E1 !important;">
                                 <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navReportsDate(-1)" title="Previous Day">◀</button>
-                                <button type="button" class="btn btn-light btn-sm fw-bold px-3 border-end text-dark" onclick="navReportsDate(0)" title="Jump to Today">Today</button>
+                                <button type="button" class="btn btn-light btn-sm fw-bold px-2 border-end text-dark" onclick="navReportsDate(0)" title="Jump to Today">Today</button>
                                 <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navReportsDate(1)" title="Next Day">▶</button>
-                                <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="reportsDatePicker" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 150px; box-shadow: none;">
-                                <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-3 text-nowrap" id="reportsDayOfWeekBadge" style="font-size: 0.76rem; min-width: 72px; text-align: center;"></span>
+                                <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="reportsDatePicker" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 132px; box-shadow: none;">
+                                <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-2 text-nowrap" id="reportsDayOfWeekBadge" style="font-size: 0.74rem; min-width: 56px; text-align: center;"></span>
                             </div>
                             {% if selected_date == today_str %}
-                                <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold live-badge ms-2 px-2 py-1" style="font-size: 0.68rem;" title="Live WebSocket auto-refresh active"><span class="status-dot" style="background-color: #16A34A;"></span>LIVE</span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold live-badge ms-2 px-2 py-1" style="font-size: 0.66rem;" title="Live WebSocket auto-refresh active"><span class="status-dot" style="background-color: #16A34A;"></span>LIVE</span>
                             {% endif %}
                         </form>
                     </div>
 
                     <!-- Center Group: Segmented View Tabs (Clean Typography, Zero Emoji Noise) -->
                     <div id="reportsViewTabs" class="d-flex align-items-center gap-1 p-1 rounded bg-light border text-nowrap" style="border-color: #CBD5E1 !important;">
-                        <button type="button" id="vBtnSummary" onclick="setReportsPortalView('summary')" class="btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm text-nowrap" style="font-size: 0.76rem;">
+                        <button type="button" id="vBtnSummary" onclick="setReportsPortalView('summary')" class="btn btn-sm btn-dark fw-bold px-2 px-xl-3 py-1 shadow-sm text-nowrap" style="font-size: 0.74rem;">
                             Summary <span class="mono-num ms-1 opacity-75">({{ report_data|length }})</span>
                         </button>
-                        <button type="button" id="vBtnLogs" onclick="setReportsPortalView('logs')" class="btn btn-sm btn-light text-dark fw-medium px-3 py-1 text-nowrap" style="font-size: 0.76rem;">
+                        <button type="button" id="vBtnLogs" onclick="setReportsPortalView('logs')" class="btn btn-sm btn-light text-dark fw-medium px-2 px-xl-3 py-1 text-nowrap" style="font-size: 0.74rem;">
                             Detailed Logs <span class="mono-num fw-bold ms-1 text-secondary">({{ eod_metrics.total_received_loads }})</span>
                         </button>
-                        <button type="button" id="vBtnCharts" onclick="setReportsPortalView('charts')" class="btn btn-sm btn-light text-dark fw-medium px-3 py-1 text-nowrap" style="font-size: 0.76rem;">
+                        <button type="button" id="vBtnCharts" onclick="setReportsPortalView('charts')" class="btn btn-sm btn-light text-dark fw-medium px-2 px-xl-3 py-1 text-nowrap" style="font-size: 0.74rem;">
                             Visual Insights
                         </button>
                     </div>
 
                     <!-- Right Group: Consolidated Export & Tools Dropdown + Primary Crimson CTA -->
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="d-flex align-items-center gap-2 flex-nowrap">
                         <div class="dropdown">
-                            <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1 dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.78rem; border-color: #CBD5E1;">
-                                Export &amp; Tools
+                            <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-2 px-xl-3 py-1 dropdown-toggle d-inline-flex align-items-center gap-1 text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.76rem; border-color: #CBD5E1;">
+                                <span>Export &amp; Tools</span>
                             </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border" style="font-size: 0.8rem; min-width: 210px;">
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border" style="font-size: 0.8rem; min-width: 215px; z-index: 1060;">
                                 <li><h6 class="dropdown-header text-uppercase fw-bold" style="font-size: 0.65rem; letter-spacing: 0.05em;">Reports &amp; Exports</h6></li>
                                 <li><a class="dropdown-item py-1 fw-medium" href="/export?date={{ selected_date }}">Export 2026VOC (.xlsx)</a></li>
                                 <li><a class="dropdown-item py-1 fw-medium" href="/export_daily_styled_excel?date={{ selected_date }}">Download Styled Report (.xlsx)</a></li>
@@ -460,41 +291,47 @@
                         </div>
 
                         <!-- Primary Crimson CTA: EOD Summary Email -->
-                        <button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm d-flex align-items-center gap-1" onclick="openEodEmailModal('{{ selected_date }}')" title="Preview & Send Daily Operations & LAS Digest Email" style="font-size: 0.78rem;">
+                        <button type="button" class="btn btn-crimson btn-sm fw-bold px-2 px-xl-3 py-1 shadow-sm d-flex align-items-center gap-1 text-nowrap" onclick="openEodEmailModal('{{ selected_date }}')" title="Preview & Send Daily Operations & LAS Digest Email" style="font-size: 0.76rem;">
                             <span>EOD Summary Email</span>
-                            <span class="d-none">📧 EOD Summary Email</span>
                         </button>
                     </div>
                 </div>
 
                 <!-- Row 2: Clean Single-Line Multi-Unit & VOC Scalar Telemetry + Search & Filter Controls -->
-                <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; border-radius: 0 0 6px 6px;">
+                <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; border-radius: 0 0 6px 6px;">
                     <!-- Left Group: Multi-Unit & VOC Scalar Readouts -->
                     <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <!-- 1. Total Site Fulfillment -->
+                        <!-- 1. Permit Disposal (U35 + U31) -->
                         <div>
-                            <div class="instrument-label">Site Fulfillment</div>
+                            <div class="instrument-label">Permit Disposal (U35 + U31)</div>
                             <div class="d-flex align-items-baseline gap-2">
                                 <span class="mono-num fw-bold fs-6 text-dark"><span id="kpiTotalFulfillmentLoads">{{ eod_metrics.total_received_loads }}</span> <span class="text-muted fw-normal small">/ <span id="kpiTotalScheduledLoads">{{ eod_metrics.total_scheduled_loads }}</span> sched</span></span>
-                                <span class="mono-num fw-bold text-dark small">(<span id="kpiTotalSiteTons">{{ "%.2f"|format(eod_metrics.total_site_tons) }}</span>t)</span>
+                                <span class="mono-num fw-bold text-dark small" title="Unit 35 Landfill + Unit 31 Pond total tons (excludes inbound STU bays to avoid double-counting against STU → 35 transfers)">(<span id="kpiTotalSiteTons">{{ "%.2f"|format(eod_metrics.total_site_tons) }}</span>t)</span>
                                 <span id="kpiVoidBadge" class="badge bg-secondary mono-num" style="font-size: 0.65rem; {% if eod_metrics.void_count == 0 %}display:none;{% endif %}"><span id="kpiVoidCount">{{ eod_metrics.void_count }}</span> Void</span>
                             </div>
                         </div>
 
-                        <!-- 2. Unit 35 Landfill & VOC Split -->
-                        <div class="border-start ps-3">
+                        <!-- 2. Unit 35 Landfill & VOC Split (Progressive disclosure popover) -->
+                        <div class="border-start ps-3 wb-kpi-popover-host" tabindex="0">
                             <div class="d-flex align-items-center gap-1">
-                                <div class="instrument-label">Unit 35 Landfill</div>
-                                <span id="kpiU35EstBadge" class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num" style="font-size: 0.65rem; {% if not eod_metrics.vpi_total_est_tons or eod_metrics.vpi_total_est_tons <= 0 %}display:none;{% endif %}" title="Includes VPI estimated drums and put piles removed from WIN VPI (~Est.)">
+                                <div class="instrument-label">Unit 35 Landfill<span class="wb-info-dot">i</span></div>
+                                <span id="kpiU35EstBadge" class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num" style="font-size: 0.64rem; {% if not eod_metrics.vpi_total_est_tons or eod_metrics.vpi_total_est_tons <= 0 %}display:none;{% endif %}" title="Includes VPI estimated drums and put piles removed from WIN VPI (~Est.)">
                                     ~<span id="kpiU35EstTons">{{ "%.2f"|format(eod_metrics.vpi_total_est_tons or 0.0) }}</span>t Est.
                                 </span>
                             </div>
                             <div class="d-flex align-items-baseline gap-2">
                                 <span class="mono-num fw-bold fs-6 text-dark"><span id="kpiU35Tons">{{ "%.2f"|format(eod_metrics.u35_tons) }}</span> <span class="text-muted fw-normal small">t</span></span>
-                                <span class="mono-num text-muted" style="font-size: 0.72rem;">(<span id="kpiU35Loads" class="fw-semibold text-dark">{{ eod_metrics.u35_loads }}</span> ld &bull; VOC: <strong class="text-dark" id="kpiU35VocTons">{{ "%.2f"|format(eod_metrics.u35_voc_tons) }}</strong>t/<span id="kpiU35VocLoads">{{ eod_metrics.u35_voc_loads }}</span> &bull; Non-VOC: <strong class="text-dark" id="kpiU35NonVocTons">{{ "%.2f"|format(eod_metrics.u35_non_voc_tons) }}</strong>t/<span id="kpiU35NonVocLoads">{{ eod_metrics.u35_non_voc_loads }}</span>)</span>
+                                <span class="mono-num text-muted" style="font-size: 0.74rem;">(<span id="kpiU35Loads" class="fw-semibold text-dark">{{ eod_metrics.u35_loads }}</span> ld)</span>
                             </div>
-                            <div class="mono-num text-muted" style="font-size: 0.68rem;" id="kpiU35SplitSubtext">
-                                Bulk: <strong class="text-dark"><span id="kpiU35BulkTons">{{ "%.2f"|format(eod_metrics.u35_bulk_tons or eod_metrics.u35_tons) }}</span>t</strong> (<span id="kpiU35BulkLoads">{{ eod_metrics.u35_bulk_loads or eod_metrics.u35_loads }}</span> ld){% if eod_metrics.vpi_total_est_tons and eod_metrics.vpi_total_est_tons > 0 %} &bull; Est. Drums: <strong class="text-danger">~{{ "%.2f"|format(eod_metrics.vpi_drum_tons or 0.0) }}t</strong> ({{ eod_metrics.vpi_drum_count or 0 }}) &bull; Est. Piles: <strong class="text-danger">~{{ "%.2f"|format(eod_metrics.vpi_put_pile_tons or 0.0) }}t</strong> ({{ eod_metrics.vpi_put_pile_count or 0 }}){% endif %}
+                            <div class="wb-kpi-popover">
+                                <div class="fw-bold text-uppercase text-muted mb-1" style="font-size: 0.64rem; letter-spacing: 0.05em;">Unit 35 Volume &amp; VOC Split</div>
+                                <div class="mono-num text-muted" style="font-size: 0.72rem; line-height: 1.45;">
+                                    VOC: <strong class="text-dark" id="kpiU35VocTons">{{ "%.2f"|format(eod_metrics.u35_voc_tons) }}</strong>t (<span id="kpiU35VocLoads">{{ eod_metrics.u35_voc_loads }}</span> ld)<br>
+                                    Non-VOC: <strong class="text-dark" id="kpiU35NonVocTons">{{ "%.2f"|format(eod_metrics.u35_non_voc_tons) }}</strong>t (<span id="kpiU35NonVocLoads">{{ eod_metrics.u35_non_voc_loads }}</span> ld)
+                                </div>
+                                <div class="mono-num text-muted border-top mt-1 pt-1" style="font-size: 0.7rem;" id="kpiU35SplitSubtext">
+                                    Bulk: <strong class="text-dark"><span id="kpiU35BulkTons">{{ "%.2f"|format(eod_metrics.u35_bulk_tons or eod_metrics.u35_tons) }}</span>t</strong> (<span id="kpiU35BulkLoads">{{ eod_metrics.u35_bulk_loads or eod_metrics.u35_loads }}</span> ld){% if eod_metrics.vpi_total_est_tons and eod_metrics.vpi_total_est_tons > 0 %} &bull; Est. Drums: <strong class="text-danger">~{{ "%.2f"|format(eod_metrics.vpi_drum_tons or 0.0) }}t</strong> ({{ eod_metrics.vpi_drum_count or 0 }}) &bull; Est. Piles: <strong class="text-danger">~{{ "%.2f"|format(eod_metrics.vpi_put_pile_tons or 0.0) }}t</strong> ({{ eod_metrics.vpi_put_pile_count or 0 }}){% endif %}
+                                </div>
                             </div>
                         </div>
 
@@ -508,8 +345,8 @@
                         </div>
 
                         <!-- 4. STU / Treatment Bays -->
-                        <div class="border-start ps-3">
-                            <div class="instrument-label">STU / Treatment Bays</div>
+                        <div class="border-start ps-3" title="Informational: inbound trucks received into STU / Decon treatment bays (excluded from Site Total; counted once on exit to Unit 35 via Tonnage Report / Put Piles)">
+                            <div class="instrument-label">STU / Treatment Bays <span class="text-muted fw-normal" style="font-size: 0.62rem;">(Info)</span></div>
                             <div class="d-flex align-items-baseline gap-2">
                                 <span class="mono-num fw-bold fs-6 text-dark"><span id="kpiStuTons">{{ "%.2f"|format(eod_metrics.stu_tons) }}</span> <span class="text-muted fw-normal small">t</span></span>
                                 <span class="mono-num text-muted" style="font-size: 0.72rem;">(<span id="kpiStuLoads" class="fw-semibold text-dark">{{ eod_metrics.stu_loads }}</span> ld)</span>
@@ -1139,7 +976,7 @@
                 </thead>
                 <tbody>
                     {% for truck in all_trucks %}
-                    {% set is_void = truck.profile_number == 'VOID / NOT ISSUED' %}
+                    {% set is_void = truck.profile_number in ('VOID / NOT ISSUED', 'SYSTEM SAFEGUARD') %}
                     {% set wmu = truck.cell_location | string | trim %}
                     {% set grid = truck.grid_location | string | trim | upper %}
                     
@@ -1201,7 +1038,7 @@
     <div class="modal fade d-print-none" id="editTruckModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
-                <div class="modal-header text-white" style="background-color: #00126b;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%); border-bottom: 2px solid #970000;">
                     <h5 class="modal-title fw-bold">✏️ Edit Truck Log</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -1364,8 +1201,10 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('reportsNavOffcanvas', 'reportsDockedSidebar') | indent(4) }}
 
     
     <script>
@@ -1448,20 +1287,60 @@
         }
 
         // --- 🟢 LIVE WEBSOCKET AUTO-REFRESH & DYNAMIC KPI METRICS ---
-        const socket = io();
+        const socket = (typeof io === 'function') ? io() : { on: function() {}, emit: function() {} };
         let currentScheduleMode = {{ 1 if eod_metrics.include_saturdays else 0 }};
 
+        let _pendingReportsTableRefresh = false;
+
+        async function refreshReportsTablesInPlace(targetDate) {
+            if (document.body.classList.contains('modal-open') || document.querySelector('.modal.show')) {
+                _pendingReportsTableRefresh = true;
+                return;
+            }
+            _pendingReportsTableRefresh = false;
+            try {
+                const scrollY = window.scrollY;
+                const resp = await fetch(`/reports?date=${encodeURIComponent(targetDate)}&partial=1`, { cache: 'no-store' });
+                if (!resp.ok) return;
+                const html = await resp.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+
+                const newSummary = doc.getElementById('summary-tab-pane');
+                const curSummary = document.getElementById('summary-tab-pane');
+                if (newSummary && curSummary) curSummary.innerHTML = newSummary.innerHTML;
+
+                const newFlatBody = doc.querySelector('#flatLogsTable tbody');
+                const curFlatBody = document.querySelector('#flatLogsTable tbody');
+                if (newFlatBody && curFlatBody) curFlatBody.innerHTML = newFlatBody.innerHTML;
+
+                if (typeof applyFilters === 'function') {
+                    applyFilters();
+                }
+                window.scrollTo(0, scrollY);
+            } catch (_) {}
+        }
+
+        document.addEventListener('hidden.bs.modal', function() {
+            if (_pendingReportsTableRefresh) {
+                refreshReportsTablesInPlace('{{ selected_date }}');
+            }
+        });
+
+        let _reportsReloadTimer = null;
         function checkAndReload(data) {
             const viewedDate = '{{ selected_date }}';
-            // Update metrics live via AJAX if the event is for today/viewed date
+            // Update metrics & tables smoothly in place without wiping active tabs, filters, or scroll
             if (!data || !data.date || data.date === viewedDate || data.date === 'GLOBAL') {
-                refreshLiveMetrics(viewedDate);
-                if (data && data.action === 'cap_config_updated') {
-                    return; // Live DOM metrics updated without full page reload
-                }
-                if (!document.body.classList.contains('modal-open') && viewedDate === '{{ today_str }}') {
-                    window.location.reload(); 
-                }
+                clearTimeout(_reportsReloadTimer);
+                _reportsReloadTimer = setTimeout(() => {
+                    refreshLiveMetrics(viewedDate);
+                    if (data && data.action === 'cap_config_updated') {
+                        return;
+                    }
+                    if (viewedDate === '{{ today_str }}') {
+                        refreshReportsTablesInPlace(viewedDate);
+                    }
+                }, 400);
             }
         }
         socket.on('truck_update', checkAndReload);
@@ -1679,10 +1558,14 @@
                     if (charts && charts.historicalTrend && m.historical_trend) {
                         const hDates = m.historical_trend.map(d => d.date.substring(5));
                         const hU35 = m.historical_trend.map(d => d.u35_tons || 0);
+                        const hU31 = m.historical_trend.map(d => d.u31_tons || 0);
+                        const hStu = m.historical_trend.map(d => d.stu_tons || 0);
                         const hVoc = m.historical_trend.map(d => d.voc_ppm || 0);
                         charts.historicalTrend.data.labels = hDates;
                         charts.historicalTrend.data.datasets[0].data = hVoc;
                         charts.historicalTrend.data.datasets[1].data = hU35;
+                        charts.historicalTrend.data.datasets[2].data = hU31;
+                        charts.historicalTrend.data.datasets[3].data = hStu;
                         charts.historicalTrend.update();
                     }
                 })
@@ -2269,12 +2152,15 @@
                             yAxisID: 'y'
                         },
                         {
-                            type: 'bar',
-                            label: 'STU / Bays (Tons)',
+                            type: 'line',
+                            label: 'STU / Bays Inbound Info (Tons)',
                             data: histStu,
+                            borderColor: '#6f42c1',
                             backgroundColor: '#6f42c1',
-                            borderRadius: 2,
-                            stack: 'tonnage',
+                            borderWidth: 1.5,
+                            borderDash: [4, 3],
+                            tension: 0.2,
+                            pointRadius: 2,
                             yAxisID: 'y'
                         }
                     ]
@@ -2445,34 +2331,6 @@
             });
         }
 
-        // --- 68BL WORKBENCH NAVIGATION, SIDEBAR PINNING & VIEW SWITCHING ---
-        function toggleSidebarPin(shouldPin) {
-            localStorage.setItem('schedule_sidebar_pinned', shouldPin ? 'true' : 'false');
-            const docked = document.getElementById('reportsDockedSidebar');
-            const btnMenu = document.getElementById('btnMenuToggle');
-            const offcanvasEl = document.getElementById('reportsNavOffcanvas');
-
-            if (shouldPin) {
-                if (offcanvasEl) {
-                    const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
-                    if (inst) inst.hide();
-                }
-                if (docked) docked.classList.remove('d-none');
-                if (btnMenu) btnMenu.classList.add('d-none');
-            } else {
-                if (docked) docked.classList.add('d-none');
-                if (btnMenu) btnMenu.classList.remove('d-none');
-            }
-        }
-
-        function closeNavDrawer() {
-            const offcanvasEl = document.getElementById('reportsNavOffcanvas');
-            if (offcanvasEl) {
-                const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
-                if (inst) inst.hide();
-            }
-        }
-
         function navReportsDate(offset) {
             if (offset === 0) {
                 window.location.href = '/reports?date={{ today_str }}';
@@ -2528,6 +2386,11 @@
                     }
                 });
             });
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('view', viewName);
+                window.history.replaceState({}, '', url.toString());
+            } catch (e) {}
             if (viewName === 'charts') {
                 setTimeout(() => initializeCharts(), 50);
             }
@@ -2697,6 +2560,10 @@
                         currentEodHtml = data.html || '';
                         if (subjEl) subjEl.textContent = data.subject || '';
                         if (container) container.innerHTML = currentEodHtml;
+                        const recEl = document.getElementById('eodEmailRecipients');
+                        if (recEl && data.default_recipients && !recEl.dataset.userEdited) {
+                            recEl.value = data.default_recipients;
+                        }
                     } else {
                         if (container) container.innerHTML = '<div class="alert alert-danger m-3">Failed to load email preview.</div>';
                     }
@@ -2716,7 +2583,7 @@
                 navigator.clipboard.write(data).then(() => {
                     if (alertEl) {
                         alertEl.className = 'alert alert-success py-2 px-3 small mt-2 mb-0';
-                        alertEl.textContent = '✅ Rich HTML copied! Paste directly into an Outlook email body.';
+                        alertEl.textContent = 'Rich HTML copied. Paste directly into an Outlook email body.';
                         alertEl.classList.remove('d-none');
                     }
                 });
@@ -2724,7 +2591,7 @@
                 navigator.clipboard.writeText(currentEodHtml);
                 if (alertEl) {
                     alertEl.className = 'alert alert-info py-2 px-3 small mt-2 mb-0';
-                    alertEl.textContent = '📋 HTML source copied to clipboard.';
+                    alertEl.textContent = 'HTML source copied to clipboard.';
                     alertEl.classList.remove('d-none');
                 }
             }
@@ -2750,7 +2617,7 @@
             .then(data => {
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerHTML = '🚀 Send Email Now';
+                    btn.textContent = 'Send Email Now';
                 }
                 if (alertEl) {
                     alertEl.className = `alert ${data.success ? 'alert-success' : 'alert-warning'} py-2 px-3 small mt-2 mb-0`;
@@ -2761,7 +2628,7 @@
             .catch(err => {
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerHTML = '🚀 Send Email Now';
+                    btn.textContent = 'Send Email Now';
                 }
                 if (alertEl) {
                     alertEl.className = 'alert alert-danger py-2 px-3 small mt-2 mb-0';
@@ -2772,11 +2639,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            // 1. Restore Sidebar Pinned State (synchronized with Schedule Portal)
-            if (localStorage.getItem('schedule_sidebar_pinned') === 'true') {
-                toggleSidebarPin(true);
-            }
-            // 2. Render Day-of-Week Badge
+            // Render Day-of-Week Badge
             const dayBadge = document.getElementById('reportsDayOfWeekBadge');
             if (dayBadge) {
                 const parts = '{{ selected_date }}'.split('-');
@@ -2786,6 +2649,10 @@
                     dayBadge.textContent = days[dt.getDay()] || 'DAY';
                 }
             }
+            const urlView = new URLSearchParams(window.location.search).get('view');
+            if (urlView && ['summary', 'logs', 'charts'].includes(urlView)) {
+                setReportsPortalView(urlView);
+            }
         });
     </script>
 
@@ -2793,7 +2660,7 @@
     <div class="modal fade d-print-none" id="profileHistoryModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content border-0 shadow-lg">
-                <div class="modal-header text-white" style="background-color: #00126b;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%); border-bottom: 2px solid #970000;">
                     <div>
                         <h5 class="modal-title fw-bold" id="phmTitle">📜 Profile History & Specifications</h5>
                         <small class="opacity-75" id="phmSubtitle">Loading profile intelligence...</small>
@@ -2911,35 +2778,35 @@
         </div>
     </div>
 
-    <!-- 📧 EOD SUMMARY EMAIL MODAL -->
+    <!-- EOD SUMMARY EMAIL MODAL -->
     <div class="modal fade d-print-none" id="eodEmailModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg">
-                <div class="modal-header text-white" style="background-color: #970000; border-bottom: 4px solid #5a0000;">
+            <div class="modal-content shadow-lg" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden;">
+                <div class="modal-header text-white py-2 px-3" style="background-color: #1B202A; border-bottom: 2px solid #970000;">
                     <div>
-                        <h5 class="modal-title fw-bold">📧 Daily Operations & LAS Digest Email</h5>
-                        <small class="opacity-75">Preview, Edit Recipients, Copy for Outlook, or Dispatch Email</small>
+                        <h6 class="modal-title fw-bold mb-0" style="font-size: 0.92rem;">Daily Operations &amp; LAS Digest Email</h6>
+                        <small class="text-white-50" style="font-size: 0.72rem;">Preview, edit recipients, copy for Outlook, or dispatch email</small>
                     </div>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body p-3 bg-light">
+                <div class="modal-body p-3" style="background-color: #F5F6F8;">
                     <!-- Controls Bar -->
-                    <div class="card border-0 shadow-sm p-3 mb-3 bg-white">
-                        <div class="row g-2 align-items-center">
+                    <div class="p-3 mb-2 bg-white rounded border" style="border-color: #CBD5E1 !important;">
+                        <div class="row g-2 align-items-end">
                             <div class="col-md-2">
-                                <label class="form-label small fw-bold text-muted mb-0">REPORT DATE</label>
-                                <input type="date" id="eodEmailDate" class="form-control form-control-sm border-secondary fw-bold" value="{{ selected_date }}" onchange="loadEodEmailPreview()">
+                                <label class="form-label text-uppercase fw-bold text-muted mb-1" style="font-size: 0.68rem; letter-spacing: 0.04em;">Report Date</label>
+                                <input type="date" id="eodEmailDate" class="form-control form-control-sm fw-bold mono-num" style="border-color: #CBD5E1;" value="{{ selected_date }}" onchange="loadEodEmailPreview()">
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small fw-bold text-muted mb-0">RECIPIENTS (SEPARATE BY COMMA OR SEMICOLON)</label>
-                                <input type="text" id="eodEmailRecipients" class="form-control form-control-sm border-secondary" value="pereira.taylor@cleanharbors.com, pruett.jacob@cleanharbors.com">
+                                <label class="form-label text-uppercase fw-bold text-muted mb-1" style="font-size: 0.68rem; letter-spacing: 0.04em;">Recipients (Comma or Semicolon Separated)</label>
+                                <input type="text" id="eodEmailRecipients" class="form-control form-control-sm mono-num" style="border-color: #CBD5E1;" value="pereira.taylor@cleanharbors.com, pruett.jacob@cleanharbors.com">
                             </div>
                             <div class="col-md-4 d-flex align-items-end gap-2">
-                                <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-grow-1" onclick="copyEodHtmlForOutlook()">
-                                    📋 Copy for Outlook
+                                <button type="button" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-semibold flex-grow-1" style="border-color: #CBD5E1;" onclick="copyEodHtmlForOutlook()">
+                                    Copy for Outlook
                                 </button>
-                                <button type="button" class="btn btn-sm btn-success fw-bold flex-grow-1" id="eodSendBtn" onclick="sendEodEmail()">
-                                    🚀 Send Email Now
+                                <button type="button" class="btn btn-sm btn-crimson fw-bold flex-grow-1" id="eodSendBtn" onclick="sendEodEmail()">
+                                    Send Email Now
                                 </button>
                             </div>
                         </div>
@@ -2947,20 +2814,21 @@
                     </div>
 
                     <!-- Email Subject Preview -->
-                    <div class="p-2 mb-2 bg-white rounded border small">
-                        <strong>Subject:</strong> <span id="eodSubjectPreview" class="text-primary font-monospace">Loading subject...</span>
+                    <div class="px-3 py-2 mb-2 rounded border small d-flex align-items-baseline gap-2" style="background-color: #F8FAFC; border-color: #CBD5E1 !important;">
+                        <strong class="text-uppercase text-muted" style="font-size: 0.68rem; letter-spacing: 0.04em;">Subject:</strong>
+                        <span id="eodSubjectPreview" class="mono-num fw-semibold text-dark">Loading subject...</span>
                     </div>
 
                     <!-- Rendered Preview Frame -->
-                    <div class="bg-white rounded border shadow-inner p-2" style="height: 520px; overflow-y: auto;" id="eodEmailPreviewContainer">
+                    <div class="bg-white rounded border p-2" style="height: 520px; overflow-y: auto; border-color: #CBD5E1 !important;" id="eodEmailPreviewContainer">
                         <div class="text-center text-muted py-5">
-                            <div class="spinner-border text-primary mb-2" role="status"></div>
-                            <div>Rendering Operations & LAS Email Preview...</div>
+                            <div class="spinner-border spinner-border-sm text-secondary mb-2" role="status"></div>
+                            <div class="small fw-semibold">Rendering Operations &amp; LAS Email Preview...</div>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-white border-0 py-2">
-                    <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+                <div class="modal-footer bg-white border-top py-2 px-3">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -2970,7 +2838,7 @@
     <div class="modal fade d-print-none" id="capConfigModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-md modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg">
-                <div class="modal-header text-white" style="background-color: #00126b;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%); border-bottom: 2px solid #970000;">
                     <div>
                         <h5 class="modal-title fw-bold">⚙️ Permit Cap & Operating Schedule</h5>
                         <small class="opacity-75">Configure Permit Baseline & Operating Workweek</small>

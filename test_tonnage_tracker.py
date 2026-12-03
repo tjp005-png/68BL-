@@ -19,18 +19,27 @@ class TestTonnageTracker(unittest.TestCase):
         self.assertIn('q4_cap_space_remaining', data['kpis'])
         self.assertEqual(data['kpis']['annual_cap'], 352100.0)
 
-    def test_02_purple_cells_for_past_dates(self):
-        """Verifies that past dates have is_purple=True for received tonnage."""
+    def test_02_stu_excluded_from_matrix_and_stu_to_35_present(self):
+        """Verifies inbound STU/CCS trucks are excluded from matrix and STU->35 appears under HUB_DRUM_POOL."""
         data = tonnage_services.get_month_matrix_data('2026-10')
-        # Check Oct 2 for Phibrotech CH2749491
-        g = next((g for g in data['groups'] if g['group_code'] == 'PH9792'), None)
-        self.assertIsNotNone(g)
-        p = next((p for p in g['profiles'] if p['profile_number'] == 'CH2749491'), None)
-        self.assertIsNotNone(p)
-        cell_oct2 = p['cells'].get('2026-10-02')
-        self.assertIsNotNone(cell_oct2)
-        self.assertTrue(cell_oct2['is_purple'])
-        self.assertAlmostEqual(cell_oct2['tons'], 16.99, places=2)
+        # Phibrotech CH2749491 (CCS inbound STU) must NOT appear as a landfill cap row in PH9792
+        g_ph = next((g for g in data['groups'] if g['group_code'] == 'PH9792'), None)
+        self.assertIsNotNone(g_ph)
+        p_ccs = next((p for p in g_ph['profiles'] if p['profile_number'] == 'CH2749491'), None)
+        self.assertIsNone(p_ccs, "Inbound STU/CCS profile CH2749491 must not be counted in U35 matrix")
+
+        # HUB_DRUM_POOL must include authoritative STU-TO-35 (Tonnage Report Col C) row with purple past actuals
+        g_hub = next((g for g in data['groups'] if g['group_code'] == 'HUB_DRUM_POOL'), None)
+        self.assertIsNotNone(g_hub)
+        p_stu35 = next((p for p in g_hub['profiles'] if p['profile_number'] == 'STU-TO-35'), None)
+        self.assertIsNotNone(p_stu35, "HUB_DRUM_POOL must contain STU-TO-35 row")
+        self.assertGreater(p_stu35['month_total'], 0.0)
+        # Ensure past date cell has is_purple=True when STU->35 tonnage > 0
+        purple_cells = [c for c in p_stu35['cells'].values() if c.get('is_purple')]
+        self.assertGreater(len(purple_cells), 0)
+        bal = data['summary']['balance_checks']
+        self.assertGreater(len(bal), 0)
+        self.assertTrue(all(bal.values()))
 
     def test_03_profile_budget_status_warning(self):
         """Verifies that get_profile_budget_status calculates budget impact accurately."""

@@ -168,7 +168,7 @@ class TestLabInventoryHub(unittest.TestCase):
         page_resp = self.client.get("/lab/inventory")
         self.assertEqual(page_resp.status_code, 200)
         page_html = page_resp.get_data(as_text=True)
-        self.assertIn("LAB INVENTORY &amp; REAGENT HUB", page_html)
+        self.assertIn("lab inventory &amp; reagent hub", page_html.lower())
         self.assertIn("Walk-the-Lab Bench Count", page_html)
 
     def test_06_excel_import_ignores_non_lab_rows(self):

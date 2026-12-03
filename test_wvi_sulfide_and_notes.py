@@ -1,0 +1,299 @@
+"""Unit tests for dual-layout WVI sulfide parsing, WVI mtime/unpoison sync, and editable WVI notes_revisions."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+
+import openpyxl
+
+os.environ["TESTING"] = "True"
+
+
+def _write_legacy_style_wvi_xlsx(path: str, profile: str, col2_sulfide: str | None, col4_quant: str | None = None, notes: str | None = None):
+    """Create a workbook matching the legacy .xls row/column layout for isolated unit tests."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "WVI"
+    ws.cell(row=4, column=1, value="PROFILE")
+    ws.cell(row=4, column=2, value=profile)
+    ws.cell(row=6, column=1, value="GENERATOR NAME")
+    ws.cell(row=6, column=2, value="LEGACY TEST GEN")
+    ws.cell(row=8, column=1, value="WASTE NAME")
+    ws.cell(row=8, column=2, value="LEGACY FILTERCAKE")
+    ws.cell(row=24, column=2, value="pH Range")
+    ws.cell(row=24, column=3, value=4.0)
+    ws.cell(row=24, column=4, value="TO")
+    ws.cell(row=24, column=5, value=10.0)
+    ws.cell(row=25, column=2, value="SULFIDES")
+    if col2_sulfide is not None:
+        ws.cell(row=25, column=3, value=col2_sulfide)
+    if col4_quant is not None:
+        ws.cell(row=25, column=5, value=col4_quant)
+    ws.cell(row=26, column=2, value="CYANIDE")
+    ws.cell(row=26, column=3, value="NEG")
+    ws.cell(row=27, column=2, value="FREE LIQUIDS")
+    ws.cell(row=27, column=3, value="NEG")
+    if notes:
+        ws.cell(row=40, column=1, value="NOTES/REVISIONS")
+        ws.cell(row=40, column=2, value=notes)
+    wb.save(path)
+
+
+class TestWviSulfideAndNotes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp_dir = tempfile.TemporaryDirectory()
+        cls.db_path = os.path.join(cls.tmp_dir.name, "unit_wvi_notes.db")
+        cls.wvi_dir = os.path.join(cls.tmp_dir.name, "wvi_folder")
+        os.makedirs(cls.wvi_dir, exist_ok=True)
+
+        cls.prev_env = {
+            "DB_PATH": os.environ.get("DB_PATH"),
+            "WVI_DIR": os.environ.get("WVI_DIR"),
+        }
+        os.environ["DB_PATH"] = cls.db_path
+        os.environ["WVI_DIR"] = cls.wvi_dir
+
+        import shared_state
+        cls.shared_state = shared_state
+        cls.prev_shared_db = shared_state.DB_PATH
+        shared_state.DB_PATH = cls.db_path
+
+        import app as app_mod
+        import database as db_mod
+        cls.app_mod = app_mod
+        cls.db_mod = db_mod
+
+        cls.flask_app = app_mod.app
+        cls.flask_app.config["TESTING"] = True
+        cls.client = cls.flask_app.test_client()
+
+        app_mod.upgrade_db(force=True)
+        db_mod.clear_excel_cache()
+
+    @classmethod
+    def tearDownClass(cls):
+        for k, v in cls.prev_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        cls.shared_state.DB_PATH = cls.prev_shared_db
+        cls.db_mod.clear_excel_cache()
+        try:
+            cls.tmp_dir.cleanup()
+        except Exception:
+            pass
+
+    def _clear_wvi_dir(self):
+        for fn in os.listdir(self.wvi_dir):
+            try:
+                os.remove(os.path.join(self.wvi_dir, fn))
+            except OSError:
+                pass
+        self.db_mod.clear_excel_cache()
+
+    def test_01_legacy_layout_parses_no_quant_required_and_enriches_profile(self):
+        from database import enrich_profile_from_wvi, get_db_connection
+        from profile_services import get_merged_profile_data
+
+        self._clear_wvi_dir()
+        prof = "WVI-LEG-NQ"
+        _write_legacy_style_wvi_xlsx(
+            os.path.join(self.wvi_dir, f"{prof}.xlsx"),
+            prof,
+            col2_sulfide="POS",
+            col4_quant="NO QUANT. REQUIRED",
+            notes="Legacy sulfide quant exempted",
+        )
+
+        with closing(get_db_connection()) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO profiles (profile_number, generator, win_code, sulfide, is_user_modified, status) VALUES (?, ?, ?, 'No', 0, 'ACTIVE')",
+                (prof, "ACME", "CBP"),
+            )
+            conn.commit()
+            enrich_profile_from_wvi(conn, prof, commit=True)
+            p_row = conn.execute("SELECT sulfide FROM profiles WHERE profile_number = ?", (prof,)).fetchone()
+            w_row = conn.execute("SELECT sulfides, notes_revisions FROM profile_wvi WHERE profile = ?", (prof,)).fetchone()
+            merged = get_merged_profile_data(conn, prof)
+
+        self.assertEqual(w_row["sulfides"], "No Quant Required")
+        self.assertEqual(p_row["sulfide"], "No Quant Required")
+        self.assertEqual(merged["sulfide"], "No Quant Required")
+        self.assertEqual(merged["notes_revisions"], "Legacy sulfide quant exempted")
+
+    def test_02_modern_xlsx_layout_round_trip_with_generate_wvi_excel(self):
+        from database import enrich_profile_from_wvi, get_db_connection
+        from excel_exports import generate_wvi_excel
+
+        self._clear_wvi_dir()
+        prof = "WVI-MOD-XLSX"
+        with closing(get_db_connection()) as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO profiles
+                    (profile_number, generator, waste_description, win_code, voc_percentage, ph_range,
+                     sulfide, cyanide, free_liquids, notes_revisions, is_user_modified, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE')
+                """,
+                (prof, "MODERN GEN", "SLUDGE", "CBP", 216.0, "4.0 - 10.0", "No Quant Required", "No", "No", "SULFIDE TESTING COMPLETE 7.31.26 - CHANGED TO NO QUANT REQUIRED"),
+            )
+            conn.commit()
+
+        buf, fname = generate_wvi_excel(prof)
+        self.assertIsNotNone(buf)
+        xlsx_path = os.path.join(self.wvi_dir, fname)
+        with open(xlsx_path, "wb") as fh:
+            fh.write(buf.getvalue())
+
+        # Clear profile fields & reset user-mod flag to prove modern .xlsx WVI sync restores everything cleanly
+        with closing(get_db_connection()) as conn:
+            conn.execute("DELETE FROM profile_wvi WHERE profile = ?", (prof,))
+            conn.execute(
+                "UPDATE profiles SET sulfide = 'No', ph_range = NULL, voc_percentage = 0.0, notes_revisions = NULL, is_user_modified = 0 WHERE profile_number = ?",
+                (prof,),
+            )
+            conn.commit()
+            self.db_mod.clear_excel_cache()
+            enrich_profile_from_wvi(conn, prof, commit=True)
+
+            w_row = conn.execute("SELECT * FROM profile_wvi WHERE profile = ?", (prof,)).fetchone()
+            p_row = conn.execute("SELECT sulfide, ph_range, voc_percentage FROM profiles WHERE profile_number = ?", (prof,)).fetchone()
+
+        self.assertEqual(w_row["sulfides"], "No Quant Required")
+        self.assertEqual(w_row["ph_min"], 4.0)
+        self.assertEqual(w_row["ph_max"], 10.0)
+        self.assertEqual(w_row["voc_ppm"], 216.0)
+        self.assertIn("CHANGED TO NO QUANT REQUIRED", w_row["notes_revisions"])
+        self.assertEqual(p_row["sulfide"], "No Quant Required")
+
+    def test_03_newest_mtime_wins_and_unpoisons_missing_cache(self):
+        from database import enrich_profile_from_wvi, get_db_connection
+
+        self._clear_wvi_dir()
+        prof = "WVI-DUP-MTIME"
+        old_xls = os.path.join(self.wvi_dir, f"{prof}.xls")
+        new_xlsx = os.path.join(self.wvi_dir, f"{prof}.xlsx")
+
+        _write_legacy_style_wvi_xlsx(old_xls, prof, col2_sulfide="NEG")
+        _write_legacy_style_wvi_xlsx(new_xlsx, prof, col2_sulfide="NEG", col4_quant="QUANT REQUIRED", notes="Updated WVI")
+
+        # Set explicit mtimes so .xlsx is newer than .xls
+        os.utime(old_xls, (1700000000, 1700000000))
+        os.utime(new_xlsx, (1700005000, 1700005000))
+
+        with closing(get_db_connection()) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO profiles (profile_number, generator, win_code, sulfide, is_user_modified, status) VALUES (?, ?, ?, 'No', 0, 'ACTIVE')",
+                (prof, "DUP GEN", "CBP"),
+            )
+            # Simulate legacy poisoned row (is_synced=1 with NULL filename)
+            conn.execute(
+                "INSERT OR REPLACE INTO profile_wvi (profile, filename, is_synced) VALUES (?, NULL, 1)",
+                (prof,),
+            )
+            conn.commit()
+            self.db_mod.clear_excel_cache()
+
+            enrich_profile_from_wvi(conn, prof, commit=True)
+            w_row = conn.execute("SELECT filename, sulfides, file_mtime FROM profile_wvi WHERE profile = ?", (prof,)).fetchone()
+            p_row = conn.execute("SELECT sulfide FROM profiles WHERE profile_number = ?", (prof,)).fetchone()
+
+        self.assertEqual(w_row["filename"], f"{prof}.xlsx")
+        self.assertEqual(w_row["sulfides"], "Quant Required")
+        self.assertIsNotNone(w_row["file_mtime"])
+        self.assertEqual(p_row["sulfide"], "Quant Required")
+
+        # Now update new_xlsx content and advance mtime -> next search/enrich refreshes automatically
+        _write_legacy_style_wvi_xlsx(new_xlsx, prof, col2_sulfide="POS", col4_quant="NO QUANT REQUIRED")
+        os.utime(new_xlsx, (1700009000, 1700009000))
+        self.db_mod.clear_excel_cache()
+
+        res = self.client.get(f"/api/profile/search?q={prof}")
+        self.assertEqual(res.status_code, 200)
+        items = res.get_json()
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["sulfide"], "No Quant Required")
+
+    def test_04_blank_wvi_sulfide_resolves_to_not_specified(self):
+        from database import enrich_profile_from_wvi, get_db_connection
+
+        self._clear_wvi_dir()
+        prof = "WVI-BLANK-SULF"
+        _write_legacy_style_wvi_xlsx(os.path.join(self.wvi_dir, f"{prof}.xlsx"), prof, col2_sulfide=None)
+
+        with closing(get_db_connection()) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO profiles (profile_number, generator, win_code, sulfide, is_user_modified, status) VALUES (?, ?, ?, 'No', 0, 'ACTIVE')",
+                (prof, "CNIA GEN", "CNIA"),
+            )
+            conn.commit()
+            enrich_profile_from_wvi(conn, prof, commit=True)
+            p_row = conn.execute("SELECT sulfide FROM profiles WHERE profile_number = ?", (prof,)).fetchone()
+
+        self.assertEqual(p_row["sulfide"], "Not Specified")
+
+    def test_05_editable_notes_revisions_saves_searches_and_exports(self):
+        from database import get_db_connection
+        from profile_services import get_merged_profile_data
+        import io
+
+        self._clear_wvi_dir()
+        prof = "WVI-EDIT-NOTES"
+        note_text = "Lab revised 12/01/26: Sulfide changed to NO QUANT REQUIRED."
+
+        res_post = self.client.post(
+            "/add_master_profile",
+            data={
+                "profile_number": prof,
+                "generator": "NOTES TEST GEN",
+                "waste_description": "FILTER CAKE",
+                "win_code": "CBP",
+                "voc_percentage": "15",
+                "status": "ACTIVE",
+                "cyanide": "No",
+                "sulfide": "No Quant Required",
+                "free_liquids": "No",
+                "ldr_required": "No",
+                "shipping_container_type": "Bulk Solid",
+                "notes_revisions": note_text,
+            },
+            follow_redirects=False,
+        )
+        self.assertIn(res_post.status_code, (200, 302))
+
+        with closing(get_db_connection()) as conn:
+            row = conn.execute("SELECT notes_revisions, sulfide, is_user_modified FROM profiles WHERE profile_number = ?", (prof,)).fetchone()
+            merged = get_merged_profile_data(conn, prof)
+
+        self.assertEqual(row["notes_revisions"], note_text)
+        self.assertEqual(row["sulfide"], "No Quant Required")
+        self.assertEqual(row["is_user_modified"], 1)
+        self.assertEqual(merged["notes_revisions"], note_text)
+
+        search_res = self.client.get(f"/api/profile/search?q={prof}")
+        self.assertEqual(search_res.status_code, 200)
+        self.assertEqual(search_res.get_json()[0]["notes_revisions"], note_text)
+
+        wvi_dl = self.client.get(f"/api/profile/{prof}/wvi")
+        self.assertEqual(wvi_dl.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(wvi_dl.data), data_only=True)
+        ws = wb.active
+        all_cells = [str(cell or "") for row_vals in ws.iter_rows(values_only=True) for cell in row_vals if cell is not None]
+        joined_text = "\n".join(all_cells).upper()
+        self.assertIn("SULFIDE CHANGED TO NO QUANT REQUIRED", joined_text)
+        self.assertIn("NO QUANT REQUIRED", joined_text)
+
+        # Workspace HTML exposes the new editable field & Not Specified option
+        ws_html = self.client.get("/approvals").get_data(as_text=True)
+        self.assertIn('id="form-notes-revisions"', ws_html)
+        self.assertIn('value="Not Specified"', ws_html)
+
+
+if __name__ == "__main__":
+    unittest.main()

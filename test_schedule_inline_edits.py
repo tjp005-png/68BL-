@@ -341,6 +341,227 @@ class TestScheduleInlineEdits(unittest.TestCase):
             self.assertIsNotNone(row)
             self.assertEqual(row['special_notes'], 'FOLLOW NORM PROTOCOL - ATTACH RAD TICKET')
 
+    def test_11_norm_detection_and_protocol_helpers(self):
+        from schedule_utils import is_norm_schedule_load, has_norm_protocol_note
+
+        # Positive NORM detections
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CNON'}))
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CNONS'}))
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CBP_NORM'}))
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CBP', 'profile_win_code': 'CNON'}))
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CBP', 'profile_number': '13802-B-NORM1'}))
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CBP', 'profile_waste_description': 'NORM SOLIDS'}))
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CBP', 'waste_description': 'FCC CATALYST FINES W/ NORM'}))
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CBP', 'waste_description': 'TENORM SCALE'}))
+        self.assertTrue(is_norm_schedule_load({'routing_code': 'CBP', 'special_notes': '***NORM***'}))
+
+        # Negative (must NOT false-match)
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CBP'}))
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CNIA'}))
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CNOS'}))
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CNO'}))
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CBP', 'waste_type': 'NORM SMITH'}))
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CBP', 'special_notes': 'SOLIDIFY NORMAL'}))
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CBP', 'special_notes': 'UNLOAD NORMALLY'}))
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CBP', 'profile_waste_description': 'NON-NORM SOIL'}))
+        self.assertFalse(is_norm_schedule_load({'routing_code': 'CBP', 'special_notes': 'NOT NORM'}))
+
+        # Protocol detection
+        self.assertTrue(has_norm_protocol_note('***FOLLOW NORM PROTOCOL***'))
+        self.assertTrue(has_norm_protocol_note('***USE NORM PROTOCOL***'))
+        self.assertTrue(has_norm_protocol_note('FOLLOW NORM PROTOCOL - TR TO ATTACH RAD READING TO WEIGHT TICKET'))
+        self.assertTrue(has_norm_protocol_note('follow norm protocal'))
+        self.assertFalse(has_norm_protocol_note(''))
+        self.assertFalse(has_norm_protocol_note('***PNEUMATIC***'))
+        self.assertFalse(has_norm_protocol_note('***NORM***'))
+
+    def test_12_schedule_printout_auto_adds_follow_norm_protocol_in_notes(self):
+        import re
+        from database import get_db_connection
+
+        sched_date = '2099-11-20'
+        with closing(get_db_connection()) as conn:
+            profiles_data = [
+                ('CHNORMBLANK', 'NORM BLANK GEN', 'CNON', 'ACTIVE', 0, 'GEOTHERMAL SCALE'),
+                ('CHNORMPNEU', 'NORM PNEU GEN', 'CNON', 'ACTIVE', 0, 'FCC CATALYST FINES W/ NORM'),
+                ('CHNORMCBP', 'CBP NORM GEN', 'CBP_NORM', 'ACTIVE', 0, 'NORM SOLIDS'),
+                ('CHNORMEXIST', 'NORM EXIST GEN', 'CNON', 'ACTIVE', 0, 'NORM SOLIDS'),
+                ('CHNORMUSE', 'NORM USE GEN', 'CNON', 'ACTIVE', 0, 'SPENT RESIN'),
+                ('CHREGULAR01', 'REGULAR GEN', 'CBP', 'ACTIVE', 0, 'STANDARD SOIL'),
+            ]
+            for p_num, gen, win, st, voc, desc in profiles_data:
+                conn.execute('''
+                    INSERT OR REPLACE INTO profiles (
+                        profile_number, generator, win_code, status, voc_percentage, waste_description
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                ''', (p_num, gen, win, st, voc, desc))
+
+            sched_rows = [
+                ('CHNORMBLANK', 'NORM BLANK GEN', 'WASTE PICKUP', 'SO-NB', 'CNON', ''),
+                ('CHNORMPNEU', 'NORM PNEU GEN', 'D VALENCIA', 'SO-NP', 'CNON', '***PNEUMATIC***'),
+                ('CHNORMCBP', 'CBP NORM GEN', 'WASTE PICKUP', 'SO-NC', 'CBP_NORM', ''),
+                ('CHNORMEXIST', 'NORM EXIST GEN', 'WASTE PICKUP', 'SO-NE', 'CNON', '***FOLLOW NORM PROTOCOL***'),
+                ('CHNORMUSE', 'NORM USE GEN', 'WASTE PICKUP', 'SO-NU', 'CNON', '***USE NORM PROTOCOL***'),
+                ('CHREGULAR01', 'REGULAR GEN', 'NORM SMITH', 'SO-RG', 'CBP', 'UNLOAD NORMALLY'),
+            ]
+            for idx, (p_num, gen, wtype, so, win, notes) in enumerate(sched_rows, start=1):
+                conn.execute('''
+                    INSERT INTO daily_schedule (
+                        schedule_date, start_time, end_time, profile_number, load_count,
+                        generator, waste_type, sales_order, routing_code, scheduler_initials,
+                        special_notes, voc_level, order_index, is_pinned
+                    ) VALUES (?, 'TBD', 'TBD', ?, 1, ?, ?, ?, ?, 'TP', ?, '0', ?, 0)
+                ''', (sched_date, p_num, gen, wtype, so, win, notes, idx))
+            conn.commit()
+
+        res = self.client.get(f'/schedule?date={sched_date}')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+
+        # Print CSS must reveal .print-norm-protocol-note in @media print
+        self.assertIn('.print-norm-protocol-note { display: block !important;', html)
+
+        def get_row_html(profile_num):
+            m = re.search(rf'<tr[^>]*data-profile="{re.escape(profile_num)}"[^>]*>.*?</tr>', html, re.S)
+            self.assertIsNotNone(m, f'Row for {profile_num} not found in /schedule HTML')
+            return m.group(0)
+
+        # 1. CNON with blank notes -> gets print-only FOLLOW NORM PROTOCOL in Notes column
+        row_blank = get_row_html('CHNORMBLANK')
+        self.assertIn('data-is-norm="1"', row_blank)
+        self.assertIn('<div class="print-norm-protocol-note">***FOLLOW NORM PROTOCOL***</div>', row_blank)
+
+        # 2. CNON with other notes -> preserves existing note AND adds print-only FOLLOW NORM PROTOCOL
+        row_pneu = get_row_html('CHNORMPNEU')
+        self.assertIn('***PNEUMATIC***', row_pneu)
+        self.assertIn('<div class="print-norm-protocol-note">***FOLLOW NORM PROTOCOL***</div>', row_pneu)
+
+        # 3. CBP_NORM with blank notes -> gets NORM print badge AND print-only FOLLOW NORM PROTOCOL
+        row_cbp_norm = get_row_html('CHNORMCBP')
+        self.assertIn('data-is-norm="1"', row_cbp_norm)
+        self.assertIn('>NORM</span>', row_cbp_norm)
+        self.assertIn('<div class="print-norm-protocol-note">***FOLLOW NORM PROTOCOL***</div>', row_cbp_norm)
+
+        # 4. CNON already containing FOLLOW NORM PROTOCOL -> must NOT duplicate
+        row_exist = get_row_html('CHNORMEXIST')
+        self.assertIn('***FOLLOW NORM PROTOCOL***', row_exist)
+        self.assertNotIn('print-norm-protocol-note', row_exist)
+
+        # 5. CNON already containing USE NORM PROTOCOL -> must NOT duplicate
+        row_use = get_row_html('CHNORMUSE')
+        self.assertIn('***USE NORM PROTOCOL***', row_use)
+        self.assertNotIn('print-norm-protocol-note', row_use)
+
+        # 6. Regular CBP load (even with requestor "NORM SMITH" & note "UNLOAD NORMALLY") -> NO NORM note
+        row_reg = get_row_html('CHREGULAR01')
+        self.assertIn('data-is-norm="0"', row_reg)
+        self.assertNotIn('print-norm-protocol-note', row_reg)
+        self.assertNotIn('FOLLOW NORM PROTOCOL', row_reg)
+
+    def test_13_norm_profile_auto_fill_on_add_and_details_api(self):
+        from database import get_db_connection
+        norm_prof = 'CHnormAPI99'.upper()
+        with closing(get_db_connection()) as conn:
+            conn.execute('''
+                INSERT OR REPLACE INTO profiles (
+                    profile_number, generator, win_code, status, voc_percentage, waste_description, special_instructions
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ''', (norm_prof, 'NORM API GEN', 'CBP_NORM', 'ACTIVE', 0, 'NORM SOLIDS', ''))
+            conn.commit()
+
+        # 1. /api/get_profile_details auto-populates NORM protocol instructions for CBP_NORM
+        res_api = self.client.get(f'/api/get_profile_details/{norm_prof}')
+        self.assertEqual(res_api.status_code, 200)
+        data = res_api.get_json()
+        self.assertIn('FOLLOW NORM PROTOCOL', data.get('special_instructions', ''))
+
+        # 2. /add_schedule with blank notes auto-adds NORM protocol note
+        d1 = '2099-11-21'
+        res_add1 = self.client.post('/add_schedule', data={
+            'selected_dates': d1,
+            'profile_number': norm_prof,
+            'generator': 'NORM API GEN',
+            'waste_type': 'WASTE PICKUP',
+            'sales_order': 'SO-NA1',
+            'routing_code': 'CBP_NORM',
+            'scheduler_initials': 'TP',
+            'special_notes': '',
+            'load_count': 1
+        })
+        self.assertEqual(res_add1.status_code, 302)
+        with closing(get_db_connection()) as conn:
+            r1 = conn.execute(
+                "SELECT special_notes FROM daily_schedule WHERE schedule_date = ? AND profile_number = ?",
+                (d1, norm_prof)
+            ).fetchone()
+            self.assertIn('FOLLOW NORM PROTOCOL', r1['special_notes'])
+
+        # 3. /add_schedule where user already typed ***USE NORM PROTOCOL*** -> does NOT double-prepend
+        d2 = '2099-11-22'
+        res_add2 = self.client.post('/add_schedule', data={
+            'selected_dates': d2,
+            'profile_number': norm_prof,
+            'generator': 'NORM API GEN',
+            'waste_type': 'WASTE PICKUP',
+            'sales_order': 'SO-NA2',
+            'routing_code': 'CBP_NORM',
+            'scheduler_initials': 'TP',
+            'special_notes': '***USE NORM PROTOCOL***',
+            'load_count': 1
+        })
+        self.assertEqual(res_add2.status_code, 302)
+        with closing(get_db_connection()) as conn:
+            r2 = conn.execute(
+                "SELECT special_notes FROM daily_schedule WHERE schedule_date = ? AND profile_number = ?",
+                (d2, norm_prof)
+            ).fetchone()
+            self.assertEqual(r2['special_notes'], '***USE NORM PROTOCOL***')
+
+    def test_14_print_so_pending_exempts_intercompany_and_drum_loads(self):
+        from database import get_db_connection
+        import re
+        sched_date = '2099-11-25'
+        with closing(get_db_connection()) as conn:
+            conn.execute("DELETE FROM daily_schedule WHERE schedule_date = ?", (sched_date,))
+            conn.executemany('''
+                INSERT INTO daily_schedule (
+                    schedule_date, profile_number, generator, waste_type,
+                    sales_order, routing_code, voc_level, scheduler_initials,
+                    special_notes, load_count, order_index
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', [
+                (sched_date, 'CHBULKPEND', 'BULK PENDING GEN', 'WASTE PICKUP', 'SO PENDING', 'CBP', '0', 'TP', '', 2, 1),
+                (sched_date, 'CHDRUMLOAD', 'CHES', 'WASTE PICKUP', 'SO PENDING', 'CBP', '0', 'TP', '80 DRUMS', 1, 2),
+                (sched_date, 'BLCBPNONEB', 'CLEAN HARBORS ENV', 'WASTE PICKUP', 'SO PENDING', 'CBP', '0', 'TP', '', 6, 3),
+            ])
+            conn.commit()
+
+        res = self.client.get(f'/schedule?date={sched_date}')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+
+        # Print rule exempts Drum loads (data-unit="DRUM") and Intercompany transfers (.blcb-row)
+        self.assertIn('.so-pending-row:not([data-unit="DRUM"]):not(.blcb-row) { display: none !important; }', html)
+        self.assertIn('id="blcbTransfersCard" class="card shadow-sm border-0 mb-4 bg-white overflow-hidden mt-3"', html)
+
+        def get_row(prof):
+            m = re.search(rf'<tr[^>]*data-profile="{re.escape(prof)}"[^>]*>', html, re.S)
+            self.assertIsNotNone(m, f'Row for {prof} missing')
+            return m.group(0)
+
+        bulk_tr = get_row('CHBULKPEND')
+        self.assertIn('so-pending-row', bulk_tr)
+        self.assertIn('data-unit="U35"', bulk_tr)
+        self.assertNotIn('blcb-row', bulk_tr)
+
+        drum_tr = get_row('CHDRUMLOAD')
+        self.assertIn('so-pending-row', drum_tr)
+        self.assertIn('data-unit="DRUM"', drum_tr)
+
+        blcb_tr = get_row('BLCBPNONEB')
+        self.assertIn('so-pending-row', blcb_tr)
+        self.assertIn('blcb-row', blcb_tr)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -234,16 +234,18 @@ def _parse_iso_date(val: str):
     s = (val or "").strip()
     if not s:
         return None
-    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%Y/%m/%d"):
+    token = s.split()[0].rstrip(".,;")
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%Y/%m/%d", "%m-%d-%Y", "%m-%d-%y"):
         try:
-            return datetime.strptime(s[:10], fmt).date()
+            return datetime.strptime(token, fmt).date()
         except ValueError:
             continue
     return None
 
 
 def sync_item_earliest_lot_expiration(conn, item_id: int):
-    """If an item has active lots with expiration dates, sync item.expiration_date to the earliest active lot."""
+    """If an item has active lots with expiration dates, sync item.expiration_date to the earliest active lot.
+    If the item has recorded lots and all are depleted/disposed, clear stale item-level expiration_date."""
     rows = conn.execute('''
         SELECT expiration_date, opened_date
         FROM lab_inventory_lots
@@ -267,6 +269,13 @@ def sync_item_earliest_lot_expiration(conn, item_id: int):
             "UPDATE lab_inventory_items SET expiration_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
             (earliest_exp, item_id),
         )
+    elif not rows:
+        total_lots = conn.execute("SELECT COUNT(*) FROM lab_inventory_lots WHERE item_id = ?", (item_id,)).fetchone()[0]
+        if total_lots > 0:
+            conn.execute(
+                "UPDATE lab_inventory_items SET expiration_date = '', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (item_id,),
+            )
     if open_dates:
         earliest_open = min(open_dates).isoformat()
         conn.execute(
@@ -829,6 +838,11 @@ def upsert_lab_item(payload: dict, chemist_initials: str = "", conn=None) -> dic
             ''', (target_id, desc, qty_on_hand, qty_on_hand, exp_date, initials))
 
         conn.commit()
+        try:
+            from safety_services import sync_lab_inventory_chemicals
+            sync_lab_inventory_chemicals(conn, commit=True)
+        except Exception:
+            pass
         updated_row = conn.execute("SELECT * FROM lab_inventory_items WHERE id = ?", (target_id,)).fetchone()
         lots = conn.execute("SELECT * FROM lab_inventory_lots WHERE item_id = ? ORDER BY id DESC", (target_id,)).fetchall()
         return enrich_item_operational_fields(dict(updated_row), [dict(l) for l in lots], strip_cost=True)
@@ -932,20 +946,8 @@ def upsert_or_transition_lot(payload: dict, chemist_initials: str = "", conn=Non
         elif lot_id and new_status in ("DEPLETED", "EXPIRED_DISPOSED"):
             conn.execute("UPDATE lab_inventory_items SET open_bottle_in_use = 0 WHERE id = ?", (item_id,))
 
-        # Re-sync parent item's earliest active lot expiration
-        active_exps = [
-            _parse_iso_date(r["expiration_date"])
-            for r in conn.execute(
-                "SELECT expiration_date FROM lab_inventory_lots WHERE item_id = ? AND UPPER(COALESCE(status, '')) IN ('IN USE', 'UNOPENED', 'ACTIVE')",
-                (item_id,),
-            ).fetchall()
-        ]
-        active_exps = [d for d in active_exps if d is not None]
-        if active_exps:
-            conn.execute(
-                "UPDATE lab_inventory_items SET expiration_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                (min(active_exps).isoformat(), item_id),
-            )
+        # Re-sync parent item's earliest active lot expiration (or clear if all lots depleted)
+        sync_item_earliest_lot_expiration(conn, item_id)
 
         conn.execute('''
             INSERT INTO lab_inventory_audit_log (
@@ -1143,12 +1145,12 @@ def import_lab_inventory_excel(file_bytes: bytes, chemist_initials: str = "", co
             existing = None
             if clean_cat:
                 existing = conn.execute(
-                    "SELECT * FROM lab_inventory_items WHERE UPPER(TRIM(catalog_id)) = UPPER(TRIM(?)) AND is_active = 1",
+                    "SELECT * FROM lab_inventory_items WHERE TRIM(UPPER(catalog_id)) = TRIM(UPPER(?)) AND is_active = 1",
                     (clean_cat,),
                 ).fetchone()
             if not existing:
                 existing = conn.execute(
-                    "SELECT * FROM lab_inventory_items WHERE UPPER(TRIM(item_description)) = UPPER(TRIM(?)) AND is_active = 1",
+                    "SELECT * FROM lab_inventory_items WHERE TRIM(UPPER(item_description)) = TRIM(UPPER(?)) AND is_active = 1",
                     (desc,),
                 ).fetchone()
 

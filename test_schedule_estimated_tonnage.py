@@ -19,7 +19,7 @@ os.environ['TESTING'] = 'True'
 
 import shared_state
 from app import app
-from schedule_utils import get_profile_historical_tonnage_map
+from schedule_utils import get_profile_historical_tonnage_map, resolve_expected_voc_ppm
 
 class TestScheduleEstimatedTonnage(unittest.TestCase):
     @classmethod
@@ -59,24 +59,30 @@ class TestScheduleEstimatedTonnage(unittest.TestCase):
             VALUES ('TESTHIST01', 'Test Generator Hist', 'CNIA', 'ACTIVE', '10', 1)
         """)
 
-        # Add truck logs with various weights (some tons < 500, some lbs > 500)
+        # Add truck logs with various weights (some tons < 500, some lbs > 500) and VOC readings
         c.execute("DELETE FROM truck_logs WHERE profile_number = 'TESTHIST01'")
-        # Ticket 1: 18.5 tons directly
+        # Ticket 1: 18.5 tons, VOC 200 ppm
         c.execute("""
-            INSERT INTO truck_logs (manifest_number, profile_number, net_weight, date_received)
-            VALUES ('M1001', 'TESTHIST01', 18.5, '2026-11-01')
+            INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, date_received, test_status)
+            VALUES ('M1001', 'TESTHIST01', 18.5, 200.0, '2026-11-01', 'COMPLETED')
         """)
-        # Ticket 2: 41,000 lbs (20.5 tons)
+        # Ticket 2: 41,000 lbs (20.5 tons), VOC 400 ppm
         c.execute("""
-            INSERT INTO truck_logs (manifest_number, profile_number, net_weight, date_received)
-            VALUES ('M1002', 'TESTHIST01', 41000.0, '2026-11-02')
+            INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, date_received, test_status)
+            VALUES ('M1002', 'TESTHIST01', 41000.0, 400.0, '2026-11-02', 'COMPLETED')
         """)
-        # Ticket 3: 39,000 lbs (19.5 tons)
+        # Ticket 3: 39,000 lbs (19.5 tons), VOC 0 ppm
         c.execute("""
-            INSERT INTO truck_logs (manifest_number, profile_number, net_weight, date_received)
-            VALUES ('M1003', 'TESTHIST01', 39000.0, '2026-11-03')
+            INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, date_received, test_status)
+            VALUES ('M1003', 'TESTHIST01', 39000.0, 0.0, '2026-11-03', 'COMPLETED')
         """)
-        # Expected average = (18.5 + 20.5 + 19.5) / 3 = 19.5 tons/load
+        # Voided outlier ticket should be excluded from historical avg tons & VOC
+        c.execute("""
+            INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, date_received, test_status)
+            VALUES ('M1004V', 'TESTHIST01', 5.0, 9999.0, '2026-11-03', 'VOID')
+        """)
+        # Expected avg tons = (18.5 + 20.5 + 19.5) / 3 = 19.5 tons/load
+        # Expected weighted avg VOC = (18.5*200 + 20.5*400 + 19.5*0) / 58.5 = 11900 / 58.5 = 203.42 ppm
 
         # 2. Brand new profile: TESTNEW01 (0 history, no fallback)
         c.execute("DELETE FROM profiles WHERE profile_number = 'TESTNEW01'")
@@ -161,7 +167,7 @@ class TestScheduleEstimatedTonnage(unittest.TestCase):
                 pass
 
     def test_01_historical_tonnage_map_calculation(self):
-        """Test get_profile_historical_tonnage_map computes exact averages from scale receipts."""
+        """Test get_profile_historical_tonnage_map computes exact avg tons and weighted avg VOC from scale receipts."""
         conn = sqlite3.connect(self.test_db_path)
         hist_map = get_profile_historical_tonnage_map(conn, ['TESTHIST01', 'TESTNEW01', 'TESTFALLBACK01'])
         conn.close()
@@ -169,11 +175,22 @@ class TestScheduleEstimatedTonnage(unittest.TestCase):
         self.assertIn('TESTHIST01', hist_map)
         self.assertEqual(hist_map['TESTHIST01']['hist_loads'], 3)
         self.assertAlmostEqual(hist_map['TESTHIST01']['hist_avg_tons'], 19.5, places=2)
+        self.assertEqual(hist_map['TESTHIST01']['hist_voc_loads'], 3)
+        self.assertAlmostEqual(hist_map['TESTHIST01']['hist_avg_voc'], 203.42, places=2)
 
         # New profile has 0 loads and 0.0 avg
         self.assertIn('TESTNEW01', hist_map)
         self.assertEqual(hist_map['TESTNEW01']['hist_loads'], 0)
         self.assertEqual(hist_map['TESTNEW01']['hist_avg_tons'], 0.0)
+        self.assertEqual(hist_map['TESTNEW01']['hist_voc_loads'], 0)
+        self.assertIsNone(hist_map['TESTNEW01']['hist_avg_voc'])
+
+        # Verify resolve_expected_voc_ppm priority order
+        self.assertEqual(resolve_expected_voc_ppm('120', '50', 300.0), (120.0, 'schedule'))
+        self.assertEqual(resolve_expected_voc_ppm('TBD', '75.5', 300.0), (75.5, 'profile'))
+        self.assertEqual(resolve_expected_voc_ppm('TBD', None, 203.42, is_cnia=True), (0.0, 'cnia'))
+        self.assertEqual(resolve_expected_voc_ppm('TBD', None, 203.42, is_cnia=False), (203.42, 'history'))
+        self.assertEqual(resolve_expected_voc_ppm('TBD', None, None, is_cnia=False), (None, 'tbd'))
 
     def test_02_get_profile_details_api(self):
         """Test /api/get_profile_details/<profile> returns historical stats and fallback estimates."""
@@ -183,6 +200,8 @@ class TestScheduleEstimatedTonnage(unittest.TestCase):
         data = res.get_json()
         self.assertEqual(data['hist_loads'], 3)
         self.assertAlmostEqual(data['hist_avg_tons'], 19.5, places=2)
+        self.assertEqual(data['hist_voc_loads'], 3)
+        self.assertAlmostEqual(data['hist_avg_voc'], 203.42, places=2)
 
         # Check fallback profile
         res2 = self.client.get('/api/get_profile_details/TESTFALLBACK01')
@@ -283,6 +302,137 @@ class TestScheduleEstimatedTonnage(unittest.TestCase):
         self.assertEqual(len(rows), 3)
         for _, val in rows:
             self.assertEqual(val, 21.5)
+
+    def test_06_schedule_expected_voc_and_unit_split(self):
+        """Verify Unit 35 Expected VOC excludes U31/STU/TBD, uses hist VOC fallback on TBD, and alerts at >=500 ppm."""
+        test_date = '2026-12-22'
+        conn = sqlite3.connect(self.test_db_path)
+        c = conn.cursor()
+        try:
+            c.execute("DELETE FROM daily_schedule WHERE schedule_date = ?", (test_date,))
+            c.execute("DELETE FROM truck_logs WHERE date_received = ? OR profile_number LIKE 'TESTVOC_%'", (test_date,))
+            c.execute("DELETE FROM profiles WHERE profile_number LIKE 'TESTVOC_%'")
+
+            # High VOC Unit 35 profile (hist avg 20t/ld, 800 ppm)
+            c.execute("""
+                INSERT INTO profiles (profile_number, generator, win_code, status, voc_percentage, is_user_modified)
+                VALUES ('TESTVOC_HIGH', 'High VOC Gen', 'CBP', 'ACTIVE', '800', 1)
+            """)
+            c.execute("""
+                INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, date_received, test_status)
+                VALUES ('MH1', 'TESTVOC_HIGH', 40000.0, 800.0, '2026-11-10', 'COMPLETED')
+            """)
+
+            # TBD-profile with historical VOC fallback (hist avg 10t/ld, hist VOC 200 ppm, master profile TBD)
+            c.execute("""
+                INSERT INTO profiles (profile_number, generator, win_code, status, voc_percentage, is_user_modified)
+                VALUES ('TESTVOC_HISTFB', 'Hist Fallback Gen', 'CBP', 'ACTIVE', 'TBD', 1)
+            """)
+            c.execute("""
+                INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, date_received, test_status)
+                VALUES ('MH2', 'TESTVOC_HISTFB', 20000.0, 200.0, '2026-11-10', 'COMPLETED')
+            """)
+
+            # True TBD Unit 35 profile with est override 10t/ld but NO VOC history
+            c.execute("""
+                INSERT INTO profiles (profile_number, generator, win_code, status, voc_percentage, is_user_modified)
+                VALUES ('TESTVOC_TBD', 'Unknown VOC Gen', 'CBP', 'ACTIVE', 'TBD', 1)
+            """)
+
+            # Unit 31 high-VOC pond profile (25t/ld, 5000 ppm — MUST NOT affect Unit 35 Expected VOC!)
+            c.execute("""
+                INSERT INTO profiles (profile_number, generator, win_code, status, voc_percentage, is_user_modified)
+                VALUES ('TESTVOC_U31', 'Liquid Pond Gen', 'CNOS', 'ACTIVE', '5000', 1)
+            """)
+            c.execute("""
+                INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, cell_location, date_received, test_status)
+                VALUES ('MU31', 'TESTVOC_U31', 50000.0, 5000.0, '31', '2026-11-10', 'COMPLETED')
+            """)
+
+            # STU profile (15t/ld, 100 ppm — included in Site Solid & STU, excluded from U35 Expected VOC)
+            c.execute("""
+                INSERT INTO profiles (profile_number, generator, win_code, status, voc_percentage, is_user_modified)
+                VALUES ('TESTVOC_STU', 'STU Gen', 'CCS', 'ACTIVE', '100', 1)
+            """)
+            c.execute("""
+                INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, cell_location, date_received, test_status)
+                VALUES ('MSTU1', 'TESTVOC_STU', 30000.0, 100.0, 'STU', '2026-11-10', 'COMPLETED')
+            """)
+
+            # Schedule 2026-12-22:
+            # - 2 loads TESTVOC_HIGH @ 20t = 40t @ 800 ppm -> 32,000
+            # - 2 loads TESTVOC_HISTFB @ 10t = 20t @ 200 ppm -> 4,000
+            #   Combined U35 covered = 60t, weighted U35 Expected VOC = 36000/60 = 600.0 ppm (>= 500 red alert)
+            # - 1 load TESTVOC_TBD @ 10t, TBD VOC -> +1 TBD VOC badge, does NOT dilute 600.0 ppm
+            # - 1 load TESTVOC_STU @ 15t @ 100 ppm -> Site Solid = 40+20+10+15 = 85.0 t
+            # - 2 loads TESTVOC_U31 @ 25t = 50t @ 5000 ppm -> U31 = 50.0 t, All-In = 135.0 t
+            c.execute("""
+                INSERT INTO daily_schedule (schedule_date, profile_number, generator, load_count, routing_code, voc_level, scheduler_initials, order_index)
+                VALUES (?, 'TESTVOC_HIGH',   'High VOC Gen',      2, 'CBP',  '800', 'TP', 1),
+                       (?, 'TESTVOC_HISTFB', 'Hist Fallback Gen', 2, 'CBP',  'TBD', 'TP', 2),
+                       (?, 'TESTVOC_U31',    'Liquid Pond Gen',   2, 'CNOS', '5000','TP', 3),
+                       (?, 'TESTVOC_STU',    'STU Gen',           1, 'CCS',  '100', 'TP', 4)
+            """, (test_date, test_date, test_date, test_date))
+            c.execute("""
+                INSERT INTO daily_schedule (schedule_date, profile_number, generator, load_count, routing_code, voc_level, scheduler_initials, order_index, est_tons_per_load)
+                VALUES (?, 'TESTVOC_TBD', 'Unknown VOC Gen', 1, 'CBP', 'TBD', 'TP', 5, 10.0)
+            """, (test_date,))
+            conn.commit()
+        finally:
+            conn.close()
+
+        res = self.client.get(f'/schedule?date={test_date}')
+        self.assertEqual(res.status_code, 200)
+        html = res.data.decode('utf-8')
+
+        # Solid expected = 85.0t, U31 expected = 50.0t, All-In expected = 135.0t
+        self.assertIn('id="count-site-est-tons">85.0<', html)
+        self.assertIn('id="count-u31-est-tons">50.0<', html)
+        self.assertIn('id="count-total-est-tons">135.0<', html)
+        # STU broken out accurately when 0 received
+        self.assertIn('STU: ~<span id="count-stu-est-sub">15.0<', html)
+        # Unit 35 Expected VOC = 600.0 ppm in crimson (>=500 ppm) + TBD badge preserved
+        self.assertIn('id="count-u35-est-voc">600.0<', html)
+        self.assertIn('#FEE2E2', html)
+        self.assertIn('id="badgeTbdVocLoads"', html)
+        self.assertIn('+1 TBD VOC', html)
+        # Top Driver tooltip includes TESTVOC_HIGH and preserves LAS VOC badge on TBD load
+        self.assertIn('TESTVOC_HIGH', html)
+        self.assertIn('LAS VOC', html)
+        # Printout layout header includes daily estimated tonnage & Unit 35 expected VOC
+        self.assertIn('id="schedulePrintHeader"', html)
+        self.assertIn('id="printEstSiteTons">~85.0 t<', html)
+        self.assertIn('id="printEstU31Tons">~50.0 t<', html)
+        self.assertIn('id="printEstAllTons">~135.0 t<', html)
+        self.assertIn('id="printEstVocVal">~600.0 ppm<', html)
+        self.assertIn('(+1 TBD)', html)
+
+        # Now simulate 1 load of TESTVOC_HIGH arriving at 20t with 700 ppm -> Mid-Day Act / Est + EOD Projection
+        conn = sqlite3.connect(self.test_db_path)
+        c = conn.cursor()
+        c.execute("""
+            INSERT INTO truck_logs (manifest_number, profile_number, net_weight, measured_voc, cell_location, date_received, test_status)
+            VALUES ('MACT1', 'TESTVOC_HIGH', 40000.0, 700.0, '35-7', ?, 'COMPLETED')
+        """, (test_date,))
+        conn.commit()
+        conn.close()
+
+        res2 = self.client.get(f'/schedule?date={test_date}')
+        self.assertEqual(res2.status_code, 200)
+        html2 = res2.data.decode('utf-8')
+        self.assertIn('id="count-site-avg-voc"', html2)
+        self.assertIn('700.0', html2)
+        self.assertIn('/ ~<span id="count-u35-est-voc">600.0</span> est', html2)
+        self.assertIn('Mid-Day EOD Projection', html2)
+        self.assertIn('~566.67 ppm', html2)
+
+        # Cleanup test rows
+        conn = sqlite3.connect(self.test_db_path)
+        conn.execute("DELETE FROM daily_schedule WHERE schedule_date = ?", (test_date,))
+        conn.execute("DELETE FROM truck_logs WHERE date_received = ? OR profile_number LIKE 'TESTVOC_%'", (test_date,))
+        conn.execute("DELETE FROM profiles WHERE profile_number LIKE 'TESTVOC_%'")
+        conn.commit()
+        conn.close()
 
 if __name__ == '__main__':
     unittest.main()

@@ -129,7 +129,8 @@ class TestCompliancePortalIntegration(unittest.TestCase):
         response = self.client.get('/compliance')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'COMPLIANCE PORTAL', response.data)
-        self.assertIn(b'Select Analysis Report', response.data)
+        self.assertIn(b'Tonnage vs. Permit Cap', response.data)
+        self.assertIn(b'Waste Code &amp; Unit Checker', response.data)
 
     def test_api_missing_dates(self):
         """Verify the API returns 400 error when date parameters are missing"""
@@ -206,16 +207,19 @@ class TestCompliancePortalIntegration(unittest.TestCase):
         cum_stu_ds = next(d for d in json_data['datasets'] if d['label'] == 'STU / Decon Cumulative')
         cum_lf_ds = next(d for d in json_data['datasets'] if d['label'] == 'Landfill / Other Cumulative')
         
-        self.assertEqual(cum35_ds['data'], [37000.0, 57000.0, 57000.0])
-        self.assertEqual(cum31_ds['data'], [30000.0, 30000.0, 30000.0])
-        self.assertEqual(cum_stu_ds['data'], [0.0, 0.0, 25000.0])
-        self.assertEqual(cum_lf_ds['data'], [0.0, 20000.0, 20000.0])
+        # Weights inserted in test fixtures are in pounds (>500) and normalized to net tons (/2000)
+        self.assertEqual(cum35_ds['data'], [18.5, 28.5, 28.5])
+        self.assertEqual(cum31_ds['data'], [15.0, 15.0, 15.0])
+        self.assertEqual(cum_stu_ds['data'], [0.0, 0.0, 12.5])
+        self.assertEqual(cum_lf_ds['data'], [0.0, 10.0, 10.0])
         
         summary = json_data['summary']
-        self.assertEqual(summary['kpi1_val'], '132,000.00 Tons')
-        self.assertEqual(summary['kpi2_val'], '57,000.00 Tons')
-        self.assertEqual(summary['kpi3_val'], '30,000.00 Tons')
-        self.assertEqual(summary['kpi4_val'], '25,000.00 Tons')
+        # Total YTD excludes inbound STU/Decon (12.50t) to avoid double counting against STU->35 exits
+        self.assertEqual(summary['kpi1_val'], '53.50 Tons')
+        self.assertEqual(summary['kpi2_val'], '28.50 Tons')
+        self.assertEqual(summary['kpi3_val'], '15.00 Tons')
+        self.assertEqual(summary['kpi4_val'], '12.50 Tons')
+        self.assertEqual(json_data['table_data'][-1]['total'], '53.50')
 
     def test_api_timings_report(self):
         """Verify timing hourly distribution report extraction"""
@@ -261,7 +265,7 @@ class TestCompliancePortalIntegration(unittest.TestCase):
         summary = json_data['summary']
         self.assertEqual(summary['kpi1_val'], 1)
         self.assertEqual(summary['kpi2_val'], 1)
-        self.assertEqual(summary['kpi3_val'], '20,000.00 Tons')
+        self.assertEqual(summary['kpi3_val'], '10.00 Tons')
         self.assertEqual(summary['kpi4_val'], '2026-05-02')
         
         # Verify table row details

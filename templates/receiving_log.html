@@ -1,60 +1,195 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Truck Receiving Log</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+    <title>Truck Receiving Log — Clean Harbors 68BL</title>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link href="/static/vendor/tom-select-2.2.2/tom-select.bootstrap5.min.css" rel="stylesheet">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
-        .pulse {
-            animation: pulse-animation 2s infinite;
+        :root {
+            --ch-red: #970000;
+            --ch-red-dark: #7A0000;
+            --ch-navy: #1B202A;
+            --ch-canvas: #F5F6F8;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
         }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--ch-canvas);
+            color: var(--ch-text);
+            margin: 0;
+        }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid var(--ch-border); padding: 0.65rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
+        .workbench-title { font-family: inherit; font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
+        .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-muted); }
+        .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red-dark); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: var(--ch-red-dark); border-color: var(--ch-red-dark); }
+        .kpi-strip-panel { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; }
+        @media (max-width: 991.98px) { .kpi-strip-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .kpi-cell { padding: 0.75rem 1rem; border-right: 1px solid #E2E8F0; }
+        .kpi-cell:last-child { border-right: none; }
+        .kpi-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 0.15rem; }
+        .kpi-val { font-family: inherit; font-size: 1.35rem; font-weight: 800; line-height: 1.15; color: var(--ch-text); }
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid var(--ch-border); }
+        .workbench-card-title { font-family: inherit; font-size: 0.84rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #334155; margin: 0; }
+        .pulse { animation: pulse-animation 2s infinite; }
         @keyframes pulse-animation {
             0% { transform: scale(1); }
             50% { transform: scale(1.05); }
             100% { transform: scale(1); }
         }
-        .clickable-row:hover { 
-            background-color: #f8f9fa !important; 
-            transition: background-color 0.2s ease; 
-            cursor: pointer;
-        }
+        .clickable-row:hover { background-color: #f8fafc !important; transition: background-color 0.15s ease; cursor: pointer; }
     </style>
 </head>
-<body class="bg-light">
+<body>
 
-    <div class="container-fluid mt-4 px-5">
-        <div class="card shadow">
-            
-            <div class="card-header text-white d-flex justify-content-between align-items-center" style="background-color: #970000; border-bottom: 4px solid #00126b;">
-                <h2 class="mb-0 fw-bold">TRUCK RECEIVING LOG</h2>
-                <div>
-                    <a href="/" class="btn btn-light fw-bold shadow-sm me-2 text-dark">
-                        ⬅️ Hub
-                    </a>
-                    <a href="/schedule" class="btn fw-bold shadow-sm me-2" style="background-color: #217346; color: white;">
-                        🗓️ Scheduling
-                    </a>
-                    <a href="/chemist" class="btn fw-bold shadow-sm me-2 text-dark" style="background-color: #ffc107;">
-                        🧪 Lab Portal
-                    </a>
-                    <a href="/reports" class="btn btn-light fw-bold shadow-sm" style="color: #00126b;">
-                        📊 Reports
-                    </a>
-                </div>
+    <div class="schedule-app-container">
+        <!-- Pop-out Offcanvas Drawer -->
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="receivingNavOffcanvas" aria-labelledby="receivingNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('receivingNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='receiving_log', nav_date=today_str|default(''), is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
             </div>
-            
-            <div class="card-body mt-2">
-                <div class="row">
-                    
-                    <div class="col-md-4 border-end pe-4">
-                        <h4 class="mb-4 fw-bold text-center" style="color: #00126b;">New Truck Check-In</h4>
-                        
-                        <form action="/submit_truck" method="POST">
+        </div>
+
+        <!-- Permanently Docked Left Sidebar -->
+        <aside id="receivingDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='receiving_log', nav_date=today_str|default(''), is_docked=true) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <!-- Main Workbench Content -->
+        <main class="schedule-main p-3">
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#receivingNavOffcanvas" aria-controls="receivingNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">Truck Receiving Log</h5>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL &bull; {{ today_str }}</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold dropdown-toggle" style="border-color: #CBD5E1; font-size: 0.76rem;" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Tools
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            {% if enabled_modules.get('home', true) %}<li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>{% endif %}
+                            {% if enabled_modules.get('dept_receiving', true) %}<li><a class="dropdown-item fw-semibold" href="/departments/receiving">Receiving Dept Hub</a></li>{% endif %}
+                            {% if enabled_modules.get('schedule', true) %}<li><a class="dropdown-item fw-semibold" href="/schedule">Daily Scheduling</a></li>{% endif %}
+                            {% if enabled_modules.get('chemist', true) %}<li><a class="dropdown-item fw-semibold" href="/chemist">Analytical Chemist Queue</a></li>{% endif %}
+                            {% if enabled_modules.get('reports', true) %}<li><a class="dropdown-item fw-semibold" href="/reports">Daily Reports</a></li>{% endif %}
+                        </ul>
+                    </div>
+                    {% if enabled_modules.get('dept_receiving', true) %}<a href="/departments/receiving" class="btn btn-sm wb-btn-nav px-3">Receiving Dept</a>{% endif %}
+                </div>
+            </header>
+
+            <div class="container-fluid px-0">
+                {% set kpi = namespace(lab_done=0, lab_wait=0, unsched=0) %}
+                {% for t in pending_trucks %}
+                    {% if t.test_status == 'LAB COMPLETED' %}
+                        {% set kpi.lab_done = kpi.lab_done + 1 %}
+                    {% else %}
+                        {% set kpi.lab_wait = kpi.lab_wait + 1 %}
+                    {% endif %}
+                    {% if t.profile_number not in scheduled_profiles %}
+                        {% set kpi.unsched = kpi.unsched + 1 %}
+                    {% endif %}
+                {% endfor %}
+
+                <!-- 4-Cell KPI Strip -->
+                <div class="kpi-strip-panel shadow-xs mb-3" id="receivingKpiStrip">
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Trucks On Site</div>
+                        <div class="kpi-val mono-num">{{ pending_trucks|length }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Lab Completed</div>
+                        <div class="kpi-val mono-num text-success">{{ kpi.lab_done }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Awaiting Lab / Check-Out</div>
+                        <div class="kpi-val mono-num text-primary">{{ kpi.lab_wait }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Unscheduled Alerts</div>
+                        <div class="kpi-val mono-num {% if kpi.unsched > 0 %}text-danger{% endif %}">{{ kpi.unsched }}</div>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-lg-4">
+                        <div class="workbench-card shadow-sm h-100">
+                            <div class="workbench-card-header">
+                                <h6 class="workbench-card-title">New Truck Check-In</h6>
+                                <button type="button" class="btn btn-xs btn-warning text-dark fw-bold py-0 px-2 shadow-sm" data-bs-toggle="collapse" data-bs-target="#todaySchedulePickerBox" aria-expanded="false" aria-controls="todaySchedulePickerBox" id="btnToggleTodaySchedule">
+                                    Today's Schedule ({{ today_schedule_picker|default([])|length }})
+                                </button>
+                            </div>
+                            <div class="p-3">
+                        <div class="collapse mb-3" id="todaySchedulePickerBox">
+                            <div class="border rounded bg-light p-2 shadow-xs">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                    <span class="small fw-bold text-dark">Pull from Today's Schedule</span>
+                                    <input type="text" id="schedulePickerFilter" class="form-control form-control-sm py-0" style="max-width: 150px; font-size: 0.75rem;" placeholder="Filter profile/gen..." data-ignore-dirty="1" oninput="filterTodaySchedulePicker()">
+                                </div>
+                                <div id="todaySchedulePickerList" class="d-flex flex-column gap-1" style="max-height: 210px; overflow-y: auto;">
+                                    {% if today_schedule_picker %}
+                                        {% for item in today_schedule_picker %}
+                                        <button type="button"
+                                                class="btn btn-sm bg-white border text-start py-1 px-2 d-flex align-items-center justify-content-between gap-2 sched-pick-item"
+                                                data-profile="{{ item.profile_number }}"
+                                                data-generator="{{ item.generator }}"
+                                                data-wincode="{{ item.win_code }}"
+                                                data-remaining="{{ item.remaining_loads }}"
+                                                data-scheduled="{{ item.scheduled_loads }}"
+                                                data-bin="{{ '1' if item.is_bin else '0' }}"
+                                                data-search="{{ (item.profile_number ~ ' ' ~ item.generator ~ ' ' ~ item.win_code)|lower }}"
+                                                onclick="selectScheduledStream(this)">
+                                            <div class="text-truncate" style="min-width: 0;">
+                                                <div class="fw-bold text-dark mono-num" style="font-size: 0.78rem;">
+                                                    {{ item.profile_number }}
+                                                    {% if item.win_code %}<span class="badge bg-light text-secondary border ms-1" style="font-size: 0.65rem;">{{ item.win_code }}</span>{% endif %}
+                                                </div>
+                                                <div class="text-muted text-truncate" style="font-size: 0.7rem;">{{ item.generator or 'Scheduled Stream' }}</div>
+                                            </div>
+                                            <span class="badge {% if item.remaining_loads > 0 %}bg-primary{% else %}bg-secondary{% endif %} mono-num flex-shrink-0" style="font-size: 0.68rem;">
+                                                {{ item.remaining_loads }}/{{ item.scheduled_loads }} left
+                                            </span>
+                                        </button>
+                                        {% endfor %}
+                                    {% else %}
+                                        <div class="small text-muted text-center py-2">No loads scheduled for {{ today_str }}.</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div id="pickedScheduleBadge" class="alert alert-success py-1 px-2 small fw-semibold d-none mb-2 d-flex justify-content-between align-items-center" style="font-size: 0.76rem;">
+                            <span id="pickedScheduleText"></span>
+                            <button type="button" class="btn-close" style="font-size: 0.6rem;" aria-label="Dismiss" onclick="document.getElementById('pickedScheduleBadge').classList.add('d-none')"></button>
+                        </div>
+                        <form action="/submit_truck" method="POST" id="gateCheckInForm">
                             <div class="mb-3">
                                 <label class="form-label text-muted small fw-bold mb-1">LOAD #</label>
-                                <input type="number" class="form-control border-secondary" name="load_number" required>
+                                <input type="number" inputmode="numeric" class="form-control border-secondary" name="load_number" id="checkin_load_number" required>
                             </div>
                             
                             <div class="mb-3">
@@ -65,7 +200,7 @@
 
                             <div class="mb-3">
                                 <label class="form-label text-muted small fw-bold mb-1">MANIFEST #</label>
-                                <input type="text" class="form-control border-secondary" name="manifest_number" required>
+                                <input type="text" class="form-control border-secondary text-uppercase mono-num" name="manifest_number" id="checkin_manifest_number" required>
                             </div>
 
                             <div class="mb-3">
@@ -78,18 +213,18 @@
 
                             <div class="mb-4">
                                 <label class="form-label text-muted small fw-bold mb-1">GROSS WEIGHT (LBS)</label>
-                                <input type="number" class="form-control border-secondary" name="gross_weight" required>
+                                <input type="number" inputmode="decimal" step="any" class="form-control border-secondary" name="gross_weight" id="checkin_gross_weight" required>
                             </div>
 
                             <div class="form-check form-switch mb-3">
                                 <input class="form-check-input" type="checkbox" id="is_retroactive" name="is_retroactive">
-                                <label class="form-check-label text-muted small fw-bold" for="is_retroactive">⚡ RETROACTIVE ENTRY (Paperwork Done)</label>
+                                <label class="form-check-label text-muted small fw-bold" for="is_retroactive">RETROACTIVE ENTRY (Paperwork Done)</label>
                             </div>
 
                             <!-- Retroactive Fields Collapse -->
                             <div class="collapse" id="retroactive-fields-collapse">
                                 <div class="card card-body border-secondary mb-3 mt-3 p-3 shadow-sm" style="background-color: #fcfcfd; border-left: 4px solid #3860b2;">
-                                    <h6 class="fw-bold mb-3 text-dark border-bottom pb-2" style="color: #00126b !important;">📋 Retroactive Details</h6>
+                                    <h6 class="fw-bold mb-3 text-dark border-bottom pb-2" style="color: #00126b !important;">Retroactive Details</h6>
                                     
                                     <div class="mb-3">
                                         <label class="form-label text-muted small fw-bold mb-1">DATE RECEIVED</label>
@@ -109,13 +244,13 @@
 
                                     <div class="mb-3">
                                         <label class="form-label text-muted small fw-bold mb-1">TARE / EXIT WEIGHT (LBS)</label>
-                                        <input type="number" class="form-control border-secondary exit-weight-input" name="exit_weight" id="retro_exit_weight">
+                                        <input type="number" inputmode="decimal" step="any" class="form-control border-secondary exit-weight-input" name="exit_weight" id="retro_exit_weight">
                                     </div>
 
                                     <div class="row">
                                         <div class="col-6 mb-3">
                                             <label class="form-label text-muted small fw-bold mb-1">MANIFEST WT</label>
-                                            <input type="number" class="form-control border-secondary manifest-weight-input" name="manifest_weight" id="retro_manifest_weight">
+                                            <input type="number" inputmode="decimal" step="any" class="form-control border-secondary manifest-weight-input" name="manifest_weight" id="retro_manifest_weight">
                                         </div>
                                         <div class="col-6 mb-3">
                                             <label class="form-label text-muted small fw-bold mb-1">MANIFEST UNITS</label>
@@ -128,6 +263,7 @@
                                         </div>
                                     </div>
 
+                                    <div class="live-net-summary d-none mb-2 p-2 rounded border bg-white mono-num small d-flex justify-content-between align-items-center flex-wrap gap-1"></div>
                                     <div class="alert alert-danger d-none discrepancy-alert fw-bold py-2 shadow-sm" role="alert" style="font-size: 0.85rem;"></div>
 
                                     <div class="row">
@@ -165,24 +301,29 @@
                                 </div>
                             </div>
 
-                            <button type="submit" class="btn text-white w-100 fw-bold py-2" style="background-color: #3860b2;">
+                            <button type="submit" class="btn btn-crimson w-100 fw-bold py-2">
                                 Submit Truck
                             </button>
                         </form>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="col-md-8 ps-4">
-                        <h4 class="mb-4 fw-bold text-center" style="color: #00126b;">TRUCKS ON SITE</h4>
-                        
+                    <div class="col-lg-8">
+                        <div class="workbench-card shadow-sm h-100">
+                            <div class="workbench-card-header">
+                                <h6 class="workbench-card-title">TRUCKS ON SITE</h6>
+                                <span class="badge bg-secondary mono-num" id="activeTrucksCountBadge">{{ pending_trucks|length }} Active</span>
+                            </div>
                         <div class="table-responsive">
-                            <table class="table align-middle shadow-sm border">
-                                <thead style="background-color: #00126b; color: white;">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead style="background-color: #F8FAFC; border-bottom: 1px solid #CBD5E1; color: #334155;">
                                     <tr>
-                                        <th class="py-3">Load #</th>
-                                        <th class="py-3">Manifest #</th>
-                                        <th class="py-3">Profile</th>
-                                        <th class="py-3">Status</th>
-                                        <th class="py-3 text-end pe-4">Action</th>
+                                        <th class="py-2 ps-3">Load #</th>
+                                        <th class="py-2">Manifest #</th>
+                                        <th class="py-2">Profile</th>
+                                        <th class="py-2">Status</th>
+                                        <th class="py-2 text-end pe-4">Action</th>
                                     </tr>
                                 </thead>
                               <tbody class="bg-white">
@@ -225,18 +366,19 @@
                                             {% if truck.display_status %}
                                                 <span class="badge {{ truck.badge_class }} shadow-sm">{{ truck.display_status }}</span>
                                             {% else %}
+                                                {% set ta_safe = (truck.test_assigned or '') %}
                                                 {% if truck.test_status == 'LAB COMPLETED' %}
                                                     <span class="badge bg-info text-dark shadow-sm">LAB COMPLETED</span>
-                                                {% elif 'LAS' in truck.test_assigned %}
-                                                    <span class="badge bg-danger">{{ truck.test_assigned }}</span>
-                                                {% elif 'FINGERPRINT' in truck.test_assigned %}
-                                                    <span class="badge bg-warning text-dark">{{ truck.test_assigned }}</span>
+                                                {% elif 'LAS' in ta_safe %}
+                                                    <span class="badge bg-danger">{{ ta_safe }}</span>
+                                                {% elif 'FINGERPRINT' in ta_safe %}
+                                                    <span class="badge bg-warning text-dark">{{ ta_safe }}</span>
                                                 {% else %}
                                                     <span class="badge bg-success">VISUAL</span>
                                                 {% endif %}
                                             {% endif %}
 
-                                            {% if 'VOC TEST' in truck.test_assigned %}
+                                            {% if 'VOC TEST' in (truck.test_assigned or '') %}
                                                 <br><span class="badge bg-dark text-white mt-1 shadow-sm border border-secondary">🧪 VOC TEST (10th Load)</span>
                                             {% endif %}
                                             
@@ -344,14 +486,17 @@
                                                                 <input type="hidden" name="log_id" value="{{ truck.id }}">
                                                                 
                                                                 <div class="mb-3">
-                                                                    <label class="form-label text-muted small fw-bold">Tare / Exit Weight (LBS)</label>
-                                                                    <input type="text" class="form-control border-primary exit-weight-input" data-gross="{{ truck.gross_weight }}" name="exit_weight" required>
+                                                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                                                        <label class="form-label text-muted small fw-bold mb-0">Tare / Exit Weight (LBS)</label>
+                                                                        <span class="small text-muted mono-num">Gross: <strong>{{ '{:,.0f}'.format(truck.gross_weight|float) if truck.gross_weight else '0' }} lbs</strong></span>
+                                                                    </div>
+                                                                    <input type="text" inputmode="decimal" class="form-control border-primary exit-weight-input" data-gross="{{ truck.gross_weight }}" name="exit_weight" required>
                                                                 </div>
                                                                 
                                                                 <div class="row">
                                                                     <div class="col-6 mb-3">
                                                                         <label class="form-label text-muted small fw-bold">Manifest Weight</label>
-                                                                        <input type="text" class="form-control border-primary manifest-weight-input" name="manifest_weight" required>
+                                                                        <input type="text" inputmode="decimal" class="form-control border-primary manifest-weight-input" name="manifest_weight" required>
                                                                     </div>
                                                                     <div class="col-6 mb-3">
                                                                         <label class="form-label text-muted small fw-bold">Manifest Units</label>
@@ -364,6 +509,7 @@
                                                                     </div>
                                                                 </div>
 
+                                                                <div class="live-net-summary d-none mb-2 p-2 rounded border bg-white mono-num small d-flex justify-content-between align-items-center flex-wrap gap-1"></div>
                                                                 <div class="alert alert-danger d-none discrepancy-alert fw-bold py-2 shadow-sm" role="alert"></div>
 
                                                                 <div class="mb-3 p-2 border border-secondary rounded bg-white">
@@ -451,11 +597,11 @@
                                 </tbody>
                             </table>
                         </div>
+                        </div>
                     </div>
-
                 </div>
             </div>
-        </div>
+        </main>
     </div>
 
     <div class="modal fade d-print-none" id="editTruckModal" tabindex="-1" aria-hidden="true">
@@ -471,7 +617,7 @@
                         <div class="row mb-2">
                             <div class="col-6">
                                 <label class="form-label text-muted small fw-bold mb-0">Load #</label>
-                                <input type="number" class="form-control border-secondary" id="edit_load" name="load_number" required>
+                                <input type="number" inputmode="numeric" class="form-control border-secondary" id="edit_load" name="load_number" required>
                             </div>
                             <div class="col-6">
                                 <label class="form-label text-muted small fw-bold mb-0">Manifest #</label>
@@ -485,7 +631,7 @@
                         <div class="row mb-3">
                             <div class="col-6">
                                 <label class="form-label text-muted small fw-bold mb-0">Gross Weight (LBS)</label>
-                                <input type="number" class="form-control border-secondary" id="edit_gross" name="gross_weight" required>
+                                <input type="number" inputmode="decimal" step="any" class="form-control border-secondary" id="edit_gross" name="gross_weight" required>
                             </div>
                             <div class="col-6">
                                 <label class="form-label text-muted small fw-bold mb-0">Container Type</label>
@@ -522,14 +668,16 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/tom-select-2.2.2/tom-select.complete.min.js"></script>
+    <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('receivingNavOffcanvas', 'receivingDockedSidebar') | indent(4) }}
 
     
     <script>
         // 1. TomSelect Auto-Search
-        new TomSelect("#profile-search", {
+        const receivingProfileSelect = new TomSelect("#profile-search", {
             valueField: 'value',
             labelField: 'text',
             searchField: 'text',
@@ -677,6 +825,7 @@
                 const manifestWtInput = form.querySelector('.manifest-weight-input');
                 const manifestUnitSelect = form.querySelector('.manifest-units-select');
                 const alertBox = form.querySelector('.discrepancy-alert');
+                const netSummaryBox = form.querySelector('.live-net-summary');
                 const submitBtn = form.querySelector('button[type="submit"]');
 
                 if (!exitInput || !manifestWtInput || !manifestUnitSelect || !alertBox) return;
@@ -696,36 +845,103 @@
                 const manifestWeight = parseFloat(manifestVal) || 0;
                 const units = manifestUnitSelect.value;
 
-                // Reset the alert and button every time they type
+                // Reset the alert, net summary, and button every time they type
                 alertBox.classList.add('d-none');
+                if (netSummaryBox) netSummaryBox.classList.add('d-none');
                 if (submitBtn) submitBtn.disabled = false;
 
                 // BLOCK EXIT WEIGHT > GROSS WEIGHT
                 if (exitWeight >= grossWeight && exitWeight > 0) {
                     alertBox.classList.remove('d-none');
-                    alertBox.innerText = `❌ ERROR: Tare Weight (${exitWeight} lbs) cannot be greater than or equal to Gross Weight (${grossWeight} lbs)!`;
+                    alertBox.innerText = `❌ ERROR: Tare Weight (${exitWeight.toLocaleString()} lbs) cannot be greater than or equal to Gross Weight (${grossWeight.toLocaleString()} lbs)!`;
                     if (submitBtn) submitBtn.disabled = true; // Lock the button!
                     return; // Stop further math
                 }
 
-                if (exitWeight === 0 || manifestWeight === 0 || units === 'Yards') {
-                    return;
-                }
+                // Live Net Weight readout as soon as Gross & Tare are valid
+                if (exitWeight > 0 && grossWeight > exitWeight) {
+                    const netScaleWeightLbs = grossWeight - exitWeight;
+                    const netScaleTons = netScaleWeightLbs / 2000.0;
+                    let diffBadgeHtml = '<span class="badge bg-light text-secondary border">Enter Manifest Wt for %</span>';
 
-                const netScaleWeightLbs = grossWeight - exitWeight;
-                let manifestWeightLbs = manifestWeight;
-                if (units === 'Tons') manifestWeightLbs = manifestWeight * 2000;
+                    if (manifestWeight > 0 && units !== 'Yards' && units !== 'Gallons') {
+                        const manifestWeightLbs = (units === 'Tons') ? (manifestWeight * 2000) : manifestWeight;
+                        const signedDiff = netScaleWeightLbs - manifestWeightLbs;
+                        const percentDiff = (Math.abs(signedDiff) / manifestWeightLbs) * 100;
+                        const sign = signedDiff >= 0 ? '+' : '-';
 
-                const difference = Math.abs(netScaleWeightLbs - manifestWeightLbs);
-                const percentDiff = (difference / manifestWeightLbs) * 100;
+                        if (percentDiff >= 10) {
+                            diffBadgeHtml = `<span class="badge bg-danger text-white">${sign}${percentDiff.toFixed(1)}% Discrepancy</span>`;
+                            alertBox.classList.remove('d-none');
+                            alertBox.innerText = `⚠️ DISCREPANCY: Scale Net is ${netScaleWeightLbs.toLocaleString()} lbs (${netScaleTons.toFixed(2)} t), Manifest is ${manifestWeightLbs.toLocaleString()} lbs (${percentDiff.toFixed(1)}% difference)`;
+                        } else {
+                            diffBadgeHtml = `<span class="badge bg-success text-white">✓ ${sign}${percentDiff.toFixed(1)}% vs Manifest</span>`;
+                        }
+                    } else if (manifestWeight > 0 && (units === 'Yards' || units === 'Gallons')) {
+                        diffBadgeHtml = `<span class="badge bg-light text-secondary border">${window.escapeHtml(units)} (No % Math)</span>`;
+                    }
 
-                if (percentDiff >= 10) {
-                    alertBox.classList.remove('d-none');
-                    alertBox.innerText = `⚠️ DISCREPANCY: Scale Net is ${netScaleWeightLbs} lbs, Manifest is ${manifestWeightLbs} lbs (${percentDiff.toFixed(1)}% difference)`;
+                    if (netSummaryBox) {
+                        netSummaryBox.innerHTML =
+                            `<span><strong>Net:</strong> ${netScaleWeightLbs.toLocaleString()} lbs <span class="text-primary fw-bold">(${netScaleTons.toFixed(2)} t)</span></span>` +
+                            diffBadgeHtml;
+                        netSummaryBox.classList.remove('d-none');
+                    }
                 }
             }
         });
         
+        // 3b. Pull from Today's Schedule quick-picker helpers + Unsaved Changes Guard
+        const gateDirtyGuard = window.attachUnsavedChangesGuard ? window.attachUnsavedChangesGuard('#gateCheckInForm') : null;
+
+        function filterTodaySchedulePicker() {
+            const q = (document.getElementById('schedulePickerFilter')?.value || '').trim().toLowerCase();
+            document.querySelectorAll('#todaySchedulePickerList .sched-pick-item').forEach(btn => {
+                const hay = btn.dataset.search || '';
+                btn.classList.toggle('d-none', q.length > 0 && !hay.includes(q));
+            });
+        }
+
+        function selectScheduledStream(btn) {
+            if (!btn) return;
+            const prof = (btn.dataset.profile || '').trim();
+            const gen = (btn.dataset.generator || '').trim();
+            const rem = btn.dataset.remaining || '0';
+            const sched = btn.dataset.scheduled || '0';
+            const isBin = btn.dataset.bin === '1';
+
+            if (prof && receivingProfileSelect) {
+                receivingProfileSelect.addOption({ value: prof, text: prof });
+                receivingProfileSelect.setValue(prof, true);
+            }
+            const containerSel = document.getElementById('container_type');
+            if (containerSel) {
+                containerSel.value = isBin ? 'Bin' : 'End Dump';
+            }
+
+            const badge = document.getElementById('pickedScheduleBadge');
+            const badgeText = document.getElementById('pickedScheduleText');
+            if (badge && badgeText) {
+                badgeText.textContent = `Scheduled: ${prof}${gen ? ' · ' + gen : ''} (${rem}/${sched} left)`;
+                badge.classList.remove('d-none');
+            }
+            if (gateDirtyGuard) gateDirtyGuard.markDirty();
+
+            const pickerBox = document.getElementById('todaySchedulePickerBox');
+            if (pickerBox) {
+                const inst = bootstrap.Collapse.getOrCreateInstance(pickerBox, { toggle: false });
+                inst.hide();
+            }
+
+            const loadInput = document.getElementById('checkin_load_number');
+            const manifestInput = document.getElementById('checkin_manifest_number');
+            if (loadInput && !loadInput.value) {
+                loadInput.focus();
+            } else if (manifestInput) {
+                manifestInput.focus();
+            }
+        }
+
         // 4. Form Submit Interceptor (Backup to ensure it never goes through if they hit enter)
         document.addEventListener('submit', function(e) {
             const form = e.target;
@@ -776,6 +992,7 @@
                     
                     if (!manifest || !load) {
                         form.dataset.verifiedDuplicate = "true";
+                        if (gateDirtyGuard) gateDirtyGuard.clear();
                         form.submit();
                         return;
                     }
@@ -787,11 +1004,13 @@
                                 alert(`❌ Error: A truck with Manifest "${manifest}" and Load "${load}" has already been checked in today!`);
                             } else {
                                 form.dataset.verifiedDuplicate = "true";
+                                if (gateDirtyGuard) gateDirtyGuard.clear();
                                 form.submit();
                             }
                         })
                         .catch(err => {
                             form.dataset.verifiedDuplicate = "true";
+                            if (gateDirtyGuard) gateDirtyGuard.clear();
                             form.submit();
                         });
                     return;
@@ -801,10 +1020,11 @@
             // Prevent double submission by disabling the submit button
             const submitBtn = form.querySelector('button[type="submit"]');
             if (submitBtn && !e.defaultPrevented) {
+                if (gateDirtyGuard) gateDirtyGuard.clear();
                 setTimeout(() => {
                     submitBtn.disabled = true;
                     const originalText = submitBtn.innerHTML;
-                    submitBtn.innerHTML = 'Processing...';
+                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Processing...';
                     
                     // Failsafe: re-enable after 5 seconds if the page didn't reload (e.g. server error)
                     setTimeout(() => {
@@ -815,25 +1035,55 @@
             }
         });
 
-        // 5. Real-Time Socket-driven Auto-Refresh
-        const socket = io();
+        // 5. Real-Time Socket-driven Auto-Refresh (keeps KPI strip, badge & picker in sync; defers if modal open)
+        const socket = (typeof io === 'function') ? io() : { on: function() {}, emit: function() {} };
+        let pendingReceivingRefresh = false;
+
         function refreshTableData() {
             if (document.body.classList.contains('modal-open') || document.querySelector('.modal.show')) {
-                return; 
+                pendingReceivingRefresh = true;
+                return;
             }
+            pendingReceivingRefresh = false;
             fetch('/receiving')
                 .then(response => response.text())
                 .then(html => {
                     const parser = new DOMParser();
                     const doc = parser.parseFromString(html, 'text/html');
-                    const newTableBody = doc.querySelector('tbody').innerHTML;
-                    document.querySelector('tbody').innerHTML = newTableBody;
+                    const newTableBody = doc.querySelector('tbody');
+                    if (newTableBody && document.querySelector('tbody')) {
+                        document.querySelector('tbody').innerHTML = newTableBody.innerHTML;
+                    }
+                    const newKpi = doc.getElementById('receivingKpiStrip');
+                    const curKpi = document.getElementById('receivingKpiStrip');
+                    if (newKpi && curKpi) curKpi.innerHTML = newKpi.innerHTML;
+
+                    const newBadge = doc.getElementById('activeTrucksCountBadge');
+                    const curBadge = document.getElementById('activeTrucksCountBadge');
+                    if (newBadge && curBadge) curBadge.textContent = newBadge.textContent;
+
+                    const newPicker = doc.getElementById('todaySchedulePickerList');
+                    const curPicker = document.getElementById('todaySchedulePickerList');
+                    if (newPicker && curPicker) {
+                        curPicker.innerHTML = newPicker.innerHTML;
+                        filterTodaySchedulePicker();
+                    }
+                    const newSchedBtn = doc.getElementById('btnToggleTodaySchedule');
+                    const curSchedBtn = document.getElementById('btnToggleTodaySchedule');
+                    if (newSchedBtn && curSchedBtn) curSchedBtn.textContent = newSchedBtn.textContent;
                 })
                 .catch(err => console.log("WebSocket sync paused..."));
         }
-        
+
+        document.addEventListener('hidden.bs.modal', function() {
+            if (pendingReceivingRefresh) {
+                refreshTableData();
+            }
+        });
+
         socket.on('truck_update', refreshTableData);
-        socket.on('lab_update', refreshTableData); 
+        socket.on('lab_update', refreshTableData);
+        socket.on('schedule_update', refreshTableData);
     </script>
 </body>
 </html>

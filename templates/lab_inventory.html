@@ -1,36 +1,53 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>68BL Lab Inventory &amp; Reagent Hub</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>68BL Lab Inventory &amp; Reagent Hub — Clean Harbors 68BL</title>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
-        body { background-color: #f4f6f9; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-        .lab-header {
-            background: linear-gradient(135deg, #212529 0%, #343a40 65%, #5a0000 100%);
-            color: #ffffff;
-            border-bottom: 4px solid #ffc107;
+        :root {
+            --ch-red: #970000;
+            --ch-red-dark: #7A0000;
+            --ch-navy: #1B202A;
+            --ch-canvas: #F5F6F8;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
         }
+        body { background-color: var(--ch-canvas); color: var(--ch-text); font-family: var(--font-sans); margin: 0; }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        .workbench-title { font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid #CBD5E1; }
+        .workbench-card-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; margin: 0; }
         .kpi-card {
             cursor: pointer;
             transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
-            border-radius: 10px;
+            border-radius: 6px;
+            border: 1px solid var(--ch-border);
             user-select: none;
         }
-        .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.10) !important; }
-        .kpi-card.active-kpi { outline: 3px solid #212529; box-shadow: 0 6px 18px rgba(0,0,0,0.16) !important; }
+        .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.08) !important; }
+        .kpi-card.active-kpi { outline: 2px solid #0F172A; box-shadow: 0 6px 18px rgba(0,0,0,0.14) !important; }
 
-        .btn-crimson { background-color: #970000; color: #fff; font-weight: 700; border: none; }
-        .btn-crimson:hover { background-color: #720000; color: #fff; }
+        .btn-crimson { background-color: var(--ch-red); color: #fff !important; font-weight: 600; border-color: var(--ch-red-dark); }
+        .btn-crimson:hover { background-color: var(--ch-red-dark); border-color: var(--ch-red-dark); color: #fff; }
 
         .table-lab th {
-            background-color: #1e293b;
-            color: #f8fafc;
-            font-size: 0.76rem;
+            background-color: #F8FAFC;
+            color: #475569;
+            font-size: 0.72rem;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            padding: 10px 10px;
+            letter-spacing: 0.04em;
+            padding: 9px 10px;
+            border-bottom: 2px solid #CBD5E1;
             position: sticky;
             top: 0;
             z-index: 10;
@@ -116,6 +133,7 @@
         @media print {
             @page { size: landscape; margin: 0.4in; }
             body { background-color: #fff !important; color: #000 !important; font-size: 9pt !important; }
+            .schedule-app-container { display: block !important; }
             .d-print-none, .toast-container { display: none !important; }
             .print-only-block { display: block !important; }
             .container-fluid { padding: 0 !important; margin: 0 !important; width: 100% !important; }
@@ -139,47 +157,66 @@
 </head>
 <body>
 
-<div class="container-fluid px-4 py-3">
-    <!-- Top Header -->
-    <div class="card shadow-sm border-0 mb-3 d-print-none overflow-hidden">
-        <div class="card-body lab-header d-flex flex-wrap justify-content-between align-items-center gap-3 py-3 px-4">
-            <div class="d-flex align-items-center gap-3">
-                <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 46px; background: #fff; padding: 4px; border-radius: 6px;">
-                <div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <h3 class="mb-0 fw-bold">🧪 LAB INVENTORY &amp; REAGENT HUB</h3>
-                        <span class="badge bg-warning text-dark fw-bold">68BL &bull; LAB ITEMS ONLY</span>
-                    </div>
-                    <div class="small text-light opacity-75">Consumables, Reagents, Buffers, Standards, Expiration QA/QC &amp; Reorder Tracking</div>
+<div class="schedule-app-container">
+    <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="labInvNavOffcanvas" aria-labelledby="labInvNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+        {{ render_offcanvas_drawer_header('labInvNavLabel') | indent(8) }}
+        <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+            {{ render_workbench_nav(active_page='lab_inventory', nav_date='', is_docked=false) }}
+            {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </div>
+    </div>
+
+    <aside id="labInvDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+        {{ render_docked_sidebar_header() | indent(8) }}
+        <div class="flex-grow-1" style="overflow-y: auto;">
+            {{ render_workbench_nav(active_page='lab_inventory', nav_date='', is_docked=true) }}
+        </div>
+        {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(8) }}
+    </aside>
+
+    <main class="schedule-main p-3">
+        <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+            <div class="d-flex align-items-center gap-2">
+                <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#labInvNavOffcanvas" aria-controls="labInvNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                    <span class="fs-6 lh-1">☰</span>
+                    <span class="d-none d-sm-inline">Menu</span>
+                </button>
+                <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                    <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">Lab Inventory &amp; Reagent Hub</h5>
+                    <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
                 </div>
             </div>
 
             <div class="d-flex align-items-center flex-wrap gap-2">
                 <!-- Sticky Active Chemist Initials -->
-                <div class="d-flex align-items-center bg-dark border border-warning rounded px-2 py-1 shadow-sm" title="Saved automatically on this PC/iPad for 1-click stock &amp; count updates">
-                    <span class="small text-warning fw-bold me-2">👨‍🔬 Initials:</span>
+                <div class="d-flex align-items-center bg-light border rounded px-2 py-1" title="Saved automatically on this PC/iPad for 1-click stock &amp; count updates" style="border-color: #CBD5E1 !important;">
+                    <span class="small text-dark fw-bold me-2" style="font-size: 0.74rem;">Initials:</span>
                     <input type="text" id="activeChemistInitials" maxlength="6" placeholder="e.g. TP"
-                           class="form-control form-control-sm text-uppercase fw-bold text-center bg-white text-dark border-0"
-                           style="width: 68px;" oninput="saveActiveInitials(this.value)">
+                           class="form-control form-control-sm text-uppercase fw-bold text-center bg-white text-dark border p-0"
+                           style="width: 56px; font-size: 0.76rem;" oninput="saveActiveInitials(this.value)">
                 </div>
 
-                <button type="button" class="btn btn-warning btn-sm fw-bold shadow-sm px-3 py-2" onclick="openItemModal(null)">
-                    ➕ Add Lab Item
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold dropdown-toggle" style="border-color: #CBD5E1; font-size: 0.76rem;" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        Tools
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li><button type="button" class="dropdown-item fw-semibold" onclick="openImportModal()">Import .xlsx</button></li>
+                        <li><a class="dropdown-item fw-semibold" href="/api/lab/inventory/export_excel">Export 68BL Excel</a></li>
+                        <li><button type="button" class="dropdown-item fw-semibold" onclick="printCountSheet()">Print Count Sheet</button></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item fw-semibold" href="/yellow_entry">Yellow Entry</a></li>
+                        <li><a class="dropdown-item fw-semibold" href="/departments/lab">Lab Dept Hub</a></li>
+                        <li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>
+                    </ul>
+                </div>
+                <button type="button" class="btn btn-crimson btn-sm fw-bold px-3" style="font-size: 0.76rem;" onclick="openItemModal(null)">
+                    + Add Lab Item
                 </button>
-                <button type="button" class="btn btn-outline-light btn-sm fw-bold px-3 py-2" onclick="openImportModal()">
-                    📤 Import .xlsx
-                </button>
-                <a href="/api/lab/inventory/export_excel" class="btn btn-success btn-sm fw-bold shadow-sm px-3 py-2">
-                    📥 Export 68BL Excel
-                </a>
-                <button type="button" class="btn btn-light btn-sm fw-bold text-dark px-3 py-2" onclick="printCountSheet()">
-                    🖨️ Print Count Sheet
-                </button>
-                <a href="/yellow_entry" class="btn btn-outline-warning btn-sm fw-bold px-3 py-2">🟨 Yellow Entry</a>
-                <a href="/" class="btn btn-outline-light btn-sm fw-bold px-3 py-2">⬅️ Hub</a>
             </div>
-        </div>
-    </div>
+        </header>
+
+<div class="container-fluid px-0">
 
     <!-- Print-Only Header -->
     <div class="print-only-block mb-3">
@@ -195,77 +232,51 @@
         </div>
     </div>
 
-    <!-- Top Operational KPI Cards (Clickable Filters - Zero $ Cost Clutter) -->
-    <div class="row g-3 mb-3 d-print-none">
-        <div class="col-6 col-lg-3">
-            <div class="card shadow-sm border-0 border-start border-4 border-dark h-100 kpi-card" id="kpiCardAll" onclick="applyQuickKpiFilter('ALL')">
-                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-muted small fw-bold text-uppercase">Total Lab Items</div>
-                        <div class="fs-3 fw-bold text-dark lh-1 mt-1" id="kpiTotalItems">0</div>
-                        <div class="small text-muted mt-1" id="kpiZonesBreakdown">A LAB &bull; FP LAB &bull; GEN LAB</div>
-                    </div>
-                    <span class="fs-2 opacity-50">🧪</span>
-                </div>
+    <!-- Flat Hairline Operational Telemetry Strip (Clickable Filters) -->
+    <div class="kpi-strip-panel d-print-none">
+        <div class="row g-0">
+            <div class="col-6 col-lg-3 kpi-cell kpi-card" id="kpiCardAll" onclick="applyQuickKpiFilter('ALL')" style="cursor: pointer;">
+                <div class="kpi-label">Total Lab Items</div>
+                <div class="kpi-val mono-num text-dark" id="kpiTotalItems">0</div>
+                <div class="kpi-subtext" id="kpiZonesBreakdown">A LAB &bull; FP LAB &bull; GEN LAB</div>
             </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="card shadow-sm border-0 border-start border-4 border-danger h-100 kpi-card" id="kpiCardOut" onclick="applyQuickKpiFilter('OUT_OF_STOCK')">
-                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-danger small fw-bold text-uppercase">Out of Stock (Qty 0)</div>
-                        <div class="fs-3 fw-bold text-danger lh-1 mt-1" id="kpiOutOfStock">0</div>
-                        <div class="small text-muted mt-1">Click to filter zero-qty items</div>
-                    </div>
-                    <span class="fs-2">🚨</span>
-                </div>
+            <div class="col-6 col-lg-3 kpi-cell kpi-card" id="kpiCardOut" onclick="applyQuickKpiFilter('OUT_OF_STOCK')" style="cursor: pointer;">
+                <div class="kpi-label">Out of Stock (Qty 0)</div>
+                <div class="kpi-val mono-num text-danger" id="kpiOutOfStock">0</div>
+                <div class="kpi-subtext">Click to filter zero-qty items</div>
             </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="card shadow-sm border-0 border-start border-4 border-warning h-100 kpi-card" id="kpiCardLow" onclick="applyQuickKpiFilter('REORDER')">
-                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-warning-emphasis small fw-bold text-uppercase">Needs Reorder (Out + Low)</div>
-                        <div class="fs-3 fw-bold text-dark lh-1 mt-1"><span id="kpiReorderTotal">0</span> <span class="fs-6 fw-normal text-muted">(<span id="kpiLowStockOnly">0</span> below par)</span></div>
-                        <div class="small text-muted mt-1">Click to filter or view Shopping List</div>
-                    </div>
-                    <span class="fs-2">🛒</span>
-                </div>
+            <div class="col-6 col-lg-3 kpi-cell kpi-card" id="kpiCardLow" onclick="applyQuickKpiFilter('REORDER')" style="cursor: pointer;">
+                <div class="kpi-label">Needs Reorder (Out + Low)</div>
+                <div class="kpi-val mono-num text-dark"><span id="kpiReorderTotal">0</span> <span class="small fw-normal text-muted">(<span id="kpiLowStockOnly">0</span> below par)</span></div>
+                <div class="kpi-subtext">Click to filter or view Shopping List</div>
             </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="card shadow-sm border-0 border-start border-4 border-primary h-100 kpi-card" id="kpiCardExp" onclick="applyQuickKpiFilter('EXP_ALERT')">
-                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-primary small fw-bold text-uppercase">Expired / Expiring &le;30d</div>
-                        <div class="fs-3 fw-bold text-primary lh-1 mt-1"><span id="kpiExpAlertTotal">0</span> <span class="fs-6 fw-normal text-danger">(<span id="kpiExpiredOnly">0</span> expired)</span></div>
-                        <div class="small text-muted mt-1">QA/QC standards, buffers &amp; reagents</div>
-                    </div>
-                    <span class="fs-2">⏳</span>
-                </div>
+            <div class="col-6 col-lg-3 kpi-cell kpi-card" id="kpiCardExp" onclick="applyQuickKpiFilter('EXP_ALERT')" style="cursor: pointer;">
+                <div class="kpi-label">Expired / Expiring &le;30d</div>
+                <div class="kpi-val mono-num text-primary"><span id="kpiExpAlertTotal">0</span> <span class="small fw-normal text-danger">(<span id="kpiExpiredOnly">0</span> expired)</span></div>
+                <div class="kpi-subtext">QA/QC standards, buffers &amp; reagents</div>
             </div>
         </div>
     </div>
 
     <!-- Primary View Switcher -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 d-print-none">
-        <div class="btn-group shadow-sm" role="group">
-            <button type="button" id="tabBtnMain" class="btn btn-dark fw-bold px-3 py-2" onclick="switchLabView('main')">
-                🧪 Inventory &amp; Expirations
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-bottom bg-white d-print-none">
+        <div class="d-inline-flex flex-wrap gap-1" role="group">
+            <button type="button" id="tabBtnMain" class="btn btn-sm btn-dark fw-bold px-3 py-1" onclick="switchLabView('main')">
+                Inventory &amp; Expirations
             </button>
-            <button type="button" id="tabBtnBench" class="btn btn-outline-dark bg-white fw-bold px-3 py-2" onclick="switchLabView('bench')">
-                📋 Walk-the-Lab Bench Count
+            <button type="button" id="tabBtnBench" class="btn btn-sm btn-light text-dark fw-semibold px-3 py-1" onclick="switchLabView('bench')">
+                Walk-the-Lab Bench Count
             </button>
-            <button type="button" id="tabBtnReorder" class="btn btn-outline-dark bg-white fw-bold px-3 py-2" onclick="switchLabView('reorder')">
-                🛒 Vendor Reorder List <span class="badge bg-danger ms-1" id="tabBadgeReorder">0</span>
+            <button type="button" id="tabBtnReorder" class="btn btn-sm btn-light text-dark fw-semibold px-3 py-1" onclick="switchLabView('reorder')">
+                Vendor Reorder List <span class="badge bg-danger ms-1" id="tabBadgeReorder">0</span>
             </button>
-            <button type="button" id="tabBtnAudit" class="btn btn-outline-dark bg-white fw-bold px-3 py-2" onclick="switchLabView('audit')">
-                📜 Adjustment &amp; QA/QC Log
+            <button type="button" id="tabBtnAudit" class="btn btn-sm btn-light text-dark fw-semibold px-3 py-1" onclick="switchLabView('audit')">
+                Adjustment &amp; QA/QC Log
             </button>
         </div>
 
         <div class="small text-muted fw-semibold">
-            💡 Tip: Set your <strong>Initials</strong> above once—every <code>+</code> / <code>-</code> tap &amp; expiration date update saves in 1 click.
+            Tip: Set your <strong>Initials</strong> above once &mdash; every <code>+</code> / <code>-</code> tap &amp; expiration date update saves in 1 click.
         </div>
     </div>
 
@@ -274,35 +285,35 @@
     <!-- =================================================================== -->
     <div id="viewMainPanel">
         <!-- Filter Bar -->
-        <div class="card shadow-sm border-0 mb-3 d-print-none">
+        <div class="card wb-flush-sheet d-print-none">
             <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <!-- Zone Pills -->
                 <div class="btn-group btn-group-sm" role="group">
-                    <button type="button" class="btn btn-secondary fw-bold zone-filter-btn" data-zone="ALL" onclick="setZoneFilter('ALL')">All Zones</button>
-                    <button type="button" class="btn btn-outline-secondary fw-bold zone-filter-btn" data-zone="A LAB" onclick="setZoneFilter('A LAB')">🔬 A LAB</button>
-                    <button type="button" class="btn btn-outline-secondary fw-bold zone-filter-btn" data-zone="FP LAB" onclick="setZoneFilter('FP LAB')">🧪 FP LAB</button>
-                    <button type="button" class="btn btn-outline-secondary fw-bold zone-filter-btn" data-zone="GEN LAB" onclick="setZoneFilter('GEN LAB')">⚗️ GEN LAB</button>
+                    <button type="button" class="btn btn-dark fw-bold zone-filter-btn" data-zone="ALL" onclick="setZoneFilter('ALL')">All Zones</button>
+                    <button type="button" class="btn btn-outline-secondary fw-semibold zone-filter-btn" data-zone="A LAB" onclick="setZoneFilter('A LAB')">A LAB</button>
+                    <button type="button" class="btn btn-outline-secondary fw-semibold zone-filter-btn" data-zone="FP LAB" onclick="setZoneFilter('FP LAB')">FP LAB</button>
+                    <button type="button" class="btn btn-outline-secondary fw-semibold zone-filter-btn" data-zone="GEN LAB" onclick="setZoneFilter('GEN LAB')">GEN LAB</button>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 justify-content-end">
-                    <select id="filterCategory" class="form-select form-select-sm fw-semibold" style="max-width: 235px;" onchange="renderMainTable()">
+                    <select id="filterCategory" class="form-select form-select-sm fw-semibold" style="max-width: 220px;" onchange="renderMainTable()">
                         <option value="ALL">All 4 Lab Categories</option>
                     </select>
 
-                    <select id="filterHazard" class="form-select form-select-sm fw-semibold" style="max-width: 175px;" onchange="renderMainTable()">
+                    <select id="filterHazard" class="form-select form-select-sm fw-semibold" style="max-width: 170px;" onchange="renderMainTable()">
                         <option value="ALL">All Hazard / Types</option>
                     </select>
 
-                    <select id="filterStatus" class="form-select form-select-sm fw-semibold" style="max-width: 225px;" onchange="renderMainTable()">
+                    <select id="filterStatus" class="form-select form-select-sm fw-semibold" style="max-width: 215px;" onchange="renderMainTable()">
                         <option value="ALL">All Stock &amp; Exp States</option>
-                        <option value="OUT_OF_STOCK">🚨 True Out of Stock (Order)</option>
-                        <option value="REORDER">🛒 Needs Reorder (Out + Below Par)</option>
-                        <option value="IN_USE_SLOW">🧪 Bottle In Use (0 Sealed / Slow-Move)</option>
-                        <option value="LEGACY">🏛️ Legacy / Not Stocked Items</option>
-                        <option value="EXP_ALERT">⏳ Expired or Expiring &le;30d</option>
-                        <option value="EXPIRED_ONLY">🛑 Expired Only</option>
-                        <option value="HAS_EXP">📅 Has Expiration / Lot Set</option>
-                        <option value="TRACKS_EXP_MISSING">⚠️ Tracked Reagent Missing Exp Date</option>
+                        <option value="OUT_OF_STOCK">Out of Stock (Order)</option>
+                        <option value="REORDER">Needs Reorder (Out + Below Par)</option>
+                        <option value="IN_USE_SLOW">Bottle In Use (0 Sealed / Slow)</option>
+                        <option value="LEGACY">Legacy / Not Stocked</option>
+                        <option value="EXP_ALERT">Expired or Expiring &le;30d</option>
+                        <option value="EXPIRED_ONLY">Expired Only</option>
+                        <option value="HAS_EXP">Has Expiration / Lot Set</option>
+                        <option value="TRACKS_EXP_MISSING">Missing Exp Date</option>
                     </select>
 
                     <div class="form-check form-switch mb-0 ms-1" title="Hide retired/legacy 68BL rows from daily view">
@@ -310,12 +321,11 @@
                         <label class="form-check-label small fw-bold text-secondary" for="hideLegacyToggle">Hide Legacy</label>
                     </div>
 
-                    <div class="input-group input-group-sm" style="max-width: 255px;">
-                        <span class="input-group-text bg-white">🔍</span>
+                    <div class="input-group input-group-sm" style="max-width: 235px;">
                         <input type="text" id="filterSearch" class="form-control fw-semibold" placeholder="Item, catalog #, lot #, shelf..." oninput="renderMainTable()">
                     </div>
 
-                    <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" onclick="resetAllFilters()">Reset</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="resetAllFilters()">Reset</button>
                 </div>
             </div>
         </div>
@@ -437,6 +447,8 @@
             </div>
         </div>
     </div>
+</div>
+    </main>
 </div>
 
 <!-- ======================================================================= -->
@@ -676,7 +688,9 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+<script src="/static/js/workbench.js"></script>
+{{ render_sidebar_pin_script('labInvNavOffcanvas', 'labInvDockedSidebar') }}
 <script>
     const INITIAL_PAYLOAD = {{ initial_data | tojson }};
     let labItems = INITIAL_PAYLOAD.items || [];

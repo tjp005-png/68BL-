@@ -2,7 +2,7 @@
 import os
 import unittest
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 # Override the database connection globally at sqlite3 level
 TEST_DB_PATH = 'unit_test.db'
@@ -317,6 +317,201 @@ class TestLASRedirection(unittest.TestCase):
 
         self.assertIsNotNone(truck)
         self.assertEqual(truck['test_assigned'], 'LAS (Large Bulk)')
+
+    def test_calculate_las_tags_future_schedule_date_friday_for_monday(self):
+        """Profiles expiring between scheduling day (Friday) and arrival date (Monday) must trigger LAS RECERT."""
+        from schedule_utils import calculate_las_tags
+
+        today_d = date.today()
+        tomorrow_d = today_d + timedelta(days=1)
+        monday_d = today_d + timedelta(days=3)
+        tuesday_d = today_d + timedelta(days=4)
+
+        load_exp_weekend = {
+            'profile_number': 'P-WKND-EXP',
+            'routing_code': 'CBP',
+            'profile_status': 'ACTIVE',
+            'expiration_date': tomorrow_d.isoformat(),
+            'voc_level': '0',
+            'profile_voc_percentage': 0.0,
+            'special_notes': '',
+            'special_handling': '',
+        }
+
+        # Evaluated as of today: still active -> NO LAS RECERT
+        self.assertEqual(calculate_las_tags(load_exp_weekend), [])
+
+        # Evaluated for Monday schedule_date (via row dict or explicit reference_date): LAS RECERT
+        self.assertEqual(
+            calculate_las_tags({**load_exp_weekend, 'schedule_date': monday_d.isoformat()}),
+            ['LAS RECERT'],
+        )
+        self.assertEqual(
+            calculate_las_tags(load_exp_weekend, reference_date=monday_d.isoformat()),
+            ['LAS RECERT'],
+        )
+
+        # Profile expiring ON Monday itself is still valid through Monday, expired Tuesday
+        load_exp_monday = {
+            **load_exp_weekend,
+            'expiration_date': monday_d.isoformat(),
+            'schedule_date': monday_d.isoformat(),
+        }
+        self.assertEqual(calculate_las_tags(load_exp_monday), [])
+        self.assertEqual(
+            calculate_las_tags({**load_exp_monday, 'schedule_date': tuesday_d.isoformat()}),
+            ['LAS RECERT'],
+        )
+
+        # Intercompany exemption still holds on future schedule dates
+        self.assertEqual(
+            calculate_las_tags({
+                'profile_number': 'BLCBPNONEB',
+                'profile_status': 'EXPIRED',
+                'expiration_date': '2020-01-01',
+                'schedule_date': monday_d.isoformat(),
+            }),
+            [],
+        )
+
+    def test_future_schedule_page_and_sort_shows_las_recert_on_printout(self):
+        """Friday printout/view of Monday's schedule must display LAS RECERT and sort LAS loads to top."""
+        today_str = date.today().isoformat()
+        tomorrow_str = (date.today() + timedelta(days=1)).isoformat()
+        monday_str = (date.today() + timedelta(days=3)).isoformat()
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (profile_number, generator, waste_description, win_code, voc_percentage, status, expiration_date)
+            VALUES
+            ('PFUT-EXP', 'Weekend Expiring Gen', 'Soil', 'CBP', 0.0, 'ACTIVE', ?),
+            ('PFUT-OK', 'Long Term Active Gen', 'Soil', 'CBP', 0.0, 'ACTIVE', '2035-01-01'),
+            ('PFUT-WA-EXP', 'WA Override Gen', 'Soil', 'CBP', 0.0, 'ACTIVE', '2035-01-01')
+        ''', (tomorrow_str,))
+        conn.execute('''
+            INSERT OR REPLACE INTO waste_acceptance_log (profile_number, status, expiration_date, is_archived)
+            VALUES ('PFUT-WA-EXP', 'Approved', ?, 0)
+        ''', (tomorrow_str,))
+        # Insert PFUT-OK with 5 loads first, then PFUT-EXP with 1 load, then PFUT-WA-EXP with 2 loads on both today and Monday
+        conn.execute('''
+            INSERT INTO daily_schedule (schedule_date, start_time, end_time, profile_number, load_count, generator, routing_code)
+            VALUES
+            (?, '08:00', '12:00', 'PFUT-OK', 5, 'Long Term Active Gen', 'CBP'),
+            (?, '08:00', '12:00', 'PFUT-EXP', 1, 'Weekend Expiring Gen', 'CBP'),
+            (?, '08:00', '12:00', 'PFUT-OK', 5, 'Long Term Active Gen', 'CBP'),
+            (?, '08:00', '12:00', 'PFUT-EXP', 1, 'Weekend Expiring Gen', 'CBP'),
+            (?, '08:00', '12:00', 'PFUT-WA-EXP', 2, 'WA Override Gen', 'CBP')
+        ''', (today_str, today_str, monday_str, monday_str, monday_str))
+        conn.commit()
+        conn.close()
+
+        # On today's schedule, neither PFUT-EXP nor PFUT-OK has LAS RECERT yet
+        res_today = self.client.get(f'/schedule?date={today_str}')
+        self.assertEqual(res_today.status_code, 200)
+        html_today = res_today.get_data(as_text=True)
+        self.assertIn('PFUT-EXP', html_today)
+        # Only PLAS and PCCS (which have past 2020-01-01 exp) show LAS RECERT today; PFUT-EXP sorts after PFUT-OK
+        self.assertLess(html_today.index('data-profile="PFUT-OK"'), html_today.index('data-profile="PFUT-EXP"'))
+
+        # On Monday's schedule viewed/printed today (Friday): BOTH PFUT-EXP and PFUT-WA-EXP show LAS RECERT
+        # and automatically sort ahead of non-LAS PFUT-OK (5 loads)
+        res_monday = self.client.get(f'/schedule?date={monday_str}')
+        self.assertEqual(res_monday.status_code, 200)
+        html_monday = res_monday.get_data(as_text=True)
+        self.assertIn('LAS RECERT', html_monday)
+        self.assertLess(html_monday.index('data-profile="PFUT-EXP"'), html_monday.index('data-profile="PFUT-OK"'))
+        self.assertLess(html_monday.index('data-profile="PFUT-WA-EXP"'), html_monday.index('data-profile="PFUT-OK"'))
+
+        # Re-Sort endpoint on Monday must preserve LAS-first ordering even before Monday arrives
+        sort_res = self.client.post('/reset_schedule_sort', json={'schedule_date': monday_str})
+        self.assertEqual(sort_res.status_code, 200)
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            'SELECT profile_number, order_index FROM daily_schedule WHERE schedule_date = ? ORDER BY order_index ASC',
+            (monday_str,),
+        ).fetchall()
+        conn.close()
+        ordered_profs = [r['profile_number'] for r in rows]
+        self.assertLess(ordered_profs.index('PFUT-EXP'), ordered_profs.index('PFUT-OK'))
+        self.assertLess(ordered_profs.index('PFUT-WA-EXP'), ordered_profs.index('PFUT-OK'))
+
+    def test_future_las_warning_in_schedule_apis_and_check_in(self):
+        """Verify /api/get_profile_details, /api/check_schedule_duplicate, and assign_wap_sample_type handle future dates."""
+        today_str = date.today().isoformat()
+        tomorrow_str = (date.today() + timedelta(days=1)).isoformat()
+        monday_str = (date.today() + timedelta(days=3)).isoformat()
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute('''
+            INSERT OR REPLACE INTO profiles (profile_number, generator, waste_description, win_code, voc_percentage, status, expiration_date)
+            VALUES ('PFUT-API', 'API Gen', 'Soil', 'CBP', 0.0, 'ACTIVE', ?)
+        ''', (tomorrow_str,))
+        conn.commit()
+        conn.close()
+
+        # 1. /api/get_profile_details as of today -> ACTIVE, no LAS
+        res_today = self.client.get(f'/api/get_profile_details/PFUT-API?date={today_str}')
+        self.assertEqual(res_today.status_code, 200)
+        d_today = res_today.get_json()
+        self.assertEqual(d_today['status'], 'ACTIVE')
+        self.assertEqual(d_today['las_tags'], [])
+        self.assertFalse(d_today['is_las'])
+
+        # 2. /api/get_profile_details with multi-date span (today + Monday) -> FUTURE LAS RECERT warning
+        res_multi = self.client.get(f'/api/get_profile_details/PFUT-API?dates={today_str},{monday_str}')
+        self.assertEqual(res_multi.status_code, 200)
+        d_multi = res_multi.get_json()
+        self.assertTrue(d_multi['is_las'])
+        self.assertIn('LAS RECERT', d_multi['las_tags'])
+        self.assertEqual(d_multi['las_status']['future_recert_dates'], [monday_str])
+        self.assertIn('FUTURE LAS RECERT TRIGGER', d_multi['las_status']['warning_message'])
+
+        # 3. /api/get_profile_details for Monday only -> status EXPIRED
+        res_mon = self.client.get(f'/api/get_profile_details/PFUT-API?date={monday_str}')
+        self.assertEqual(res_mon.status_code, 200)
+        d_mon = res_mon.get_json()
+        self.assertEqual(d_mon['status'], 'EXPIRED')
+        self.assertEqual(d_mon['las_tags'], ['LAS RECERT'])
+
+        # 4. /api/check_schedule_duplicate includes future-date las_status
+        res_chk = self.client.post('/api/check_schedule_duplicate', json={
+            'profile_number': 'PFUT-API',
+            'routing_code': 'CBP',
+            'selected_dates': f'{today_str}, {monday_str}',
+            'load_count': 2,
+        })
+        self.assertEqual(res_chk.status_code, 200)
+        chk = res_chk.get_json()
+        self.assertTrue(chk['las_status']['is_las'])
+        self.assertFalse(chk['las_status']['is_las_today'])
+        self.assertEqual(chk['las_status']['tags'], ['LAS RECERT'])
+        self.assertEqual(chk['las_status']['future_recert_dates'], [monday_str])
+
+        # 5. assign_wap_sample_type evaluates expiration against target received_date
+        from profile_services import assign_wap_sample_type
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        test_today, is_las_today, _ = assign_wap_sample_type(conn, 'PFUT-API', today_str, 'Solid', 'Standard', 'End Dump')
+        test_monday, is_las_monday, _ = assign_wap_sample_type(conn, 'PFUT-API', monday_str, 'Solid', 'Standard', 'End Dump')
+        conn.close()
+        self.assertFalse(is_las_today)
+        self.assertTrue(test_today.startswith('FINGERPRINT'))
+        self.assertTrue(is_las_monday)
+        self.assertTrue(test_monday.startswith('LAS'))
+
+        # 6. /yellow_entry on Monday shows LAS RECERT badge even when viewed earlier
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute('''
+            INSERT INTO truck_logs (truck_id, profile_number, manifest_number, load_number, gross_weight, net_weight, test_assigned, test_status, date_received)
+            VALUES ('543999', 'PFUT-API', 'M-FUT-1', '543999', 40000, 40000, 'LAS', 'COMPLETED', ?)
+        ''', (monday_str,))
+        conn.commit()
+        conn.close()
+        res_yel = self.client.get(f'/yellow_entry?date={monday_str}')
+        self.assertEqual(res_yel.status_code, 200)
+        self.assertIn('LAS RECERT', res_yel.get_data(as_text=True))
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,5 +1,5 @@
-import os, glob, re, difflib, openpyxl, json
-from flask import Blueprint, render_template, request, redirect, url_for, send_file, jsonify
+import os, glob, re, difflib, openpyxl, json, time, threading
+from flask import Blueprint, render_template, request, redirect, url_for, send_file, jsonify, abort
 from datetime import date, datetime, timedelta
 from contextlib import closing
 from io import BytesIO
@@ -22,8 +22,14 @@ def export_excel():
         trucks_raw = conn.execute('''
             SELECT t.*, p.voc_percentage, p.win_code
             FROM truck_logs t
-            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
-            WHERE t.date_received = ? AND t.test_status != 'REJECTED'
+            LEFT JOIN profiles p ON p.rowid = (
+                SELECT p2.rowid FROM profiles p2
+                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(t.profile_number))
+                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                LIMIT 1
+            )
+            WHERE t.date_received = ?
+              AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
             ORDER BY CAST(t.load_number AS INTEGER) ASC
         ''', (selected_date,)).fetchall()
         
@@ -77,263 +83,41 @@ def is_valid_profile_entry(prof):
         return False
     return True
 
-@reports_bp.route('/voc_audit')
-def voc_audit():
-    import openpyxl, glob, os, re, difflib, json
+_VOC_CACHE_LOCK = threading.Lock()
+_DAILY_VOC_COUNT_CACHE = {}
+_DAILY_VOC_COUNT_TTL = 60.0
 
-    selected_date = request.args.get('date', '')
-    filter_typos_only = request.args.get('typos_only', 'false').lower() == 'true'
-
-    with closing(get_db_connection()) as conn:
-        master_rows = conn.execute('SELECT profile_number, generator, win_code FROM profiles').fetchall()
-        master_profiles = {str(r['profile_number']).strip().upper(): dict(r) for r in master_rows if r['profile_number']}
-        master_list = list(master_profiles.keys())
-
-        sched_query = 'SELECT schedule_date, profile_number, load_count FROM daily_schedule'
-        params = ()
-        if selected_date:
-            sched_query += ' WHERE schedule_date = ?'
-            params = (selected_date,)
-            
-        sched_rows = conn.execute(sched_query, params).fetchall()
-        schedule_by_date = {}
-        for r in sched_rows:
-            sdate = str(r['schedule_date']).strip()
-            prof = str(r['profile_number'] or '').strip().upper()
-            if not sdate or not prof: continue
-            if sdate not in schedule_by_date:
-                schedule_by_date[sdate] = {}
-            schedule_by_date[sdate][prof] = schedule_by_date[sdate].get(prof, 0) + (r['load_count'] or 1)
-
-    voc_folder = r'I:\Buttonwillow\VOCs and TONNAGE  by YEAR\2026VOC'
-    if os.path.exists(voc_folder):
-        voc_files = glob.glob(os.path.join(voc_folder, '*VOC.xlsx'))
-    else:
-        voc_files = []
-
-    audit_records = []
-    total_files = len(voc_files)
-    total_typos = 0
-
-    profile_cache_path = os.path.join(os.path.dirname(__file__), 'voc_profile_cache.json')
-    profile_cache = {}
-    cache_dirty = False
-    if os.path.exists(profile_cache_path):
-        try:
-            with open(profile_cache_path, 'r', encoding='utf-8') as f:
-                profile_cache = json.load(f)
-        except Exception:
-            profile_cache = {}
-
-    for fpath in sorted(voc_files, reverse=True):
-        fname = os.path.basename(fpath)
-        match = re.match(r'(\d{2})(\d{2})(\d{4})VOC\.xlsx', fname, re.IGNORECASE)
-        if not match: continue
-        mm, dd, yyyy = match.groups()
-        iso_date = f"{yyyy}-{mm}-{dd}"
-
-        if selected_date and iso_date != selected_date:
-            continue
-
-        try:
-            mtime = os.path.getmtime(fpath)
-        except OSError:
-            continue
-
-        cached_entry = profile_cache.get(fname)
-        if cached_entry and cached_entry.get('mtime') == mtime:
-            file_actual_counts = cached_entry.get('counts', {})
-        else:
+def _get_daily_voc_actual_counts(selected_date):
+    voc_actual_dict = {}
+    try:
+        from tonnage_services import VOC_TONNAGE_BASE_DIR
+        dt_obj = datetime.strptime(selected_date, '%Y-%m-%d')
+        file_pattern = f"{dt_obj.strftime('%m%d%Y')}VOC.xlsx"
+        voc_folder = os.path.join(VOC_TONNAGE_BASE_DIR, f'{dt_obj.year}VOC')
+        target_fpath = os.path.join(voc_folder, file_pattern)
+        now_m = time.monotonic()
+        with _VOC_CACHE_LOCK:
+            cached = _DAILY_VOC_COUNT_CACHE.get(target_fpath)
+            if cached and (now_m - cached[0]) < _DAILY_VOC_COUNT_TTL:
+                return dict(cached[2])
+        if os.path.exists(target_fpath):
+            mtime = os.path.getmtime(target_fpath)
+            with _VOC_CACHE_LOCK:
+                cached = _DAILY_VOC_COUNT_CACHE.get(target_fpath)
+                if cached and cached[1] == mtime:
+                    _DAILY_VOC_COUNT_CACHE[target_fpath] = (now_m, mtime, cached[2])
+                    return dict(cached[2])
+            wb = openpyxl.load_workbook(target_fpath, data_only=True, read_only=True)
             try:
-                wb = openpyxl.load_workbook(fpath, data_only=True, read_only=True)
-            except Exception:
-                continue
-
-            file_actual_counts = {}
-
-            for sheet_name in ['35', 'NON-VOC']:
-                if sheet_name not in wb.sheetnames: continue
-                ws = wb[sheet_name]
-                
-                header_found = False
-                approval_col_idx = None
-                
-                for row in ws.iter_rows(values_only=True):
-                    if not row: continue
-                    row_str = [str(c or '').strip().upper() for c in row]
-                    if 'APPROVAL #' in row_str or 'APPROVAL#' in row_str:
-                        header_found = True
-                        approval_col_idx = row_str.index('APPROVAL #') if 'APPROVAL #' in row_str else row_str.index('APPROVAL#')
-                        continue
-                    
-                    if header_found and approval_col_idx is not None and len(row) > approval_col_idx:
-                        raw_prof = row[approval_col_idx]
-                        if not raw_prof or str(raw_prof).strip().upper() in ['TOTAL', 'APPROVAL #', 'NONE', '']:
-                            continue
-                        
-                        prof_clean = str(raw_prof).strip().upper()
-                        if is_valid_profile_entry(prof_clean):
-                            file_actual_counts[prof_clean] = file_actual_counts.get(prof_clean, 0) + 1
-
-            wb.close()
-            profile_cache[fname] = {'mtime': mtime, 'counts': file_actual_counts}
-            cache_dirty = True
-        scheduled_for_date = schedule_by_date.get(iso_date, {})
-
-        for prof, actual_cnt in file_actual_counts.items():
-            if not is_valid_profile_entry(prof):
-                continue
-
-            if prof in master_profiles:
-                is_exact = True
-                suggested = prof
-                score = 100.0
-                gen_name = master_profiles[prof].get('generator', '---')
-            else:
-                is_exact = False
-                matches = difflib.get_close_matches(prof, master_list, n=1, cutoff=0.55)
-                if matches:
-                    suggested = matches[0]
-                    score = round(difflib.SequenceMatcher(None, prof, suggested).ratio() * 100, 1)
-                    gen_name = master_profiles[suggested].get('generator', '---')
-                else:
-                    suggested = None
-                    score = 0.0
-                    gen_name = '---'
-
-            if not is_exact:
-                total_typos += 1
-
-            if filter_typos_only and is_exact:
-                continue
-
-            sched_cnt = scheduled_for_date.get(prof, 0) or (scheduled_for_date.get(suggested, 0) if suggested else 0)
-
-            audit_records.append({
-                'date': iso_date,
-                'file_name': fname,
-                'file_profile': prof,
-                'suggested_master': suggested or 'UNKNOWN',
-                'is_exact': is_exact,
-                'score': score,
-                'generator': gen_name,
-                'actual_count': actual_cnt,
-                'scheduled_count': sched_cnt,
-                'variance': actual_cnt - sched_cnt
-            })
-
-    if cache_dirty:
-        try:
-            with open(profile_cache_path, 'w', encoding='utf-8') as f:
-                json.dump(profile_cache, f)
-        except Exception:
-            pass
-
-    return render_template(
-        'voc_audit.html',
-        records=audit_records,
-        selected_date=selected_date,
-        filter_typos_only=filter_typos_only,
-        total_files=total_files,
-        total_typos=total_typos
-    )
-
-@reports_bp.route('/reports')
-def reports():
-    today_str = date.today().isoformat()
-    selected_date = request.args.get('date', today_str)
-    
-    with closing(get_db_connection()) as conn:
-        all_profiles = conn.execute('SELECT profile_number, voc_percentage, generator, win_code FROM profiles').fetchall()
-        voc_dict = {}
-        profile_gen_map = {}
-        profile_win_map = {}
-        for p in all_profiles:
-            pk = str(p['profile_number'] or '').strip().upper()
-            if pk.endswith('.0') and pk[:-2].isdigit():
-                pk = pk[:-2]
-            voc_dict[pk] = p['voc_percentage']
-            profile_gen_map[pk] = p['generator'] or '---'
-            profile_win_map[pk] = p['win_code'] or '---'
-            
-        eod_metrics = compute_daily_eod_metrics(conn, selected_date)
-        
-        sched_data = conn.execute("SELECT profile_number, SUM(load_count) as sched_loads FROM daily_schedule WHERE schedule_date = ? GROUP BY profile_number", (selected_date,)).fetchall()
-        schedule_dict = {}
-        for row in sched_data:
-            prof_clean = str(row['profile_number'] or '').strip().upper()
-            if prof_clean.endswith('.0') and prof_clean[:-2].isdigit():
-                prof_clean = prof_clean[:-2]
-            schedule_dict[prof_clean] = schedule_dict.get(prof_clean, 0) + row['sched_loads']
-        total_scheduled = sum(schedule_dict.values())
-        
-        # Pulls truck counts and exact tonnage sent to Unit 35 (excluding REJECTED and VOID; prioritizing measured_voc)
-        actual_data = conn.execute('''
-            SELECT 
-                TRIM(UPPER(t.profile_number)) as profile_number, 
-                COUNT(t.id) as total_trucks, 
-                SUM(CASE WHEN t.cell_location LIKE '35%' THEN (CASE WHEN t.net_weight > 500 THEN t.net_weight / 2000.0 ELSE t.net_weight END) ELSE 0 END) as total_tons, 
-                ROUND(AVG(COALESCE(t.measured_voc, p.voc_percentage, 0.0)), 2) as profile_voc 
-            FROM truck_logs t 
-            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number)) 
-            WHERE UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED') AND t.date_received = ? 
-            GROUP BY TRIM(UPPER(t.profile_number))
-        ''', (selected_date,)).fetchall()
-        
-        # Pulls logs details, joining case-insensitively
-        truck_logs_raw = conn.execute('''
-            SELECT t.*, p.generator
-            FROM truck_logs t
-            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
-            WHERE t.date_received = ? AND t.test_status != 'REJECTED'
-            ORDER BY CAST(t.load_number AS INTEGER) ASC
-        ''', (selected_date,)).fetchall()
-        
-        truck_logs = []
-        for row in truck_logs_raw:
-            t = dict(row)
-            gross = float(t.get('gross_weight') or 0)
-            tare = float(t.get('exit_weight') or 0)
-            net_val = float(t.get('net_weight') or 0)
-            
-            # Ensure net_weight is always in Tons
-            if net_val > 500:
-                t['net_weight'] = net_val / 2000.0
-                lbs_val = net_val
-            elif net_val == 0 and gross > 0:
-                t['net_weight'] = (gross - tare) / 2000.0
-                lbs_val = gross - tare
-            else:
-                lbs_val = net_val * 2000.0
-
-            wmu = str(t.get('cell_location') or '').strip().upper()
-            win = str(t.get('win_code') or '').strip().upper()
-            is_u31 = ('31' in wmu) or wmu.startswith('U31') or (win in ('CBPS', 'CNOS'))
-            if is_u31:
-                sg = float(t.get('specific_gravity') or 1.0) if t.get('specific_gravity') is not None else 1.0
-                if sg <= 0: sg = 1.0
-                t['gallons'] = round(lbs_val / (sg * 8.33), 1)
-            else:
-                t['gallons'] = None
-                
-            truck_logs.append(t)
-        
-        # Check for matching 2026VOC file for selected_date to supplement variance tracking
-        voc_actual_dict = {}
-        try:
-            dt_obj = datetime.strptime(selected_date, '%Y-%m-%d')
-            file_pattern = f"{dt_obj.strftime('%m%d%Y')}VOC.xlsx"
-            voc_folder = r'I:\Buttonwillow\VOCs and TONNAGE  by YEAR\2026VOC'
-            target_fpath = os.path.join(voc_folder, file_pattern)
-            if os.path.exists(target_fpath):
-                wb = openpyxl.load_workbook(target_fpath, data_only=True, read_only=True)
                 for sheet_name in ['35', 'NON-VOC']:
-                    if sheet_name not in wb.sheetnames: continue
+                    if sheet_name not in wb.sheetnames:
+                        continue
                     ws = wb[sheet_name]
                     header_found = False
                     approval_col_idx = None
                     for r_vals in ws.iter_rows(values_only=True):
-                        if not r_vals: continue
+                        if not r_vals:
+                            continue
                         r_str = [str(c or '').strip().upper() for c in r_vals]
                         if 'APPROVAL #' in r_str or 'APPROVAL#' in r_str:
                             header_found = True
@@ -346,9 +130,133 @@ def reports():
                                 prof_clean = prof_clean[:-2]
                             if is_valid_profile_entry(prof_clean):
                                 voc_actual_dict[prof_clean] = voc_actual_dict.get(prof_clean, 0) + 1
+            finally:
                 wb.close()
+            with _VOC_CACHE_LOCK:
+                _DAILY_VOC_COUNT_CACHE[target_fpath] = (now_m, mtime, dict(voc_actual_dict))
+    except Exception:
+        pass
+    return voc_actual_dict
+
+
+@reports_bp.route('/reports')
+def reports():
+    today_str = date.today().isoformat()
+    selected_date = request.args.get('date', today_str)
+    is_partial = request.args.get('partial') == '1'
+
+    with closing(get_db_connection()) as conn:
+        try:
+            from tonnage_services import auto_sync_tonnage_report_if_modified, get_authoritative_vpi_disposals_by_date, is_tonnage_report_row
+            auto_sync_tonnage_report_if_modified(conn=conn)
         except Exception:
-            pass
+            from tonnage_services import get_authoritative_vpi_disposals_by_date, is_tonnage_report_row
+
+        eod_metrics = compute_daily_eod_metrics(conn, selected_date, skip_auto_sync=True, skip_history=is_partial)
+
+        sched_data = conn.execute("SELECT profile_number, SUM(load_count) as sched_loads FROM daily_schedule WHERE schedule_date = ? GROUP BY profile_number", (selected_date,)).fetchall()
+        schedule_dict = {}
+        for row in sched_data:
+            prof_clean = str(row['profile_number'] or '').strip().upper()
+            if prof_clean.endswith('.0') and prof_clean[:-2].isdigit():
+                prof_clean = prof_clean[:-2]
+            schedule_dict[prof_clean] = schedule_dict.get(prof_clean, 0) + row['sched_loads']
+        total_scheduled = sum(schedule_dict.values())
+
+        # Pulls truck counts and exact tonnage sent to Unit 35 (excluding REJECTED and VOID; prioritizing measured_voc)
+        actual_data = conn.execute('''
+            SELECT 
+                TRIM(UPPER(t.profile_number)) as profile_number, 
+                COUNT(t.id) as total_trucks, 
+                SUM(CASE WHEN t.cell_location LIKE '35%' THEN (CASE WHEN t.net_weight > 500 THEN t.net_weight / 2000.0 ELSE t.net_weight END) ELSE 0 END) as total_tons, 
+                ROUND(AVG(COALESCE(t.measured_voc, p.voc_percentage, 0.0)), 2) as profile_voc 
+            FROM truck_logs t 
+            LEFT JOIN profiles p ON p.rowid = (
+                SELECT p2.rowid FROM profiles p2
+                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(t.profile_number))
+                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                LIMIT 1
+            )
+            WHERE UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED') AND t.date_received = ? 
+            GROUP BY TRIM(UPPER(t.profile_number))
+        ''', (selected_date,)).fetchall()
+
+        # Pulls logs details, joining deduplicated profile row (excluding REJECTED/VOID/VOIDED while keeping NULL statuses)
+        truck_logs_raw = conn.execute('''
+            SELECT t.*, p.generator
+            FROM truck_logs t
+            LEFT JOIN profiles p ON p.rowid = (
+                SELECT p2.rowid FROM profiles p2
+                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(t.profile_number))
+                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                LIMIT 1
+            )
+            WHERE t.date_received = ? AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+            ORDER BY CAST(t.load_number AS INTEGER) ASC
+        ''', (selected_date,)).fetchall()
+
+        voc_actual_dict = _get_daily_voc_actual_counts(selected_date)
+
+        # Collect only profiles referenced on selected_date instead of scanning all 33k+ master profiles
+        needed_profiles = set(schedule_dict.keys()) | set(voc_actual_dict.keys())
+        for a in actual_data:
+            pk = str(a['profile_number'] or '').strip().upper()
+            if pk.endswith('.0') and pk[:-2].isdigit():
+                pk = pk[:-2]
+            if pk:
+                needed_profiles.add(pk)
+        needed_profiles = sorted({p for p in needed_profiles if p and p not in ('NONE', 'N/A', 'VOID / NOT ISSUED', 'SYSTEM SAFEGUARD')})
+
+        voc_dict = {}
+        profile_gen_map = {}
+        profile_win_map = {}
+        if needed_profiles:
+            for chunk_i in range(0, len(needed_profiles), 900):
+                chunk = needed_profiles[chunk_i:chunk_i + 900]
+                ph = ','.join(['?'] * len(chunk))
+                prof_rows = conn.execute(
+                    f'SELECT profile_number, voc_percentage, generator, win_code FROM profiles '
+                    f'WHERE TRIM(UPPER(profile_number)) IN ({ph}) '
+                    f'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC',
+                    chunk,
+                ).fetchall()
+                for p in prof_rows:
+                    pk = str(p['profile_number'] or '').strip().upper()
+                    if pk.endswith('.0') and pk[:-2].isdigit():
+                        pk = pk[:-2]
+                    if pk not in profile_gen_map:
+                        voc_dict[pk] = p['voc_percentage']
+                        profile_gen_map[pk] = p['generator'] or '---'
+                        profile_win_map[pk] = p['win_code'] or '---'
+
+        from domain_metrics import compute_ticket_tons_and_lbs
+        truck_logs = []
+        for row in truck_logs_raw:
+            t = dict(row)
+            tons_val, lbs_val = compute_ticket_tons_and_lbs(
+                t.get('net_weight'), t.get('gross_weight'), t.get('exit_weight'), t.get('test_status')
+            )
+            t['net_weight'] = tons_val
+
+            wmu = str(t.get('cell_location') or '').strip().upper()
+            win = str(t.get('win_code') or '').strip().upper()
+            is_u31 = ('31' in wmu) or wmu.startswith('U31') or (win in ('CBPS', 'CNOS'))
+            if is_u31:
+                sg = float(t.get('specific_gravity') or 1.0) if t.get('specific_gravity') is not None else 1.0
+                if sg <= 0:
+                    sg = 1.0
+                t['gallons'] = round(lbs_val / (sg * 8.33), 1)
+            else:
+                t['gallons'] = None
+
+            truck_logs.append(t)
+
+        vpi_items = []
+        try:
+            auth_day_vpi = get_authoritative_vpi_disposals_by_date(conn, selected_date, selected_date).get(selected_date, {})
+            vpi_items = auth_day_vpi.get('rows', [])
+        except Exception as vex:
+            print(f"Warning fetching vpi_disposals for reports: {vex}")
 
     master_report, grand_trucks, grand_tons = [], 0, 0.0
     
@@ -435,36 +343,15 @@ def reports():
             
     master_report.sort(key=lambda x: (x['scheduled'], x['total_trucks']), reverse=True)
 
-    # Automatically sync official 2026 Tonnage Report if updated on disk
-    try:
-        from tonnage_services import auto_sync_tonnage_report_if_modified
-        auto_sync_tonnage_report_if_modified()
-    except Exception:
-        pass
-
-    # Fetch VPI Disposals for selected_date to display alongside bulk tickets (official Tonnage Report STU drum transfers)
-    vpi_items = []
-    try:
-        with closing(get_db_connection()) as conn_vpi:
-            vpi_rows = conn_vpi.execute('''
-                SELECT id, batch_id, track_no, processed_date, upload_timestamp, inb_prof, 
-                       manifest, job_id, process_type, item_category, weight_lbs, weight_tons, 
-                       voc_ppm, voc_weight_product, last_location, vpi_filename
-                FROM vpi_disposal_log
-                WHERE processed_date = ?
-                ORDER BY item_category DESC, weight_lbs DESC
-            ''', (selected_date,)).fetchall()
-            vpi_items = [dict(r) for r in vpi_rows]
-    except Exception as vex:
-        print(f"Warning fetching vpi_disposals for reports: {vex}")
+    from tonnage_services import is_tonnage_report_row
 
     if vpi_items:
         drum_items = [x for x in vpi_items if x['item_category'] == 'DRUM']
         pile_items = [x for x in vpi_items if x['item_category'] == 'PUT_PILE']
         
         if drum_items:
-            report_drums = [x for x in drum_items if x.get('inb_prof') == 'STU-DRUMS' or 'TONNAGE-REPORT' in str(x.get('batch_id', ''))]
-            onsite_drums = [x for x in drum_items if x not in report_drums]
+            report_drums = [x for x in drum_items if is_tonnage_report_row(x.get('batch_id', ''), x.get('inb_prof', ''))]
+            onsite_drums = [x for x in drum_items if not is_tonnage_report_row(x.get('batch_id', ''), x.get('inb_prof', ''))]
 
             if report_drums:
                 r_tons = round(sum(x['weight_tons'] for x in report_drums), 2)
@@ -540,13 +427,16 @@ def reports():
         numbered_trucks = [t for t in truck_logs if get_load_int(t) > 0]
         
         if numbered_trucks:
-            truck_dict = {get_load_int(t): dict(t) for t in numbered_trucks}
-            sorted_load_nums = sorted(truck_dict.keys())
-            
+            trucks_by_num = defaultdict(list)
+            for t in numbered_trucks:
+                trucks_by_num[get_load_int(t)].append(dict(t))
+            sorted_load_nums = sorted(trucks_by_num.keys())
+
             for idx, current_num in enumerate(sorted_load_nums):
-                # 1. Add the actual truck
-                filled_trucks.append(truck_dict[current_num])
-                
+                # 1. Add all trucks sharing this load number (never overwrite duplicates)
+                for tr_item in trucks_by_num[current_num]:
+                    filled_trucks.append(tr_item)
+
                 # 2. Check the gap to the NEXT truck
                 if idx < len(sorted_load_nums) - 1:
                     next_num = sorted_load_nums[idx + 1]
@@ -607,11 +497,279 @@ def reports():
 
 @reports_bp.route('/compliance')
 def compliance():
+    from compliance_services import compute_tonnage_trend_data, get_compliance_overview
+    from dtsc_inspection_services import get_dtsc_readiness_dashboard
+
     today = date.today()
-    # Default date range: Jan 1st of current year to today
+    today_str = today.isoformat()
+    today_display = today.strftime('%a, %b %d, %Y').upper()
     start_date = date(today.year, 1, 1).isoformat()
-    end_date = today.isoformat()
-    return render_template('compliance.html', start_date=start_date, end_date=end_date)
+    end_date = today_str
+    initial_tab = (request.args.get('tab') or 'tonnage').strip().lower()
+    if initial_tab not in ('tonnage', 'permit', 'regulations', 'checker', 'dtsc'):
+        initial_tab = 'tonnage'
+
+    with closing(get_db_connection()) as conn:
+        initial_trend = compute_tonnage_trend_data(conn, target_date=today_str)
+        initial_overview = get_compliance_overview(conn)
+        initial_dtsc = get_dtsc_readiness_dashboard(conn)
+
+    return render_template(
+        'compliance.html',
+        start_date=start_date,
+        end_date=end_date,
+        today_str=today_str,
+        today_display=today_display,
+        active_dept='compliance',
+        active_page='compliance',
+        dept_title='COMPLIANCE PORTAL',
+        primary_cta_url=f'/reports?date={today_str}',
+        primary_cta_label='Daily Reports',
+        initial_trend=initial_trend,
+        initial_overview=initial_overview,
+        initial_dtsc=initial_dtsc,
+        initial_tab=initial_tab,
+    )
+
+
+@reports_bp.route('/api/compliance/tonnage_trend')
+def api_compliance_tonnage_trend():
+    from compliance_services import clear_excel_cache, compute_tonnage_trend_data
+
+    target_date = request.args.get('date') or date.today().isoformat()
+    inc_sat_arg = request.args.get('include_saturdays')
+    annual_cap_arg = request.args.get('annual_cap')
+    refresh_arg = str(request.args.get('refresh', '0')).strip().lower()
+
+    if refresh_arg in ('1', 'true', 'yes'):
+        clear_excel_cache()
+
+    annual_cap_override = None
+    if annual_cap_arg is not None and str(annual_cap_arg).strip() != '':
+        try:
+            annual_cap_override = float(annual_cap_arg)
+        except (ValueError, TypeError):
+            annual_cap_override = None
+
+    with closing(get_db_connection()) as conn:
+        payload = compute_tonnage_trend_data(
+            conn,
+            target_date=target_date,
+            include_saturdays=inc_sat_arg,
+            annual_cap_override=annual_cap_override,
+        )
+    return jsonify({'success': True, **payload})
+
+
+@reports_bp.route('/api/compliance/overview')
+def api_compliance_overview():
+    from compliance_services import get_compliance_overview
+
+    with closing(get_db_connection()) as conn:
+        payload = get_compliance_overview(conn)
+    return jsonify({'success': True, **payload})
+
+
+@reports_bp.route('/api/compliance/waste_check')
+def api_compliance_waste_check():
+    from compliance_services import check_waste_codes
+
+    q = request.args.get('q', '')
+    return jsonify({'success': True, **check_waste_codes(q)})
+
+
+@reports_bp.route('/compliance/permit_doc/<doc_id>')
+def serve_compliance_permit_doc(doc_id):
+    from compliance_services import resolve_permit_doc
+
+    file_path, filename = resolve_permit_doc(doc_id)
+    if not file_path:
+        abort(404)
+    return send_file(
+        file_path,
+        mimetype='application/pdf',
+        as_attachment=False,
+        download_name=filename,
+    )
+
+
+# ---------------------------------------------------------------------------
+# DTSC GENERAL INSPECTION READINESS & AUDIT HUB ROUTES (21 non-PII items)
+# ---------------------------------------------------------------------------
+
+def _dtsc_client_ip():
+    return (request.remote_addr or '').strip()
+
+
+@reports_bp.route('/api/compliance/dtsc/dashboard', methods=['GET'])
+def api_compliance_dtsc_dashboard():
+    from dtsc_inspection_services import get_dtsc_readiness_dashboard
+
+    with closing(get_db_connection()) as conn:
+        dashboard = get_dtsc_readiness_dashboard(conn)
+    return jsonify({'success': True, **dashboard})
+
+
+@reports_bp.route('/api/compliance/dtsc/item/<int:item_num>/live', methods=['GET'])
+def api_compliance_dtsc_live(item_num):
+    from dtsc_inspection_services import get_live_item_dataset
+
+    start_d = (request.args.get('start_date') or '').strip() or None
+    end_d = (request.args.get('end_date') or '').strip() or None
+    try:
+        with closing(get_db_connection()) as conn:
+            dataset = get_live_item_dataset(conn, item_num, start_date=start_d, end_date=end_d)
+        return jsonify({'success': True, **dataset})
+    except ValueError as exc:
+        return jsonify({'success': False, 'error': str(exc)}), 400
+
+
+@reports_bp.route('/api/compliance/dtsc/item/<int:item_num>/export', methods=['GET'])
+def api_compliance_dtsc_export_csv(item_num):
+    from dtsc_inspection_services import export_live_item_csv
+
+    start_d = (request.args.get('start_date') or '').strip() or None
+    end_d = (request.args.get('end_date') or '').strip() or None
+    try:
+        with closing(get_db_connection()) as conn:
+            csv_bytes, filename = export_live_item_csv(conn, item_num, start_date=start_d, end_date=end_d)
+        return send_file(
+            BytesIO(csv_bytes),
+            mimetype='text/csv; charset=utf-8',
+            as_attachment=True,
+            download_name=filename,
+        )
+    except ValueError as exc:
+        return jsonify({'success': False, 'error': str(exc)}), 400
+
+
+@reports_bp.route('/api/compliance/dtsc/manifest_lookup', methods=['GET'])
+def api_compliance_dtsc_manifest_lookup():
+    from dtsc_inspection_services import lookup_manifest_audit_packets
+
+    q = (request.args.get('q') or '').strip()
+    with closing(get_db_connection()) as conn:
+        result = lookup_manifest_audit_packets(conn, q)
+    return jsonify({'success': True, **result})
+
+
+@reports_bp.route('/api/compliance/dtsc/manifest_lookup/export', methods=['GET'])
+def api_compliance_dtsc_manifest_export():
+    from dtsc_inspection_services import export_manifest_audit_csv
+
+    q = (request.args.get('q') or '').strip()
+    with closing(get_db_connection()) as conn:
+        csv_bytes, filename = export_manifest_audit_csv(conn, q)
+    return send_file(
+        BytesIO(csv_bytes),
+        mimetype='text/csv; charset=utf-8',
+        as_attachment=True,
+        download_name=filename,
+    )
+
+
+@reports_bp.route('/compliance/dtsc/doc/<int:doc_id>', methods=['GET'])
+def serve_compliance_dtsc_doc(doc_id):
+    import mimetypes
+    from dtsc_inspection_services import resolve_dtsc_document_path
+
+    with closing(get_db_connection()) as conn:
+        row = conn.execute('SELECT * FROM dtsc_inspection_docs WHERE id = ?', (doc_id,)).fetchone()
+    if not row:
+        abort(404)
+    file_path = resolve_dtsc_document_path(row['stored_rel_path'])
+    if not file_path:
+        abort(404)
+    guessed_mime, _ = mimetypes.guess_type(row['original_filename'])
+    mimetype = guessed_mime or row['mime_type'] or 'application/octet-stream'
+    force_dl = str(request.args.get('download', '0')).strip().lower() in ('1', 'true', 'yes')
+    return send_file(
+        file_path,
+        mimetype=mimetype,
+        as_attachment=force_dl,
+        download_name=row['original_filename'],
+    )
+
+
+@reports_bp.route('/api/compliance/dtsc/export_packet_zip', methods=['GET'])
+def api_compliance_dtsc_export_packet_zip():
+    from dtsc_inspection_services import build_dtsc_inspection_packet_zip
+
+    with closing(get_db_connection()) as conn:
+        zip_bytes, filename = build_dtsc_inspection_packet_zip(conn)
+    return send_file(
+        BytesIO(zip_bytes),
+        mimetype='application/zip',
+        as_attachment=True,
+        download_name=filename,
+    )
+
+
+@reports_bp.route('/api/compliance/dtsc/item/<int:item_num>', methods=['POST'])
+def api_compliance_dtsc_update_item(item_num):
+    from routes_admin import is_admin_authenticated
+    if not is_admin_authenticated():
+        return jsonify({'success': False, 'error': 'Admin authentication required.'}), 401
+
+    from dtsc_inspection_services import get_dtsc_readiness_dashboard, update_dtsc_item
+
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    try:
+        with closing(get_db_connection()) as conn:
+            saved = update_dtsc_item(conn, item_num, payload, ip_address=_dtsc_client_ip())
+            dashboard = get_dtsc_readiness_dashboard(conn)
+        return jsonify({'success': True, 'item': saved, 'dashboard': dashboard})
+    except ValueError as exc:
+        return jsonify({'success': False, 'error': str(exc)}), 400
+
+
+@reports_bp.route('/api/compliance/dtsc/item/<int:item_num>/upload', methods=['POST'])
+def api_compliance_dtsc_upload_doc(item_num):
+    from routes_admin import is_admin_authenticated
+    if not is_admin_authenticated():
+        return jsonify({'success': False, 'error': 'Admin authentication required.'}), 401
+
+    from dtsc_inspection_services import get_dtsc_readiness_dashboard, upload_dtsc_document
+
+    uploaded = request.files.get('file')
+    if not uploaded or not uploaded.filename:
+        return jsonify({'success': False, 'error': 'Please choose a document to upload.'}), 400
+    raw_bytes = uploaded.read()
+    doc_label = (request.form.get('doc_label') or '').strip()
+    effective_date = (request.form.get('effective_date') or '').strip()
+    try:
+        with closing(get_db_connection()) as conn:
+            doc = upload_dtsc_document(
+                conn,
+                item_num=item_num,
+                filename=uploaded.filename,
+                raw_bytes=raw_bytes,
+                mime_type=uploaded.mimetype or 'application/pdf',
+                doc_label=doc_label,
+                effective_date=effective_date,
+                ip_address=_dtsc_client_ip(),
+            )
+            dashboard = get_dtsc_readiness_dashboard(conn)
+        return jsonify({'success': True, 'document': doc, 'dashboard': dashboard})
+    except ValueError as exc:
+        return jsonify({'success': False, 'error': str(exc)}), 400
+
+
+@reports_bp.route('/api/compliance/dtsc/doc/<int:doc_id>/delete', methods=['POST'])
+def api_compliance_dtsc_delete_doc(doc_id):
+    from routes_admin import is_admin_authenticated
+    if not is_admin_authenticated():
+        return jsonify({'success': False, 'error': 'Admin authentication required.'}), 401
+
+    from dtsc_inspection_services import delete_dtsc_document, get_dtsc_readiness_dashboard
+
+    try:
+        with closing(get_db_connection()) as conn:
+            deleted = delete_dtsc_document(conn, doc_id, ip_address=_dtsc_client_ip())
+            dashboard = get_dtsc_readiness_dashboard(conn)
+        return jsonify({'success': True, 'deleted': deleted, 'dashboard': dashboard})
+    except ValueError as exc:
+        return jsonify({'success': False, 'error': str(exc)}), 404
 
 
 def parse_voc_filename_date(fname):
@@ -649,62 +807,88 @@ def get_voc_file_counts(force_refresh=False):
     global _VOC_FILE_CACHE, _VOC_CACHE_TIME
     now = datetime.now()
     cache_path = os.path.join(os.path.dirname(__file__), 'voc_cache.json')
-    
-    if not force_refresh and _VOC_FILE_CACHE:
+
+    if not force_refresh and _VOC_FILE_CACHE and _VOC_CACHE_TIME and (now - _VOC_CACHE_TIME).total_seconds() < 300:
         return _VOC_FILE_CACHE
-        
-    if not force_refresh and os.path.exists(cache_path):
+
+    existing_counts = {}
+    existing_mtimes = {}
+    if os.path.exists(cache_path):
         try:
             with open(cache_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-                _VOC_FILE_CACHE = data.get('counts_by_date', {})
-                _VOC_CACHE_TIME = now
-                if _VOC_FILE_CACHE:
-                    return _VOC_FILE_CACHE
+                data = json.load(f) or {}
+                existing_counts = data.get('counts_by_date', {}) or {}
+                existing_mtimes = data.get('mtimes_by_file', {}) or {}
+                if not force_refresh and existing_counts:
+                    last_upd = data.get('last_updated')
+                    try:
+                        if last_upd and (now - datetime.fromisoformat(last_upd)).total_seconds() < 300:
+                            _VOC_FILE_CACHE = existing_counts
+                            _VOC_CACHE_TIME = now
+                            return _VOC_FILE_CACHE
+                    except Exception:
+                        pass
         except Exception:
             pass
 
-    counts_by_date = {}
-    voc_folder = r'I:\Buttonwillow\VOCs and TONNAGE  by YEAR\2026VOC'
-    if os.path.exists(voc_folder):
-        voc_files = glob.glob(os.path.join(voc_folder, '*'))
-        for fpath in voc_files:
-            fname = os.path.basename(fpath)
-            if fname.startswith('~$') or not (fname.lower().endswith('.xlsx') or fname.lower().endswith('.xls')):
-                continue
-            iso_date = parse_voc_filename_date(fname)
-            if not iso_date:
-                continue
-            try:
-                wb = openpyxl.load_workbook(fpath, data_only=True, read_only=True)
-                cnt = 0
-                for sname in ['35', 'NON-VOC']:
-                    if sname not in wb.sheetnames: continue
-                    ws = wb[sname]
-                    h_found = False
-                    app_idx = None
-                    for r in ws.iter_rows(values_only=True):
-                        if not r: continue
-                        r_str = [str(cell or '').strip().upper() for cell in r]
-                        if 'APPROVAL #' in r_str or 'APPROVAL#' in r_str:
-                            h_found = True
-                            app_idx = r_str.index('APPROVAL #') if 'APPROVAL #' in r_str else r_str.index('APPROVAL#')
-                            continue
-                        if h_found and app_idx is not None and len(r) > app_idx:
-                            p = str(r[app_idx] or '').strip().upper()
-                            if is_valid_profile_entry(p):
-                                cnt += 1
-                wb.close()
-                if cnt > 0:
-                    counts_by_date[iso_date] = cnt
-            except Exception:
-                pass
+    counts_by_date = dict(existing_counts) if not force_refresh else {}
+    mtimes_by_file = dict(existing_mtimes) if not force_refresh else {}
+    from tonnage_services import VOC_TONNAGE_BASE_DIR
+    cur_yr = date.today().year
+    voc_folders = [os.path.join(VOC_TONNAGE_BASE_DIR, f'{yr}VOC') for yr in (cur_yr - 1, cur_yr)]
+    for voc_folder in voc_folders:
+        if not os.path.isdir(voc_folder):
+            continue
+        try:
+            with os.scandir(voc_folder) as it:
+                for entry in it:
+                    fname = entry.name
+                    if fname.startswith('~$') or not (fname.lower().endswith('.xlsx') or fname.lower().endswith('.xls')):
+                        continue
+                    iso_date = parse_voc_filename_date(fname)
+                    if not iso_date:
+                        continue
+                    try:
+                        mtime = entry.stat().st_mtime
+                    except OSError:
+                        continue
+                    if not force_refresh and mtimes_by_file.get(fname) == mtime and iso_date in counts_by_date:
+                        continue
+                    try:
+                        wb = openpyxl.load_workbook(entry.path, data_only=True, read_only=True)
+                        cnt = 0
+                        for sname in ['35', 'NON-VOC']:
+                            if sname not in wb.sheetnames:
+                                continue
+                            ws = wb[sname]
+                            h_found = False
+                            app_idx = None
+                            for r in ws.iter_rows(values_only=True):
+                                if not r:
+                                    continue
+                                r_str = [str(cell or '').strip().upper() for cell in r]
+                                if 'APPROVAL #' in r_str or 'APPROVAL#' in r_str:
+                                    h_found = True
+                                    app_idx = r_str.index('APPROVAL #') if 'APPROVAL #' in r_str else r_str.index('APPROVAL#')
+                                    continue
+                                if h_found and app_idx is not None and len(r) > app_idx:
+                                    p = str(r[app_idx] or '').strip().upper()
+                                    if is_valid_profile_entry(p):
+                                        cnt += 1
+                        wb.close()
+                        if cnt > 0:
+                            counts_by_date[iso_date] = cnt
+                        mtimes_by_file[fname] = mtime
+                    except Exception:
+                        pass
+        except OSError:
+            pass
 
     _VOC_FILE_CACHE = counts_by_date
     _VOC_CACHE_TIME = now
     try:
         with open(cache_path, 'w', encoding='utf-8') as f:
-            json.dump({'counts_by_date': _VOC_FILE_CACHE, 'last_updated': now.isoformat()}, f, indent=2)
+            json.dump({'counts_by_date': _VOC_FILE_CACHE, 'mtimes_by_file': mtimes_by_file, 'last_updated': now.isoformat()}, f, indent=2)
     except Exception:
         pass
     return _VOC_FILE_CACHE
@@ -761,21 +945,11 @@ def compliance_data():
                 if voc_cnt > db_cnt:
                     actual_map[iso_date] = voc_cnt
             
-            # Known facility holidays (0/0 days that are NOT weekends)
-            FACILITY_HOLIDAYS = {
-                '2026-01-01',  # New Year's Day
-                '2026-01-02',  # New Year's (observed)
-                '2026-05-25',  # Memorial Day
-                '2026-05-26',  # Memorial Day (observed)
-                '2026-07-03',  # Independence Day (observed)
-                '2026-07-04',  # Independence Day
-                '2026-09-07',  # Labor Day
-                '2026-11-26',  # Thanksgiving
-                '2026-11-27',  # Day after Thanksgiving
-                '2026-12-24',  # Christmas Eve
-                '2026-12-25',  # Christmas Day
-                '2026-12-26',  # Day after Christmas
-            }
+            # Known facility holidays computed dynamically across requested year span
+            from domain_metrics import get_facility_holidays
+            FACILITY_HOLIDAYS = set()
+            for _yr in range(start_dt.year, end_dt.year + 1):
+                FACILITY_HOLIDAYS.update(get_facility_holidays(_yr))
             exclude_holidays = request.args.get('exclude_holidays', 'false').lower() == 'true'
             
             raw_labels = date_list
@@ -877,9 +1051,17 @@ def compliance_data():
             })
             
         elif report_type == 'tonnage_ytd':
-            # Aggregation query
-            rows = conn.execute('''
-                SELECT date_received, cell_location, SUM(net_weight) as tons
+            from tonnage_services import auto_sync_tonnage_report_if_modified, get_authoritative_vpi_disposals_by_date
+            try:
+                auto_sync_tonnage_report_if_modified(conn=conn)
+            except Exception as sync_ex:
+                print(f"Warning auto-syncing Tonnage Report in tonnage_ytd: {sync_ex}")
+
+            # Aggregation query (normalized lbs -> tons, open WEIGHED IN excluded)
+            from domain_metrics import sql_normalized_tons_expr
+            tons_sql = sql_normalized_tons_expr()
+            rows = conn.execute(f'''
+                SELECT date_received, cell_location, SUM({tons_sql}) as tons
                 FROM truck_logs
                 WHERE date_received BETWEEN ? AND ? AND exit_weight IS NOT NULL AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                 GROUP BY date_received, cell_location
@@ -910,6 +1092,15 @@ def compliance_data():
                     daily_stu[d] += tons
                 else:
                     daily_landfill[d] += tons
+
+            # Add authoritative STU->35 / VPI disposal tonnage to WMU 35 (Tonnage Report takes precedence over VPI estimates)
+            try:
+                auth_vpi_ytd = get_authoritative_vpi_disposals_by_date(conn, start_str, end_str, end_exclusive=False)
+                for v_date, v_info in auth_vpi_ytd.items():
+                    if v_date in daily_wmu35:
+                        daily_wmu35[v_date] += v_info['total_tons']
+            except Exception as vex:
+                print(f"Warning aggregating authoritative VPI disposals for tonnage_ytd: {vex}")
             
             # Compute running cumulative sums (YTD Curves)
             cum_wmu35, cum_wmu31, cum_stu, cum_landfill = [], [], [], []
@@ -925,7 +1116,8 @@ def compliance_data():
                 cum_stu.append(round(sum_s, 2))
                 cum_landfill.append(round(sum_l, 2))
                 
-            grand_total = round(sum35 + sum31 + sum_s + sum_l, 2)
+            # Exclude inbound STU / Decon (sum_s) from Total YTD so STU waste is counted once when transferred to WMU 35
+            grand_total = round(sum35 + sum31 + sum_l, 2)
             
             summary = {
                 'kpi1_val': f"{grand_total:,.2f} Tons", 'kpi1_label': 'Total YTD Tonnage',
@@ -942,7 +1134,7 @@ def compliance_data():
                     'wmu31': f"{cum_wmu31[i]:,.2f}",
                     'stu': f"{cum_stu[i]:,.2f}",
                     'landfill': f"{cum_landfill[i]:,.2f}",
-                    'total': f"{(cum_wmu35[i] + cum_wmu31[i] + cum_stu[i] + cum_landfill[i]):,.2f}"
+                    'total': f"{(cum_wmu35[i] + cum_wmu31[i] + cum_landfill[i]):,.2f}"
                 })
                 
             return jsonify({
@@ -1012,9 +1204,10 @@ def compliance_data():
             
         elif report_type == 'norm':
             # Retrieve NORM loads (profiles with win_code = 'CNON')
+            from domain_metrics import compute_ticket_tons_and_lbs
             rows = conn.execute('''
                 SELECT t.id, t.date_received, t.profile_number, t.load_number, t.manifest_number, 
-                       t.net_weight, t.cell_location, p.generator
+                       t.net_weight, t.gross_weight, t.exit_weight, t.test_status, t.cell_location, p.generator
                 FROM truck_logs t
                 INNER JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
                 WHERE p.win_code = 'CNON'
@@ -1034,7 +1227,8 @@ def compliance_data():
                 if d in daily_counts:
                     daily_counts[d] += 1
                 unique_profiles.add(r['profile_number'])
-                total_tons += float(r['net_weight'] or 0.0)
+                r_tons, _ = compute_ticket_tons_and_lbs(r['net_weight'], r['gross_weight'], r['exit_weight'], r['test_status'])
+                total_tons += r_tons
                 
                 table_data.append({
                     'date': d,
@@ -1042,7 +1236,7 @@ def compliance_data():
                     'load_number': r['load_number'],
                     'manifest_number': r['manifest_number'] or '---',
                     'generator': r['generator'] or 'Unknown Generator',
-                    'weight': f"{float(r['net_weight'] or 0.0):.2f}",
+                    'weight': f"{r_tons:.2f}",
                     'cell_location': r['cell_location'] or '---'
                 })
 
@@ -1086,11 +1280,14 @@ def compliance_export_excel():
     if not start_str or not end_str:
         return jsonify({'error': 'Missing dates'}), 400
         
-    output, filename = generate_compliance_excel(
-        report_type=report_type, start_str=start_str, end_str=end_str,
-        include_weekends=include_weekends, exclude_holidays=exclude_holidays,
-        force_refresh=force_refresh, get_voc_file_counts_fn=get_voc_file_counts
-    )
+    try:
+        output, filename = generate_compliance_excel(
+            report_type=report_type, start_str=start_str, end_str=end_str,
+            include_weekends=include_weekends, exclude_holidays=exclude_holidays,
+            force_refresh=force_refresh, get_voc_file_counts_fn=get_voc_file_counts
+        )
+    except ValueError as ve:
+        return jsonify({'error': str(ve)}), 400
     return send_file(
         output,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1103,7 +1300,8 @@ def compliance_export_excel():
 @reports_bp.route('/api/compliance/export_profile_variance_excel')
 def export_profile_variance():
     limit = request.args.get('limit', 20, type=int)
-    start_date = request.args.get('start_date', '2026-05-11')
+    default_start = f"{date.today().year}-01-01"
+    start_date = request.args.get('start_date', default_start)
     end_date = request.args.get('end_date', datetime.now().strftime('%Y-%m-%d'))
     output, filename = generate_profile_variance_excel(start_date=start_date, end_date=end_date, limit=limit)
     return send_file(
@@ -1118,12 +1316,17 @@ def export_profile_variance():
 def api_eod_digest_preview():
     target_date = request.args.get('date', date.today().isoformat())
     subject, html_body, metrics = build_eod_digest_html(target_date)
+    try:
+        from admin_services import get_email_digest_settings
+        configured_recip = get_email_digest_settings().get('recipients') or DEFAULT_RECIPIENT
+    except Exception:
+        configured_recip = DEFAULT_RECIPIENT
     return jsonify({
         'success': True,
         'date': target_date,
         'subject': subject,
         'html': html_body,
-        'default_recipients': DEFAULT_RECIPIENT,
+        'default_recipients': configured_recip,
         'metrics': metrics
     })
 
@@ -1132,7 +1335,27 @@ def api_eod_digest_preview():
 def api_eod_digest_send():
     data = request.get_json(silent=True) or request.form.to_dict()
     target_date = data.get('date') or date.today().isoformat()
-    recipient = data.get('recipient') or DEFAULT_RECIPIENT
+    requested_recipient = (data.get('recipient') or '').strip()
+    try:
+        from admin_services import get_email_digest_settings
+        configured_recip = (get_email_digest_settings().get('recipients') or DEFAULT_RECIPIENT).strip()
+    except Exception:
+        configured_recip = DEFAULT_RECIPIENT
+
+    if requested_recipient and requested_recipient.lower() != configured_recip.lower():
+        from routes_admin import is_admin_authenticated
+        if not is_admin_authenticated():
+            return jsonify({
+                'status': 'error',
+                'success': False,
+                'error': 'Admin authentication required to send to custom recipients.',
+                'message': 'Admin authentication required to send to custom recipients.',
+                'login_url': '/admin/login',
+            }), 401
+        recipient = requested_recipient
+    else:
+        recipient = configured_recip
+
     sent = generate_and_send_las_digest(target_date=target_date, recipient=recipient)
     return jsonify({
         'success': bool(sent),
@@ -1162,6 +1385,9 @@ def api_live_metrics():
 
 @reports_bp.route('/api/reports/cap_config', methods=['POST'])
 def api_cap_config():
+    from routes_admin import is_admin_authenticated
+    if not is_admin_authenticated():
+        return jsonify({'status': 'error', 'success': False, 'error': 'Admin authentication required.', 'message': 'Admin authentication required.', 'login_url': '/admin/login'}), 401
     data = request.get_json(silent=True) or request.form.to_dict()
     target_date = data.get('date', date.today().isoformat())
 
@@ -1255,13 +1481,18 @@ def api_cap_config():
 @reports_bp.route('/api/tonnage/sync_report', methods=['POST'])
 @reports_bp.route('/api/reports/sync_tonnage_report', methods=['POST'])
 def api_sync_tonnage_report():
+    from routes_admin import is_admin_authenticated
+    if not is_admin_authenticated():
+        return jsonify({'status': 'error', 'success': False, 'error': 'Admin authentication required.', 'message': 'Admin authentication required.', 'login_url': '/admin/login'}), 401
     data = request.get_json(silent=True) or request.form.to_dict() or {}
-    report_path = data.get('report_path')
+    # Reject arbitrary user-supplied filesystem/UNC report_path; always sync from server-configured path
+    if data.get('report_path'):
+        return jsonify({'success': False, 'error': 'Custom report_path overrides are disabled for security.'}), 400
     target_date = data.get('date', date.today().isoformat())
 
     from tonnage_services import sync_tonnage_from_excel_report
     try:
-        summary = sync_tonnage_from_excel_report(report_path=report_path)
+        summary = sync_tonnage_from_excel_report(report_path=None)
     except FileNotFoundError as fnf:
         return jsonify({'success': False, 'error': str(fnf)}), 404
     except Exception as ex:

@@ -126,7 +126,8 @@ class TestReportsAndEodDigest(unittest.TestCase):
 
         self.assertEqual(m['stu_loads'], 1)
         self.assertEqual(m['stu_tons'], 15.0)
-        self.assertEqual(m['total_site_tons'], 80.0)
+        self.assertEqual(m['total_site_tons'], 65.0)
+        self.assertEqual(m['mtd_site_tons'], 65.0)
 
         # 2. Unit 35 VOC compliance
         # (25 tons * 200 ppm + 20 tons * 0 ppm) / 45 tons = 5000 / 45 = 111.11 ppm
@@ -154,9 +155,11 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('remaining_operating_days', m)
         self.assertGreater(m['remaining_operating_days'], 0)
 
-        # 5. Historical trend list
+        # 5. Historical trend list (total_tons excludes inbound STU)
         self.assertIsInstance(m['historical_trend'], list)
         self.assertGreater(len(m['historical_trend']), 0)
+        self.assertEqual(m['historical_trend'][-1]['total_tons'], 65.0)
+        self.assertEqual(m['historical_trend'][-1]['stu_tons'], 15.0)
 
     def test_build_eod_digest_html(self):
         from email_utils import build_eod_digest_html
@@ -164,15 +167,20 @@ class TestReportsAndEodDigest(unittest.TestCase):
         subject, html, m = build_eod_digest_html(self.TEST_DATE)
         self.assertIn('[EOD REPORT]', subject)
         self.assertIn(self.TEST_DATE, subject)
-        self.assertIn('80.00 Tons', subject)
+        self.assertIn('65.00 Tons', subject)
         self.assertIn('111.11 ppm', subject)
 
-        # Check all 5 HTML sections
-        self.assertIn('1. 🚛 Daily Operations & Multi-Unit Volume', html)
-        self.assertIn('2. 📈 Permit Cap Burndown', html)
-        self.assertIn('3. 🧪 Unit 35 VOC Compliance & Drivers', html)
-        self.assertIn('4. 📋 Daily Profile Receipt Summary', html)
-        self.assertIn('5. ⚠️ Daily LAS Summary & Action Items', html)
+        # Check all 5 HTML sections (68BL Flush Ledger Design)
+        self.assertIn('1. Daily Operations &amp; Multi-Unit Volume', html)
+        self.assertIn('2. Permit Cap Burndown, Safe Daily Operating Pace &amp; Annual Limit', html)
+        self.assertIn('3. Unit 35 VOC Compliance &amp; Drivers', html)
+        self.assertIn('4. Daily Profile Receipt Summary', html)
+        self.assertIn('5. Daily LAS Summary &amp; Action Items', html)
+        self.assertIn('#1B202A', html)
+        self.assertNotIn('#00126b', html)
+        self.assertNotIn('🚛', html)
+        self.assertNotIn("'Segoe UI'", html)
+        self.assertNotIn("'Courier New'", html)
 
         # Check specific values
         self.assertIn('352,100', html)
@@ -209,7 +217,7 @@ class TestReportsAndEodDigest(unittest.TestCase):
         # EOD email modal and buttons
         self.assertIn('openEodEmailModal', text)
         self.assertIn('id="eodEmailModal"', text)
-        self.assertIn('📧 EOD Summary Email', text)
+        self.assertIn('EOD Summary Email', text)
 
         # Chart canvases
         self.assertIn('chartHistoricalTrend', text)
@@ -224,10 +232,12 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('[EOD REPORT]', data['subject'])
         self.assertIn('Clean Harbors Buttonwillow', data['html'])
         self.assertIn('metrics', data)
-        self.assertEqual(data['metrics']['total_site_tons'], 80.0)
+        self.assertEqual(data['metrics']['total_site_tons'], 65.0)
 
     def test_eod_digest_send_api(self):
         from unittest.mock import patch
+        with self.client.session_transaction() as sess:
+            sess['admin_logged_in'] = True
         with patch('routes_reports.generate_and_send_las_digest', return_value=True):
             res = self.client.post('/api/eod_digest/send', json={
                 'date': self.TEST_DATE,
@@ -253,7 +263,7 @@ class TestReportsAndEodDigest(unittest.TestCase):
         res = self.client.get(f'/yellow_entry?date={self.TEST_DATE}')
         self.assertEqual(res.status_code, 200)
         text = res.get_data(as_text=True)
-        self.assertIn('📧 EOD Summary Email', text)
+        self.assertIn('EOD Summary Email', text)
         self.assertIn('openEodEmailModal', text)
         self.assertIn('id="eodEmailModal"', text)
 
@@ -275,6 +285,8 @@ class TestReportsAndEodDigest(unittest.TestCase):
         self.assertIn('schedule_mode', m)
 
     def test_cap_config_api_and_workweek_toggle(self):
+        with self.client.session_transaction() as sess:
+            sess['admin_logged_in'] = True
         # 1. Toggle to 6-day Mon-Sat
         res = self.client.post('/api/reports/cap_config', json={
             'date': '2026-11-04',
@@ -323,6 +335,8 @@ class TestReportsAndEodDigest(unittest.TestCase):
         })
 
     def test_cap_allocation_and_buffer_space(self):
+        with self.client.session_transaction() as sess:
+            sess['admin_logged_in'] = True
         # 1. Baseline: Auto Even Split
         res = self.client.get('/api/reports/live_metrics?date=2026-11-04')
         self.assertEqual(res.status_code, 200)
@@ -456,7 +470,7 @@ class TestReportsAndEodDigest(unittest.TestCase):
         res_sched = self.client.get(f'/schedule?date={self.TEST_DATE}')
         self.assertEqual(res_sched.status_code, 200)
         sched_html = res_sched.get_data(as_text=True)
-        self.assertIn('📊 Daily Reports', sched_html)
+        self.assertIn('Daily Reports', sched_html)
 
     def test_yellow_entry_transfer_move(self):
         from database import get_db_connection
@@ -600,6 +614,93 @@ class TestReportsAndEodDigest(unittest.TestCase):
             self.assertFalse(generate_and_send_las_digest(target_date='2026-11-07', skip_weekends=True))
             self.assertFalse(generate_and_send_las_digest(target_date='2026-11-08', skip_weekends=True))
             mock_send.assert_not_called()
+
+    def test_tonnage_report_precedence_and_stu_single_count_across_reports(self):
+        """
+        Verify:
+        1. Tonnage Report STU->35 row supersedes same-date VPI PUT_PILE estimate (no double count).
+        2. Unsynced dates with only PUT_PILE still include PUT_PILE in U35 totals.
+        3. Inbound STU bay scale loads are excluded from total_site_tons, mtd_site_tons,
+           historical_trend total_tons, and compliance tonnage_ytd Total YTD.
+        """
+        from database import get_db_connection
+        from email_utils import compute_daily_eod_metrics
+
+        d1, d2, d3 = '2099-12-10', '2099-12-11', '2099-12-12'
+        try:
+            with closing(get_db_connection()) as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received IN (?, ?, ?)", (d1, d2, d3))
+                conn.execute("DELETE FROM vpi_disposal_log WHERE processed_date IN (?, ?, ?)", (d1, d2, d3))
+
+                # Dec 10: 20t U35 + 12t inbound STU scale load (exit_weight set so tonnage_ytd includes)
+                conn.execute('''
+                    INSERT INTO truck_logs (date_received, truck_id, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                    VALUES (?, 'DEC10-U35', '1', 'M10-1', 'TEST-U35-NONVOC', 75000, 35000, 20.0, '35A', 'COMPLETED')
+                ''', (d1,))
+                conn.execute('''
+                    INSERT INTO truck_logs (date_received, truck_id, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                    VALUES (?, 'DEC10-STU', '2', 'M10-2', 'TEST-STU-BAY', 59000, 35000, 12.0, '34', 'COMPLETED')
+                ''', (d1,))
+
+                # Dec 11: 30t U35 bulk + 10t VPI Put Pile + 14.5t Tonnage Report STU->35 (14.5t must supersede 10t)
+                conn.execute('''
+                    INSERT INTO truck_logs (date_received, truck_id, load_number, manifest_number, profile_number, gross_weight, exit_weight, net_weight, cell_location, test_status)
+                    VALUES (?, 'DEC11-U35', '3', 'M11-1', 'TEST-U35-NONVOC', 95000, 35000, 30.0, '35B', 'COMPLETED')
+                ''', (d2,))
+                conn.execute('''
+                    INSERT INTO vpi_disposal_log (batch_id, track_no, processed_date, upload_timestamp, inb_prof, process_type, item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product)
+                    VALUES ('PUTPILE-DEC11', 'PP-11', ?, '2099-12-11T12:00:00', 'STU-PUT-PILE', 'PUT_PILE', 'PUT_PILE', 20000.0, 10.0, 0.0, 0.0)
+                ''', (d2,))
+                conn.execute('''
+                    INSERT INTO vpi_disposal_log (batch_id, track_no, processed_date, upload_timestamp, inb_prof, process_type, item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product)
+                    VALUES ('TONNAGE-REPORT-2099', 'STU-TR-20991211', ?, '2099-12-11T16:00:00', 'STU-DRUMS', 'DRUM', 'DRUM', 29000.0, 14.5, 0.0, 0.0)
+                ''', (d2,))
+
+                # Dec 12: 8.25t VPI Put Pile ONLY (no Tonnage Report row -> fallback applies)
+                conn.execute('''
+                    INSERT INTO vpi_disposal_log (batch_id, track_no, processed_date, upload_timestamp, inb_prof, process_type, item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product)
+                    VALUES ('PUTPILE-DEC12', 'PP-12', ?, '2099-12-12T12:00:00', 'STU-PUT-PILE', 'PUT_PILE', 'PUT_PILE', 16500.0, 8.25, 0.0, 0.0)
+                ''', (d3,))
+                conn.commit()
+
+                m_d2 = compute_daily_eod_metrics(conn, target_date=d2)
+                self.assertEqual(m_d2['u35_tons'], 44.5)
+                self.assertEqual(m_d2['total_site_tons'], 44.5)
+                self.assertEqual(m_d2['vpi_drum_tons'], 14.5)
+                self.assertEqual(m_d2['vpi_put_pile_tons'], 0.0)
+
+                m_d3 = compute_daily_eod_metrics(conn, target_date=d3)
+                self.assertEqual(m_d3['u35_tons'], 8.25)
+                self.assertEqual(m_d3['vpi_put_pile_tons'], 8.25)
+                # MTD across Dec 10-12: 20 + (30 + 14.5) + 8.25 = 72.75 (excludes 12t inbound STU)
+                self.assertEqual(m_d3['mtd_u35_tons'], 72.75)
+                self.assertEqual(m_d3['mtd_site_tons'], 72.75)
+
+                trend_by_date = {row['date']: row for row in m_d3['historical_trend']}
+                self.assertEqual(trend_by_date[d1]['total_tons'], 20.0)
+                self.assertEqual(trend_by_date[d1]['stu_tons'], 12.0)
+                self.assertEqual(trend_by_date[d2]['u35_tons'], 44.5)
+                self.assertEqual(trend_by_date[d3]['u35_tons'], 8.25)
+
+            # /reports page on Dec 11 shows Tonnage Report STU->35 and omits superseded Put Pile
+            res_rep = self.client.get(f'/reports?date={d2}')
+            self.assertEqual(res_rep.status_code, 200)
+            rep_html = res_rep.get_data(as_text=True)
+            self.assertIn('STU Drum Transfer to Landfill 35 (Tonnage Report)', rep_html)
+            self.assertNotIn('STU Cell 34 Put Piles', rep_html)
+
+            # /api/compliance/data tonnage_ytd across Dec 10-12 excludes inbound STU (12t) and includes STU->35 + fallback
+            res_comp = self.client.get(f'/api/compliance/data?report_type=tonnage_ytd&start_date={d1}&end_date={d3}')
+            self.assertEqual(res_comp.status_code, 200)
+            comp_data = res_comp.get_json()
+            self.assertEqual(comp_data['summary']['kpi2_val'], '72.75 Tons')
+            self.assertEqual(comp_data['summary']['kpi4_val'], '12.00 Tons')
+            self.assertEqual(comp_data['summary']['kpi1_val'], '72.75 Tons')
+        finally:
+            with closing(get_db_connection()) as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received IN (?, ?, ?)", (d1, d2, d3))
+                conn.execute("DELETE FROM vpi_disposal_log WHERE processed_date IN (?, ?, ?)", (d1, d2, d3))
+                conn.commit()
 
 if __name__ == '__main__':
     unittest.main()

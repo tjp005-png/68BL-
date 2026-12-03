@@ -1,952 +1,2066 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Compliance Portal - Clean Harbors</title>
-    <!-- Google Fonts: Inter -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- Bootstrap 5 CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Flatpickr Date Picker CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet">
-    
-    <style>
-        :root {
-            --ch-red: #970000;
-            --ch-red-hover: #7a0000;
-            --ch-red-light: rgba(151, 0, 0, 0.1);
-            --slate-50: #f8fafc;
-            --slate-100: #f1f5f9;
-            --slate-200: #e2e8f0;
-            --slate-700: #334155;
-            --slate-800: #1e293b;
-            --slate-900: #0f172a;
-            
-            --success-color: #10b981;
-            --info-color: #3b82f6;
-            --warning-color: #f59e0b;
-            --danger-color: #ef4444;
-            
-            --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        }
+{% extends "dept_base.html" %}
 
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #f4f6fa;
-            color: var(--slate-800);
-            min-height: 100vh;
-        }
+{% block dept_tools_menu %}
+<li><h6 class="dropdown-header text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Compliance &amp; Permit Tools</h6></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="refreshComplianceData()">Refresh Tonnage &amp; Watchlist</button></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="openCapConfigModal()">Configure Annual Cap &amp; Workweek</button></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="switchComplianceTab('checker')">Waste Code &amp; Unit Checker</button></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="switchComplianceTab('dtsc')">DTSC Inspection Readiness</button></li>
+<li><a class="dropdown-item py-1.5 fw-semibold" href="/api/compliance/dtsc/export_packet_zip">Download DTSC Packet (ZIP)</a></li>
+<li><a class="dropdown-item py-1.5 fw-semibold" href="/reports?date={{ today_str }}">Daily Operations EOD Report</a></li>
+{% endblock %}
 
-        /* Rich Aesthetics: Custom glassmorphic styles, smooth transitions & animations */
-        .glass-card {
-            background: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(226, 232, 240, 0.8);
-            border-radius: 12px;
-            box-shadow: 0 4px 18px -4px rgba(15, 23, 42, 0.05), 0 4px 6px -1px rgba(15, 23, 42, 0.02);
-            transition: var(--transition-smooth);
-        }
-        
-        .glass-card:hover {
-            box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.03);
-        }
+{% block dept_primary_cta %}
+<button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm text-nowrap" style="font-size: 0.78rem;" onclick="openCapConfigModal()">
+    Cap Config
+</button>
+{% endblock %}
 
-        .kpi-card {
-            border-left: 5px solid var(--slate-700);
-            overflow: hidden;
-            position: relative;
-        }
+{% block dept_head_extra %}
+<style>
+    .sds-tab-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+    .sds-tab-btn {
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: #64748B;
+        font-family: var(--font-heading);
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 0.6rem 0.85rem;
+        cursor: pointer;
+        transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .sds-tab-btn:hover { color: #0F172A; }
+    .sds-tab-btn.active {
+        color: #0F172A;
+        border-bottom-color: #970000;
+        background-color: #FFFFFF;
+    }
+    .kpi-clickable {
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+    }
+    .kpi-clickable:hover { background-color: #F8FAFC; }
+    .dept-filter-pill {
+        border: 1px solid #CBD5E1;
+        background: #FFFFFF;
+        color: #334155;
+        font-size: 0.74rem;
+        font-weight: 600;
+        padding: 0.26rem 0.65rem;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+    .dept-filter-pill.active {
+        background: #15181E;
+        border-color: #15181E;
+        color: #FFFFFF;
+    }
+    .sds-pdf-frame {
+        display: block;
+        width: 100%;
+        height: 540px;
+        border: 1px solid #CBD5E1;
+        border-radius: 4px;
+        background: #E2E8F0;
+    }
+    .permit-doc-item {
+        cursor: pointer;
+        border: 1px solid #E2E8F0;
+        border-radius: 5px;
+        padding: 0.55rem 0.7rem;
+        transition: border-color 0.12s ease, background-color 0.12s ease;
+        background: #FFFFFF;
+    }
+    .permit-doc-item:hover {
+        border-color: #94A3B8;
+        background: #F8FAFC;
+    }
+    .permit-doc-item.active {
+        border-color: #970000;
+        border-left: 4px solid #970000;
+        background: #FEF2F2;
+    }
+    .verdict-chip {
+        display: inline-block;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        padding: 2px 7px;
+        border-radius: 4px;
+        text-transform: uppercase;
+        font-family: var(--font-mono);
+    }
+    @media print {
+        @page { size: landscape; margin: 0.35in; }
+        body { background: #FFFFFF !important; color: #000000 !important; font-size: 8.5pt !important; }
+        .schedule-app-container, .schedule-main { display: block !important; width: 100% !important; padding: 0 !important; }
+        #topWorkbenchHeader, .sds-tab-bar, #dtscManifestLookupCard, .dept-filter-pill,
+        #dtscSearchInput, .d-print-none, .modal, .modal-backdrop, .btn, a.btn { display: none !important; }
+        .workbench-card { border: none !important; box-shadow: none !important; }
+        .table-responsive { overflow: visible !important; max-height: none !important; }
+        #panelDtsc table th:last-child, #panelDtsc table td:last-child { display: none !important; }
+        #panelDtsc table { width: 100% !important; border-collapse: collapse !important; font-size: 8pt !important; }
+        #panelDtsc table th, #panelDtsc table td { border: 1px solid #cbd5e1 !important; padding: 4px 6px !important; }
+        tr { break-inside: avoid; }
+    }
+    .verdict-permitted { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
+    .verdict-conditional { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+    .verdict-prohibited, .verdict-not_listed, .verdict-not_permitted { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+    .verdict-closed { background: #E2E8F0; color: #475569; border: 1px solid #CBD5E1; }
+    .verdict-unknown { background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; }
+    .reg-card {
+        border: 1px solid #CBD5E1;
+        border-radius: 6px;
+        background: #FFFFFF;
+        height: 100%;
+    }
+</style>
+{% endblock %}
 
-        .kpi-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            right: 0;
-            width: 80px;
-            height: 100%;
-            background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.05) 100%);
-            pointer-events: none;
-        }
-
-        .kpi-card.kpi-sched { border-left-color: var(--info-color); }
-        .kpi-card.kpi-act { border-left-color: var(--success-color); }
-        .kpi-card.kpi-var-pos { border-left-color: var(--success-color); }
-        .kpi-card.kpi-var-neg { border-left-color: var(--danger-color); }
-        .kpi-card.kpi-var-neutral { border-left-color: var(--warning-color); }
-        .kpi-card.kpi-fourth { border-left-color: #8b5cf6; } /* Purple accent */
-
-        .kpi-val {
-            font-size: 2.2rem;
-            font-weight: 800;
-            letter-spacing: -0.05em;
-            line-height: 1;
-            margin-bottom: 4px;
-            transition: var(--transition-smooth);
-        }
-
-        .kpi-label {
-            font-size: 0.8rem;
-            font-weight: 600;
-            color: #64748b;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-
-        /* Filter Panel Styles */
-        .filter-panel {
-            background: linear-gradient(135deg, #ffffff 0%, #fafbfc 100%);
-            border-radius: 12px;
-            border: 1px solid var(--slate-200);
-        }
-
-        .form-select-custom, .form-input-custom {
-            height: 48px;
-            border-radius: 8px;
-            border: 1.5px solid var(--slate-200);
-            padding: 10px 16px;
-            font-weight: 500;
-            font-size: 0.95rem;
-            background-color: white;
-            transition: var(--transition-smooth);
-        }
-
-        .form-select-custom:focus, .form-input-custom:focus {
-            border-color: var(--ch-red);
-            box-shadow: 0 0 0 3px var(--ch-red-light);
-            outline: none;
-        }
-
-        /* Button Hover Effects */
-        .btn-ch-red {
-            background-color: var(--ch-red);
-            color: white;
-            font-weight: 600;
-            border: none;
-            padding: 10px 24px;
-            border-radius: 8px;
-            transition: var(--transition-smooth);
-        }
-
-        .btn-ch-red:hover {
-            background-color: var(--ch-red-hover);
-            color: white;
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(151, 0, 0, 0.2);
-        }
-
-        /* Loading Spinner Overlays */
-        .loading-overlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(255, 255, 255, 0.8);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            border-radius: 12px;
-            z-index: 10;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.2s ease-in-out;
-        }
-
-        .loading-overlay.active {
-            opacity: 1;
-            pointer-events: auto;
-        }
-
-        .spinner-custom {
-            width: 48px;
-            height: 48px;
-            border: 4px solid var(--slate-200);
-            border-top: 4px solid var(--ch-red);
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-        }
-
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-
-        /* Table Styling */
-        .table-custom {
-            font-size: 0.95rem;
-        }
-
-        .table-custom th {
-            font-weight: 600;
-            color: var(--slate-700);
-            background-color: var(--slate-50);
-            border-bottom: 2px solid var(--slate-200);
-            padding: 14px 16px;
-        }
-
-        .table-custom td {
-            padding: 14px 16px;
-            vertical-align: middle;
-            border-bottom: 1px solid var(--slate-100);
-        }
-
-        .table-custom tbody tr {
-            transition: var(--transition-smooth);
-        }
-
-        .table-custom tbody tr:hover {
-            background-color: rgba(248, 250, 252, 0.8) !important;
-        }
-
-        .badge-variance-pos {
-            background-color: rgba(16, 185, 129, 0.1);
-            color: #065f46;
-            font-weight: 700;
-        }
-
-        .badge-variance-neg {
-            background-color: rgba(239, 68, 68, 0.1);
-            color: #991b1b;
-            font-weight: 700;
-        }
-
-        .badge-variance-neutral {
-            background-color: rgba(100, 116, 139, 0.1);
-            color: #334155;
-            font-weight: 700;
-        }
-
-        /* Details section container height maxing */
-        .table-responsive-container {
-            max-height: 450px;
-            overflow-y: auto;
-        }
-
-        /* Print styles for clean PDF export page breaks */
-        @media print {
-            #data-grid-card, .table-responsive-container, #data-table {
-                page-break-inside: auto !important;
-                break-inside: auto !important;
-            }
-            tr {
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-            }
-        }
-    </style>
-</head>
-<body>
-
-    <!-- Header bar styled specifically to match reports.html layout -->
-    <div class="container mt-4">
-        <div class="card shadow-sm mb-4">
-            <div class="card-header text-white d-flex justify-content-between align-items-center" style="background-color: var(--ch-red); border-bottom: 4px solid #5a0000; border-radius: 8px 8px 0 0;">
-                <div class="d-flex align-items-center">
-                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors Logo" style="height: 45px; margin-right: 15px; background-color: white; padding: 4px; border-radius: 5px;">
-                    <h2 class="mb-0 fw-bold">📋 COMPLIANCE PORTAL</h2>
-                </div>
-                <div>
-                    <a href="/reports" class="btn btn-light fw-bold shadow-sm text-dark me-2">📊 Daily Reports</a>
-                    <a href="/" class="btn btn-outline-light fw-bold shadow-sm me-2">Hub</a>
-                </div>
+{% block dept_content %}
+<!-- 4-Column Precision KPI Strip -->
+<div class="kpi-strip-panel mb-3 shadow-xs">
+    <div class="row g-0">
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchComplianceTab('tonnage')">
+            <div class="kpi-label">2026 YTD Unit 35 vs. Cap</div>
+            <div class="d-flex align-items-baseline gap-2">
+                <span class="kpi-value mono-num" id="kpiYtdTons">{{ "{:,.0f}".format(initial_trend.summary.ytd_u35_tons) }} t</span>
+                <span class="fw-bold mono-num text-muted" style="font-size: 0.8rem;" id="kpiYtdPct">({{ initial_trend.summary.ytd_cap_pct }}%)</span>
+            </div>
+            <div class="progress mt-1 mb-1" style="height: 5px; background: #E2E8F0;">
+                <div id="kpiCapProgress" class="progress-bar {{ 'bg-danger' if initial_trend.summary.ytd_cap_pct >= 95 else ('bg-warning' if initial_trend.summary.ytd_cap_pct >= 85 else 'bg-success') }}" style="width: {{ [initial_trend.summary.ytd_cap_pct, 100]|min }}%;"></div>
+            </div>
+            <div class="kpi-subtext mono-num" id="kpiRemainingCap">
+                Remaining: {{ "{:,.1f}".format(initial_trend.summary.remaining_cap) }} t of {{ "{:,.0f}".format(initial_trend.summary.annual_cap) }} t
             </div>
         </div>
 
-        <!-- Filter Selection Row (Glassmorphic design) -->
-        <div class="card glass-card border-0 mb-4">
-            <div class="card-body p-4">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-3">
-                        <label for="report-type" class="form-label fw-bold text-muted small text-uppercase">Select Analysis Report</label>
-                        <select id="report-type" class="form-select form-select-custom">
-                            <option value="variance" selected>📊 Variance Tracker (Scheduled vs. Actual)</option>
-                            <option value="traffic">📈 Truck check-in volume trends</option>
-                            <option value="tonnage_ytd">⛰️ Cumulative Tonnage curves (YTD by Unit)</option>
-                            <option value="timings">⏰ Hourly check-in volume distribution (Peak Timings)</option>
-                            <option value="norm">☢️ CNON Tracker ( Radioactive Material Profiles)</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label for="date-range" class="form-label fw-bold text-muted small text-uppercase">Select Date Range</label>
-                        <input type="text" id="date-range" class="form-control form-input-custom" placeholder="Select date range...">
-                    </div>
-                    <div class="col-md-2">
-                        <div class="form-check form-switch mb-1 mt-2">
-                            <input class="form-check-input" type="checkbox" id="toggle-include-weekends" onchange="fetchData(false)">
-                            <label class="form-check-label fw-bold text-dark small" for="toggle-include-weekends" title="Toggle including weekends/0-0 non-operating days">📅 0/0 Weekends</label>
-                        </div>
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="toggle-exclude-holidays" onchange="fetchData(false)">
-                            <label class="form-check-label fw-bold text-dark small" for="toggle-exclude-holidays" title="Exclude facility holidays from chart and averages">🏖️ Holidays</label>
-                        </div>
-                    </div>
-                    <div class="col-md-2">
-                        <button id="btn-refresh" class="btn btn-ch-red w-100 d-flex justify-content-center align-items-center gap-2" style="height: 48px;" onclick="fetchData(true)">
-                            🔄 Refresh Data
-                        </button>
-                    </div>
-                    <div class="col-md-2">
-                        <button id="btn-export" class="btn btn-success w-100 d-flex justify-content-center align-items-center gap-2" style="height: 48px; background-color: #15803d; border-color: #166534;" onclick="exportExcel()">
-                            📊 Export Excel
-                        </button>
-                    </div>
-                </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" id="kpiForecastCell" onclick="switchComplianceTab('tonnage')">
+            <div class="kpi-label">Dec 31 Forecast (30d Pace)</div>
+            <div class="kpi-value mono-num {{ 'text-danger' if initial_trend.summary.proj_eoy_30d > initial_trend.summary.annual_cap else 'text-success' }}" id="kpiProjEoy">
+                {{ "{:,.0f}".format(initial_trend.summary.proj_eoy_30d) }} t
+            </div>
+            <div class="kpi-subtext mono-num" id="kpiPaceSummary">
+                Safe Max: {{ "{:,.0f}".format(initial_trend.summary.safe_daily_pace) }} t/d vs 30d: {{ "{:,.0f}".format(initial_trend.summary.trailing_30_pace) }} t/d
             </div>
         </div>
 
-        <!-- KPI Metric Summary Grid -->
-        <div class="row g-3 mb-4">
-            <div class="col-sm-6 col-xl-3">
-                <div class="card glass-card kpi-card kpi-sched border-0">
-                    <div class="card-body p-3">
-                        <div class="kpi-label" id="kpi1-label">Total Scheduled</div>
-                        <div class="kpi-val text-primary" id="kpi1-val">0</div>
-                    </div>
-                </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchComplianceTab('regulations')">
+            <div class="kpi-label">Live Compliance Watchlist</div>
+            <div class="kpi-value mono-num {{ 'text-danger' if initial_overview.watchlist.counts.total_attention > 0 else 'text-success' }}" id="kpiWatchlistCount">
+                {{ initial_overview.watchlist.counts.total_attention }}
             </div>
-            <div class="col-sm-6 col-xl-3">
-                <div class="card glass-card kpi-card kpi-act border-0">
-                    <div class="card-body p-3">
-                        <div class="kpi-label" id="kpi2-label">Total Actual Weighed</div>
-                        <div class="kpi-val text-success" id="kpi2-val">0</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6 col-xl-3">
-                <div class="card glass-card kpi-card border-0" id="kpi3-container">
-                    <div class="card-body p-3">
-                        <div class="kpi-label" id="kpi3-label">Net Variance</div>
-                        <div class="kpi-val" id="kpi3-val">0</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6 col-xl-3">
-                <div class="card glass-card kpi-card kpi-fourth border-0">
-                    <div class="card-body p-3">
-                        <div class="kpi-label" id="kpi4-label">Avg Daily Variance</div>
-                        <div class="kpi-val text-dark" id="kpi4-val">0</div>
-                    </div>
-                </div>
+            <div class="kpi-subtext mono-num" id="kpiWatchlistSub">
+                VOC Alerts: {{ initial_overview.watchlist.counts.voc_alerts }} &bull; Holds: {{ initial_overview.watchlist.counts.holds_rejects }} &bull; Open Gate: {{ initial_overview.watchlist.counts.open_gate_loads }}
             </div>
         </div>
 
-        <!-- Chart Visualization Card -->
-        <div class="card glass-card border-0 mb-4 position-relative">
-            <div class="loading-overlay" id="chart-loader">
-                <div class="spinner-custom"></div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchComplianceTab('permit')">
+            <div class="kpi-label">DTSC Permit &amp; CUP Authority</div>
+            <div class="kpi-value mono-num text-dark" style="font-size: 1.25rem; line-height: 1.35;">{{ initial_overview.permit.dtsc_permit_no }}</div>
+            <div class="kpi-subtext mono-num" id="kpiPermitSub">
+                EPA {{ initial_overview.permit.epa_id }} &bull; Exp {{ initial_overview.permit.expiration_date }}
             </div>
-            <div class="card-header bg-transparent border-0 pt-4 px-4 d-flex justify-content-between align-items-center">
-                <h4 class="mb-0 fw-bold text-dark" id="chart-title">Data Trends</h4>
-                <span class="badge bg-secondary px-3 py-2 fs-7" id="chart-sub">YTD Timeline</span>
+        </div>
+    </div>
+</div>
+
+<!-- Main Workbench Card -->
+<div class="workbench-card shadow-xs mb-4">
+    <div class="workbench-card-header py-0 px-3" style="min-height: 44px;">
+        <div class="sds-tab-bar" role="tablist">
+            <button type="button" id="tabBtnTonnage" class="sds-tab-btn active" onclick="switchComplianceTab('tonnage')">
+                Tonnage vs. Permit Cap
+            </button>
+            <button type="button" id="tabBtnPermit" class="sds-tab-btn" onclick="switchComplianceTab('permit')">
+                Our Permit &amp; Binder
+            </button>
+            <button type="button" id="tabBtnRegulations" class="sds-tab-btn" onclick="switchComplianceTab('regulations')">
+                Regulations &amp; Watchlist
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1 mono-num" id="tabBadgeWatchlist">{{ initial_overview.watchlist.counts.total_attention }}</span>
+            </button>
+            <button type="button" id="tabBtnChecker" class="sds-tab-btn" onclick="switchComplianceTab('checker')">
+                Waste Code &amp; Unit Checker
+            </button>
+            <button type="button" id="tabBtnDtsc" class="sds-tab-btn" onclick="switchComplianceTab('dtsc')">
+                DTSC Inspection Readiness
+                <span class="badge bg-light text-secondary border ms-1 mono-num" id="tabBadgeDtsc">{{ initial_dtsc.summary.readiness_pct if initial_dtsc else 0 }}%</span>
+            </button>
+        </div>
+        <span class="badge bg-white border text-secondary mono-num d-none d-md-inline-block" id="dataSourceBadge" style="font-size: 0.68rem; border-color: #CBD5E1 !important;">
+            Source: {{ initial_trend.data_source }}{% if initial_trend.last_excel_date %} (Through {{ initial_trend.last_excel_date }}){% endif %}
+        </span>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- TAB 1: TONNAGE VS PERMIT CAP TREND & FORECAST                     -->
+    <!-- ================================================================ -->
+    <div id="panelTonnage">
+        <!-- Control Strip -->
+        <div class="p-3 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Chart View Mode">
+                    <button type="button" id="btnMode2026" class="dept-filter-pill active" onclick="setChartMode('2026')">2026 YTD &amp; Forecast</button>
+                    <button type="button" id="btnModeMultiYear" class="dept-filter-pill" onclick="setChartMode('multiyear')">Multi-Year History (2015–2026)</button>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-3 ms-md-2 px-2 py-1 rounded border bg-light" id="forecastSeriesControls" style="font-size: 0.75rem;">
+                    <label class="form-check-label d-inline-flex align-items-center gap-1 fw-semibold text-dark mb-0" style="cursor:pointer;">
+                        <input class="form-check-input mt-0" type="checkbox" id="chkShow30d" checked onchange="renderMainChart()"> 30d Pace
+                    </label>
+                    <label class="form-check-label d-inline-flex align-items-center gap-1 fw-semibold text-dark mb-0" style="cursor:pointer;">
+                        <input class="form-check-input mt-0" type="checkbox" id="chkShow10d" checked onchange="renderMainChart()"> 10d Surge Pace
+                    </label>
+                    <label class="form-check-label d-inline-flex align-items-center gap-1 fw-semibold text-dark mb-0" style="cursor:pointer;">
+                        <input class="form-check-input mt-0" type="checkbox" id="chkShowSafe" checked onchange="renderMainChart()"> Safe Glide Path
+                    </label>
+                    <label class="form-check-label d-inline-flex align-items-center gap-1 fw-semibold text-dark mb-0" style="cursor:pointer;">
+                        <input class="form-check-input mt-0" type="checkbox" id="chkShowSched" checked onchange="renderMainChart()"> Scheduled Inbound
+                    </label>
+                </div>
             </div>
-            <div class="card-body px-4 pb-4">
-                <div style="position: relative; height: 350px; width: 100%;">
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="form-check form-switch mb-0 me-1">
+                    <input class="form-check-input" type="checkbox" id="toggleIncludeSaturdays" {{ 'checked' if initial_trend.include_saturdays else '' }} onchange="reloadTrendData(false)">
+                    <label class="form-check-label fw-semibold small text-dark" for="toggleIncludeSaturdays">Mon–Sat Ops</label>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold" style="font-size: 0.75rem; border-color: #CBD5E1;" onclick="reloadTrendData(true)">Sync Refresh</button>
+            </div>
+        </div>
+
+        <!-- Dynamic Forecast Callout Banner -->
+        <div class="px-3 pt-3">
+            <div id="forecastCalloutBanner" class="alert py-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.8rem;">
+                <span id="forecastCalloutText">Calculating annual trajectory...</span>
+                <span class="mono-num fw-bold" id="forecastOpDaysPill"></span>
+            </div>
+        </div>
+
+        <!-- Primary Chart.js Canvas (Preserves #compliance-chart ID) -->
+        <div class="px-3 pb-3">
+            <div class="border rounded bg-white p-3" style="border-color: #CBD5E1 !important;">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark" id="chartHeading">2026 Cumulative Unit 35 Tonnage vs. 352,100 t Annual Permit Limit</h6>
+                        <small class="text-muted" id="chartSubheading">Direct Unit 35 + STU-to-35 Put Piles (no STU inbound double-counting) &bull; Dashed curves project Dec 31 finish</small>
+                    </div>
+                    <span class="badge bg-light text-dark border mono-num" id="chartWorkweekBadge">{{ initial_trend.workweek_label }}</span>
+                </div>
+                <div style="position: relative; height: 355px; width: 100%;">
                     <canvas id="compliance-chart"></canvas>
                 </div>
             </div>
         </div>
 
-        <!-- Data Grid Table Card -->
-        <div class="card glass-card border-0 mb-5 position-relative" id="data-grid-card">
-            <div class="loading-overlay" id="table-loader">
-                <div class="spinner-custom"></div>
-            </div>
-            
-            <!-- Dynamic PDF Print Header (hidden in browser, shown only in PDF) -->
-            <div id="pdf-print-header" class="d-none border-bottom pb-3 mb-4 mx-4 pt-4 align-items-center justify-content-between" style="color: black;">
-                <div class="d-flex align-items-center">
-                    <img src="{{ url_for('static', filename='CLH_BIG.png') }}" style="height: 50px; margin-right: 15px; background-color: white; padding: 2px; border-radius: 4px;" alt="Clean Harbors">
-                    <div>
-                        <h2 class="mb-0 fw-bold" style="font-size: 18pt;" id="pdf-report-title">Compliance Detail Report</h2>
-                        <p class="mb-0 text-muted fw-bold" id="pdf-report-date-range">Date Range</p>
+        <!-- Bottom Grid: Monthly Breakdown Ledger & Upcoming Scheduled Inbound -->
+        <div class="px-3 pb-3">
+            <div class="row g-3">
+                <div class="col-12 col-xl-7">
+                    <div class="border rounded bg-white overflow-hidden" style="border-color: #CBD5E1 !important;">
+                        <div class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center">
+                            <span class="fw-bold text-dark text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.04em;" id="ledgerTableTitle">2026 Unit 35 Monthly Tonnage Ledger</span>
+                            <span class="text-muted mono-num" style="font-size: 0.72rem;" id="ledgerNote">Direct + STU->35 = Unit 35 Total</span>
+                        </div>
+                        <div class="table-responsive" style="max-height: 360px;">
+                            <table class="table table-sm table-hover mb-0" id="monthlyLedgerTable">
+                                <thead id="ledgerHead">
+                                    <tr>
+                                        <th class="ps-3">Month</th>
+                                        <th class="text-end">Direct 35</th>
+                                        <th class="text-end">STU->35</th>
+                                        <th class="text-end">Unit 35 Total</th>
+                                        <th class="text-end">31 Liquid</th>
+                                        <th class="text-end">YTD Cumul.</th>
+                                        <th class="text-end pe-3">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ledgerBody"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
-                <div class="text-end">
-                    <h5 class="mb-0 fw-bold text-muted text-uppercase" style="font-size: 10pt; letter-spacing: 0.05em;">Buttonwillow Facility</h5>
-                    <p class="mb-0 small text-muted">Generated on: <span id="pdf-report-gen-date"></span></p>
-                </div>
-            </div>
 
-            <div class="card-header bg-transparent border-0 pt-4 px-4 d-flex justify-content-between align-items-center" id="data-grid-header">
-                <h4 class="mb-0 fw-bold text-dark">Data Grid Detail</h4>
-                <button id="btn-export-pdf" class="btn btn-sm btn-outline-danger fw-bold d-flex align-items-center gap-1">
-                    📄 Export PDF
-                </button>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive table-responsive-container">
-                    <table class="table table-custom mb-0 text-nowrap" id="data-table">
-                        <thead id="table-head">
-                            <!-- Headers dynamically populated -->
-                        </thead>
-                        <tbody id="table-body">
-                            <!-- Data rows dynamically populated -->
-                        </tbody>
-                    </table>
-                </div>
-                <div class="p-3 text-center text-muted small border-top bg-light" id="table-empty-msg" style="display: none;">
-                    No records found for the selected date range.
+                <div class="col-12 col-xl-5">
+                    <div class="border rounded bg-white overflow-hidden" style="border-color: #CBD5E1 !important;">
+                        <div class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center">
+                            <span class="fw-bold text-dark text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.04em;">Scheduled U35 Inbound Lookahead</span>
+                            <a href="/schedule" class="text-decoration-none fw-bold" style="font-size: 0.72rem; color: #970000;">Open Schedule &rarr;</a>
+                        </div>
+                        <div class="table-responsive" style="max-height: 360px;">
+                            <table class="table table-sm table-hover mb-0">
+                                <thead>
+                                    <tr>
+                                        <th class="ps-3">Date</th>
+                                        <th class="text-end">U35 Loads</th>
+                                        <th class="text-end">Est. Tons</th>
+                                        <th class="text-end">Other/31</th>
+                                        <th class="pe-3">Top Customers</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="lookaheadBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Scripts -->
-    <!-- Bootstrap Bundle -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- Flatpickr JS -->
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
-    <!-- Chart.js JS -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <!-- html2pdf.js Bundle -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- ================================================================ -->
+    <!-- TAB 2: OUR PERMIT & DOCUMENT BINDER                               -->
+    <!-- ================================================================ -->
+    <div id="panelPermit" class="d-none p-3">
+        <!-- Permit Facts Summary Strip -->
+        <div class="row g-2 mb-3">
+            <div class="col-md-4">
+                <div class="p-3 border rounded bg-light h-100" style="border-color: #CBD5E1 !important;">
+                    <div class="text-uppercase fw-bold text-muted" style="font-size: 0.68rem;">DTSC Hazardous Waste Permit</div>
+                    <div class="fw-bold fs-6 text-dark mono-num mt-1">{{ initial_overview.permit.dtsc_permit_no }}</div>
+                    <div class="small text-muted mt-1">
+                        EPA ID: <span class="fw-semibold text-dark mono-num">{{ initial_overview.permit.epa_id }}</span><br>
+                        Issued: <span class="mono-num">{{ initial_overview.permit.issue_date }}</span> &bull; Effective: <span class="mono-num">{{ initial_overview.permit.effective_date }}</span> &ndash; <span class="mono-num">{{ initial_overview.permit.expiration_date }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3 border rounded bg-light h-100" style="border-color: #CBD5E1 !important;">
+                    <div class="text-uppercase fw-bold text-muted" style="font-size: 0.68rem;">Kern County CUP &amp; Annual Ceilings</div>
+                    <div class="fw-bold fs-6 text-dark mt-1">{{ initial_overview.permit.cup_authority }}</div>
+                    <div class="small text-muted mt-1">
+                        WMU 35 Landfill Limit: <strong class="text-dark mono-num">352,100 tons/yr</strong><br>
+                        STU Treatment Limit: <strong class="text-dark mono-num">1,600 t/day &bull; 400,000 t/yr</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3 border rounded bg-light h-100" style="border-color: #CBD5E1 !important;">
+                    <div class="text-uppercase fw-bold text-muted" style="font-size: 0.68rem;">Key Facility Thresholds</div>
+                    <div class="small text-dark mt-1 lh-base">
+                        &bull; Subpart CC VOC Limit (Non-Landfill): <strong class="mono-num">&lt; 500 ppmw</strong> (<span class="mono-num">&ge; 50 ppmw</span> 1-in-10 test)<br>
+                        &bull; NORM / TENORM Max: <strong class="mono-num">1,800 pCi/g</strong> &bull; PCB Max: <strong class="mono-num">&lt; 50 ppm</strong><br>
+                        &bull; Annual Report + PE Inspection Due: <strong class="mono-num">March 1</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-    <script>
-        // Global references
-        let chartInstance = null;
-        let flatpickrInstance = null;
-        
-        document.addEventListener("DOMContentLoaded", function() {
-            // Initialize Flatpickr range selector
-            flatpickrInstance = flatpickr("#date-range", {
-                mode: "range",
-                dateFormat: "Y-m-d",
-                defaultDate: ["{{ start_date }}", "{{ end_date }}"],
-                onChange: function(selectedDates, dateStr, instance) {
-                    if (selectedDates.length === 2) {
-                        fetchData();
-                    }
-                }
+        <!-- Split PDF Binder (Left: Catalog | Right: Inline Preview) -->
+        <div class="row g-3 mb-4">
+            <div class="col-12 col-lg-5">
+                <div class="border rounded bg-white p-2 h-100" style="border-color: #CBD5E1 !important;">
+                    <div class="d-flex justify-content-between align-items-center px-2 py-1 mb-2 border-bottom">
+                        <span class="fw-bold text-uppercase text-dark" style="font-size: 0.74rem;">Official Permit, CUP, WAP &amp; Air PDFs</span>
+                        <span class="badge bg-dark mono-num" id="docAvailableCount">0 Available</span>
+                    </div>
+                    <div id="permitDocList" class="d-flex flex-column gap-2" style="max-height: 495px; overflow-y: auto;"></div>
+                </div>
+            </div>
+            <div class="col-12 col-lg-7">
+                <div class="border rounded bg-white p-2 h-100" style="border-color: #CBD5E1 !important;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center px-2 py-1 mb-2 border-bottom gap-2">
+                        <div class="min-w-0">
+                            <div class="fw-bold text-dark text-truncate" id="viewerDocTitle" style="font-size: 0.85rem;">Select a document to preview</div>
+                            <div class="text-muted text-truncate" id="viewerDocSub" style="font-size: 0.73rem;">Served read-only from I:\ &amp; Compliance archive</div>
+                        </div>
+                        <a id="viewerOpenNewTab" href="#" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm fw-semibold d-none" style="font-size: 0.74rem;">
+                            ↗ Open PDF in New Tab
+                        </a>
+                    </div>
+                    <div id="pdfViewerWrapper">
+                        <iframe id="permitPdfFrame" class="sds-pdf-frame" title="Permit Document PDF Viewer" src="about:blank"></iframe>
+                        <div id="pdfOfflineNotice" class="d-none text-center p-5 bg-light border rounded" style="height: 540px;">
+                            <div class="fs-2 mb-2">📂</div>
+                            <h6 class="fw-bold text-dark">PDF Not Reachable in This Environment</h6>
+                            <p class="text-muted small mb-0">Ensure the Clean Harbors <code>I:\</code> shared network drive or synced OneDrive folder is accessible on this workstation.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 11 Permitted Units Matrix -->
+        <div class="border rounded bg-white overflow-hidden" style="border-color: #CBD5E1 !important;">
+            <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-bold text-dark text-uppercase" style="font-size: 0.76rem;">Attachment A Permitted Units (Units 1–11)</span>
+                <div class="d-flex gap-1" id="unitStatusFilterBar">
+                    <button type="button" class="dept-filter-pill active" data-ustatus="ALL" onclick="filterPermittedUnits('ALL')">All (11)</button>
+                    <button type="button" class="dept-filter-pill" data-ustatus="ACTIVE" onclick="filterPermittedUnits('ACTIVE')">Active (6)</button>
+                    <button type="button" class="dept-filter-pill" data-ustatus="PROPOSED" onclick="filterPermittedUnits('PROPOSED')">Proposed (3)</button>
+                    <button type="button" class="dept-filter-pill" data-ustatus="CLOSED" onclick="filterPermittedUnits('CLOSED')">Closed (2)</button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-3">Unit</th>
+                            <th>Status</th>
+                            <th>Activity Type</th>
+                            <th>Permitted Capacity &amp; Dimensions</th>
+                            <th>Air / VOC &amp; Operating Conditions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="permittedUnitsBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- TAB 3: REGULATIONS & LIVE WATCHLIST                               -->
+    <!-- ================================================================ -->
+    <div id="panelRegulations" class="d-none p-3">
+        <!-- Live Operational Watchlist Section -->
+        <div class="mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                <div>
+                    <h6 class="fw-bold mb-0 text-dark text-uppercase" style="font-size: 0.8rem; letter-spacing: 0.04em;">🔴 Live Facility Operational Watchlist (Portal DB)</h6>
+                    <small class="text-muted">Auto-pulled from <code>compliance_tracker</code>, <code>voc_analyzer_logs</code>, <code>truck_logs</code>, and <code>drum_inventory</code> / lab queues</small>
+                </div>
+                <div class="d-flex flex-wrap gap-1" id="watchlistSectionPills">
+                    <button type="button" class="dept-filter-pill active" data-wtab="batch10" onclick="switchWatchlistSubtab('batch10')">1-in-10 VOC Due (<span id="wlCntBatch10">0</span>)</button>
+                    <button type="button" class="dept-filter-pill" data-wtab="voc" onclick="switchWatchlistSubtab('voc')">VOC &ge;50 / &ge;500 (<span id="wlCntVoc">0</span>)</button>
+                    <button type="button" class="dept-filter-pill" data-wtab="holds" onclick="switchWatchlistSubtab('holds')">Holds &amp; Rejects (<span id="wlCntHolds">0</span>)</button>
+                    <button type="button" class="dept-filter-pill" data-wtab="opengate" onclick="switchWatchlistSubtab('opengate')">Open Scale Tickets (<span id="wlCntGate">0</span>)</button>
+                </div>
+            </div>
+
+            <div class="border rounded bg-white overflow-hidden" style="border-color: #CBD5E1 !important;">
+                <div class="table-responsive" style="max-height: 290px;">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead id="watchlistHead"></thead>
+                        <tbody id="watchlistBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Searchable Regulations Reference Guide -->
+        <div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                <h6 class="fw-bold mb-0 text-dark text-uppercase" style="font-size: 0.8rem; letter-spacing: 0.04em;">⚖️ Key Buttonwillow Regulations &amp; Permit Limits</h6>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <input id="regSearchInput" type="search" class="form-control form-control-sm" style="width: 260px; border-color: #CBD5E1;" placeholder="Search citation, 500 ppmw, 24-hr, LDR, NORM..." oninput="renderRegulationsGrid()">
+                    <select id="regCategoryFilter" class="form-select form-select-sm" style="width: 195px; border-color: #CBD5E1;" onchange="renderRegulationsGrid()">
+                        <option value="ALL">All Rule Categories</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row g-2" id="regulationsGrid"></div>
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- TAB 4: PERMITTED VS PROHIBITED WASTE CODE & UNIT CHECKER          -->
+    <!-- ================================================================ -->
+    <div id="panelChecker" class="d-none p-3">
+        <div class="p-3 border rounded bg-light mb-3" style="border-color: #CBD5E1 !important;">
+            <label for="wasteCodeInput" class="form-label fw-bold text-dark small text-uppercase mb-1">
+                Check RCRA Codes, California Waste Codes, or Hazard Keywords against DTSC Permit Attachment A
+            </label>
+            <div class="input-group mb-2">
+                <input type="text" id="wasteCodeInput" class="form-control fw-semibold mono-num" style="border-color: #94A3B8;" placeholder="e.g., D001, D008, F001, F020, U133, 132, 181, 611, PCB, NORM, hydrazine..." onkeydown="if(event.key==='Enter'){event.preventDefault();runWasteCodeCheck();}">
+                <button type="button" class="btn btn-crimson fw-bold px-4" onclick="runWasteCodeCheck()">Check Permit Eligibility</button>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-1" style="font-size: 0.74rem;">
+                <span class="text-muted fw-semibold me-1">Quick Examples:</span>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('D008, 181, 611')">D008 + CA 181/611</button>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('F001, 132')">F001 + CA 132 (Liquid)</button>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('D001, D003')">D001 / D003 (Ignitable/Reactive)</button>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('F020')">F020 (Dioxin)</button>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('U133')">U133 (Hydrazine)</button>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('NORM')">NORM / TENORM</button>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('PCB')">PCB &ge;50 ppm</button>
+            </div>
+        </div>
+
+        <div id="wasteCheckResultsArea">
+            <div class="text-center text-muted py-5 border rounded bg-white">
+                <div class="fs-3 mb-1">✅</div>
+                <div class="fw-bold text-dark">Enter any RCRA code, California 3-digit code, or keyword above</div>
+                <div class="small">Validates Facility Prohibitions (F020-F027, U133, PCB &ge;50, NORM &gt;1,800 pCi/g, Infectious, Explosives, Cylinders) and unit-by-unit eligibility across Units 1–11.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- TAB 5: DTSC GENERAL INSPECTION READINESS & AUDIT HUB (21 ITEMS)  -->
+    <!-- ================================================================ -->
+    <div id="panelDtsc" class="d-none p-3">
+        <!-- Top Readiness Command Strip -->
+        <div class="border rounded bg-light p-3 mb-3" style="border-color: #CBD5E1 !important;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h6 class="fw-bold text-dark mb-0">DTSC General Inspection Document Readiness (21 Tracked Items)</h6>
+                        <span id="dtscReadinessPctPill" class="badge bg-dark mono-num">0% Ready</span>
+                        {% if is_admin_logged_in %}
+                        <span class="badge bg-danger mono-num" title="Signed in as Administrator — editing & document uploads enabled">ADMIN EDIT UNLOCKED</span>
+                        {% else %}
+                        <a href="/admin/login?next=/compliance?tab=dtsc" class="btn btn-outline-dark btn-sm py-0 px-2 fw-semibold text-decoration-none" style="font-size: 0.72rem;" title="Sign in as Admin to edit readiness statuses, due dates, and upload supporting files">
+                            Sign In as Admin to Edit
+                        </a>
+                        {% endif %}
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Based on Buttonwillow's last DTSC General Inspection Document Request (#1, #3–#22).
+                        <strong class="text-dark">Item #2 (Personnel Training)</strong> is intentionally excluded so employee credentials remain offline.
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 d-print-none">
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" style="font-size: 0.75rem;" onclick="refreshDtscDashboard()">Refresh Live Counts</button>
+                    <button type="button" class="btn btn-outline-dark btn-sm fw-semibold" style="font-size: 0.75rem;" onclick="window.print()">🖨️ Print Checklist</button>
+                    <a href="/api/compliance/dtsc/export_packet_zip" class="btn btn-crimson btn-sm fw-bold text-decoration-none" style="font-size: 0.76rem;" title="Download Excel Readiness Summary + all Live SQLite CSVs + uploaded PDFs in one ZIP">
+                        Export Inspection Packet (ZIP)
+                    </a>
+                </div>
+            </div>
+
+            <!-- 4-Mini Readiness KPI Bar -->
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-md-3">
+                    <div class="bg-white border rounded px-2 py-2" style="border-color: #CBD5E1 !important;">
+                        <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Ready / Verified N/A</div>
+                        <div class="fw-bold mono-num fs-5 text-success" id="dtscKpiReady">0 / 21</div>
+                        <div class="small text-muted" style="font-size: 0.7rem;" id="dtscKpiReadySub">0 Ready &bull; 0 N/A</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="bg-white border rounded px-2 py-2" style="border-color: #CBD5E1 !important;">
+                        <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Needs Attention / Gaps</div>
+                        <div class="fw-bold mono-num fs-5 text-danger" id="dtscKpiAttention">0</div>
+                        <div class="small text-muted" style="font-size: 0.7rem;" id="dtscKpiAttentionSub">Missing, Overdue, or Unverified</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="bg-white border rounded px-2 py-2" style="border-color: #CBD5E1 !important;">
+                        <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Live Database Auto-Extracts</div>
+                        <div class="fw-bold mono-num fs-5 text-primary" id="dtscKpiLive">8</div>
+                        <div class="small text-muted" style="font-size: 0.7rem;">Items #1, #5, #9, #11–#14, #16</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="bg-white border rounded px-2 py-2" style="border-color: #CBD5E1 !important;">
+                        <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Manual Vault Uploads</div>
+                        <div class="fw-bold mono-num fs-5 text-dark" id="dtscKpiDocs">0</div>
+                        <div class="small text-muted" style="font-size: 0.7rem;">Stored in App Vault (No I: Scan)</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="progress" style="height: 6px; background: #E2E8F0;">
+                <div id="dtscProgressBar" class="progress-bar bg-success" role="progressbar" style="width: 0%;"></div>
+            </div>
+        </div>
+
+        <!-- Item #5: Manifest Audit Traceability Lookup -->
+        <div id="dtscManifestLookupCard" class="border rounded bg-white shadow-xs mb-3 overflow-hidden" style="border-color: #CBD5E1 !important;">
+            <div class="px-3 py-2 text-white d-flex flex-wrap justify-content-between align-items-center gap-2" style="background: #1B202A; border-bottom: 2px solid #970000;">
+                <div>
+                    <span class="badge bg-danger mono-num me-2">DTSC #5</span>
+                    <strong style="font-size: 0.86rem;">Specific Manifest Traceability Packet Lookup</strong>
+                </div>
+                <span class="small text-white-50" style="font-size: 0.72rem;">Profile &bull; WVI/LDR &bull; Receiving Fingerprint &bull; STU Processing &bull; Post-Treat TCLP Lab &bull; Landfill Grid</span>
+            </div>
+            <div class="p-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-12 col-md-8">
+                        <label for="dtscManifestInput" class="form-label small fw-bold text-dark mb-1">Enter One or More Manifest Number(s) Requested by DTSC (comma or space separated)</label>
+                        <input type="text" id="dtscManifestInput" class="form-control form-control-sm mono-num text-uppercase" placeholder="e.g., 012345678JJK, 019876543FLE" onkeydown="if(event.key==='Enter'){event.preventDefault();runDtscManifestLookup();}">
+                    </div>
+                    <div class="col-12 col-md-4 d-flex gap-2">
+                        <button type="button" class="btn btn-dark btn-sm fw-bold flex-fill" onclick="runDtscManifestLookup()">Lookup Packet</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnExportManifestAudit" onclick="exportDtscManifestCsv()" disabled>Export CSV</button>
+                    </div>
+                </div>
+                <div id="dtscManifestResults" class="mt-3 d-none"></div>
+            </div>
+        </div>
+
+        <!-- Filter & Search Controls -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="d-flex flex-wrap gap-1" id="dtscFilterPills">
+                <button type="button" class="dept-filter-pill active" data-dtsc-filter="ALL" onclick="setDtscFilter('ALL', this)">All (21)</button>
+                <button type="button" class="dept-filter-pill" data-dtsc-filter="ATTENTION" onclick="setDtscFilter('ATTENTION', this)">Needs Attention</button>
+                <button type="button" class="dept-filter-pill" data-dtsc-filter="LIVE" onclick="setDtscFilter('LIVE', this)">Live Database (8)</button>
+                <button type="button" class="dept-filter-pill" data-dtsc-filter="CHECKLIST" onclick="setDtscFilter('CHECKLIST', this)">Document Checklist (13)</button>
+                <button type="button" class="dept-filter-pill" data-dtsc-filter="READY" onclick="setDtscFilter('READY', this)">Ready / N/A</button>
+            </div>
+            <div style="min-width: 240px;">
+                <input type="text" id="dtscSearchInput" class="form-control form-control-sm" placeholder="Filter items by #, keyword, citation, owner..." oninput="renderDtscTable()">
+            </div>
+        </div>
+
+        <!-- Live Feedback Banner -->
+        <div id="dtscFeedbackBanner" class="alert d-none py-2 px-3 small mb-2" role="alert"></div>
+
+        <!-- 21-Item DTSC Readiness Matrix -->
+        <div class="border rounded bg-white overflow-hidden" style="border-color: #CBD5E1 !important;">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.8rem;">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3 text-nowrap" style="width: 68px;">DTSC #</th>
+                            <th style="min-width: 260px;">Requested Record / Citation</th>
+                            <th style="width: 115px;">Status</th>
+                            <th style="min-width: 170px;">Owner &amp; Dates</th>
+                            <th style="min-width: 230px;">Live Info / Storage Reference &amp; Files</th>
+                            <th class="text-end pe-3 text-nowrap" style="width: 175px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dtscChecklistTableBody">
+                        <tr><td colspan="6" class="text-center py-4 text-muted">Loading DTSC Inspection Readiness checklist...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Permit Cap & Workweek Modal -->
+<div class="modal fade" id="capConfigModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header text-white" style="background: #15181E;">
+                <h6 class="modal-title fw-bold">⚙️ Configure Unit 35 Annual Permit Cap &amp; Workweek</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="cfgAnnualCap" class="form-label small fw-bold text-dark">Unit 35 Annual CUP Limit (Tons/Yr)</label>
+                    <input type="number" step="0.01" id="cfgAnnualCap" class="form-control mono-num" value="{{ initial_trend.summary.annual_cap }}">
+                    <div class="form-text">Kern County CUP Resolution 2024-273 sets <code>352,100.00</code> tons/yr.</div>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="cfgIncludeSat" {{ 'checked' if initial_trend.include_saturdays else '' }}>
+                    <label class="form-check-label fw-semibold small" for="cfgIncludeSat">Include Saturdays in Remaining Operating Days (6-Day Week)</label>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-crimson btn-sm fw-bold" onclick="saveCapConfig()">Save &amp; Recalculate</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- DTSC Live Data Drill-Down Modal -->
+<div class="modal fade" id="dtscLiveDataModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header text-white py-2 px-3" style="background: #1B202A; border-bottom: 2px solid #970000;">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0" id="dtscLiveModalTitle">Live DTSC Dataset</h6>
+                    <div class="small text-white-50" id="dtscLiveModalSummary"></div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div id="dtscLiveDateControls" class="row g-2 align-items-end mb-3 d-none">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-bold mb-1">Start Date</label>
+                        <input type="date" id="dtscLiveStartDate" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-bold mb-1">End Date</label>
+                        <input type="date" id="dtscLiveEndDate" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-12 col-md-6 d-flex gap-2">
+                        <button type="button" class="btn btn-dark btn-sm fw-bold" onclick="reloadDtscLiveModal()">Apply Date Window</button>
+                        <a id="dtscLiveCsvLink" href="#" class="btn btn-outline-primary btn-sm fw-semibold text-decoration-none">Download CSV</a>
+                        <a id="dtscLiveQuickLink" href="#" class="btn btn-outline-secondary btn-sm fw-semibold text-decoration-none d-none">Open Source Module &rarr;</a>
+                    </div>
+                </div>
+                <div id="dtscLiveNoDateActions" class="d-flex justify-content-end gap-2 mb-2 d-none">
+                    <a id="dtscLiveCsvLinkNoDate" href="#" class="btn btn-outline-primary btn-sm fw-semibold text-decoration-none">Download CSV</a>
+                    <a id="dtscLiveQuickLinkNoDate" href="#" class="btn btn-outline-secondary btn-sm fw-semibold text-decoration-none d-none">Open Source Module &rarr;</a>
+                </div>
+                <div class="table-responsive border rounded" style="max-height: 460px;">
+                    <table class="table table-sm table-striped table-hover align-middle mb-0" style="font-size: 0.76rem;">
+                        <thead class="table-light sticky-top" id="dtscLiveTableHead"></thead>
+                        <tbody id="dtscLiveTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- DTSC Admin Edit & Optional Manual Upload Modal -->
+<div class="modal fade" id="dtscEditItemModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header text-white py-2 px-3" style="background: #1B202A; border-bottom: 2px solid #970000;">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0" id="dtscEditModalHeading">Edit DTSC Inspection Item</h6>
+                    <div class="small text-white-50" id="dtscEditModalCitation"></div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="alert alert-light border small mb-3 py-2" id="dtscEditReqText"></div>
+
+                <form id="dtscEditItemForm" onsubmit="saveDtscItemForm(event)">
+                    <input type="hidden" id="dtscEditItemNum" value="">
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold mb-1">Readiness Status</label>
+                            <select id="dtscEditStatus" class="form-select form-select-sm fw-bold">
+                                <option value="READY">READY — Current &amp; Available</option>
+                                <option value="NA_VERIFIED">N/A VERIFIED — None in Period</option>
+                                <option value="DUE_SOON">DUE SOON — Renewal Needed</option>
+                                <option value="MISSING">MISSING — Action Required</option>
+                                <option value="NEEDS_REVIEW">NEEDS REVIEW — Not Yet Verified</option>
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label small fw-bold mb-1">Responsible Owner / Lead</label>
+                            <input type="text" id="dtscEditOwner" class="form-control form-control-sm" maxlength="100" placeholder="e.g., Compliance / Dan / Pruett / Taylor">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Latest Document / Verification Date</label>
+                            <input type="date" id="dtscEditDocDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Next Review / Expiration Due Date (Optional)</label>
+                            <input type="date" id="dtscEditDueDate" class="form-control form-control-sm">
+                            <div class="form-text" style="font-size: 0.7rem;">Auto-flags Due Soon within 30 days and Overdue once past due.</div>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold mb-1">Where Stored / Binder or Folder Reference (Plain Text — No I: Drive Scanning)</label>
+                        <input type="text" id="dtscEditStorage" class="form-control form-control-sm" maxlength="300" placeholder="e.g., Compliance Office Binder #3 or I:\Buttonwillow\Compliance\2026 Folder\...">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold mb-1">Verification / Inspection Notes</label>
+                        <textarea id="dtscEditNotes" class="form-control form-control-sm" rows="2" maxlength="1200" placeholder="e.g., Verified 0 incidents in trailing 6 months, or copy of signed 2026 plan attached below..."></textarea>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="quickMarkDtscNa()">Quick-Set Verified N/A (Today)</button>
+                        <button type="submit" class="btn btn-crimson btn-sm fw-bold px-4" id="btnSaveDtscItem">Save Readiness Status</button>
+                    </div>
+                </form>
+
+                <hr class="my-3">
+
+                <!-- Optional Manual File Upload Vault -->
+                <div>
+                    <div class="fw-bold small text-uppercase text-dark mb-2">Optional Manual Supporting Document Upload (Stored in App Vault)</div>
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold mb-1">Choose File (PDF, Image, Excel, Word)</label>
+                            <input type="file" id="dtscUploadFile" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.csv,.doc,.docx">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Short Label (Optional)</label>
+                            <input type="text" id="dtscUploadLabel" class="form-control form-control-sm" maxlength="160" placeholder="e.g., 2026 Contingency Plan">
+                        </div>
+                        <div class="col-md-3">
+                            <button type="button" class="btn btn-dark btn-sm fw-bold w-100" id="btnUploadDtscDoc" onclick="uploadDtscDoc()">Upload File</button>
+                        </div>
+                    </div>
+                    <div id="dtscModalDocsList" class="d-flex flex-column gap-1 mt-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Inline PDF / Image Preview Modal -->
+<div class="modal fade" id="dtscDocPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header text-white py-2 px-3" style="background: #1B202A;">
+                <h6 class="modal-title fw-bold mb-0" id="dtscDocPreviewTitle">Document Preview</h6>
+                <div class="d-flex align-items-center gap-2">
+                    <a id="dtscDocPreviewDownload" href="#" class="btn btn-outline-light btn-sm py-0 px-2" style="font-size: 0.74rem;">Download</a>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-2 bg-light">
+                <iframe id="dtscDocPreviewFrame" src="about:blank" class="sds-pdf-frame" style="height: 70vh;"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block dept_scripts %}
+<script src="/static/vendor/chartjs-4.4.1/chart.umd.min.js"></script>
+<script>
+    let TREND_DATA = {{ initial_trend | tojson }};
+    let OVERVIEW_DATA = {{ initial_overview | tojson }};
+    let DTSC_DATA = {{ (initial_dtsc or {'items': [], 'summary': {}}) | tojson }};
+    const IS_ADMIN_LOGGED_IN = {{ 'true' if is_admin_logged_in else 'false' }};
+    const INITIAL_TAB = {{ (initial_tab or 'tonnage') | tojson }};
+    let chartMode = '2026';
+    let complianceChart = null;
+    let activeWatchSubtab = 'batch10';
+    let activeUnitFilter = 'ALL';
+    let selectedDocId = null;
+    let dtscFilterMode = 'ALL';
+    let currentLiveItemNum = null;
+    let lastManifestLookupQuery = '';
+
+    function escapeHtml(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function fmtTons(v, decimals = 1) {
+        const n = Number(v || 0);
+        return n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+
+    // ------------------------------------------------------------------
+    // Tab Switching & Navigation
+    // ------------------------------------------------------------------
+    function switchComplianceTab(tabKey) {
+        const tabs = {
+            tonnage: ['tabBtnTonnage', 'panelTonnage'],
+            permit: ['tabBtnPermit', 'panelPermit'],
+            regulations: ['tabBtnRegulations', 'panelRegulations'],
+            checker: ['tabBtnChecker', 'panelChecker'],
+            dtsc: ['tabBtnDtsc', 'panelDtsc'],
+        };
+        if (!tabs[tabKey]) tabKey = 'tonnage';
+        Object.entries(tabs).forEach(([k, [btnId, panelId]]) => {
+            const btn = document.getElementById(btnId);
+            const pnl = document.getElementById(panelId);
+            if (btn) btn.classList.toggle('active', k === tabKey);
+            if (pnl) pnl.classList.toggle('d-none', k !== tabKey);
+            document.querySelectorAll(`.side-compliance-tab-${k}`).forEach(el => {
+                el.classList.toggle('active', k === tabKey);
+                el.classList.toggle('fw-bold', k === tabKey);
+            });
+        });
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', tabKey);
+            window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+        const frame = document.getElementById('permitPdfFrame');
+        if (tabKey !== 'permit') {
+            if (frame && frame.getAttribute('src') !== 'about:blank') {
+                frame.src = 'about:blank';
+            }
+        }
+        if (tabKey === 'tonnage' && complianceChart) {
+            setTimeout(() => complianceChart.resize(), 40);
+        } else if (tabKey === 'permit') {
+            const docs = OVERVIEW_DATA.documents || [];
+            const targetId = selectedDocId || (docs.find(d => d.available) || docs[0] || {}).doc_id;
+            if (targetId && frame && (!frame.src || frame.src === 'about:blank' || frame.getAttribute('src') === 'about:blank')) {
+                selectPermitDoc(targetId);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Trend Data Loading & Chart Rendering
+    // ------------------------------------------------------------------
+    function setChartMode(mode) {
+        chartMode = mode;
+        document.getElementById('btnMode2026').classList.toggle('active', mode === '2026');
+        document.getElementById('btnModeMultiYear').classList.toggle('active', mode === 'multiyear');
+        document.getElementById('forecastSeriesControls').classList.toggle('d-none', mode !== '2026');
+        renderMainChart();
+        renderLedgerTable();
+    }
+
+    async function reloadTrendData(forceRefresh = false) {
+        const incSat = document.getElementById('toggleIncludeSaturdays').checked ? '1' : '0';
+        const url = `/api/compliance/tonnage_trend?include_saturdays=${incSat}${forceRefresh ? '&refresh=1' : ''}`;
+        try {
+            const res = await fetch(url);
+            const json = await res.json();
+            if (json.success) {
+                TREND_DATA = json;
+                updateKpiCards();
+                renderMainChart();
+                renderLedgerTable();
+                renderLookaheadTable();
+            }
+        } catch (err) {
+            console.error('Error refreshing tonnage trend:', err);
+        }
+    }
+
+    async function refreshComplianceData() {
+        await reloadTrendData(true);
+        try {
+            const res = await fetch('/api/compliance/overview');
+            const json = await res.json();
+            if (json.success) {
+                OVERVIEW_DATA = json;
+                renderPermitBinder();
+                renderWatchlist();
+            }
+        } catch (err) {
+            console.error('Error refreshing compliance overview:', err);
+        }
+    }
+
+    function updateKpiCards() {
+        const s = TREND_DATA.summary;
+        document.getElementById('kpiYtdTons').textContent = `${fmtTons(s.ytd_u35_tons, 0)} t`;
+        document.getElementById('kpiYtdPct').textContent = `(${s.ytd_cap_pct}%)`;
+        const prog = document.getElementById('kpiCapProgress');
+        prog.style.width = `${Math.min(100, Math.max(0, s.ytd_cap_pct))}%`;
+        prog.className = `progress-bar ${s.ytd_cap_pct >= 95 ? 'bg-danger' : (s.ytd_cap_pct >= 85 ? 'bg-warning' : 'bg-success')}`;
+        document.getElementById('kpiRemainingCap').textContent = `Remaining: ${fmtTons(s.remaining_cap, 1)} t of ${fmtTons(s.annual_cap, 0)} t`;
+
+        const kpiEoy = document.getElementById('kpiProjEoy');
+        kpiEoy.textContent = `${fmtTons(s.proj_eoy_30d, 0)} t`;
+        const overCap = s.proj_eoy_30d > s.annual_cap;
+        kpiEoy.className = `kpi-value mono-num ${overCap ? 'text-danger' : 'text-success'}`;
+        document.getElementById('kpiForecastCell').style.borderTop = `3px solid ${overCap ? '#DC2626' : '#15803D'}`;
+        document.getElementById('kpiPaceSummary').textContent = `Safe Max: ${fmtTons(s.safe_daily_pace, 0)} t/d vs 30d: ${fmtTons(s.trailing_30_pace, 0)} t/d`;
+        document.getElementById('chartWorkweekBadge').textContent = TREND_DATA.workweek_label;
+        document.getElementById('dataSourceBadge').textContent = `Source: ${TREND_DATA.data_source}${TREND_DATA.last_excel_date ? ` (Through ${TREND_DATA.last_excel_date})` : ''}`;
+
+        const banner = document.getElementById('forecastCalloutBanner');
+        const txt = document.getElementById('forecastCalloutText');
+        const pill = document.getElementById('forecastOpDaysPill');
+        pill.textContent = `${s.remaining_operating_days} Op Days Left in ${TREND_DATA.year}`;
+
+        if (s.remaining_cap <= 0) {
+            banner.className = 'alert alert-danger py-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2';
+            txt.innerHTML = `<strong>EXCEEDED PERMIT CAP:</strong> YTD Unit 35 tonnage (${fmtTons(s.ytd_u35_tons, 1)} t) has exceeded ${fmtTons(s.annual_cap, 0)} t by ${fmtTons(Math.abs(s.remaining_cap), 1)} t.`;
+        } else if (s.proj_eoy_30d > s.annual_cap) {
+            banner.className = 'alert alert-danger py-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2';
+            const crossMsg = s.crossing_date_30d ? ` Estimated cap crossing: <strong>${escapeHtml(s.crossing_date_30d)}</strong>.` : '';
+            txt.innerHTML = `<strong>PACE WARNING:</strong> At trailing 30-day pace (${fmtTons(s.trailing_30_pace, 0)} t/day), Dec 31 finishes at <strong>${fmtTons(s.proj_eoy_30d, 0)} t</strong> (+${fmtTons(s.eoy_variance_30d, 0)} t over ${fmtTons(s.annual_cap, 0)} t cap).${crossMsg} Throttle daily placement to <strong>&le; ${fmtTons(s.safe_daily_pace, 0)} t/op day</strong>.`;
+        } else {
+            banner.className = 'alert alert-success py-2 px-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2';
+            txt.innerHTML = `<strong>ON TRACK:</strong> At trailing 30-day pace (${fmtTons(s.trailing_30_pace, 0)} t/day), projected Dec 31 total is <strong>${fmtTons(s.proj_eoy_30d, 0)} t</strong> (${fmtTons(Math.abs(s.eoy_variance_30d), 0)} t buffer under cap). Max allowable pace: <strong>${fmtTons(s.safe_daily_pace, 0)} t/op day</strong>.`;
+        }
+    }
+
+    function renderMainChart() {
+        const canvas = document.getElementById('compliance-chart');
+        if (!canvas || typeof Chart === 'undefined') return;
+        const ctx = canvas.getContext('2d');
+        if (complianceChart) complianceChart.destroy();
+
+        if (chartMode === '2026') {
+            const ser = TREND_DATA.series;
+            const s = TREND_DATA.summary;
+            document.getElementById('chartHeading').textContent = `${TREND_DATA.year} Cumulative Unit 35 Tonnage vs. ${fmtTons(s.annual_cap, 0)} t Annual Permit Limit`;
+            document.getElementById('chartSubheading').textContent = 'Direct Unit 35 + STU-to-35 Put Piles (no STU inbound double-counting) · Dashed lines forecast Dec 31 finish';
+
+            const datasets = [
+                {
+                    label: `${TREND_DATA.year} YTD Actual (Cumul.)`,
+                    data: ser.actual_cum,
+                    borderColor: '#15181E',
+                    backgroundColor: 'rgba(21, 24, 30, 0.08)',
+                    borderWidth: 2.5,
+                    pointRadius: 0,
+                    pointHitRadius: 6,
+                    fill: true,
+                    tension: 0.15,
+                    spanGaps: false,
+                },
+                {
+                    label: `Permit Limit (${fmtTons(s.annual_cap, 0)} t)`,
+                    data: ser.cap_line,
+                    borderColor: '#DC2626',
+                    borderWidth: 2,
+                    borderDash: [7, 5],
+                    pointRadius: 0,
+                    fill: false,
+                },
+                {
+                    label: `95% Warning (${fmtTons(s.warn_95_tons, 0)} t)`,
+                    data: ser.warn_line,
+                    borderColor: '#D97706',
+                    borderWidth: 1.4,
+                    borderDash: [3, 4],
+                    pointRadius: 0,
+                    fill: false,
+                },
+            ];
+
+            if (document.getElementById('chkShow30d').checked) {
+                datasets.push({
+                    label: `30-Day Pace Forecast (${fmtTons(s.proj_eoy_30d, 0)} t)`,
+                    data: ser.proj_30d_cum,
+                    borderColor: '#2563EB',
+                    borderWidth: 2.2,
+                    borderDash: [5, 4],
+                    pointRadius: 0,
+                    pointHitRadius: 6,
+                    fill: false,
+                    spanGaps: false,
+                });
+            }
+            if (document.getElementById('chkShow10d').checked) {
+                datasets.push({
+                    label: `10-Day Pace Forecast (${fmtTons(s.proj_eoy_10d, 0)} t)`,
+                    data: ser.proj_10d_cum,
+                    borderColor: '#7C3AED',
+                    borderWidth: 1.8,
+                    borderDash: [2, 3],
+                    pointRadius: 0,
+                    pointHitRadius: 6,
+                    fill: false,
+                    spanGaps: false,
+                });
+            }
+            if (document.getElementById('chkShowSafe').checked) {
+                datasets.push({
+                    label: `Max Safe Glide Path (${fmtTons(s.safe_daily_pace, 0)} t/d)`,
+                    data: ser.safe_pace_cum,
+                    borderColor: '#059669',
+                    borderWidth: 1.8,
+                    borderDash: [4, 4],
+                    pointRadius: 0,
+                    fill: false,
+                    spanGaps: false,
+                });
+            }
+            if (document.getElementById('chkShowSched').checked && ser.scheduled_cum.some(v => v !== null)) {
+                datasets.push({
+                    label: 'Scheduled Inbound Lookahead',
+                    data: ser.scheduled_cum,
+                    borderColor: '#0D9488',
+                    backgroundColor: 'rgba(13, 148, 136, 0.14)',
+                    borderWidth: 2.4,
+                    pointRadius: 1.5,
+                    fill: false,
+                    spanGaps: false,
+                });
+            }
+
+            complianceChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: ser.dates, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { position: 'top', labels: { boxWidth: 14, font: { size: 11, weight: '600' } } },
+                        tooltip: {
+                            callbacks: {
+                                label: c => c.parsed.y !== null ? `${c.dataset.label}: ${fmtTons(c.parsed.y, 1)} t` : null,
+                            },
+                        },
+                    },
+                    scales: {
+                        x: {
+                            ticks: {
+                                maxTicksLimit: 13,
+                                callback: function(val) {
+                                    const lbl = this.getLabelForValue(val);
+                                    if (!lbl) return '';
+                                    const dParts = lbl.split('-');
+                                    const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                                    return `${mNames[parseInt(dParts[1], 10) - 1] || ''} ${dParts[2]}`;
+                                },
+                                font: { size: 10 },
+                            },
+                            grid: { display: false },
+                        },
+                        y: {
+                            beginAtZero: true,
+                            suggestedMax: Math.max(s.annual_cap * 1.05, s.proj_eoy_30d * 1.03),
+                            ticks: {
+                                callback: v => `${(v / 1000).toFixed(0)}k t`,
+                                font: { size: 10 },
+                            },
+                        },
+                    },
+                },
+            });
+        } else {
+            // Multi-Year 2015-2026 Overlay
+            const my = TREND_DATA.multi_year || [];
+            const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+            document.getElementById('chartHeading').textContent = 'Multi-Year Cumulative Unit 35 Tonnage Comparison (2015–2026)';
+            document.getElementById('chartSubheading').textContent = 'Sourced from BUTTONWILLOW 2026 Tonnage Report.xlsx annual tabs · Compare pace against 352,100 t permit ceiling';
+
+            const palette = ['#94A3B8', '#CBD5E1', '#64748B', '#0284C7', '#0891B2', '#10B981', '#84CC16', '#EAB308', '#F97316', '#8B5CF6', '#2563EB', '#970000'];
+            const datasets = my.map((yrObj, idx) => {
+                const isLatest = yrObj.year === TREND_DATA.year;
+                const isClose = yrObj.annual_u35 >= 340000;
+                return {
+                    label: `${yrObj.year} (${fmtTons(yrObj.annual_u35, 0)} t${yrObj.is_partial ? ' YTD' : ''})`,
+                    data: yrObj.cum_u35,
+                    borderColor: isLatest ? '#970000' : palette[idx % palette.length],
+                    borderWidth: isLatest ? 3.2 : (isClose ? 2.1 : 1.3),
+                    pointRadius: isLatest ? 3 : 0,
+                    tension: 0.15,
+                    spanGaps: false,
+                    hidden: (!isLatest && yrObj.year < 2018 && yrObj.annual_u35 < 345000),
+                };
             });
 
-            // Bind Event Listeners
-            document.getElementById("report-type").addEventListener("change", fetchData);
-            document.getElementById("btn-refresh").addEventListener("click", fetchData);
-            document.getElementById("btn-export-pdf").addEventListener("click", exportTableToPDF);
+            datasets.push({
+                label: '352,100 t Permit Limit',
+                data: Array(12).fill(TREND_DATA.summary.annual_cap),
+                borderColor: '#DC2626',
+                borderWidth: 2,
+                borderDash: [7, 5],
+                pointRadius: 0,
+                fill: false,
+            });
 
-            // Initial Fetch
-            fetchData();
+            complianceChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: months, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { position: 'top', labels: { boxWidth: 12, font: { size: 10.5, weight: '600' } } },
+                        tooltip: {
+                            callbacks: {
+                                label: c => c.parsed.y !== null ? `${c.dataset.label}: ${fmtTons(c.parsed.y, 0)} t` : null,
+                            },
+                        },
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { callback: v => `${(v / 1000).toFixed(0)}k t`, font: { size: 10 } },
+                        },
+                    },
+                },
+            });
+        }
+    }
+
+    function renderLedgerTable() {
+        const thead = document.getElementById('ledgerHead');
+        const tbody = document.getElementById('ledgerBody');
+        const title = document.getElementById('ledgerTableTitle');
+        if (chartMode === '2026') {
+            title.textContent = `${TREND_DATA.year} Unit 35 Monthly Tonnage Ledger`;
+            document.getElementById('ledgerNote').textContent = 'Direct + STU->35 = Unit 35 Total';
+            thead.innerHTML = `<tr>
+                <th class="ps-3">Month</th>
+                <th class="text-end">Direct 35</th>
+                <th class="text-end">STU-&gt;35</th>
+                <th class="text-end">Unit 35 Total</th>
+                <th class="text-end">31 Liquid</th>
+                <th class="text-end">YTD Cumul.</th>
+                <th class="text-end pe-3">Status</th>
+            </tr>`;
+            tbody.innerHTML = (TREND_DATA.monthly_ledger || []).map(row => `
+                <tr>
+                    <td class="ps-3 fw-bold text-dark">${escapeHtml(row.month_label)}</td>
+                    <td class="text-end mono-num">${fmtTons(row.direct_u35, 1)}</td>
+                    <td class="text-end mono-num text-muted">${fmtTons(row.stu_to_35, 1)}</td>
+                    <td class="text-end mono-num fw-bold text-dark">${fmtTons(row.total_u35, 1)}</td>
+                    <td class="text-end mono-num text-muted">${fmtTons(row.u31_tons, 1)}</td>
+                    <td class="text-end mono-num fw-semibold">${row.cumulative_u35 !== null ? fmtTons(row.cumulative_u35, 1) : '---'}</td>
+                    <td class="text-end pe-3"><span class="badge ${row.status === 'Live MTD' ? 'bg-primary' : (row.status === 'Posted' ? 'bg-secondary' : 'bg-light text-muted border')}">${escapeHtml(row.status)}</span></td>
+                </tr>
+            `).join('');
+        } else {
+            title.textContent = 'Historical Annual Unit 35 Totals (2015–2026)';
+            document.getElementById('ledgerNote').textContent = 'Click legend years above to toggle chart lines';
+            thead.innerHTML = `<tr>
+                <th class="ps-3">Year</th>
+                <th class="text-end">Unit 35 Total</th>
+                <th class="text-end">31 Liquid</th>
+                <th class="text-end">STU Waste</th>
+                <th class="text-end">% of 352.1k Cap</th>
+                <th class="text-end pe-3">Margin vs Cap</th>
+            </tr>`;
+            const years = [...(TREND_DATA.multi_year || [])].sort((a, b) => b.year - a.year);
+            tbody.innerHTML = years.length ? years.map(y => `
+                <tr class="${y.year === TREND_DATA.year ? 'table-active fw-bold' : ''}">
+                    <td class="ps-3 fw-bold text-dark">${y.year}${y.is_partial ? ' (YTD)' : ''}</td>
+                    <td class="text-end mono-num fw-bold">${fmtTons(y.annual_u35, 1)}</td>
+                    <td class="text-end mono-num text-muted">${fmtTons(y.annual_u31, 1)}</td>
+                    <td class="text-end mono-num text-muted">${fmtTons(y.annual_stu, 1)}</td>
+                    <td class="text-end mono-num">${y.pct_of_cap}%</td>
+                    <td class="text-end pe-3 mono-num ${y.vs_cap < 10000 ? 'text-danger fw-bold' : 'text-success'}">${fmtTons(y.vs_cap, 1)} t</td>
+                </tr>
+            `).join('') : '<tr><td colspan="6" class="text-center text-muted py-3">Multi-year Excel sheets unavailable in this environment.</td></tr>';
+        }
+    }
+
+    function renderLookaheadTable() {
+        const rows = TREND_DATA.scheduled_lookahead || [];
+        const tbody = document.getElementById('lookaheadBody');
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No future loads scheduled yet on calendar.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = rows.map(r => `
+            <tr>
+                <td class="ps-3 fw-bold mono-num text-dark">${escapeHtml(r.date)}</td>
+                <td class="text-end mono-num">${r.u35_loads}</td>
+                <td class="text-end mono-num fw-bold text-primary">${fmtTons(r.u35_est_tons, 0)} t</td>
+                <td class="text-end mono-num text-muted">${r.other_loads}</td>
+                <td class="pe-3 text-truncate" style="max-width: 180px;" title="${escapeHtml((r.top_customers || []).join(', '))}">
+                    ${escapeHtml((r.top_customers || []).join(', ') || '---')}
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    // ------------------------------------------------------------------
+    // Tab 2: Permit & Document Binder
+    // ------------------------------------------------------------------
+    function renderPermitBinder() {
+        const docs = OVERVIEW_DATA.documents || [];
+        const availCnt = docs.filter(d => d.available).length;
+        document.getElementById('docAvailableCount').textContent = `${availCnt} / ${docs.length} Available`;
+
+        const listEl = document.getElementById('permitDocList');
+        listEl.innerHTML = docs.map(d => `
+            <div class="permit-doc-item ${d.doc_id === selectedDocId ? 'active' : ''}" onclick="selectPermitDoc('${escapeHtml(d.doc_id)}')">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <span class="badge bg-dark" style="font-size: 0.64rem;">${escapeHtml(d.category)}</span>
+                    <span class="badge ${d.available ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25' : 'bg-secondary'} mono-num" style="font-size: 0.65rem;">
+                        ${d.available ? escapeHtml(d.size_label) : 'Offline'}
+                    </span>
+                </div>
+                <div class="fw-bold text-dark mt-1" style="font-size: 0.8rem;">${escapeHtml(d.title)}</div>
+                <div class="text-muted" style="font-size: 0.71rem;">${escapeHtml(d.subtitle)}</div>
+            </div>
+        `).join('');
+
+        renderPermittedUnitsTable();
+    }
+
+    function selectPermitDoc(docId) {
+        selectedDocId = docId;
+        const docs = OVERVIEW_DATA.documents || [];
+        const doc = docs.find(d => d.doc_id === docId);
+        if (!doc) return;
+
+        renderPermitBinder();
+        document.getElementById('viewerDocTitle').textContent = doc.title;
+        document.getElementById('viewerDocSub').textContent = doc.subtitle;
+
+        const frame = document.getElementById('permitPdfFrame');
+        const offline = document.getElementById('pdfOfflineNotice');
+        const openBtn = document.getElementById('viewerOpenNewTab');
+
+        if (doc.available) {
+            frame.classList.remove('d-none');
+            offline.classList.add('d-none');
+            frame.src = `${doc.view_url}#navpanes=0&view=FitH`;
+            openBtn.href = doc.view_url;
+            openBtn.classList.remove('d-none');
+        } else {
+            frame.classList.add('d-none');
+            frame.src = 'about:blank';
+            offline.classList.remove('d-none');
+            openBtn.classList.add('d-none');
+        }
+    }
+
+    function filterPermittedUnits(status) {
+        activeUnitFilter = status;
+        document.querySelectorAll('#unitStatusFilterBar button').forEach(b => {
+            b.classList.toggle('active', b.dataset.ustatus === status);
+        });
+        renderPermittedUnitsTable();
+    }
+
+    function renderPermittedUnitsTable() {
+        const units = (OVERVIEW_DATA.units || []).filter(u => activeUnitFilter === 'ALL' || u.status === activeUnitFilter);
+        const tbody = document.getElementById('permittedUnitsBody');
+        tbody.innerHTML = units.map(u => {
+            const stCls = u.status === 'ACTIVE' ? 'verdict-permitted' : (u.status === 'PROPOSED' ? 'verdict-conditional' : 'verdict-closed');
+            return `
+                <tr>
+                    <td class="ps-3">
+                        <div class="fw-bold text-dark">${escapeHtml(u.code)}</div>
+                        <small class="text-muted mono-num">${escapeHtml(u.unit_num)}</small>
+                    </td>
+                    <td><span class="verdict-chip ${stCls}">${escapeHtml(u.status_badge)}</span></td>
+                    <td class="fw-semibold text-dark">${escapeHtml(u.activity_type)}</td>
+                    <td>
+                        <div class="fw-semibold text-dark" style="font-size:0.78rem;">${escapeHtml(u.capacity_summary)}</div>
+                        <small class="text-muted">${escapeHtml(u.dimensions)}</small>
+                    </td>
+                    <td>
+                        <div class="fw-semibold text-dark" style="font-size:0.78rem;">${escapeHtml(u.voc_rule)}</div>
+                        <small class="text-muted">${escapeHtml(u.notes)}</small>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // ------------------------------------------------------------------
+    // Tab 3: Live Operational Watchlist & Regulations
+    // ------------------------------------------------------------------
+    function switchWatchlistSubtab(subKey) {
+        activeWatchSubtab = subKey;
+        document.querySelectorAll('#watchlistSectionPills button').forEach(b => {
+            b.classList.toggle('active', b.dataset.wtab === subKey);
+        });
+        renderWatchlist();
+    }
+
+    function renderWatchlist() {
+        const wl = OVERVIEW_DATA.watchlist || { counts: {} };
+        const cnts = wl.counts || {};
+        document.getElementById('wlCntBatch10').textContent = cnts.batch_10_due || 0;
+        document.getElementById('wlCntVoc').textContent = cnts.voc_alerts || 0;
+        document.getElementById('wlCntHolds').textContent = cnts.holds_rejects || 0;
+        document.getElementById('wlCntGate').textContent = cnts.open_gate_loads || 0;
+
+        document.getElementById('kpiWatchlistCount').textContent = cnts.total_attention || 0;
+        document.getElementById('tabBadgeWatchlist').textContent = cnts.total_attention || 0;
+        document.getElementById('kpiWatchlistSub').textContent = `VOC Alerts: ${cnts.voc_alerts || 0} • Holds: ${cnts.holds_rejects || 0} • Open Gate: ${cnts.open_gate_loads || 0}`;
+
+        const thead = document.getElementById('watchlistHead');
+        const tbody = document.getElementById('watchlistBody');
+
+        if (activeWatchSubtab === 'batch10') {
+            thead.innerHTML = '<tr><th class="ps-3">Profile</th><th class="text-end">Drums Since VOC Test</th><th>Last VOC Test Date</th><th class="text-end pe-3">1-in-10 Rule Status</th></tr>';
+            const rows = wl.batch_10_queue || [];
+            tbody.innerHTML = rows.length ? rows.map(r => `
+                <tr>
+                    <td class="ps-3 fw-bold mono-num text-dark">${escapeHtml(r.profile)}</td>
+                    <td class="text-end mono-num fw-bold ${r.severity === 'OVERDUE' ? 'text-danger' : 'text-warning'}">${r.drums_since_last_test}</td>
+                    <td class="mono-num text-muted">${escapeHtml(r.last_voc_test_date)}</td>
+                    <td class="text-end pe-3"><span class="verdict-chip ${r.severity === 'OVERDUE' ? 'verdict-prohibited' : 'verdict-conditional'}">${r.severity === 'OVERDUE' ? 'OVER 10-BATCH LIMIT' : 'APPROACHING 10'}</span></td>
+                </tr>
+            `).join('') : '<tr><td colspan="4" class="text-center text-muted py-3">No profiles at or approaching 10-batch VOC testing threshold.</td></tr>';
+        } else if (activeWatchSubtab === 'voc') {
+            thead.innerHTML = '<tr><th class="ps-3">Date</th><th>Source</th><th>Profile / Ref</th><th class="text-end">VOC (ppmw)</th><th>Unit Bucket</th><th class="text-end pe-3">Classification</th></tr>';
+            const rows = wl.voc_alerts || [];
+            tbody.innerHTML = rows.length ? rows.map(r => {
+                const isViol = String(r.status).includes('VIOLATION') || String(r.status).includes('OVER 500');
+                return `
+                    <tr>
+                        <td class="ps-3 mono-num">${escapeHtml(r.date)}</td>
+                        <td class="fw-semibold">${escapeHtml(r.source)}</td>
+                        <td><span class="fw-bold mono-num">${escapeHtml(r.profile)}</span> <small class="text-muted">${escapeHtml(r.ref_id)}</small></td>
+                        <td class="text-end mono-num fw-bold ${r.voc_ppm >= 500 ? 'text-danger' : 'text-dark'}">${fmtTons(r.voc_ppm, 1)}</td>
+                        <td>${escapeHtml(r.unit_bucket)}</td>
+                        <td class="text-end pe-3"><span class="verdict-chip ${isViol ? 'verdict-prohibited' : (String(r.status).includes('EXEMPT') ? 'verdict-closed' : 'verdict-conditional')}">${escapeHtml(r.status)}</span></td>
+                    </tr>
+                `;
+            }).join('') : '<tr><td colspan="6" class="text-center text-muted py-3">No VOC >= 50 ppmw watchlist entries found.</td></tr>';
+        } else if (activeWatchSubtab === 'holds') {
+            thead.innerHTML = '<tr><th class="ps-3">Date</th><th>Source</th><th>Profile / Drum / Ticket</th><th>Status</th><th class="pe-3">Trigger / Rejection Reason</th></tr>';
+            const rows = wl.hold_reject_items || [];
+            tbody.innerHTML = rows.length ? rows.map(r => `
+                <tr>
+                    <td class="ps-3 mono-num">${escapeHtml(r.date || '---')}</td>
+                    <td class="fw-semibold">${escapeHtml(r.source)}</td>
+                    <td><span class="fw-bold mono-num">${escapeHtml(r.profile)}</span> <small class="text-muted">${escapeHtml(r.ref_id)}</small></td>
+                    <td><span class="verdict-chip verdict-prohibited">${escapeHtml(r.status)}</span></td>
+                    <td class="pe-3">${escapeHtml(r.reason)}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="5" class="text-center text-muted py-3">No active HOLD, REJECT, or hazard triggers in DB.</td></tr>';
+        } else {
+            thead.innerHTML = '<tr><th class="ps-3">Date</th><th>Ticket #</th><th>Profile</th><th>Manifest</th><th>Unit / Cell</th><th>Time In</th><th class="text-end pe-3">Scale Status</th></tr>';
+            const rows = wl.open_gate_loads || [];
+            tbody.innerHTML = rows.length ? rows.map(r => `
+                <tr>
+                    <td class="ps-3 mono-num">${escapeHtml(r.date)}</td>
+                    <td class="fw-bold mono-num">${escapeHtml(r.truck_id)}</td>
+                    <td class="mono-num fw-semibold">${escapeHtml(r.profile)}</td>
+                    <td class="mono-num text-muted">${escapeHtml(r.manifest)}</td>
+                    <td>${escapeHtml(r.cell_location)}</td>
+                    <td class="mono-num">${escapeHtml(r.time_in)}</td>
+                    <td class="text-end pe-3"><span class="verdict-chip verdict-conditional">${escapeHtml(r.test_status)}</span></td>
+                </tr>
+            `).join('') : '<tr><td colspan="7" class="text-center text-muted py-3">No open unclosed scalehouse tickets pending exit weights.</td></tr>';
+        }
+    }
+
+    function populateRegulationsFilters() {
+        const sel = document.getElementById('regCategoryFilter');
+        const cats = [...new Set((OVERVIEW_DATA.regulations || []).map(r => r.category))];
+        cats.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c;
+            opt.textContent = c;
+            sel.appendChild(opt);
+        });
+    }
+
+    function renderRegulationsGrid() {
+        const q = (document.getElementById('regSearchInput').value || '').trim().toLowerCase();
+        const cat = document.getElementById('regCategoryFilter').value || 'ALL';
+        const items = (OVERVIEW_DATA.regulations || []).filter(r => {
+            if (cat !== 'ALL' && r.category !== cat) return false;
+            if (!q) return true;
+            return (`${r.title} ${r.citation} ${r.summary} ${r.category} ${r.applies_to}`).toLowerCase().includes(q);
         });
 
-        function showLoaders(show) {
-            const chartLoader = document.getElementById("chart-loader");
-            const tableLoader = document.getElementById("table-loader");
-            if (show) {
-                chartLoader.classList.add("active");
-                tableLoader.classList.add("active");
-            } else {
-                chartLoader.classList.remove("active");
-                tableLoader.classList.remove("active");
-            }
+        const grid = document.getElementById('regulationsGrid');
+        grid.innerHTML = items.length ? items.map(r => {
+            const sevCls = r.severity === 'CRITICAL' ? 'bg-danger' : (r.severity === 'HIGH' ? 'bg-warning text-dark' : 'bg-secondary');
+            return `
+                <div class="col-12 col-md-6">
+                    <div class="reg-card p-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <span class="badge bg-dark" style="font-size: 0.66rem;">${escapeHtml(r.category)}</span>
+                            <span class="badge ${sevCls}" style="font-size: 0.65rem;">${escapeHtml(r.severity)}</span>
+                        </div>
+                        <div class="fw-bold text-dark mb-1" style="font-size: 0.88rem;">${escapeHtml(r.title)}</div>
+                        <div class="text-muted mono-num fw-semibold mb-2" style="font-size: 0.72rem;">${escapeHtml(r.citation)}</div>
+                        <p class="text-dark mb-2" style="font-size: 0.79rem; line-height: 1.45;">${escapeHtml(r.summary)}</p>
+                        <div class="small text-muted border-top pt-1" style="font-size: 0.72rem;">
+                            <strong>Applies To:</strong> ${escapeHtml(r.applies_to)}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('') : '<div class="col-12"><div class="text-center text-muted py-4 border rounded bg-white">No regulations match your search filter.</div></div>';
+    }
+
+    // ------------------------------------------------------------------
+    // Tab 4: Waste Code & Unit Checker
+    // ------------------------------------------------------------------
+    function quickWasteCheck(sample) {
+        document.getElementById('wasteCodeInput').value = sample;
+        runWasteCodeCheck();
+    }
+
+    async function runWasteCodeCheck() {
+        const q = (document.getElementById('wasteCodeInput').value || '').trim();
+        const area = document.getElementById('wasteCheckResultsArea');
+        if (!q) return;
+
+        try {
+            const res = await fetch(`/api/compliance/waste_check?q=${encodeURIComponent(q)}`);
+            const data = await res.json();
+            if (!data.success) return;
+
+            let bannerClass = 'alert-success';
+            if (data.overall_verdict === 'PROHIBITED' || data.overall_verdict === 'NOT_LISTED') bannerClass = 'alert-danger';
+            else if (data.overall_verdict === 'CONDITIONAL' || data.overall_verdict === 'UNKNOWN') bannerClass = 'alert-warning';
+
+            const tokenCards = (data.tokens || []).map(t => {
+                const vc = `verdict-${String(t.facility_verdict || 'unknown').toLowerCase()}`;
+                return `
+                    <div class="col-12 col-md-6">
+                        <div class="border rounded bg-white p-2 h-100" style="border-color: #CBD5E1 !important;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold mono-num text-dark fs-6">${escapeHtml(t.code)} <small class="text-muted fw-normal">(${escapeHtml(t.code_type)})</small></span>
+                                <span class="verdict-chip ${vc}">${escapeHtml(t.facility_verdict)}</span>
+                            </div>
+                            <div class="fw-semibold text-dark small">${escapeHtml(t.description)}</div>
+                            <div class="text-muted small mt-1">${escapeHtml(t.reason)}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const unitRows = (data.unit_summary || []).map(u => {
+                const uvc = `verdict-${String(u.verdict || 'unknown').toLowerCase()}`;
+                return `
+                    <tr>
+                        <td class="ps-3 fw-bold text-dark">${escapeHtml(u.code)} <small class="text-muted fw-normal">(${escapeHtml(u.unit_num)})</small></td>
+                        <td class="text-muted">${escapeHtml(u.status)}</td>
+                        <td><span class="verdict-chip ${uvc}">${escapeHtml(u.verdict)}</span></td>
+                        <td class="pe-3 small text-dark">${escapeHtml(u.notes)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            area.innerHTML = `
+                <div class="alert ${bannerClass} py-2 px-3 fw-semibold mb-3" style="font-size: 0.85rem;">
+                    ${escapeHtml(data.summary_message)}
+                </div>
+                <div class="row g-2 mb-3">${tokenCards}</div>
+                <div class="border rounded bg-white overflow-hidden" style="border-color: #CBD5E1 !important;">
+                    <div class="px-3 py-2 bg-light border-bottom fw-bold text-uppercase text-dark" style="font-size: 0.74rem;">
+                        Unit-by-Unit Permit Eligibility Breakdown (Units 1–11)
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th class="ps-3">Unit</th>
+                                    <th>Unit State</th>
+                                    <th>Verdict</th>
+                                    <th class="pe-3">Conditions &amp; Restrictions</th>
+                                </tr>
+                            </thead>
+                            <tbody>${unitRows}</tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        } catch (err) {
+            console.error('Waste code lookup error:', err);
         }
+    }
 
-        function fetchData(forceRefresh = false) {
-            const reportType = document.getElementById("report-type").value;
-            const dateRange = document.getElementById("date-range").value;
-            const includeWeekends = document.getElementById("toggle-include-weekends") ? document.getElementById("toggle-include-weekends").checked : false;
-            const excludeHolidays = document.getElementById("toggle-exclude-holidays") ? document.getElementById("toggle-exclude-holidays").checked : false;
-            
-            // Split range to dates
-            let start = "{{ start_date }}";
-            let end = "{{ end_date }}";
-            if (dateRange && dateRange.includes(" to ")) {
-                const parts = dateRange.split(" to ");
-                start = parts[0].trim();
-                end = parts[1].trim();
-            } else if (dateRange && dateRange.length === 10) {
-                // Single date selected, use it for both
-                start = dateRange;
-                end = dateRange;
-            }
-
-            showLoaders(true);
-
-            const refreshParam = forceRefresh ? '&refresh=true' : '';
-            fetch(`/api/compliance/data?report_type=${reportType}&start_date=${start}&end_date=${end}&include_weekends=${includeWeekends}&exclude_holidays=${excludeHolidays}${refreshParam}`)
-                .then(res => {
-                    if (!res.ok) throw new Error("API response error");
-                    return res.json();
-                })
-                .then(data => {
-                    updateSummaryKPIs(data.summary, reportType);
-                    updateChart(data, reportType);
-                    updateTable(data.table_data, reportType);
-                    showLoaders(false);
-                })
-                .catch(err => {
-                    console.error("Error loading compliance data:", err);
-                    showLoaders(false);
-                });
+    // ------------------------------------------------------------------
+    // Cap & Schedule Modal
+    // ------------------------------------------------------------------
+    function openCapConfigModal() {
+        document.getElementById('cfgAnnualCap').value = TREND_DATA.summary.annual_cap;
+        document.getElementById('cfgIncludeSat').checked = Boolean(TREND_DATA.include_saturdays);
+        const modalEl = document.getElementById('capConfigModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
+    }
 
-        function exportExcel() {
-            const reportType = document.getElementById("report-type").value;
-            const dateRange = document.getElementById("date-range").value;
-            const includeWeekends = document.getElementById("toggle-include-weekends") ? document.getElementById("toggle-include-weekends").checked : false;
-            const excludeHolidays = document.getElementById("toggle-exclude-holidays") ? document.getElementById("toggle-exclude-holidays").checked : false;
-            
-            let start = "{{ start_date }}";
-            let end = "{{ end_date }}";
-            if (dateRange && dateRange.includes(" to ")) {
-                const parts = dateRange.split(" to ");
-                start = parts[0].trim();
-                end = parts[1].trim();
-            } else if (dateRange && dateRange.length === 10) {
-                start = dateRange;
-                end = dateRange;
-            }
-
-            const url = `/api/compliance/export_excel?report_type=${reportType}&start_date=${start}&end_date=${end}&include_weekends=${includeWeekends}&exclude_holidays=${excludeHolidays}`;
-            window.location.href = url;
-        }
-
-        function updateSummaryKPIs(summary, type) {
-            if (!summary) return;
-            
-            document.getElementById("kpi1-label").innerText = summary.kpi1_label || "";
-            document.getElementById("kpi1-val").innerText = summary.kpi1_val !== undefined ? summary.kpi1_val : "0";
-            
-            document.getElementById("kpi2-label").innerText = summary.kpi2_label || "";
-            document.getElementById("kpi2-val").innerText = summary.kpi2_val !== undefined ? summary.kpi2_val : "0";
-            
-            document.getElementById("kpi3-label").innerText = summary.kpi3_label || "";
-            document.getElementById("kpi3-val").innerText = summary.kpi3_val !== undefined ? summary.kpi3_val : "0";
-            
-            document.getElementById("kpi4-label").innerText = summary.kpi4_label || "";
-            document.getElementById("kpi4-val").innerText = summary.kpi4_val !== undefined ? summary.kpi4_val : "0";
-            
-            // Adjust kpi3 border indicator based on variance
-            const kpi3Container = document.getElementById("kpi3-container");
-            kpi3Container.className = "card glass-card kpi-card border-0"; // reset
-            
-            const kpi3ValEl = document.getElementById("kpi3-val");
-            kpi3ValEl.className = "kpi-val"; // reset
-            
-            if (type === "variance") {
-                const varVal = parseInt(summary.kpi3_val);
-                if (varVal > 0) {
-                    kpi3Container.classList.add("kpi-var-pos");
-                    kpi3ValEl.classList.add("text-success");
-                } else if (varVal < 0) {
-                    kpi3Container.classList.add("kpi-var-neg");
-                    kpi3ValEl.classList.add("text-danger");
-                } else {
-                    kpi3Container.classList.add("kpi-var-neutral");
-                    kpi3ValEl.classList.add("text-muted");
-                }
-            } else if (type === "traffic") {
-                kpi3Container.classList.add("kpi-fourth");
-                kpi3ValEl.classList.add("text-primary");
-            } else if (type === "tonnage_ytd") {
-                kpi3Container.classList.add("kpi-fourth");
-                kpi3ValEl.classList.add("text-primary");
-            } else if (type === "timings") {
-                kpi3Container.classList.add("kpi-var-pos");
-                kpi3ValEl.classList.add("text-success");
-            } else if (type === "norm") {
-                kpi3Container.classList.add("kpi-fourth");
-                kpi3ValEl.classList.add("text-primary");
-            }
-        }
-
-        function updateChart(apiData, type) {
-            const ctx = document.getElementById("compliance-chart").getContext("2d");
-            
-            // Destroy existing chart instance
-            if (chartInstance) {
-                chartInstance.destroy();
-            }
-
-            const labels = apiData.labels || [];
-            let datasets = [];
-            let chartType = "bar";
-            let chartOptions = {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        labels: {
-                            font: { family: "'Inter', sans-serif", size: 12, weight: '600' },
-                            usePointStyle: true,
-                            boxWidth: 8
-                        }
-                    },
-                    tooltip: {
-                        backgroundColor: 'rgba(15, 23, 42, 0.95)',
-                        titleFont: { family: "'Inter', sans-serif", size: 13, weight: 'bold' },
-                        bodyFont: { family: "'Inter', sans-serif", size: 12 },
-                        padding: 12,
-                        cornerRadius: 8,
-                        boxPadding: 6
-                    }
-                },
-                scales: {
-                    x: {
-                        grid: { display: false },
-                        ticks: { font: { family: "'Inter', sans-serif", size: 11, weight: '500' } }
-                    },
-                    y: {
-                        grid: { color: 'rgba(226, 232, 240, 0.6)', borderDash: [4, 4] },
-                        ticks: { font: { family: "'Inter', sans-serif", size: 11, weight: '500' } }
-                    }
-                }
-            };
-
-            const dropdownEl = document.getElementById("report-type");
-            const selectedText = dropdownEl.options[dropdownEl.selectedIndex].text;
-            document.getElementById("chart-title").innerText = selectedText.split(" ").slice(1).join(" ");
-            
-            // Subtitle
-            const startStr = apiData.labels && apiData.labels.length > 0 ? apiData.labels[0] : "";
-            const endStr = apiData.labels && apiData.labels.length > 1 ? apiData.labels[apiData.labels.length - 1] : "";
-            document.getElementById("chart-sub").innerText = startStr && endStr ? `${startStr} ➔ ${endStr}` : "All Records";
-
-            if (type === "variance") {
-                chartType = "bar";
-                datasets = [
-                    {
-                        type: "bar",
-                        label: "Scheduled Loads",
-                        data: apiData.datasets[0].data,
-                        backgroundColor: "rgba(59, 130, 246, 0.75)",
-                        borderColor: "rgb(59, 130, 246)",
-                        borderWidth: 1.5,
-                        borderRadius: 4,
-                        barPercentage: 0.7,
-                        categoryPercentage: 0.6
-                    },
-                    {
-                        type: "bar",
-                        label: "Actual Weighed Loads",
-                        data: apiData.datasets[1].data,
-                        backgroundColor: "rgba(16, 185, 129, 0.75)",
-                        borderColor: "rgb(16, 185, 129)",
-                        borderWidth: 1.5,
-                        borderRadius: 4,
-                        barPercentage: 0.7,
-                        categoryPercentage: 0.6
-                    },
-                    {
-                        type: "line",
-                        label: "Variance (+/-)",
-                        data: apiData.datasets[2].data,
-                        borderColor: "rgb(239, 68, 68)",
-                        borderWidth: 3,
-                        pointBackgroundColor: "white",
-                        pointBorderColor: "rgb(239, 68, 68)",
-                        pointBorderWidth: 2,
-                        pointRadius: 4,
-                        pointHoverRadius: 6,
-                        tension: 0.3,
-                        fill: false
-                    }
-                ];
-            } else if (type === "traffic") {
-                chartType = "line";
-                datasets = [
-                    {
-                        label: "Checked-in Trucks",
-                        data: apiData.datasets[0].data,
-                        borderColor: "rgb(79, 70, 229)",
-                        borderWidth: 3,
-                        backgroundColor: "rgba(79, 70, 229, 0.08)",
-                        fill: true,
-                        tension: 0.3,
-                        pointBackgroundColor: "white",
-                        pointBorderColor: "rgb(79, 70, 229)",
-                        pointBorderWidth: 2,
-                        pointRadius: 4,
-                        pointHoverRadius: 6
-                    }
-                ];
-            } else if (type === "tonnage_ytd") {
-                chartType = "line";
-                const colors = [
-                    "rgb(185, 28, 28)",  // Deep Red for WMU 35
-                    "rgb(2, 132, 199)",  // Ocean Blue for WMU 31
-                    "rgb(217, 119, 6)",  // Amber for STU/Decon
-                    "rgb(71, 85, 105)"   // Slate for Landfill
-                ];
-                datasets = apiData.datasets.map((d, index) => ({
-                    label: d.label,
-                    data: d.data,
-                    borderColor: colors[index % colors.length],
-                    borderWidth: 2.5,
-                    fill: false,
-                    tension: 0.2,
-                    pointRadius: 1,
-                    pointHoverRadius: 5
-                }));
-            } else if (type === "timings") {
-                chartType = "bar";
-                datasets = [
-                    {
-                        label: "Checked-in Volume",
-                        data: apiData.datasets[0].data,
-                        backgroundColor: "rgba(249, 115, 22, 0.8)",
-                        borderColor: "rgb(249, 115, 22)",
-                        borderWidth: 1.5,
-                        borderRadius: 6,
-                        barPercentage: 0.85
-                    }
-                ];
-            } else if (type === "norm") {
-                chartType = "bar";
-                datasets = [
-                    {
-                        label: "NORM Loads Checked-in",
-                        data: apiData.datasets[0].data,
-                        backgroundColor: "rgba(139, 92, 246, 0.8)",
-                        borderColor: "rgb(139, 92, 246)",
-                        borderWidth: 1.5,
-                        borderRadius: 6,
-                        barPercentage: 0.85
-                    }
-                ];
-            }
-
-            chartInstance = new Chart(ctx, {
-                type: chartType,
-                data: {
-                    labels: labels,
-                    datasets: datasets
-                },
-                options: chartOptions
+    async function saveCapConfig() {
+        const capVal = document.getElementById('cfgAnnualCap').value;
+        const incSat = document.getElementById('cfgIncludeSat').checked ? 1 : 0;
+        try {
+            const res = await fetch('/api/reports/cap_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    annual_cap: capVal,
+                    include_saturdays: incSat,
+                    date: '{{ today_str }}',
+                }),
             });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('toggleIncludeSaturdays').checked = Boolean(incSat);
+                const modalEl = document.getElementById('capConfigModal');
+                if (modalEl && typeof bootstrap !== 'undefined') {
+                    bootstrap.Modal.getInstance(modalEl)?.hide();
+                }
+                await reloadTrendData(false);
+            }
+        } catch (err) {
+            console.error('Failed saving cap config:', err);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Tab 5: DTSC General Inspection Readiness & Manifest Audit Lookup
+    // ------------------------------------------------------------------
+    function showDtscFeedback(msg, kind = 'success') {
+        const el = document.getElementById('dtscFeedbackBanner');
+        if (!el) return;
+        el.className = `alert alert-${kind} py-2 px-3 small mb-2`;
+        el.textContent = msg;
+        el.classList.remove('d-none');
+        clearTimeout(window._dtscFbTimer);
+        window._dtscFbTimer = setTimeout(() => el.classList.add('d-none'), 5500);
+    }
+
+    function setDtscFilter(mode, btnEl) {
+        dtscFilterMode = mode;
+        document.querySelectorAll('#dtscFilterPills .dept-filter-pill').forEach(b => {
+            b.classList.toggle('active', b === btnEl);
+        });
+        renderDtscTable();
+    }
+
+    function updateDtscKpis() {
+        const s = (DTSC_DATA && DTSC_DATA.summary) || {};
+        const pct = Number(s.readiness_pct || 0);
+        const total = Number(s.total_items || 21);
+        const readyTotal = Number(s.ready_count || 0) + Number(s.na_count || 0);
+        const tabBadge = document.getElementById('tabBadgeDtsc');
+        if (tabBadge) tabBadge.textContent = `${pct}%`;
+        const pill = document.getElementById('dtscReadinessPctPill');
+        if (pill) {
+            pill.textContent = `${pct}% Ready`;
+            pill.className = `badge mono-num ${pct >= 90 ? 'bg-success' : (pct >= 50 ? 'bg-warning text-dark' : 'bg-danger')}`;
+        }
+        const kReady = document.getElementById('dtscKpiReady');
+        if (kReady) kReady.textContent = `${readyTotal} / ${total}`;
+        const kReadySub = document.getElementById('dtscKpiReadySub');
+        if (kReadySub) kReadySub.textContent = `${s.ready_count || 0} Ready • ${s.na_count || 0} Verified N/A`;
+        const kAttn = document.getElementById('dtscKpiAttention');
+        if (kAttn) kAttn.textContent = `${s.attention_count || 0}`;
+        const kLive = document.getElementById('dtscKpiLive');
+        if (kLive) kLive.textContent = `${s.live_auto_count || 8}`;
+        const kDocs = document.getElementById('dtscKpiDocs');
+        if (kDocs) kDocs.textContent = `${s.uploaded_docs_count || 0}`;
+        const bar = document.getElementById('dtscProgressBar');
+        if (bar) {
+            bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+            bar.className = `progress-bar ${pct >= 90 ? 'bg-success' : (pct >= 50 ? 'bg-warning' : 'bg-danger')}`;
+        }
+    }
+
+    function renderDtscTable() {
+        updateDtscKpis();
+        const tbody = document.getElementById('dtscChecklistTableBody');
+        if (!tbody) return;
+        const q = (document.getElementById('dtscSearchInput')?.value || '').trim().toLowerCase();
+        const items = (DTSC_DATA && DTSC_DATA.items) || [];
+
+        const filtered = items.filter(it => {
+            const eff = String(it.effective_status || 'NEEDS_REVIEW').toUpperCase();
+            const isLive = ['LIVE_DB', 'LIVE_LOOKUP', 'HYBRID'].includes(it.data_mode);
+            if (dtscFilterMode === 'ATTENTION' && (eff === 'READY' || eff === 'NA_VERIFIED')) return false;
+            if (dtscFilterMode === 'LIVE' && !isLive) return false;
+            if (dtscFilterMode === 'CHECKLIST' && isLive) return false;
+            if (dtscFilterMode === 'READY' && eff !== 'READY' && eff !== 'NA_VERIFIED') return false;
+            if (q) {
+                const hay = `#${it.item_num} ${it.title} ${it.requirement_text} ${it.citation} ${it.owner} ${it.storage_location} ${it.notes}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No DTSC checklist items match the current filter.</td></tr>';
+            return;
         }
 
-        function updateTable(tableData, type) {
-            const tableHead = document.getElementById("table-head");
-            const tableBody = document.getElementById("table-body");
-            const tableEmptyMsg = document.getElementById("table-empty-msg");
-            
-            tableHead.innerHTML = "";
-            tableBody.innerHTML = "";
-            
-            if (!tableData || tableData.length === 0) {
-                tableEmptyMsg.style.display = "block";
+        const statusBadgeMap = {
+            READY: '<span class="badge bg-success-subtle text-success border border-success-subtle mono-num">READY</span>',
+            NA_VERIFIED: '<span class="badge bg-secondary-subtle text-dark border mono-num">N/A VERIFIED</span>',
+            DUE_SOON: '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num">DUE SOON</span>',
+            OVERDUE: '<span class="badge bg-danger text-white mono-num">OVERDUE</span>',
+            MISSING: '<span class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num">MISSING</span>',
+            NEEDS_REVIEW: '<span class="badge bg-light text-secondary border mono-num">NEEDS REVIEW</span>',
+        };
+        const modeBadgeMap = {
+            LIVE_DB: '<span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size:0.64rem;">LIVE DB</span>',
+            LIVE_LOOKUP: '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle mono-num" style="font-size:0.64rem;">LIVE LOOKUP</span>',
+            HYBRID: '<span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size:0.64rem;">LIVE + VAULT</span>',
+            CHECKLIST: '<span class="badge bg-light text-muted border mono-num" style="font-size:0.64rem;">CHECKLIST</span>',
+        };
+
+        tbody.innerHTML = filtered.map(it => {
+            const eff = String(it.effective_status || 'NEEDS_REVIEW').toUpperCase();
+            const docsHtml = (it.documents || []).map(doc => `
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 mt-1 me-1 text-truncate" style="font-size:0.68rem; max-width:210px;" onclick="previewDtscDoc(${doc.id}, '${escapeHtml(doc.original_filename)}')" title="${escapeHtml(doc.doc_label || doc.original_filename)} (${doc.size_kb} KB)">
+                    📄 ${escapeHtml(doc.doc_label || doc.original_filename)}
+                </button>
+            `).join('');
+
+            const liveBlock = it.live_summary
+                ? `<div class="small fw-semibold text-primary">${escapeHtml(it.live_summary)}</div>`
+                : '';
+            const alertBlock = (it.live_alert || it.due_alert)
+                ? `<div class="small fw-bold text-danger mt-1">⚠ ${escapeHtml([it.live_alert, it.due_alert].filter(Boolean).join(' • '))}</div>`
+                : '';
+            const storageBlock = it.storage_location
+                ? `<div class="small text-secondary text-break"><strong>Ref:</strong> ${escapeHtml(it.storage_location)}</div>`
+                : '<div class="small text-muted fst-italic">No storage reference entered</div>';
+            const notesBlock = it.notes
+                ? `<div class="small text-muted mt-1">${escapeHtml(it.notes)}</div>`
+                : '';
+
+            let actionBtns = '';
+            if (it.supports_live_modal) {
+                actionBtns += `<button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 fw-semibold" style="font-size:0.72rem;" onclick="openDtscLiveModal(${it.item_num})">Preview</button> `;
+                actionBtns += `<button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-semibold" style="font-size:0.72rem;" onclick="exportDtscLiveCsv(${it.item_num})">CSV</button> `;
+            } else if (it.item_num === 5) {
+                actionBtns += `<button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 fw-semibold" style="font-size:0.72rem;" onclick="document.getElementById('dtscManifestInput')?.focus();document.getElementById('dtscManifestLookupCard')?.scrollIntoView({behavior:'smooth'});">Lookup #5</button> `;
+            }
+            if (IS_ADMIN_LOGGED_IN) {
+                actionBtns += `<button type="button" class="btn btn-dark btn-sm py-0 px-2 fw-semibold" style="font-size:0.72rem;" onclick="openDtscEditModal(${it.item_num})">Edit</button>`;
+            }
+
+            return `
+                <tr>
+                    <td class="ps-3">
+                        <div class="fw-bold mono-num text-dark">#${it.item_num}</div>
+                        <div class="mt-1">${modeBadgeMap[it.data_mode] || ''}</div>
+                    </td>
+                    <td>
+                        <div class="fw-bold text-dark">${escapeHtml(it.title)}</div>
+                        <div class="small text-muted">${escapeHtml(it.citation || '')}${it.category_label ? ' &bull; ' + escapeHtml(it.category_label) : ''}</div>
+                        <div class="small text-secondary mt-1" style="font-size:0.73rem;">${escapeHtml(it.requirement_text)}</div>
+                    </td>
+                    <td>
+                        ${statusBadgeMap[eff] || statusBadgeMap.NEEDS_REVIEW}
+                        ${it.verified_at ? `<div class="text-muted mono-num mt-1" style="font-size:0.65rem;">Ver: ${escapeHtml(String(it.verified_at).slice(0,10))}</div>` : ''}
+                    </td>
+                    <td>
+                        <div class="fw-semibold text-dark">${escapeHtml(it.owner || 'Unassigned')}</div>
+                        <div class="small text-muted mono-num" style="font-size:0.7rem;">Doc: ${escapeHtml(it.doc_date || '—')}</div>
+                        <div class="small mono-num ${eff === 'OVERDUE' ? 'text-danger fw-bold' : (eff === 'DUE_SOON' ? 'text-warning-emphasis fw-bold' : 'text-muted')}" style="font-size:0.7rem;">Due: ${escapeHtml(it.due_date || '—')}</div>
+                    </td>
+                    <td>
+                        ${liveBlock}
+                        ${alertBlock}
+                        ${storageBlock}
+                        ${notesBlock}
+                        ${docsHtml ? `<div class="mt-1">${docsHtml}</div>` : ''}
+                    </td>
+                    <td class="text-end pe-3 text-nowrap">
+                        <div class="d-inline-flex flex-wrap justify-content-end gap-1">${actionBtns}</div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    async function refreshDtscDashboard() {
+        try {
+            const res = await fetch('/api/compliance/dtsc/dashboard');
+            const json = await res.json();
+            if (json.success) {
+                DTSC_DATA = json;
+                renderDtscTable();
+                showDtscFeedback('DTSC Inspection Readiness counts refreshed.', 'info');
+            }
+        } catch (err) {
+            showDtscFeedback('Failed to refresh DTSC dashboard: ' + err.message, 'danger');
+        }
+    }
+
+    // Live Dataset Drill-Down Modal
+    async function openDtscLiveModal(itemNum) {
+        currentLiveItemNum = itemNum;
+        const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('dtscLiveDataModal'));
+        document.getElementById('dtscLiveModalTitle').textContent = `DTSC Item #${itemNum} — Loading...`;
+        document.getElementById('dtscLiveModalSummary').textContent = '';
+        document.getElementById('dtscLiveTableHead').innerHTML = '';
+        document.getElementById('dtscLiveTableBody').innerHTML = '<tr><td class="text-center py-4 text-muted">Querying live SQLite records...</td></tr>';
+        modal.show();
+        await fetchDtscLiveModalData(itemNum, '', '');
+    }
+
+    async function reloadDtscLiveModal() {
+        if (!currentLiveItemNum) return;
+        const s = document.getElementById('dtscLiveStartDate').value;
+        const e = document.getElementById('dtscLiveEndDate').value;
+        await fetchDtscLiveModalData(currentLiveItemNum, s, e);
+    }
+
+    async function fetchDtscLiveModalData(itemNum, startDate, endDate) {
+        const params = new URLSearchParams();
+        if (startDate) params.set('start_date', startDate);
+        if (endDate) params.set('end_date', endDate);
+        const qs = params.toString() ? `?${params.toString()}` : '';
+        try {
+            const res = await fetch(`/api/compliance/dtsc/item/${itemNum}/live${qs}`);
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Could not load dataset');
+            document.getElementById('dtscLiveModalTitle').textContent = `DTSC Item #${itemNum} — ${data.title}`;
+            document.getElementById('dtscLiveModalSummary').textContent = data.summary || '';
+
+            const supportsDates = Boolean(data.date_window && data.date_window.supports_dates);
+            document.getElementById('dtscLiveDateControls').classList.toggle('d-none', !supportsDates);
+            document.getElementById('dtscLiveNoDateActions').classList.toggle('d-none', supportsDates);
+
+            const csvHref = `/api/compliance/dtsc/item/${itemNum}/export${qs}`;
+            if (supportsDates) {
+                document.getElementById('dtscLiveStartDate').value = data.date_window.start_date || '';
+                document.getElementById('dtscLiveEndDate').value = data.date_window.end_date || '';
+                document.getElementById('dtscLiveCsvLink').href = csvHref;
+                const ql = document.getElementById('dtscLiveQuickLink');
+                if (data.quick_link) {
+                    ql.href = data.quick_link;
+                    ql.textContent = (data.quick_link_label || 'Open Source') + ' →';
+                    ql.classList.remove('d-none');
+                } else {
+                    ql.classList.add('d-none');
+                }
+            } else {
+                document.getElementById('dtscLiveCsvLinkNoDate').href = csvHref;
+                const ql = document.getElementById('dtscLiveQuickLinkNoDate');
+                if (data.quick_link) {
+                    ql.href = data.quick_link;
+                    ql.textContent = (data.quick_link_label || 'Open Source') + ' →';
+                    ql.classList.remove('d-none');
+                } else {
+                    ql.classList.add('d-none');
+                }
+            }
+
+            const cols = data.columns || [];
+            document.getElementById('dtscLiveTableHead').innerHTML = `<tr>${cols.map(c => `<th class="text-nowrap">${escapeHtml(c)}</th>`).join('')}</tr>`;
+            const rows = data.rows || [];
+            if (!rows.length) {
+                document.getElementById('dtscLiveTableBody').innerHTML = `<tr><td colspan="${Math.max(1, cols.length)}" class="text-center py-4 text-muted">No records found in this window (0 items — ready to document as None / N/A if applicable).</td></tr>`;
                 return;
             }
-            tableEmptyMsg.style.display = "none";
-
-            // Define Headers
-            let headers = [];
-            if (type === "variance") {
-                headers = ["Date", "Scheduled Loads", "Actual Loads", "Variance"];
-            } else if (type === "traffic") {
-                headers = ["Date", "Trucks Count"];
-            } else if (type === "tonnage_ytd") {
-                headers = ["Date", "WMU 35 YTD (Tons)", "WMU 31 YTD (Tons)", "STU/Decon YTD (Tons)", "Landfill/Other YTD (Tons)", "Total YTD (Tons)"];
-            } else if (type === "timings") {
-                headers = ["Hour", "Check-in Count"];
-            } else if (type === "norm") {
-                headers = ["Date", "Profile Number", "Generator", "Manifest Number", "Load Number", "Weight (Tons)", "WMU"];
-            }
-
-            const trHead = document.createElement("tr");
-            headers.forEach(h => {
-                const th = document.createElement("th");
-                th.innerText = h;
-                if (h !== "Date" && h !== "Hour") {
-                    th.classList.add("text-end");
-                }
-                trHead.appendChild(th);
-            });
-            tableHead.appendChild(trHead);
-
-            // Populate rows
-            tableData.forEach(row => {
-                const tr = document.createElement("tr");
-                
-                if (type === "variance") {
-                    const tdDate = document.createElement("td");
-                    tdDate.innerText = row.date;
-                    tdDate.classList.add("fw-bold");
-                    
-                    const tdSched = document.createElement("td");
-                    tdSched.innerText = row.scheduled;
-                    tdSched.classList.add("text-end", "text-muted");
-                    
-                    const tdAct = document.createElement("td");
-                    tdAct.innerText = row.actual;
-                    tdAct.classList.add("text-end", "fw-bold");
-                    
-                    const tdVar = document.createElement("td");
-                    const varVal = parseInt(row.variance);
-                    tdVar.classList.add("text-end");
-                    
-                    const span = document.createElement("span");
-                    span.classList.add("badge", "px-2.5", "py-1.5", "rounded");
-                    span.innerText = row.variance;
-                    
-                    if (varVal > 0) {
-                        span.classList.add("badge-variance-pos");
-                    } else if (varVal < 0) {
-                        span.classList.add("badge-variance-neg");
-                    } else {
-                        span.classList.add("badge-variance-neutral");
-                    }
-                    tdVar.appendChild(span);
-                    
-                    tr.appendChild(tdDate);
-                    tr.appendChild(tdSched);
-                    tr.appendChild(tdAct);
-                    tr.appendChild(tdVar);
-                } else if (type === "traffic") {
-                    const tdDate = document.createElement("td");
-                    tdDate.innerText = row.date;
-                    tdDate.classList.add("fw-bold");
-                    
-                    const tdCount = document.createElement("td");
-                    tdCount.innerText = row.count;
-                    tdCount.classList.add("text-end", "fw-bold");
-                    
-                    tr.appendChild(tdDate);
-                    tr.appendChild(tdCount);
-                } else if (type === "tonnage_ytd") {
-                    const tdDate = document.createElement("td");
-                    tdDate.innerText = row.date;
-                    tdDate.classList.add("fw-bold");
-                    
-                    const td35 = document.createElement("td");
-                    td35.innerText = row.wmu35;
-                    td35.classList.add("text-end");
-                    
-                    const td31 = document.createElement("td");
-                    td31.innerText = row.wmu31;
-                    td31.classList.add("text-end");
-                    
-                    const tdStu = document.createElement("td");
-                    tdStu.innerText = row.stu;
-                    tdStu.classList.add("text-end");
-                    
-                    const tdL = document.createElement("td");
-                    tdL.innerText = row.landfill;
-                    tdL.classList.add("text-end");
-                    
-                    const tdTot = document.createElement("td");
-                    tdTot.innerText = row.total;
-                    tdTot.classList.add("text-end", "fw-bold", "text-primary");
-                    
-                    tr.appendChild(tdDate);
-                    tr.appendChild(td35);
-                    tr.appendChild(td31);
-                    tr.appendChild(tdStu);
-                    tr.appendChild(tdL);
-                    tr.appendChild(tdTot);
-                } else if (type === "timings") {
-                    const tdHour = document.createElement("td");
-                    tdHour.innerText = row.hour;
-                    tdHour.classList.add("fw-bold");
-                    
-                    const tdCount = document.createElement("td");
-                    tdCount.innerText = row.count;
-                    tdCount.classList.add("text-end", "fw-bold");
-                    
-                    tr.appendChild(tdHour);
-                    tr.appendChild(tdCount);
-                } else if (type === "norm") {
-                    const tdDate = document.createElement("td");
-                    tdDate.innerText = row.date;
-                    tdDate.classList.add("fw-bold");
-                    
-                    const tdProf = document.createElement("td");
-                    tdProf.innerText = row.profile_number;
-                    
-                    const tdGen = document.createElement("td");
-                    tdGen.innerText = row.generator;
-                    tdGen.classList.add("text-wrap");
-                    tdGen.style.maxWidth = "250px";
-                    
-                    const tdMan = document.createElement("td");
-                    tdMan.innerText = row.manifest_number;
-                    
-                    const tdLoad = document.createElement("td");
-                    tdLoad.innerText = row.load_number;
-                    tdLoad.classList.add("fw-semibold");
-                    
-                    const tdWt = document.createElement("td");
-                    tdWt.innerText = row.weight;
-                    tdWt.classList.add("text-end", "fw-bold");
-                    
-                    const tdLoc = document.createElement("td");
-                    tdLoc.innerText = row.cell_location;
-                    tdLoc.classList.add("text-end");
-                    
-                    tr.appendChild(tdDate);
-                    tr.appendChild(tdProf);
-                    tr.appendChild(tdGen);
-                    tr.appendChild(tdMan);
-                    tr.appendChild(tdLoad);
-                    tr.appendChild(tdWt);
-                    tr.appendChild(tdLoc);
-                }
-                
-                tableBody.appendChild(tr);
-            });
+            document.getElementById('dtscLiveTableBody').innerHTML = rows.map(r => `<tr>${cols.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('');
+        } catch (err) {
+            document.getElementById('dtscLiveTableBody').innerHTML = `<tr><td class="text-danger p-3">${escapeHtml(err.message)}</td></tr>`;
         }
+    }
 
-        function exportTableToPDF() {
-            const cardEl = document.getElementById("data-grid-card");
-            const cardHeader = document.getElementById("data-grid-header");
-            const printHeader = document.getElementById("pdf-print-header");
-            const tableContainer = document.querySelector(".table-responsive-container");
-            
-            const dropdownEl = document.getElementById("report-type");
-            const selectedReportName = dropdownEl.options[dropdownEl.selectedIndex].text.split(" ").slice(1).join(" ");
-            const dateRange = document.getElementById("date-range").value || "Selected Range";
-            
-            // Populate dynamic print header values
-            document.getElementById("pdf-report-title").innerText = selectedReportName + " Report";
-            document.getElementById("pdf-report-date-range").innerText = `Reporting Period: ${dateRange}`;
-            document.getElementById("pdf-report-gen-date").innerText = new Date().toLocaleDateString();
-            
-            // Save original styles to restore them later
-            const originalShadow = cardEl.style.boxShadow;
-            const originalBorder = cardEl.style.border;
-            const originalBg = cardEl.style.backgroundColor;
-            
-            // Temporarily update elements for clean PDF styling
-            if (cardHeader) cardHeader.style.setProperty("display", "none", "important");
-            if (printHeader) printHeader.style.setProperty("display", "flex", "important");
-            
-            cardEl.style.boxShadow = "none";
-            cardEl.style.border = "none";
-            cardEl.style.backgroundColor = "transparent";
-            
-            if (tableContainer) {
-                tableContainer.style.setProperty("max-height", "none", "important");
-                tableContainer.style.setProperty("overflow-y", "visible", "important");
-            }
-            
-            const filename = `Compliance_${dropdownEl.value}_Detail_${dateRange.replace(/ to /g, "_")}.pdf`;
-
-            const opt = {
-                margin:       [0.4, 0.4, 0.4, 0.4],
-                filename:     filename,
-                image:        { type: 'jpeg', quality: 0.98 },
-                html2canvas:  { scale: 2, useCORS: true, logging: false, scrollY: 0, scrollX: 0 },
-                jsPDF:        { unit: 'in', format: 'letter', orientation: 'landscape' },
-                pagebreak:    { mode: ['css', 'legacy'] }
-            };
-
-            html2pdf().set(opt).from(cardEl).save().then(() => {
-                // Restore all styles and components
-                if (cardHeader) cardHeader.style.setProperty("display", "", "");
-                if (printHeader) printHeader.style.setProperty("display", "none", "important");
-                
-                cardEl.style.boxShadow = originalShadow;
-                cardEl.style.border = originalBorder;
-                cardEl.style.backgroundColor = originalBg;
-                
-                if (tableContainer) {
-                    tableContainer.style.removeProperty("max-height");
-                    tableContainer.style.removeProperty("overflow-y");
-                }
-            });
+    // Item #5: Manifest Audit Lookup
+    async function runDtscManifestLookup() {
+        const q = (document.getElementById('dtscManifestInput')?.value || '').trim();
+        const container = document.getElementById('dtscManifestResults');
+        const expBtn = document.getElementById('btnExportManifestAudit');
+        if (!q) {
+            container.classList.add('d-none');
+            expBtn.disabled = true;
+            return;
         }
-    </script>
-</body>
-</html>
+        lastManifestLookupQuery = q;
+        container.classList.remove('d-none');
+        container.innerHTML = '<div class="text-muted small py-2">Searching receiving tickets, profiles/WVI, STU put piles, post-treatment lab samples, and DHSA drums...</div>';
+        try {
+            const res = await fetch(`/api/compliance/dtsc/manifest_lookup?q=${encodeURIComponent(q)}`);
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Lookup failed');
+            const pkts = data.packets || [];
+            expBtn.disabled = !pkts.some(p => p.found);
+            container.innerHTML = pkts.map(pkt => {
+                if (!pkt.found) {
+                    return `<div class="alert alert-warning py-2 px-3 small mb-2"><strong>Manifest "${escapeHtml(pkt.query_token)}":</strong> No matching receiving, STU, or DHSA records found in SQLite.</div>`;
+                }
+                const c = pkt.completeness || {};
+                const chip = (ok, lbl) => `<span class="badge ${ok ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-muted border'} mono-num" style="font-size:0.66rem;">${ok ? '✓' : '—'} ${lbl}</span>`;
+                const profRows = (pkt.profiles || []).map(p => `
+                    <div class="small border-bottom py-1">
+                        <strong class="mono-num text-primary">${escapeHtml(p.profile_number)}</strong> &bull; ${escapeHtml(p.generator || '')} (${escapeHtml(p.win_code || '')})
+                        <div class="text-muted">LDR: <strong>${escapeHtml(p.ldr_required || p.wvi_ldr || 'Check WVI')}</strong> ${p.ldr_option ? '(' + escapeHtml(p.ldr_option) + ')' : ''} &bull; Codes: ${escapeHtml(p.federal_waste_code || 'NONE')} / ${escapeHtml(p.state_waste_code || '')}</div>
+                    </div>
+                `).join('') || '<div class="small text-muted">No profile row matched.</div>';
+
+                const recvRows = (pkt.receiving_tickets || []).map(t => `
+                    <div class="small border-bottom py-1">
+                        <strong class="mono-num">${escapeHtml(t.date_received)}</strong> &bull; Manifest <span class="mono-num">${escapeHtml(t.manifest_number)}</span> &bull; Profile <span class="mono-num">${escapeHtml(t.profile_number)}</span> &bull; Status: <strong>${escapeHtml(t.test_status || 'RECEIVED')}</strong>
+                        <div class="text-muted">VOC: ${escapeHtml(t.measured_voc ?? '—')} | pH: ${escapeHtml(t.measured_ph || '—')} | FP: ${escapeHtml(t.measured_flashpoint || '—')} | Grid: <strong>${escapeHtml((t.cell_location || '') + ' ' + (t.grid_location || ''))}</strong></div>
+                    </div>
+                `).join('') || '<div class="small text-muted">No bulk receiving ticket matched.</div>';
+
+                const stuRows = (pkt.stu_put_piles || []).map(p => `
+                    <div class="small border-bottom py-1">
+                        <strong class="mono-num">${escapeHtml(p.batch_label || p.batch_number || p.track_no)}</strong> (${escapeHtml(p.weight_tons)} t) &bull; Treated: ${escapeHtml(String(p.created_at || '').slice(0,10))} &bull; Status: <strong>${escapeHtml(p.status)}</strong> &bull; Grid: <strong>${escapeHtml(p.landfill_grid || (p.pad_name + ' ' + (p.slot_code || '')))}</strong>
+                    </div>
+                `).join('') + (pkt.post_treatment_labs || []).map(s => `
+                    <div class="small border-bottom py-1 bg-light px-2 rounded mt-1">
+                        <strong>Post-Treat Lab:</strong> ${escapeHtml(s.sample_date || '')} &bull; ${escapeHtml(s.lab_name || '')} SDG <span class="mono-num">${escapeHtml(s.sdg_number || '')}</span> &bull; Result: <strong class="${String(s.overall_result).includes('FAIL') ? 'text-danger' : 'text-success'}">${escapeHtml(s.overall_result)}</strong>
+                        ${s.pdf_filename ? `<button type="button" class="btn btn-link btn-sm p-0 ms-2 fw-semibold align-baseline" onclick="window.open('/stu/put_piles/lab_pdf/' + ${Number(s.id)}, '_blank')">Open Lab PDF &rarr;</button>` : ''}
+                    </div>
+                `).join('') + (pkt.stu_vpi_records || []).map(v => `
+                    <div class="small border-bottom py-1">
+                        <strong>STU VPI:</strong> ${escapeHtml(String(v.processed_date || '').slice(0,10))} &bull; Track <span class="mono-num">${escapeHtml(v.track_no)}</span> &bull; ${escapeHtml(v.process_type)} (${escapeHtml(v.weight_tons)} t)
+                    </div>
+                `).join('');
+
+                const drumRows = (pkt.dhsa_drums || []).slice(0, 15).map(d => `
+                    <div class="small border-bottom py-1">
+                        Track <strong class="mono-num">${escapeHtml(d.track_no)}</strong> &bull; ${escapeHtml(d.inb_prof)} &bull; ${escapeHtml(d.location || 'DHSA')} &bull; Age: ${escapeHtml(d.age ?? '—')}d &bull; Status: ${escapeHtml(d.status || '')}
+                    </div>
+                `).join('');
+
+                return `
+                    <div class="border rounded p-3 mb-2 bg-light" style="border-color: #CBD5E1 !important;">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div>
+                                <span class="fw-bold mono-num text-dark fs-6">Manifest: ${escapeHtml(pkt.query_token)}</span>
+                                ${pkt.disposal_locations.length ? `<span class="badge bg-dark mono-num ms-2">Disposal: ${escapeHtml(pkt.disposal_locations.join(', '))}</span>` : ''}
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                ${chip(c.has_profile, 'Profile/LDR')}
+                                ${chip(c.has_receiving_fingerprint, 'Fingerprint')}
+                                ${chip(c.has_stu_processing, 'STU Record')}
+                                ${chip(c.has_post_treatment_lab, 'TCLP Lab')}
+                                ${chip(c.has_disposal_location, 'Grid/Cell')}
+                            </div>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-12 col-lg-6"><div class="bg-white border rounded p-2 h-100"><div class="fw-bold text-uppercase text-muted mb-1" style="font-size:0.66rem;">Waste Profile &amp; LDR</div>${profRows}</div></div>
+                            <div class="col-12 col-lg-6"><div class="bg-white border rounded p-2 h-100"><div class="fw-bold text-uppercase text-muted mb-1" style="font-size:0.66rem;">Receiving, Fingerprint &amp; Disposal Grid</div>${recvRows}</div></div>
+                            ${stuRows ? `<div class="col-12 col-lg-6"><div class="bg-white border rounded p-2 h-100"><div class="fw-bold text-uppercase text-muted mb-1" style="font-size:0.66rem;">STU Daily Processing &amp; Post-Treatment Analytical</div>${stuRows}</div></div>` : ''}
+                            ${drumRows ? `<div class="col-12 col-lg-6"><div class="bg-white border rounded p-2 h-100"><div class="fw-bold text-uppercase text-muted mb-1" style="font-size:0.66rem;">DHSA Drum Records (${pkt.dhsa_drums.length})</div>${drumRows}</div></div>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            container.innerHTML = `<div class="alert alert-danger py-2 small">${escapeHtml(err.message)}</div>`;
+        }
+    }
+
+    function exportDtscLiveCsv(itemNum) {
+        window.location.href = '/api/compliance/dtsc/item/' + Number(itemNum) + '/export';
+    }
+
+    function exportDtscManifestCsv() {
+        const q = (document.getElementById('dtscManifestInput')?.value || lastManifestLookupQuery || '').trim();
+        if (!q) return;
+        window.location.href = `/api/compliance/dtsc/manifest_lookup/export?q=${encodeURIComponent(q)}`;
+    }
+
+    // Admin Edit & Optional Upload Modal
+    function openDtscEditModal(itemNum) {
+        const item = ((DTSC_DATA && DTSC_DATA.items) || []).find(x => Number(x.item_num) === Number(itemNum));
+        if (!item) return;
+        document.getElementById('dtscEditItemNum').value = item.item_num;
+        document.getElementById('dtscEditModalHeading').textContent = `Edit DTSC Item #${item.item_num} — ${item.title}`;
+        document.getElementById('dtscEditModalCitation').textContent = item.citation || '';
+        document.getElementById('dtscEditReqText').textContent = item.requirement_text || '';
+        document.getElementById('dtscEditStatus').value = item.status || 'NEEDS_REVIEW';
+        document.getElementById('dtscEditOwner').value = item.owner || '';
+        document.getElementById('dtscEditDocDate').value = item.doc_date || '';
+        document.getElementById('dtscEditDueDate').value = item.due_date || '';
+        document.getElementById('dtscEditStorage').value = item.storage_location || '';
+        document.getElementById('dtscEditNotes').value = item.notes || '';
+        document.getElementById('dtscUploadFile').value = '';
+        document.getElementById('dtscUploadLabel').value = '';
+        renderDtscModalDocs(item);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('dtscEditItemModal')).show();
+    }
+
+    function renderDtscModalDocs(item) {
+        const box = document.getElementById('dtscModalDocsList');
+        const docs = (item && item.documents) || [];
+        if (!docs.length) {
+            box.innerHTML = '<div class="small text-muted fst-italic">No files manually uploaded for this item.</div>';
+            return;
+        }
+        box.innerHTML = docs.map(d => `
+            <div class="d-flex justify-content-between align-items-center border rounded px-2 py-1 bg-light small">
+                <div class="text-truncate me-2">
+                    <a href="javascript:void(0)" onclick="previewDtscDoc(${d.id}, '${escapeHtml(d.original_filename)}')" class="fw-semibold text-decoration-none">📄 ${escapeHtml(d.doc_label || d.original_filename)}</a>
+                    <span class="text-muted mono-num ms-1" style="font-size:0.7rem;">(${d.size_kb} KB &bull; ${escapeHtml(String(d.uploaded_at || '').slice(0,10))})</span>
+                </div>
+                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:0.7rem;" onclick="deleteDtscDoc(${d.id}, ${item.item_num})">Delete</button>
+            </div>
+        `).join('');
+    }
+
+    function quickMarkDtscNa() {
+        document.getElementById('dtscEditStatus').value = 'NA_VERIFIED';
+        document.getElementById('dtscEditDocDate').value = '{{ today_str }}';
+        const notesEl = document.getElementById('dtscEditNotes');
+        if (!notesEl.value.trim()) {
+            notesEl.value = 'Verified N/A — None in reporting period.';
+        }
+    }
+
+    async function saveDtscItemForm(e) {
+        e.preventDefault();
+        const num = document.getElementById('dtscEditItemNum').value;
+        const btn = document.getElementById('btnSaveDtscItem');
+        btn.disabled = true;
+        try {
+            const res = await fetch(`/api/compliance/dtsc/item/${num}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: document.getElementById('dtscEditStatus').value,
+                    owner: document.getElementById('dtscEditOwner').value.trim(),
+                    doc_date: document.getElementById('dtscEditDocDate').value,
+                    due_date: document.getElementById('dtscEditDueDate').value,
+                    storage_location: document.getElementById('dtscEditStorage').value.trim(),
+                    notes: document.getElementById('dtscEditNotes').value.trim(),
+                }),
+            });
+            if (res.status === 401) {
+                window.location.href = '/admin/login?next=/compliance?tab=dtsc';
+                return;
+            }
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Save failed');
+            DTSC_DATA = data.dashboard;
+            renderDtscTable();
+            bootstrap.Modal.getInstance(document.getElementById('dtscEditItemModal'))?.hide();
+            showDtscFeedback(`DTSC Item #${num} readiness updated and recorded in Admin Audit Log.`);
+        } catch (err) {
+            showDtscFeedback(err.message, 'danger');
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function uploadDtscDoc() {
+        const num = document.getElementById('dtscEditItemNum').value;
+        const fileEl = document.getElementById('dtscUploadFile');
+        if (!fileEl.files || !fileEl.files[0]) {
+            alert('Please choose a file first.');
+            return;
+        }
+        const fd = new FormData();
+        fd.append('file', fileEl.files[0]);
+        fd.append('doc_label', document.getElementById('dtscUploadLabel').value.trim());
+        fd.append('effective_date', document.getElementById('dtscEditDocDate').value);
+        const btn = document.getElementById('btnUploadDtscDoc');
+        btn.disabled = true;
+        btn.textContent = 'Uploading...';
+        try {
+            const res = await fetch(`/api/compliance/dtsc/item/${num}/upload`, { method: 'POST', body: fd });
+            if (res.status === 401) {
+                window.location.href = '/admin/login?next=/compliance?tab=dtsc';
+                return;
+            }
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Upload failed');
+            DTSC_DATA = data.dashboard;
+            renderDtscTable();
+            const updatedItem = (DTSC_DATA.items || []).find(x => Number(x.item_num) === Number(num));
+            if (updatedItem) {
+                document.getElementById('dtscEditStatus').value = updatedItem.status;
+                document.getElementById('dtscEditDocDate').value = updatedItem.doc_date || '';
+                renderDtscModalDocs(updatedItem);
+            }
+            fileEl.value = '';
+            document.getElementById('dtscUploadLabel').value = '';
+            showDtscFeedback(`Uploaded supporting document for DTSC Item #${num}.`);
+        } catch (err) {
+            showDtscFeedback(err.message, 'danger');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Upload File';
+        }
+    }
+
+    async function deleteDtscDoc(docId, itemNum) {
+        if (!confirm('Remove this uploaded document from the Compliance Vault?')) return;
+        try {
+            const res = await fetch(`/api/compliance/dtsc/doc/${docId}/delete`, { method: 'POST' });
+            if (res.status === 401) {
+                window.location.href = '/admin/login?next=/compliance?tab=dtsc';
+                return;
+            }
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Delete failed');
+            DTSC_DATA = data.dashboard;
+            renderDtscTable();
+            const updatedItem = (DTSC_DATA.items || []).find(x => Number(x.item_num) === Number(itemNum));
+            if (updatedItem) renderDtscModalDocs(updatedItem);
+            showDtscFeedback('Document deleted from Compliance Vault.', 'info');
+        } catch (err) {
+            showDtscFeedback(err.message, 'danger');
+        }
+    }
+
+    function previewDtscDoc(docId, filename) {
+        document.getElementById('dtscDocPreviewTitle').textContent = filename || 'Document Preview';
+        document.getElementById('dtscDocPreviewDownload').href = `/compliance/dtsc/doc/${docId}?download=1`;
+        document.getElementById('dtscDocPreviewFrame').src = `/compliance/dtsc/doc/${docId}`;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('dtscDocPreviewModal')).show();
+    }
+
+    // ------------------------------------------------------------------
+    // Initial Hydration on Load
+    // ------------------------------------------------------------------
+    document.addEventListener('DOMContentLoaded', () => {
+        updateKpiCards();
+        renderMainChart();
+        renderLedgerTable();
+        renderLookaheadTable();
+        renderPermitBinder();
+        renderWatchlist();
+        populateRegulationsFilters();
+        renderRegulationsGrid();
+        renderDtscTable();
+        if (INITIAL_TAB && INITIAL_TAB !== 'tonnage') {
+            switchComplianceTab(INITIAL_TAB);
+        }
+    });
+</script>
+{% endblock %}

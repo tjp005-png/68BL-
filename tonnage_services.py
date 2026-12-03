@@ -2,6 +2,7 @@ import os
 import re
 import json
 import sqlite3
+import tempfile
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
@@ -26,84 +27,245 @@ SPECIAL_EST_TONS = {
 }
 
 PURPLE_HEX = 'F26DEE'
+STU_ROUTING_CODES = {'CCS', 'CCSF', 'CCSM', 'STU', '34', '34STU'}
+NON_U35_ROUTING_CODES = STU_ROUTING_CODES | {'CBPS', 'CNOS', 'U31'}
+
+
+def is_tonnage_report_row(batch_id='', inb_prof=''):
+    """Return True if a vpi_disposal_log row came from the official BUTTONWILLOW Tonnage Report workbook."""
+    b_str = str(batch_id or '').strip().upper()
+    p_str = str(inb_prof or '').strip().upper()
+    return b_str.startswith('TONNAGE-REPORT') or p_str == 'STU-DRUMS'
+
+
+def get_authoritative_vpi_disposals_by_date(conn, start_date=None, end_date=None, end_exclusive=False):
+    """Fetch vpi_disposal_log rows grouped by date, giving Tonnage Report STU->35 precedence over VPI estimates.
+
+    If a date has official Tonnage Report ('TONNAGE-REPORT-2026' / 'STU-DRUMS') entries, those are used
+    as the single source of truth so VPI Put Piles / Drum estimates cannot double-count the same date.
+    """
+    if conn is None:
+        return {}
+
+    clauses = []
+    params = []
+    if start_date:
+        clauses.append("processed_date >= ?")
+        params.append(start_date)
+    if end_date:
+        op = "<" if end_exclusive else "<="
+        clauses.append(f"processed_date {op} ?")
+        params.append(end_date)
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    try:
+        rows = conn.execute(f'''
+            SELECT id, batch_id, track_no, processed_date, upload_timestamp, inb_prof,
+                   manifest, job_id, process_type, item_category, weight_lbs, weight_tons,
+                   voc_ppm, voc_weight_product, last_location, vpi_filename
+            FROM vpi_disposal_log
+            {where_sql}
+            ORDER BY processed_date ASC, item_category DESC, weight_lbs DESC
+        ''', params).fetchall()
+    except Exception:
+        return {}
+
+    grouped = {}
+    for raw in rows:
+        r = dict(raw)
+        d = r.get('processed_date') or ''
+        if not d:
+            continue
+        bucket = grouped.setdefault(d, {'report_rows': [], 'vpi_rows': []})
+        if is_tonnage_report_row(r.get('batch_id'), r.get('inb_prof')):
+            bucket['report_rows'].append(r)
+        else:
+            bucket['vpi_rows'].append(r)
+
+    result = {}
+    for d, bucket in grouped.items():
+        if bucket['report_rows']:
+            chosen = bucket['report_rows']
+            source = 'TONNAGE_REPORT'
+            superseded_count = len(bucket['vpi_rows'])
+        else:
+            chosen = bucket['vpi_rows']
+            source = 'VPI_ESTIMATE'
+            superseded_count = 0
+
+        total_tons = 0.0
+        voc_prod = 0.0
+        for row in chosen:
+            wt = float(row.get('weight_tons') or 0.0)
+            vp = float(row.get('voc_weight_product') or (wt * float(row.get('voc_ppm') or 0.0)))
+            total_tons += wt
+            voc_prod += vp
+
+        if source == 'TONNAGE_REPORT' and voc_prod <= 0.0 and bucket['vpi_rows']:
+            vpi_voc_prod = 0.0
+            for vrow in bucket['vpi_rows']:
+                vwt = float(vrow.get('weight_tons') or 0.0)
+                vpi_voc_prod += float(vrow.get('voc_weight_product') or (vwt * float(vrow.get('voc_ppm') or 0.0)))
+            if vpi_voc_prod > 0.0:
+                voc_prod = vpi_voc_prod
+
+        result[d] = {
+            'source': source,
+            'rows': chosen,
+            'report_rows': bucket['report_rows'],
+            'vpi_rows': bucket['vpi_rows'],
+            'superseded_count': superseded_count,
+            'total_tons': round(total_tons, 4),
+            'voc_product': round(voc_prod, 4),
+        }
+    return result
+
+
+def sum_authoritative_vpi_tons(conn, start_date=None, end_date=None, end_exclusive=False):
+    """Return total authoritative STU->35 transfer tons across the requested date span."""
+    by_date = get_authoritative_vpi_disposals_by_date(
+        conn, start_date=start_date, end_date=end_date, end_exclusive=end_exclusive
+    )
+    return round(sum(entry['total_tons'] for entry in by_date.values()), 4)
+
+import threading as _tonnage_threading
+import time as _tonnage_time
+_TONNAGE_SCHEMA_LOCK = _tonnage_threading.Lock()
+_TONNAGE_INITIALIZED_DBS = set()
+_HIST_AVG_CACHE = {}
+_HIST_AVG_TTL = 30.0
+_REPORT_STAT_CACHE = {}
+_REPORT_STAT_TTL = 60.0
+
+
+def _tonnage_db_key(conn):
+    try:
+        for _, name, db_file in conn.execute("PRAGMA database_list").fetchall():
+            if name == 'main' and db_file:
+                abs_p = os.path.abspath(db_file)
+                try:
+                    st = os.stat(abs_p)
+                    return f"{abs_p}|{st.st_ino}|{st.st_ctime_ns}"
+                except OSError:
+                    return abs_p
+    except Exception:
+        pass
+    return ''
+
 
 def init_tonnage_budget_tables(conn=None):
-    """Initializes tables and indexes for the Tonnage & Cap Space Tracker."""
+    """Initializes tables and indexes for the Tonnage & Cap Space Tracker (cached per DB path)."""
     should_close = False
     if conn is None:
         conn = get_db_connection()
         should_close = True
 
     try:
-        cursor = conn.cursor()
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS tonnage_budget_groups (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                group_code TEXT UNIQUE,
-                group_name TEXT,
-                bucket_category TEXT, -- 'BASE', 'LUIS', 'DRUM', 'FS', 'EVENT', 'BUFFER', 'MISC'
-                budget_period TEXT DEFAULT 'MONTHLY', -- 'MONTHLY' or 'QUARTERLY'
-                budget_tons REAL DEFAULT 0.0,
-                display_order INTEGER DEFAULT 0
+        db_key = _tonnage_db_key(conn)
+        if db_key and db_key in _TONNAGE_INITIALIZED_DBS:
+            return
+        with _TONNAGE_SCHEMA_LOCK:
+            if db_key and db_key in _TONNAGE_INITIALIZED_DBS:
+                return
+            cursor = conn.cursor()
+            existing_tbls = {
+                r[0]
+                for r in cursor.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' "
+                    "AND name IN ('tonnage_budget_groups', 'tonnage_budget_profiles', 'tonnage_cell_overrides', 'tonnage_q4_config')"
+                ).fetchall()
+            }
+            if len(existing_tbls) == 4:
+                row_cnt = cursor.execute("SELECT COUNT(*) FROM tonnage_budget_groups").fetchone()[0]
+                if row_cnt > 0:
+                    if db_key:
+                        _TONNAGE_INITIALIZED_DBS.add(db_key)
+                    return
+
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS tonnage_budget_groups (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    group_code TEXT UNIQUE,
+                    group_name TEXT,
+                    bucket_category TEXT, -- 'BASE', 'LUIS', 'DRUM', 'FS', 'EVENT', 'BUFFER', 'MISC'
+                    budget_period TEXT DEFAULT 'MONTHLY', -- 'MONTHLY' or 'QUARTERLY'
+                    budget_tons REAL DEFAULT 0.0,
+                    display_order INTEGER DEFAULT 0
+                )
+            ''')
+
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS tonnage_budget_profiles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    profile_number TEXT UNIQUE,
+                    group_code TEXT,
+                    customer_label TEXT,
+                    win_code_override TEXT,
+                    est_tons_per_load REAL DEFAULT 20.0,
+                    display_order INTEGER DEFAULT 0,
+                    FOREIGN KEY (group_code) REFERENCES tonnage_budget_groups (group_code)
+                )
+            ''')
+
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS tonnage_cell_overrides (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    profile_number TEXT,
+                    date_str TEXT,
+                    override_tons REAL,
+                    notes TEXT,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(profile_number, date_str)
+                )
+            ''')
+
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS tonnage_q4_config (
+                    config_key TEXT PRIMARY KEY,
+                    config_val REAL,
+                    description TEXT
+                )
+            ''')
+
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tb_prof_upper ON tonnage_budget_profiles (TRIM(UPPER(profile_number)))")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tb_prof_group ON tonnage_budget_profiles (group_code)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tb_group_cat ON tonnage_budget_groups (bucket_category)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tonnage_overrides_date ON tonnage_cell_overrides (date_str)")
+
+            # Populate defaults if empty
+            row_cnt = cursor.execute("SELECT COUNT(*) FROM tonnage_budget_groups").fetchone()[0]
+            if row_cnt == 0:
+                cur_yr = datetime.now().year
+                cursor.execute(
+                    "INSERT OR REPLACE INTO tonnage_q4_config VALUES ('annual_cap', 352100.0, ?)",
+                    (f'Unit 35 {cur_yr} Annual Permit Cap',),
+                )
+                cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q1_q3_actual', 300142.77, 'Total processed Unit 35 Q1-Q3')")
+                cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q4_initial_cap_space', 51957.23, 'Remaining Q4 Cap Space (352100 - 300142.77)')")
+                cursor.execute("INSERT OR IGNORE INTO tonnage_q4_config VALUES ('include_saturdays', 0.0, 'Whether 6-day Mon-Sat workweek is active (1) or 5-day Mon-Fri (0)')")
+                _seed_from_excel_or_defaults(cursor)
+
+            # Guarantee core fallback buckets always exist even on fresh DBs without seed Excel
+            cursor.execute(
+                "INSERT OR IGNORE INTO tonnage_budget_groups (group_code, group_name, bucket_category, budget_period, budget_tons, display_order) "
+                "VALUES ('HUB_DRUM_POOL', 'Drum / STU Transfers to Unit 35', 'DRUM', 'MONTHLY', 600.0, 900)"
             )
-        ''')
-
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS tonnage_budget_profiles (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                profile_number TEXT UNIQUE,
-                group_code TEXT,
-                customer_label TEXT,
-                win_code_override TEXT,
-                est_tons_per_load REAL DEFAULT 20.0,
-                display_order INTEGER DEFAULT 0,
-                FOREIGN KEY (group_code) REFERENCES tonnage_budget_groups (group_code)
+            cursor.execute(
+                "INSERT OR IGNORE INTO tonnage_budget_groups (group_code, group_name, bucket_category, budget_period, budget_tons, display_order) "
+                "VALUES ('MISC_UNASSIGNED', 'Unassigned / Miscellaneous Profiles', 'MISC', 'MONTHLY', 0.0, 9999)"
             )
-        ''')
-
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS tonnage_cell_overrides (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                profile_number TEXT,
-                date_str TEXT,
-                override_tons REAL,
-                notes TEXT,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(profile_number, date_str)
-            )
-        ''')
-
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS tonnage_q4_config (
-                config_key TEXT PRIMARY KEY,
-                config_val REAL,
-                description TEXT
-            )
-        ''')
-
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_tb_prof_upper ON tonnage_budget_profiles (TRIM(UPPER(profile_number)))")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_tb_prof_group ON tonnage_budget_profiles (group_code)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_tb_group_cat ON tonnage_budget_groups (bucket_category)")
-
-        # Populate defaults if empty
-        row_cnt = cursor.execute("SELECT COUNT(*) FROM tonnage_budget_groups").fetchone()[0]
-        if row_cnt == 0:
-            cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('annual_cap', 352100.0, 'Unit 35 2026 Annual Permit Cap')")
-            cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q1_q3_actual', 300142.77, 'Total processed Unit 35 Q1-Q3')")
-            cursor.execute("INSERT OR REPLACE INTO tonnage_q4_config VALUES ('q4_initial_cap_space', 51957.23, 'Remaining Q4 Cap Space (352100 - 300142.77)')")
             cursor.execute("INSERT OR IGNORE INTO tonnage_q4_config VALUES ('include_saturdays', 0.0, 'Whether 6-day Mon-Sat workweek is active (1) or 5-day Mon-Fri (0)')")
-            _seed_from_excel_or_defaults(cursor)
-
-        cursor.execute("INSERT OR IGNORE INTO tonnage_q4_config VALUES ('include_saturdays', 0.0, 'Whether 6-day Mon-Sat workweek is active (1) or 5-day Mon-Fri (0)')")
-        conn.commit()
+            conn.commit()
+            if db_key:
+                _TONNAGE_INITIALIZED_DBS.add(db_key)
     finally:
         if should_close:
             conn.close()
 
 def _seed_from_excel_or_defaults(cursor):
-    """Seeds initial groups & profiles from the uploaded Excel file if found, otherwise sets base defaults."""
-    seed_path = r'C:\Users\PEREIRT446445.CLEANHARBORS\.gemini\antigravity\brain\3cff1ab5-139a-4767-9454-766558141563\.user_uploaded\media_1792612489749_aa1c20e0.xlsx'
-    if not os.path.exists(seed_path):
+    """Seeds initial groups & profiles from optional env-configured seed workbook if found, otherwise base defaults."""
+    seed_path = os.environ.get('TONNAGE_SEED_EXCEL_PATH', '').strip()
+    if not seed_path or not os.path.exists(seed_path):
         return
 
     try:
@@ -274,8 +436,8 @@ def _seed_from_excel_or_defaults(cursor):
     except Exception as e:
         print(f"Warning: Failed to seed tonnage tables from Excel: {e}")
 
-def get_month_dates(year_month):
-    """Returns a sorted list of date strings (Monday to Friday) for the specified year_month (YYYY-MM)."""
+def get_month_dates(year_month, include_saturdays=False):
+    """Returns a sorted list of operating date strings (Mon-Fri, or Mon-Sat if include_saturdays) for year_month."""
     try:
         y, m = [int(x) for x in year_month.split('-')]
     except Exception:
@@ -289,13 +451,14 @@ def get_month_dates(year_month):
 
     dates = []
     curr = start_date
+    max_wd = 5 if include_saturdays else 4
     while curr <= end_date:
-        if curr.weekday() < 5:  # Monday through Friday
+        if curr.weekday() <= max_wd:
             dates.append(curr.isoformat())
         curr += timedelta(days=1)
     return dates
 
-def get_month_matrix_data(year_month=None, include_carryover=True, search='', bucket_filter=''):
+def get_month_matrix_data(year_month=None, include_carryover=True, search='', bucket_filter='', group_code_filter=None):
     """
     Computes the full monthly tonnage matrix, groups, profiles, cell states, carryover balances,
     unmapped profiles, and executive KPIs.
@@ -306,8 +469,20 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
     conn = get_db_connection()
     try:
         init_tonnage_budget_tables(conn)
+        if include_carryover:
+            try:
+                auto_sync_tonnage_report_if_modified(conn=conn)
+            except Exception:
+                pass
         today_str = datetime.now().strftime('%Y-%m-%d')
-        month_dates = get_month_dates(year_month)
+        inc_sat_cfg = 0
+        try:
+            sat_row = conn.execute("SELECT config_val FROM tonnage_q4_config WHERE config_key = 'include_saturdays'").fetchone()
+            if sat_row and sat_row[0] is not None:
+                inc_sat_cfg = int(float(sat_row[0]))
+        except Exception:
+            inc_sat_cfg = 0
+        month_dates = get_month_dates(year_month, include_saturdays=bool(inc_sat_cfg))
 
         # 1. Fetch all groups
         group_rows = conn.execute('''
@@ -325,12 +500,15 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
         ''').fetchall()
         profiles_by_num = {r['profile_number']: dict(r) for r in prof_rows}
 
-        # 3. Fetch overrides for this month
+        month_start = f"{year_month}-01"
+        month_end = f"{year_month}-31"
+
+        # 3. Fetch overrides for this month (index-friendly range predicate instead of LIKE)
         override_rows = conn.execute('''
             SELECT profile_number, date_str, override_tons, notes
             FROM tonnage_cell_overrides
-            WHERE date_str LIKE ?
-        ''', (f"{year_month}-%",)).fetchall()
+            WHERE date_str >= ? AND date_str <= ?
+        ''', (month_start, month_end)).fetchall()
         overrides_map = {}
         for r in override_rows:
             p = str(r['profile_number']).strip().upper()
@@ -338,89 +516,136 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
             if p not in overrides_map: overrides_map[p] = {}
             overrides_map[p][d] = {'tons': float(r['override_tons']), 'notes': r['notes']}
 
-        # 4. Fetch actual scale weights from truck_logs (Unit 35 and CCS STU)
-        actual_query = '''
+        # 4. Fetch actual scale weights from truck_logs (direct Unit 35 ONLY; STU/CCS comes from Tonnage Report below)
+        from domain_metrics import sql_normalized_tons_expr
+        tons_expr_t = sql_normalized_tons_expr('t')
+        actual_query = f'''
             SELECT TRIM(UPPER(t.profile_number)) as profile_number,
                    t.date_received,
-                   SUM(CASE WHEN t.net_weight > 500 THEN t.net_weight / 2000.0 ELSE t.net_weight END) as total_tons,
+                   SUM({tons_expr_t}) as total_tons,
                    COUNT(*) as truck_count
             FROM truck_logs t
-            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
-            WHERE t.date_received LIKE ?
+            WHERE t.date_received >= ? AND t.date_received <= ?
               AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
-              AND (
-                  t.cell_location LIKE '35%'
-                  OR UPPER(COALESCE(t.cell_location, '')) IN ('STU', 'CCS', 'CCSF', 'CCSM')
-                  OR UPPER(COALESCE(p.win_code, '')) = 'CCS'
-              )
+              AND t.cell_location LIKE '35%'
             GROUP BY TRIM(UPPER(t.profile_number)), t.date_received
         '''
         actual_map = {}
-        for r in conn.execute(actual_query, (f"{year_month}-%",)).fetchall():
+        date_col_set = set(month_dates)
+        for r in conn.execute(actual_query, (month_start, month_end)).fetchall():
             p = r['profile_number']
             d = r['date_received']
-            if not p: continue
-            if p not in actual_map: actual_map[p] = {}
-            actual_map[p][d] = {'tons': round(r['total_tons'] or 0.0, 2), 'trucks': r['truck_count']}
+            if not p or not d:
+                continue
+            target_d = d
+            weekend_note = ""
+            if month_dates and target_d not in date_col_set:
+                prior_cols = [md for md in month_dates if md <= d]
+                target_d = prior_cols[-1] if prior_cols else month_dates[0]
+                weekend_note = f"incl. {d}"
+            p_map = actual_map.setdefault(p, {})
+            prev = p_map.get(target_d)
+            if prev:
+                prev['tons'] = round(prev['tons'] + (r['total_tons'] or 0.0), 2)
+                prev['trucks'] += r['truck_count']
+                if weekend_note:
+                    prev['weekend_notes'] = (prev.get('weekend_notes') or []) + [weekend_note]
+            else:
+                p_map[target_d] = {
+                    'tons': round(r['total_tons'] or 0.0, 2),
+                    'trucks': r['truck_count'],
+                    'weekend_notes': [weekend_note] if weekend_note else [],
+                }
 
-        # 5. Fetch scheduled loads from daily_schedule
+        # 5. Fetch scheduled loads from daily_schedule (index-friendly range + deduplicated profiles join)
         sched_query = '''
-            SELECT TRIM(UPPER(profile_number)) as profile_number,
-                   schedule_date,
-                   SUM(load_count) as loads
-            FROM daily_schedule
-            WHERE schedule_date LIKE ?
-            GROUP BY TRIM(UPPER(profile_number)), schedule_date
+            SELECT TRIM(UPPER(d.profile_number)) as profile_number,
+                   d.schedule_date,
+                   SUM(d.load_count) as loads
+            FROM daily_schedule d
+            LEFT JOIN profiles p ON p.rowid = (
+                SELECT p2.rowid FROM profiles p2
+                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(d.profile_number))
+                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                LIMIT 1
+            )
+            LEFT JOIN tonnage_budget_profiles b ON TRIM(UPPER(d.profile_number)) = TRIM(UPPER(b.profile_number))
+            WHERE d.schedule_date >= ? AND d.schedule_date <= ?
+              AND UPPER(COALESCE(NULLIF(TRIM(d.routing_code), ''), p.win_code, '')) NOT IN ('CCS', 'CCSF', 'CCSM', 'STU', '34', '34STU', 'CBPS', 'CNOS', 'U31')
+              AND UPPER(COALESCE(b.win_code_override, '')) NOT IN ('CCS', 'CCSF', 'CCSM', 'STU', '34', '34STU', 'CBPS', 'CNOS', 'U31')
+            GROUP BY TRIM(UPPER(d.profile_number)), d.schedule_date
         '''
         sched_map = {}
-        for r in conn.execute(sched_query, (f"{year_month}-%",)).fetchall():
+        for r in conn.execute(sched_query, (month_start, month_end)).fetchall():
             p = r['profile_number']
             d = r['schedule_date']
             if not p: continue
             if p not in sched_map: sched_map[p] = {}
             sched_map[p][d] = r['loads'] or 0
 
-        # 6. Fetch historical average tons per load across all truck_logs
-        hist_query = '''
-            SELECT TRIM(UPPER(profile_number)) as profile_number,
-                   COUNT(*) as total_trucks,
-                   SUM(CASE WHEN net_weight > 500 THEN net_weight / 2000.0 ELSE net_weight END) as sum_tons
-            FROM truck_logs
-            WHERE net_weight > 0
-              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
-            GROUP BY TRIM(UPPER(profile_number))
-            HAVING COUNT(*) >= 2
-        '''
+        # 6. Fetch historical average tons per load across all truck_logs (30s TTL cache)
         hist_avg_map = {}
-        for r in conn.execute(hist_query).fetchall():
-            if r['total_trucks'] > 0:
-                hist_avg_map[r['profile_number']] = round(r['sum_tons'] / r['total_trucks'], 1)
+        db_k = _tonnage_db_key(conn)
+        now_m = _tonnage_time.monotonic()
+        cached_hist = _HIST_AVG_CACHE.get(db_k) if db_k else None
+        if cached_hist and (now_m - cached_hist[0]) < _HIST_AVG_TTL:
+            hist_avg_map = cached_hist[1]
+        else:
+            hist_query = '''
+                SELECT TRIM(UPPER(profile_number)) as profile_number,
+                       COUNT(*) as total_trucks,
+                       SUM(CASE WHEN net_weight > 500 THEN net_weight / 2000.0 ELSE net_weight END) as sum_tons
+                FROM truck_logs
+                WHERE net_weight > 0
+                  AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+                GROUP BY TRIM(UPPER(profile_number))
+                HAVING COUNT(*) >= 2
+            '''
+            for r in conn.execute(hist_query).fetchall():
+                if r['total_trucks'] > 0:
+                    hist_avg_map[r['profile_number']] = round(r['sum_tons'] / r['total_trucks'], 1)
+            if db_k:
+                _HIST_AVG_CACHE[db_k] = (now_m, hist_avg_map)
 
-        # 7. Auto-detect Unmapped Profiles (present in actual or scheduled this month, but not in tonnage_budget_profiles)
+        # 7. Auto-detect Unmapped Profiles (batched single SQL query instead of N+1 loop)
         active_prof_keys = set(actual_map.keys()) | set(sched_map.keys())
+        unmapped_keys = sorted(
+            prof for prof in active_prof_keys
+            if prof and prof not in ['NONE', 'N/A', 'TOTAL', 'VOID / NOT ISSUED'] and prof not in profiles_by_num
+        )
+        unmapped_meta = {}
+        if unmapped_keys:
+            ph = ','.join(['?'] * len(unmapped_keys))
+            for gr in conn.execute(
+                f"SELECT TRIM(UPPER(profile_number)) AS pn, generator, win_code FROM profiles "
+                f"WHERE TRIM(UPPER(profile_number)) IN ({ph}) ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC",
+                unmapped_keys,
+            ).fetchall():
+                if gr['pn'] not in unmapped_meta:
+                    unmapped_meta[gr['pn']] = gr
         unmapped_profs = []
-        for prof in active_prof_keys:
-            if not prof or prof in ['NONE', 'N/A', 'TOTAL', 'VOID / NOT ISSUED']:
-                continue
-            if prof not in profiles_by_num:
-                # Retrieve generator from profiles table if possible
-                gen_row = conn.execute("SELECT generator, win_code FROM profiles WHERE TRIM(UPPER(profile_number)) = ?", (prof,)).fetchone()
-                gen_name = gen_row['generator'] if gen_row and gen_row['generator'] else 'Unassigned Generator'
-                win_c = gen_row['win_code'] if gen_row and gen_row['win_code'] else 'CBP'
-                unmapped_profs.append({
-                    'id': None,
-                    'profile_number': prof,
-                    'group_code': 'MISC_UNASSIGNED',
-                    'customer_label': gen_name,
-                    'win_code_override': win_c,
-                    'est_tons_per_load': 20.0,
-                    'display_order': 9999,
-                    'is_unmapped': True
-                })
+        for prof in unmapped_keys:
+            gen_row = unmapped_meta.get(prof)
+            gen_name = gen_row['generator'] if gen_row and gen_row['generator'] else 'Unassigned Generator'
+            win_c = gen_row['win_code'] if gen_row and gen_row['win_code'] else 'CBP'
+            unmapped_profs.append({
+                'id': None,
+                'profile_number': prof,
+                'group_code': 'MISC_UNASSIGNED',
+                'customer_label': gen_name,
+                'win_code_override': win_c,
+                'est_tons_per_load': 20.0,
+                'display_order': 9999,
+                'is_unmapped': True
+            })
 
-        # Group profiles under their parent groups
+        # Group profiles under their parent groups (exclude inbound STU/CCS profiles from Unit 35 budget/cap)
         group_profiles_dict = {code: [] for code in groups_by_code}
+        group_profiles_dict.setdefault('MISC_UNASSIGNED', [])
         for prof_dict in profiles_by_num.values():
+            p_win = str(prof_dict.get('win_code_override') or '').strip().upper()
+            if p_win in STU_ROUTING_CODES:
+                continue
             g_code = prof_dict.get('group_code') or 'MISC_UNASSIGNED'
             if g_code in group_profiles_dict:
                 prof_dict['is_unmapped'] = False
@@ -432,15 +657,51 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
         for u in unmapped_profs:
             group_profiles_dict['MISC_UNASSIGNED'].append(u)
 
+        # Inject facility-level STU Tonnage to 35 (Tonnage Report / VPI fallback) into HUB_DRUM_POOL
+        vpi_by_date = get_authoritative_vpi_disposals_by_date(conn, month_start, month_end)
+        stu_transfer_cells = {}
+        if month_dates:
+            for d_raw, info in sorted(vpi_by_date.items()):
+                tons_val = float(info.get('total_tons') or 0.0)
+                if tons_val <= 0:
+                    continue
+                target_col = d_raw
+                weekend_folded = False
+                if target_col not in month_dates:
+                    prior_cols = [md for md in month_dates if md <= d_raw]
+                    target_col = prior_cols[-1] if prior_cols else month_dates[0]
+                    weekend_folded = True
+                entry = stu_transfer_cells.setdefault(
+                    target_col, {'tons': 0.0, 'source': info['source'], 'notes': []}
+                )
+                entry['tons'] = round(entry['tons'] + tons_val, 2)
+                if info['source'] == 'TONNAGE_REPORT':
+                    entry['source'] = 'TONNAGE_REPORT'
+                src_lbl = 'Tonnage Report STU->35' if info['source'] == 'TONNAGE_REPORT' else 'VPI Est. Put Pile/Drum'
+                suffix = f" ({d_raw})" if weekend_folded else ""
+                entry['notes'].append(f"{src_lbl}: {tons_val:,.2f}t{suffix}")
+
+        if 'HUB_DRUM_POOL' in group_profiles_dict:
+            group_profiles_dict['HUB_DRUM_POOL'].append({
+                'id': None,
+                'profile_number': 'STU-TO-35',
+                'group_code': 'HUB_DRUM_POOL',
+                'customer_label': 'STU Tonnage to 35 (Tonnage Report)',
+                'win_code_override': 'DRUM',
+                'est_tons_per_load': 0.0,
+                'display_order': 1,
+                'is_unmapped': False,
+                'is_stu_transfer_row': True,
+            })
+
         # 8. Compute Prior Month Carryover if requested
         prior_carryover_by_group = {}
         if include_carryover:
             try:
                 y, m = [int(x) for x in year_month.split('-')]
-                prior_dt = date(y, m, 1) - timedelta(days=1)
-                prior_ym = prior_dt.strftime('%Y-%m')
-                # If prior month is within Q4 (e.g. October for November), compute its balance
-                if prior_ym.startswith('2026-10') or prior_ym.startswith('2026-11'):
+                if m in (11, 12):
+                    prior_dt = date(y, m, 1) - timedelta(days=1)
+                    prior_ym = prior_dt.strftime('%Y-%m')
                     prior_data = get_month_matrix_data(year_month=prior_ym, include_carryover=False)
                     for pg in prior_data.get('groups', []):
                         if pg.get('budget_period') == 'MONTHLY':
@@ -461,6 +722,8 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
         filter_cat = (bucket_filter or '').strip().upper()
 
         for g_code, g_info in groups_by_code.items():
+            if group_code_filter and g_code != group_code_filter:
+                continue
             cat = g_info['bucket_category']
             if filter_cat and filter_cat != 'ALL' and cat != filter_cat:
                 continue
@@ -507,9 +770,19 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
                     is_purple = False
                     tooltip = ""
 
-                    if has_override:
+                    if p.get('is_stu_transfer_row'):
+                        stu_entry = stu_transfer_cells.get(d)
+                        if has_override:
+                            cell_val = overrides_map[p_num][d]['tons']
+                            is_purple = (d <= today_str)
+                            tooltip = f"Manual Override: {cell_val:,.2f}t ({overrides_map[p_num][d].get('notes') or 'User set'})"
+                        elif stu_entry:
+                            cell_val = stu_entry['tons']
+                            is_purple = True
+                            tooltip = " | ".join(stu_entry['notes'])
+                    elif has_override:
                         cell_val = overrides_map[p_num][d]['tons']
-                        is_purple = is_past
+                        is_purple = (d <= today_str)
                         tooltip = f"Manual Override: {cell_val:,.2f}t ({overrides_map[p_num][d].get('notes') or 'User set'})"
                     elif is_past:
                         # Confirmed Actual from truck_logs
@@ -517,7 +790,24 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
                         if act_entry:
                             cell_val = act_entry['tons']
                             is_purple = True
-                            tooltip = f"Confirmed Received: {cell_val:,.2f}t ({act_entry['trucks']} truck(s) weighed)"
+                            wn_str = f" ({', '.join(act_entry['weekend_notes'])})" if act_entry.get('weekend_notes') else ""
+                            tooltip = f"Confirmed Received: {cell_val:,.2f}t ({act_entry['trucks']} truck(s) weighed){wn_str}"
+                    elif d == today_str:
+                        # Intraday blend: confirmed received trucks + remaining scheduled loads
+                        act_entry = actual_map.get(p_num, {}).get(d)
+                        loads = sched_map.get(p_num, {}).get(d, 0)
+                        if act_entry:
+                            rem_loads = max(0, loads - int(act_entry.get('trucks') or 0))
+                            est_rem_tons = round(rem_loads * est_multiplier, 2)
+                            cell_val = round(act_entry['tons'] + est_rem_tons, 2)
+                            is_purple = (rem_loads == 0)
+                            if rem_loads > 0:
+                                tooltip = f"Intraday: {act_entry['tons']:,.2f}t received ({act_entry['trucks']} truck(s)) + {rem_loads} remaining × {est_multiplier}t = {cell_val:,.2f}t"
+                            else:
+                                tooltip = f"Confirmed Received: {cell_val:,.2f}t ({act_entry['trucks']} truck(s) weighed)"
+                        elif loads > 0:
+                            cell_val = round(loads * est_multiplier, 2)
+                            tooltip = f"Scheduled Estimate: {loads} load(s) × {est_multiplier}t/load = {cell_val:,.2f}t"
                     else:
                         # Scheduled Estimate
                         loads = sched_map.get(p_num, {}).get(d, 0)
@@ -627,7 +917,29 @@ def get_month_matrix_data(year_month=None, include_carryover=True, search='', bu
         except Exception:
             pass
         month_grand_total = round(sum(daily_col_totals.values()), 2)
-        q4_cap_space_remaining = round(q4_initial_cap - month_grand_total, 2)
+        prior_q4_actual_tons = 0.0
+        try:
+            ym_year, ym_month = map(int, str(year_month).split('-')[:2])
+        except Exception:
+            ym_year, ym_month = datetime.now().year, datetime.now().month
+        if ym_month > 10:
+            q4_start_iso = f"{ym_year}-10-01"
+            cur_month_start_iso = f"{ym_year}-{ym_month:02d}-01"
+            try:
+                from domain_metrics import sql_normalized_tons_expr
+                t_expr = sql_normalized_tons_expr()
+                pq_row = conn.execute(f'''
+                    SELECT COALESCE(SUM({t_expr}), 0.0) AS tons
+                    FROM truck_logs
+                    WHERE date_received >= ? AND date_received < ?
+                      AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+                      AND (COALESCE(cell_location, '') LIKE '35%' OR COALESCE(cell_location, '') = '')
+                ''', (q4_start_iso, cur_month_start_iso)).fetchone()
+                prior_q4_actual_tons = float(pq_row['tons'] or 0.0) if pq_row else 0.0
+                prior_q4_actual_tons += sum_authoritative_vpi_tons(conn, q4_start_iso, cur_month_start_iso, end_exclusive=True)
+            except Exception:
+                prior_q4_actual_tons = 0.0
+        q4_cap_space_remaining = round(q4_initial_cap - prior_q4_actual_tons - month_grand_total, 2)
 
         # Category-level remaining totals
         base_pool_rem = round(sum(g['budget_remaining'] for g in rendered_groups if g['bucket_category'] == 'BASE'), 2)
@@ -708,7 +1020,7 @@ def get_profile_budget_status(profile_number, requested_loads=1):
 
         # Quick check of group's current month remaining
         curr_ym = datetime.now().strftime('%Y-%m')
-        matrix = get_month_matrix_data(year_month=curr_ym, include_carryover=True)
+        matrix = get_month_matrix_data(year_month=curr_ym, include_carryover=True, group_code_filter=row['group_code'])
         g_data = next((g for g in matrix.get('groups', []) if g['group_code'] == row['group_code']), None)
 
         curr_rem = g_data.get('budget_remaining', 0.0) if g_data else float(row['budget_tons'] or 0.0)
@@ -949,137 +1261,147 @@ def export_tonnage_excel(year_month=None, include_carryover=True):
     return output
 
 
-DEFAULT_TONNAGE_REPORT_PATH = r'I:\Buttonwillow\VOCs and TONNAGE  by YEAR\2026VOC\BUTTONWILLOW 2026 Tonnage Report.xlsx'
+VOC_TONNAGE_BASE_DIR = os.environ.get('VOC_TONNAGE_BASE_DIR', r'I:\Buttonwillow\VOCs and TONNAGE  by YEAR')
 
-def sync_tonnage_from_excel_report(report_path=None, conn=None):
+
+def get_tonnage_report_path(year=None):
+    """Resolve BUTTONWILLOW <year> Tonnage Report.xlsx dynamically for any calendar year."""
+    yr = int(year or datetime.now().year)
+    return os.path.join(VOC_TONNAGE_BASE_DIR, f'{yr}VOC', f'BUTTONWILLOW {yr} Tonnage Report.xlsx')
+
+
+DEFAULT_TONNAGE_REPORT_PATH = get_tonnage_report_path(datetime.now().year)
+
+def sync_tonnage_from_excel_report(report_path=None, conn=None, year=None):
     """
     Synchronizes facility permit baseline actuals and daily STU drum transfer tonnage
-    from the official BUTTONWILLOW Tonnage Report Excel workbook.
-
-    Updates:
-      - tonnage_q4_config:
-          'annual_cap' -> 352,100.00 (from sheet)
-          'q1_q3_actual' -> sum of Q1-Q3 Total Tonnage to 35 (300,142.77)
-          'q4_initial_cap_space' -> annual_cap - q1_q3_actual (51,957.23)
-          'last_report_sync' -> timestamp & sync summary
-      - vpi_disposal_log:
-          Inserts all daily STU drum tonnage rows across all monthly sheets (e.g. 565.41t in Oct, 46.38t in Nov)
-          tagged with batch_id 'TONNAGE-REPORT-2026' and vpi_filename 'BUTTONWILLOW 2026 Tonnage Report.xlsx'.
+    from the official BUTTONWILLOW Tonnage Report Excel workbook for any calendar year.
     """
+    target_year = int(year or datetime.now().year)
     if not report_path:
-        report_path = DEFAULT_TONNAGE_REPORT_PATH
+        report_path = get_tonnage_report_path(target_year)
+    else:
+        yr_m = re.search(r'(20\d{2})', os.path.basename(str(report_path)))
+        if yr_m:
+            target_year = int(yr_m.group(1))
 
     if not os.path.exists(report_path):
         raise FileNotFoundError(f"Tonnage report file not found at: {report_path}")
 
-    wb = openpyxl.load_workbook(report_path, data_only=True)
+    wb = openpyxl.load_workbook(report_path, data_only=True, read_only=True)
+    try:
+        # 1. Inspect '<target_year> Year to Date'
+        ytd_sheet_name = f'{target_year} Year to Date'
+        if ytd_sheet_name not in wb.sheetnames:
+            # Fallback to any sheet with 'Year to Date'
+            candidates = [s for s in wb.sheetnames if 'year to date' in s.lower()]
+            if not candidates:
+                raise ValueError(f"Could not find '{ytd_sheet_name}' sheet in {report_path}")
+            ytd_sheet_name = candidates[0]
 
-    # 1. Inspect '2026 Year to Date'
-    ytd_sheet_name = '2026 Year to Date'
-    if ytd_sheet_name not in wb.sheetnames:
-        # Fallback to any sheet with 'Year to Date'
-        candidates = [s for s in wb.sheetnames if 'year to date' in s.lower()]
-        if not candidates:
-            raise ValueError(f"Could not find '2026 Year to Date' sheet in {report_path}")
-        ytd_sheet_name = candidates[0]
+        ws_ytd = wb[ytd_sheet_name]
+        ytd_rows = list(ws_ytd.iter_rows(values_only=True))
 
-    ws_ytd = wb[ytd_sheet_name]
-    ytd_rows = list(ws_ytd.iter_rows(values_only=True))
+        annual_cap = 352100.0
+        report_total_processed = 0.0
+        report_subtotal_remaining = 0.0
 
-    annual_cap = 352100.0
-    report_total_processed = 0.0
-    report_subtotal_remaining = 0.0
+        # Locate cap and reported totals if present in table annotations
+        for r in ytd_rows:
+            num_candidates = [c for c in r if isinstance(c, (int, float))]
+            for cell in r:
+                if isinstance(cell, str):
+                    clower = cell.strip().lower()
+                    if 'total capacity 35' in clower:
+                        val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
+                        if val is not None: annual_cap = float(val)
+                    elif 'total processed 35' in clower:
+                        val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
+                        if val is not None: report_total_processed = float(val)
+                    elif 'subtotal remaining tonnage' in clower or 'total remaining tonnage' in clower:
+                        val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
+                        if val is not None and report_subtotal_remaining == 0.0: report_subtotal_remaining = float(val)
 
-    # Locate cap and reported totals if present in table annotations
-    for r in ytd_rows:
-        num_candidates = [c for c in r if isinstance(c, (int, float))]
-        for cell in r:
-            if isinstance(cell, str):
-                clower = cell.strip().lower()
-                if 'total capacity 35' in clower:
-                    val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
-                    if val is not None: annual_cap = float(val)
-                elif 'total processed 35' in clower:
-                    val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
-                    if val is not None: report_total_processed = float(val)
-                elif 'subtotal remaining tonnage' in clower or 'total remaining tonnage' in clower:
-                    val = r[8] if len(r) > 8 and isinstance(r[8], (int, float)) else (num_candidates[-1] if num_candidates else None)
-                    if val is not None and report_subtotal_remaining == 0.0: report_subtotal_remaining = float(val)
+        # Monthly breakdown from YTD sheet
+        q1_q3_actual = 0.0
+        q1_q3_direct = 0.0
+        q1_q3_stu = 0.0
+        q1_q3_months = ['JAN', 'FEB', 'MAR', 'APRIL', 'APR', 'MAY', 'JUNE', 'JUN', 'JULY', 'JUL', 'AUGUST', 'AUG', 'SEPT', 'SEP']
 
-    # Monthly breakdown from YTD sheet
-    q1_q3_actual = 0.0
-    q1_q3_direct = 0.0
-    q1_q3_stu = 0.0
-    q1_q3_months = ['JAN', 'FEB', 'MAR', 'APRIL', 'APR', 'MAY', 'JUNE', 'JUN', 'JULY', 'JUL', 'AUGUST', 'AUG', 'SEPT', 'SEP']
-
-    for r in ytd_rows[3:]:
-        if not r or r[0] is None:
-            continue
-        m_label = str(r[0]).strip().upper()
-        if m_label == 'TOTAL TO DATE' or m_label == 'TOTALS':
-            break
-        if any(m_label == qm or m_label.startswith(qm) for qm in q1_q3_months):
-            direct_t = float(r[1] or 0.0) if len(r) > 1 and r[1] is not None else 0.0
-            stu_t = float(r[2] or 0.0) if len(r) > 2 and r[2] is not None else 0.0
-            tot_t = float(r[3] or 0.0) if len(r) > 3 and r[3] is not None else (direct_t + stu_t)
-            q1_q3_direct += direct_t
-            q1_q3_stu += stu_t
-            q1_q3_actual += tot_t
-
-    q1_q3_actual = round(q1_q3_actual, 2)
-    q4_initial_cap = round(annual_cap - q1_q3_actual, 2)
-
-    # 2. Extract daily STU drum transfers from monthly sheets
-    monthly_sheet_keys = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
-    stu_records = []
-    monthly_stu_totals = {}
-    now_iso = datetime.now().isoformat()
-    filename_base = os.path.basename(report_path)
-
-    for ms_name in monthly_sheet_keys:
-        if ms_name not in wb.sheetnames:
-            continue
-        ws_m = wb[ms_name]
-        m_rows = list(ws_m.iter_rows(values_only=True))
-        m_stu_sum = 0.0
-
-        for r in m_rows[3:]:
+        for r in ytd_rows[3:]:
             if not r or r[0] is None:
                 continue
-            date_cell = r[0]
-            if str(date_cell).strip().upper() == 'TOTALS':
+            m_label = str(r[0]).strip().upper()
+            if m_label == 'TOTAL TO DATE' or m_label == 'TOTALS':
                 break
+            if any(m_label == qm or m_label.startswith(qm) for qm in q1_q3_months):
+                direct_t = float(r[1] or 0.0) if len(r) > 1 and r[1] is not None else 0.0
+                stu_t = float(r[2] or 0.0) if len(r) > 2 and r[2] is not None else 0.0
+                tot_t = float(r[3] or 0.0) if len(r) > 3 and r[3] is not None else (direct_t + stu_t)
+                q1_q3_direct += direct_t
+                q1_q3_stu += stu_t
+                q1_q3_actual += tot_t
 
-            if isinstance(date_cell, datetime):
-                d_str = date_cell.strftime('%Y-%m-%d')
-            else:
-                d_str = str(date_cell).strip()[:10]
+        q1_q3_actual = round(q1_q3_actual, 2)
+        q4_initial_cap = round(annual_cap - q1_q3_actual, 2)
 
-            # Validate date format YYYY-MM-DD
-            if len(d_str) == 10 and d_str[4] == '-' and d_str[7] == '-':
-                stu_tons = float(r[2] or 0.0) if len(r) > 2 and r[2] is not None else 0.0
-                if stu_tons > 0:
-                    stu_tons = round(stu_tons, 2)
-                    m_stu_sum += stu_tons
-                    stu_records.append((
-                        f'TONNAGE-REPORT-2026',
-                        f'STU-DRUMS-{d_str}',
-                        d_str,
-                        now_iso,
-                        'STU-DRUMS',
-                        '2026-TONNAGE-REPORT',
-                        'STU-DISPOSAL',
-                        'STU Drum Transfer to 35',
-                        'DRUM',
-                        round(stu_tons * 2000.0, 2),
-                        stu_tons,
-                        0.0,
-                        0.0,
-                        'STU',
-                        filename_base
-                    ))
+        # 2. Extract daily STU drum transfers from monthly sheets
+        monthly_sheet_keys = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+        stu_records = []
+        monthly_stu_totals = {}
+        now_iso = datetime.now().isoformat()
+        filename_base = os.path.basename(report_path)
+        report_batch_id = f'TONNAGE-REPORT-{target_year}'
 
-        monthly_stu_totals[ms_name] = round(m_stu_sum, 2)
+        for ms_name in monthly_sheet_keys:
+            if ms_name not in wb.sheetnames:
+                continue
+            ws_m = wb[ms_name]
+            m_rows = list(ws_m.iter_rows(values_only=True))
+            m_stu_sum = 0.0
+
+            for r in m_rows[3:]:
+                if not r or r[0] is None:
+                    continue
+                date_cell = r[0]
+                if str(date_cell).strip().upper() == 'TOTALS':
+                    break
+
+                if isinstance(date_cell, datetime):
+                    d_str = date_cell.strftime('%Y-%m-%d')
+                else:
+                    d_str = str(date_cell).strip()[:10]
+
+                # Validate date format YYYY-MM-DD
+                if len(d_str) == 10 and d_str[4] == '-' and d_str[7] == '-':
+                    stu_tons = float(r[2] or 0.0) if len(r) > 2 and r[2] is not None else 0.0
+                    if stu_tons > 0:
+                        stu_tons = round(stu_tons, 2)
+                        m_stu_sum += stu_tons
+                        stu_records.append((
+                            report_batch_id,
+                            f'STU-DRUMS-{d_str}',
+                            d_str,
+                            now_iso,
+                            'STU-DRUMS',
+                            f'{target_year}-TONNAGE-REPORT',
+                            'STU-DISPOSAL',
+                            'STU Drum Transfer to 35',
+                            'DRUM',
+                            round(stu_tons * 2000.0, 2),
+                            stu_tons,
+                            0.0,
+                            0.0,
+                            'STU',
+                            filename_base
+                        ))
+
+            monthly_stu_totals[ms_name] = round(m_stu_sum, 2)
+    finally:
+        try:
+            wb.close()
+        except Exception:
+            pass
 
     # 3. Persist to Database
     should_close = False
@@ -1089,19 +1411,21 @@ def sync_tonnage_from_excel_report(report_path=None, conn=None):
         should_close = True
 
     try:
-        # Update tonnage_q4_config
-        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('annual_cap', ?, 'Unit 35 2026 Annual Permit Cap')", (annual_cap,))
+        # Update tonnage_q4_config (active + year-scoped keys)
+        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('annual_cap', ?, ?)", (annual_cap, f'Unit 35 {target_year} Annual Permit Cap'))
         conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('q1_q3_actual', ?, 'Total processed Unit 35 Q1-Q3')", (q1_q3_actual,))
         conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('q4_initial_cap_space', ?, 'Remaining Q4 Cap Space')", (q4_initial_cap,))
+        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES (?, ?, ?)", (f'annual_cap_{target_year}', annual_cap, f'Unit 35 {target_year} Annual Permit Cap'))
+        conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES (?, ?, ?)", (f'q1_q3_actual_{target_year}', q1_q3_actual, f'Total processed Unit 35 {target_year} Q1-Q3'))
         conn.execute("INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description) VALUES ('last_report_sync', 1.0, ?)", (f"Synced from {filename_base} on {now_iso}",))
 
-        # Replace prior report records in vpi_disposal_log
+        # Replace prior report records for this year/filename in vpi_disposal_log
         conn.execute('''
             DELETE FROM vpi_disposal_log
             WHERE vpi_filename = ?
-               OR batch_id = 'TONNAGE-REPORT-2026'
-               OR track_no LIKE 'STU-DRUMS-%'
-        ''', (filename_base,))
+               OR batch_id = ?
+               OR track_no LIKE ?
+        ''', (filename_base, report_batch_id, f'STU-DRUMS-{target_year}-%'))
 
         if stu_records:
             conn.executemany('''
@@ -1151,6 +1475,31 @@ def sync_tonnage_from_excel_report(report_path=None, conn=None):
     }
 
 
+def _should_skip_default_report_sync(conn):
+    """Avoid reading the external I:\\ workbook automatically inside isolated unit-test databases."""
+    if os.environ.get('TESTING', '').strip().lower() == 'true':
+        return True
+    try:
+        from flask import current_app, has_app_context
+        if has_app_context() and current_app.config.get('TESTING'):
+            return True
+    except Exception:
+        pass
+    try:
+        tmp_root = os.path.abspath(tempfile.gettempdir())
+        for _, name, db_file in conn.execute("PRAGMA database_list").fetchall():
+            if name == 'main' and db_file:
+                db_abs = os.path.abspath(db_file)
+                base_l = os.path.basename(db_abs).lower()
+                if os.path.commonpath([tmp_root, db_abs]) == tmp_root:
+                    return True
+                if base_l.startswith('unit_test') or base_l.startswith('test_reports_'):
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def auto_sync_tonnage_report_if_modified(report_path=None, conn=None):
     """
     Checks the file modification timestamp (mtime) of the official 2026 Tonnage Report.
@@ -1158,35 +1507,52 @@ def auto_sync_tonnage_report_if_modified(report_path=None, conn=None):
     automatically executes sync_tonnage_from_excel_report() and persists the new mtime in
     tonnage_q4_config ('last_report_mtime').
     """
+    is_default_path = (report_path is None)
     if not report_path:
         report_path = DEFAULT_TONNAGE_REPORT_PATH
-    if not os.path.exists(report_path):
-        return {'synced': False, 'reason': f'File not found: {report_path}'}
-
-    try:
-        current_mtime = str(int(os.path.getmtime(report_path)))
-    except Exception as me:
-        return {'synced': False, 'reason': f'Error reading mtime: {me}'}
 
     close_after = False
     if conn is None:
-        from database import get_db_connection
         conn = get_db_connection()
         close_after = True
 
     try:
-        row = conn.execute("SELECT config_value FROM tonnage_q4_config WHERE config_key = 'last_report_mtime'").fetchone()
-        last_mtime = row[0] if row else None
+        if is_default_path and _should_skip_default_report_sync(conn):
+            return {'synced': False, 'reason': 'skipped_in_test_db'}
+
+        row = conn.execute(
+            "SELECT config_val FROM tonnage_q4_config WHERE config_key = 'last_report_mtime'"
+        ).fetchone()
+        last_mtime = str(int(float(row[0]))) if (row and row[0] is not None) else None
+
+        db_k = _tonnage_db_key(conn)
+        cache_k = (db_k, os.path.abspath(report_path))
+        now_m = _tonnage_time.monotonic()
+        if last_mtime is not None:
+            cached_stat = _REPORT_STAT_CACHE.get(cache_k)
+            if cached_stat and (now_m - cached_stat[0]) < _REPORT_STAT_TTL and cached_stat[1] == last_mtime:
+                return {'synced': False, 'reason': 'up_to_date', 'mtime': last_mtime}
+
+        if not os.path.exists(report_path):
+            return {'synced': False, 'reason': f'File not found: {report_path}'}
+
+        try:
+            current_mtime = str(int(os.path.getmtime(report_path)))
+        except Exception as me:
+            return {'synced': False, 'reason': f'Error reading mtime: {me}'}
+
+        _REPORT_STAT_CACHE[cache_k] = (now_m, current_mtime)
 
         if last_mtime == current_mtime:
             return {'synced': False, 'reason': 'up_to_date', 'mtime': current_mtime}
 
         result = sync_tonnage_from_excel_report(report_path=report_path, conn=conn)
         conn.execute('''
-            INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_value, updated_at)
-            VALUES ('last_report_mtime', ?, CURRENT_TIMESTAMP)
-        ''', (current_mtime,))
+            INSERT OR REPLACE INTO tonnage_q4_config (config_key, config_val, description)
+            VALUES ('last_report_mtime', ?, ?)
+        ''', (float(current_mtime), f"Tonnage report mtime synced {datetime.now().isoformat()}"))
         conn.commit()
+        _REPORT_STAT_CACHE[cache_k] = (_tonnage_time.monotonic(), current_mtime)
         result['synced'] = True
         return result
     except Exception as ex:

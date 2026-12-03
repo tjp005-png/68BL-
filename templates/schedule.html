@@ -1,13 +1,15 @@
+﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daily Scheduling Portal</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link href="/static/vendor/tom-select-2.2.2/tom-select.bootstrap5.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/vendor/flatpickr-4.6.13/flatpickr.min.css">
+    <script src="/static/vendor/sortablejs-1.15.2/Sortable.min.js"></script>
     <style>
         /* Drag and Drop Visuals */
         .drag-handle { cursor: grab; font-size: 1.2rem; color: #6c757d; }
@@ -37,11 +39,47 @@
             .table-responsive { max-height: none !important; overflow: visible !important; height: auto !important; }
             .sticky-top { position: static !important; top: auto !important; }
             
-            /* Clean Print Header */
-            body::before {
-                content: "DAILY SCHEDULE: {{ selected_date }} (TOTAL TRUCKS: {{ total_loads }})";
-                display: block; text-align: center; font-size: 14pt; font-weight: bold;
-                margin-bottom: 15px; border-bottom: 2px solid black; padding-bottom: 5px;
+            /* Clean Print Header with Daily Est. Tonnage & VOC Summary */
+            .schedule-print-header {
+                display: block !important;
+                margin-bottom: 10px;
+                color: #000000 !important;
+            }
+            .schedule-print-title-row {
+                display: flex !important;
+                justify-content: space-between;
+                align-items: baseline;
+                font-size: 13pt;
+                font-weight: 800;
+                letter-spacing: 0.01em;
+                padding-bottom: 4px;
+                border-bottom: 2px solid #000000;
+            }
+            .schedule-print-metrics-row {
+                display: flex !important;
+                justify-content: space-between;
+                align-items: baseline;
+                flex-wrap: nowrap;
+                gap: 10px;
+                padding: 5px 2px;
+                border-bottom: 1px solid #000000;
+                font-size: 8.2pt;
+                color: #000000 !important;
+            }
+            .schedule-print-metric {
+                display: inline-flex;
+                align-items: baseline;
+                gap: 3px;
+                white-space: nowrap;
+            }
+            .schedule-print-metric-lbl {
+                font-weight: 600;
+                color: #222222 !important;
+            }
+            .schedule-print-sub {
+                font-size: 7.6pt;
+                color: #333333 !important;
+                font-weight: normal;
             }
 
             /* Table Formatting for Print */
@@ -75,15 +113,16 @@
                 font-size: 8pt !important;
             }
 
-            /* Hide pending SOs from security printout */
-            .so-pending-row { display: none !important; }
+            /* Hide pending SOs from security printout (except Intercompany transfers & Drum loads) */
+            .so-pending-row:not([data-unit="DRUM"]):not(.blcb-row) { display: none !important; }
 
             /* Nest Requestor Print Display Rules */
             .print-nested-requestor { display: block !important; font-size: 8.5pt; color: #444 !important; font-weight: normal !important; margin-top: 2px; }
             .print-nested-requestor::before { content: "Req: "; font-weight: bold; }
             
-            /* Print Badge Visibility Override */
+            /* Print Badge & Auto NORM Protocol Note Visibility Overrides */
             .print-badge { display: inline-block !important; }
+            .print-norm-protocol-note { display: block !important; font-weight: 700 !important; font-size: 8.5pt !important; color: black !important; margin-top: 2px; }
 
             /* Omit Scheduled-vs-Received tracking pills & restore compact Loads header on print */
             .sched-recv-pill, .sched-recv-meter { display: none !important; }
@@ -93,8 +132,10 @@
         }
 
         /* Screen defaults for print elements */
+        .schedule-print-header { display: none; }
         .print-nested-requestor { display: none; }
         .print-badge { display: none; }
+        .print-norm-protocol-note { display: none; }
 
         /* Tonnage Matrix Styles */
         .cell-purple {
@@ -125,6 +166,28 @@
         .sticky-col-6 { position: sticky; left: 630px; z-index: 4; background-color: inherit; }
         .sticky-col-7 { position: sticky; left: 710px; z-index: 4; background-color: inherit; }
         .sticky-col-8 { position: sticky; left: 790px; z-index: 4; background-color: inherit; }
+        /* Unfreeze excess sticky columns on laptops & tablets (<1400px) so the daily budget grid stays scrollable */
+        @media (max-width: 1400px) {
+            .sticky-col-3, .sticky-col-4, .sticky-col-5, .sticky-col-6, .sticky-col-7, .sticky-col-8 {
+                position: static !important;
+                left: auto !important;
+                z-index: auto !important;
+            }
+            .sticky-col-2 {
+                box-shadow: 2px 0 4px -2px rgba(15, 23, 42, 0.16);
+            }
+        }
+        @media (max-width: 992px) {
+            .sticky-col-2 {
+                position: static !important;
+                left: auto !important;
+                z-index: auto !important;
+                box-shadow: none !important;
+            }
+            .sticky-col-1 {
+                box-shadow: 2px 0 4px -2px rgba(15, 23, 42, 0.16);
+            }
+        }
 
         /* Master Profile Styles */
         .btn-crimson {
@@ -160,37 +223,22 @@
             font-variant-numeric: tabular-nums !important;
         }
         .schedule-app-container {
-            background-color: #F5F6F8;
+            background-color: #FFFFFF;
             color: #111827;
         }
         /* 1. Pop-Out Navigation Drawer & Docked Sidebar */
         .schedule-app-container {
-            background-color: #F5F6F8;
+            background-color: #FFFFFF;
             color: #111827;
             width: 100%;
             overflow-x: hidden;
         }
         .schedule-main {
-            background-color: #F5F6F8;
+            background-color: #FFFFFF;
             min-width: 0;
             width: 100%;
         }
-        /* Docked Sidebar (when pinned to side) */
-        .schedule-sidebar-docked {
-            width: 260px !important;
-            min-width: 260px !important;
-            max-width: 260px !important;
-            flex-shrink: 0 !important;
-            background-color: #14171D;
-            color: #E5E7EB;
-            min-height: 100vh;
-            box-shadow: 2px 0 8px rgba(0,0,0,0.15);
-            z-index: 1020;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            user-select: none;
-        }
+        /* Docked Sidebar migrated to canonical macro styles below */
         /* Add Schedule Offcanvas & Pinned Side Panel */
         #addScheduleOffcanvas {
             width: 380px !important;
@@ -218,87 +266,27 @@
             z-index: 15;
         }
 
-        /* Pop-Out Offcanvas Drawer */
-        #scheduleNavOffcanvas {
-            width: 280px !important;
-            background-color: #14171D !important;
-            color: #E5E7EB !important;
-            border-right: 1px solid #252A35 !important;
-            box-shadow: 5px 0 25px rgba(0,0,0,0.3) !important;
-        }
-        .nav-item-link {
-            transition: background-color 0.15s ease, color 0.15s ease;
-            color: #D1D5DB;
-            text-decoration: none;
-            padding: 8px 12px;
-            border-radius: 6px;
-            font-size: 0.82rem;
-            white-space: nowrap !important;
-        }
-        .nav-item-link:hover {
-            background-color: #1E232D;
-            color: #FFFFFF !important;
-        }
-        .side-subtab-link {
-            color: #9CA3AF;
-            transition: color 0.15s ease, background-color 0.15s ease;
-            padding: 5px 10px;
-            border-radius: 4px;
-            font-size: 0.78rem;
-            cursor: pointer;
-            white-space: nowrap !important;
-        }
-        .side-subtab-link:hover {
-            color: #FFFFFF;
-            background-color: rgba(255,255,255,0.08);
-        }
-        .side-subtab-link.active {
-            color: #FFFFFF;
-            font-weight: 700;
-            background-color: rgba(255,255,255,0.14);
-        }
         .schedule-main {
-            background-color: #F5F6F8;
+            background-color: #FFFFFF;
             min-width: 0;
         }
-        .nav-item-link {
-            transition: background-color 0.15s ease, color 0.15s ease;
-            color: #D1D5DB;
-            text-decoration: none;
-            padding: 7px 10px;
-            border-radius: 5px;
-            font-size: 0.8rem;
-        }
-        .nav-item-link:hover {
-            background-color: #1E232D;
-            color: #FFFFFF !important;
-        }
-        .side-subtab-link {
-            color: #9CA3AF;
-            transition: color 0.15s ease, background-color 0.15s ease;
-            padding: 4px 8px;
-            border-radius: 4px;
-            font-size: 0.76rem;
-            cursor: pointer;
-        }
-        .side-subtab-link:hover {
-            color: #FFFFFF;
-            background-color: rgba(255,255,255,0.06);
-        }
-        .side-subtab-link.active {
-            color: #FFFFFF;
-            font-weight: 700;
-            background-color: rgba(255,255,255,0.12);
-        }
+        {{ render_workbench_sidebar_styles() | indent(8) }}
         .schedule-table thead th {
-            background-color: #1B202A !important;
-            color: #F8FAFC !important;
-            font-size: 0.76rem;
-            font-weight: 700;
-            letter-spacing: 0.5px;
+            background-color: #F8FAFC !important;
+            color: #475569 !important;
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
             padding: 9px 10px;
-            border-bottom: 2px solid #334155 !important;
+            border-bottom: 2px solid #CBD5E1 !important;
+        }
+        tr.clickable-row .drag-handle {
+            opacity: 0.2;
+            transition: opacity 0.14s ease;
+        }
+        tr.clickable-row:hover .drag-handle {
+            opacity: 0.9;
         }
         .pinned-row > td {
             background-color: #F8FAFC !important;
@@ -416,152 +404,39 @@
 
         <!-- 1. LEFT SIDEBAR RAIL (Clean Harbors Charcoal + Crimson) -->
                 <!-- 1. POP-OUT NAVIGATION DRAWER (Bootstrap Offcanvas) -->
-        <div class="offcanvas offcanvas-start text-white shadow-lg d-print-none" tabindex="-1" id="scheduleNavOffcanvas" aria-labelledby="scheduleNavOffcanvasLabel" style="width: 280px; background-color: #14171D; border-right: 1px solid #252A35;">
-            <div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="fs-4">📋</span>
-                    <div>
-                        <div class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
-                        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
-                    </div>
-                </div>
-                <div class="d-flex align-items-center gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
-                        📌 Pin
-                    </button>
-                    <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-                </div>
-            </div>
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white shadow-lg d-print-none" tabindex="-1" id="scheduleNavOffcanvas" aria-labelledby="scheduleNavOffcanvasLabel">
+            {{ render_offcanvas_drawer_header('scheduleNavOffcanvasLabel') | indent(12) }}
 
-            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D;">
-                <nav class="p-3 d-flex flex-column gap-1" style="font-size: 0.85rem;">
-                    <a href="/" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🏢</span> <span>Facility Overview</span>
-                    </a>
-
-                    <!-- Daily Schedule Active Group -->
-                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule'); closeNavDrawer();">
-                            <span class="d-flex align-items-center gap-2"><span>📅</span> Daily Schedule</span>
-                            <span class="badge sidebar-total-loads-badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
-                        </div>
-                        <div class="ps-4 pe-3 pb-2 pt-1 d-flex flex-column gap-1" style="font-size: 0.8rem;">
-                            <div id="sideNavTabSchedule" class="side-subtab-link active fw-bold cursor-pointer py-1 side-tab-sched" onclick="setSchedulePortalView('schedule'); closeNavDrawer();">
-                                &bull; Schedule Board
-                            </div>
-                            <div id="sideNavTabRegistry" class="side-subtab-link cursor-pointer py-1 side-tab-reg" onclick="setSchedulePortalView('registry'); closeNavDrawer();">
-                                Master Profiles (<span id="sideRegistryBadge" class="side-reg-badge">...</span>)
-                            </div>
-                            <div id="sideNavTabTonnage" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center py-1 side-tab-tonnage d-none" onclick="setSchedulePortalView('tonnage'); closeNavDrawer();">
-                                <span>Unit 35 Budget</span>
-                                <span class="badge" style="background: rgba(52, 211, 153, 0.2); color: #34D399; font-size: 0.65rem;" id="sideTonnageBadge">53k</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Other Modules Links -->
-                    <a href="/reports?date={{ selected_date }}" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📊</span> <span>Daily Reports</span>
-                    </a>
-                    <a href="/stu/inventory" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>🛢️</span> <span>Drum Processing</span>
-                    </a>
-                    <a href="/yellow_entry" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>📝</span> <span>Yellow Entry</span>
-                    </a>
-                    <a href="/approvals" class="nav-item-link d-flex align-items-center gap-2 text-decoration-none">
-                        <span>✅</span> <span>Waste Acceptance</span>
-                    </a>
-                </nav>
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='schedule', nav_date=selected_date, is_docked=false, total_loads=total_loads) }}
 
                 <!-- Bottom Utilities & Sandbox Indicator -->
-                <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+                {% call render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) %}
                     <button id="btnSyncScheduleProfiles" onclick="syncScheduleProfiles()" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 btn-sync-profiles" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
-                        <span>🔄 Sync Profiles</span>
+                        <span>Sync Profiles</span>
                         <span id="syncStatusTime" class="small text-muted font-monospace sync-status-time">Live</span>
                     </button>
-                    {% if is_test_server %}
-                    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
-                        <span class="fw-bold">TEST :5002</span>
-                        <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
-                    </div>
-                    {% endif %}
-                </div>
+                {% endcall %}
             </div>
         </div>
 
-        <!-- 2. OPTIONAL DOCKED SIDEBAR (Visible when user chooses 📌 Pin) -->
+        <!-- 2. OPTIONAL DOCKED SIDEBAR (Visible when user chooses Pin) -->
         <aside id="scheduleDockedSidebar" class="schedule-sidebar-docked d-print-none d-none select-none">
             <div>
                 <!-- Brand Header with Unpin Toggle -->
-                <div style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.12);" class="px-3 py-2">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <span class="fw-bold tracking-tight text-white" style="font-size: 0.85rem; letter-spacing: 0.5px;">CLEAN HARBORS</span>
-                            <span class="badge ms-1" style="background: rgba(0,0,0,0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 0.7rem;">68BL</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.68rem;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
-                            ✕ Unpin
-                        </button>
-                    </div>
-                    <div class="small mt-0" style="color: #FECACA; font-size: 0.72rem;">Buttonwillow Ops</div>
-                </div>
+                {{ render_docked_sidebar_header() | indent(16) }}
 
                 <!-- Navigation Rail -->
-                <nav class="p-2 d-flex flex-column gap-1" style="font-size: 0.82rem;">
-                    <a href="/" class="nav-item-link px-3 py-1 rounded d-flex align-items-center text-decoration-none">
-                        🏢 Facility Overview
-                    </a>
-
-                    <!-- Daily Schedule Active Group -->
-                    <div class="rounded overflow-hidden my-1" style="background-color: #1E232D; border: 1px solid #2B3240;">
-                        <div class="px-3 py-2 fw-bold d-flex align-items-center justify-content-between text-white" style="border-left: 3px solid #DC2626; cursor: pointer;" onclick="setSchedulePortalView('schedule')">
-                            <span>📅 Daily Schedule</span>
-                            <span class="badge sidebar-total-loads-badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.7rem;">{{ total_loads }}</span>
-                        </div>
-                        <div class="ps-4 pe-2 pb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
-                            <div class="side-subtab-link active fw-bold cursor-pointer side-tab-sched" onclick="setSchedulePortalView('schedule')">
-                                &bull; Schedule Board
-                            </div>
-                            <div class="side-subtab-link cursor-pointer side-tab-reg" onclick="setSchedulePortalView('registry')">
-                                Master Profiles (<span class="side-reg-badge">...</span>)
-                            </div>
-                            <div id="dockedNavTabTonnage" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center side-tab-tonnage d-none" onclick="setSchedulePortalView('tonnage')">
-                                <span>Unit 35 Budget</span>
-                                <span class="badge" style="background: rgba(52, 211, 153, 0.2); color: #34D399; font-size: 0.65rem;">53k</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Other Modules Links -->
-                    <a href="/reports?date={{ selected_date }}" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>📊 Daily Reports</span>
-                    </a>
-                    <a href="/stu/inventory" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>🛢️ Drum Processing</span>
-                    </a>
-                    <a href="/yellow_entry" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>📝 Yellow Entry</span>
-                    </a>
-                    <a href="/approvals" class="nav-item-link px-3 py-1 rounded d-flex align-items-center justify-content-between text-decoration-none">
-                        <span>✅ Waste Acceptance</span>
-                    </a>
-                </nav>
+                {{ render_workbench_nav(active_page='schedule', nav_date=selected_date, is_docked=true, total_loads=total_loads) }}
             </div>
 
             <!-- Bottom Utilities & Sandbox Indicator -->
-            <div class="p-3 border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: 0.78rem;">
+            {% call render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) %}
                 <button onclick="syncScheduleProfiles()" class="btn btn-sm text-start fw-bold d-flex align-items-center justify-content-between w-100 btn-sync-profiles" style="background-color: #1C212B; color: #D1D5DB; border: 1px solid #2E3543; font-size: 0.75rem;">
-                    <span>🔄 Sync Profiles</span>
+                    <span>Sync Profiles</span>
                     <span class="small text-muted font-monospace sync-status-time">Live</span>
                 </button>
-                {% if is_test_server %}
-                <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: 0.72rem; font-family: ui-monospace, monospace;">
-                    <span class="fw-bold">TEST :5002</span>
-                    <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
-                </div>
-                {% endif %}
-            </div>
+            {% endcall %}
         </aside>
 
         <!-- 2. MAIN WORKSPACE CANVAS -->
@@ -580,83 +455,82 @@
             <div id="dailySchedulePanel">
 
                 <!-- Unified Workbench Master Header Strip -->
-                <div id="topWorkbenchHeader" class="card shadow-sm border-0 mb-3 bg-white d-print-none overflow-hidden">
+                <div id="topWorkbenchHeader" class="card shadow-sm mb-3 bg-white d-print-none" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: visible;">
                     <!-- Row 1: Application Navigation, Clean Title, Date Navigator, Centered Unit Filter Tabs, and Primary Actions -->
-                    <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap wb-command-bar-nowrap align-items-center justify-content-between gap-2">
                         <!-- Left Group: Menu + Uncrowded Title + Integrated Date Navigator -->
-                        <div class="d-flex align-items-center gap-3 flex-wrap">
-                            <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <div class="d-flex align-items-center gap-2 flex-nowrap">
+                            <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-1 px-2 px-xl-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Clean Harbors Navigation Menu">
                                 <span class="fs-6 lh-1">☰</span>
                                 <span class="d-none d-sm-inline">Menu</span>
                             </button>
 
-                            <div class="d-flex align-items-baseline gap-2 border-end pe-3">
-                                <span class="fw-bold text-dark" style="font-size: 0.96rem; letter-spacing: -0.01em;">Daily Schedule</span>
-                                <span class="text-muted font-monospace fw-semibold d-none d-xl-inline" style="font-size: 0.74rem;">68BL</span>
+                            <div class="d-flex align-items-baseline gap-2 border-end pe-2 me-1 text-nowrap">
+                                <span class="fw-bold text-dark" style="font-size: 0.95rem; letter-spacing: -0.01em;">Daily Schedule</span>
+                                <span class="text-muted font-monospace fw-semibold d-none d-xxl-inline" style="font-size: 0.72rem;">68BL</span>
                             </div>
 
                             <!-- Integrated Date Navigator Widget -->
                             <form action="/schedule" method="GET" class="d-flex align-items-center m-0" id="dateNavForm">
-                                <div class="input-group input-group-sm border rounded bg-white shadow-sm overflow-hidden" style="border-color: #CBD5E1 !important;">
+                                <div class="input-group input-group-sm border rounded bg-white shadow-xs overflow-hidden flex-nowrap" style="border-color: #CBD5E1 !important;">
                                     <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(-1)" title="Previous Day">◀</button>
-                                    <button type="button" class="btn btn-light btn-sm fw-bold px-3 border-end text-dark" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
+                                    <button type="button" class="btn btn-light btn-sm fw-bold px-2 border-end text-dark" onclick="navScheduleDate(0)" title="Jump to Today">Today</button>
                                     <button type="button" class="btn btn-light btn-sm fw-bold px-2 text-secondary border-end" onclick="navScheduleDate(1)" title="Next Day">▶</button>
-                                    <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 154px; box-shadow: none;">
-                                    <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-3 text-nowrap" id="viewDayOfWeekBadge" style="font-size: 0.78rem; min-width: 95px; text-align: center;"></span>
+                                    <input type="date" class="form-control form-control-sm border-0 fw-bold mono-num px-2 text-dark bg-white" id="viewScheduleDate" name="date" value="{{ selected_date }}" onchange="this.form.submit()" style="width: 132px; box-shadow: none;">
+                                    <span class="input-group-text bg-light border-0 border-start fw-bold text-secondary font-monospace px-2 text-nowrap" id="viewDayOfWeekBadge" style="font-size: 0.74rem; min-width: 58px; text-align: center;"></span>
                                 </div>
                             </form>
                         </div>
 
                         <!-- Center Group: Unit Filter Tabs (Recv/Sched) - Centered between Day Selector & Profiles Button -->
                         <div id="scheduleUnitFilterTabs" class="d-flex align-items-center gap-1 p-1 rounded bg-white border shadow-xs text-nowrap">
-                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-3 py-1 shadow-sm text-nowrap" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnALL" onclick="setUnitFilter('ALL')" class="btn btn-sm btn-dark fw-bold px-2 py-1 shadow-sm text-nowrap" style="font-size: 0.74rem;">
                                 All <span id="count-total" class="mono-num ms-1">{{ total_received|default(0) }}/{{ total_loads }}</span>
                             </button>
-                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnU35" onclick="setUnitFilter('U35')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.74rem;">
                                 Unit 35 <span id="count-unit35" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnU31" onclick="setUnitFilter('U31')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.74rem;">
                                 Unit 31 <span id="count-unit31" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnSTU" onclick="setUnitFilter('STU')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.74rem;">
                                 STU <span id="count-stu" class="mono-num fw-bold ms-1">0</span>
                             </button>
-                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.76rem;">
+                            <button type="button" id="uBtnDRUM" onclick="setUnitFilter('DRUM')" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-medium px-2 py-1 text-nowrap" style="font-size: 0.74rem;">
                                 Drums <span id="count-drum" class="mono-num fw-bold ms-1">0</span>
                             </button>
                         </div>
 
-                        <!-- Right Group: Sub-Views + Schedule Tools + Primary Crimson CTA -->
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <button type="button" onclick="setSchedulePortalView('registry')" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1 shadow-xs" title="Open Master Profile Database">
-                                🗂️ Profiles
-                            </button>
-
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Schedule Actions">
-                                <button type="button" onclick="autoSortSchedule('{{ selected_date }}')" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1" title="Reorder unpinned rows by permit code">
-                                    🔄 Auto-Sort
+                        <!-- Right Group: Consolidated Tools Dropdown + Primary Crimson CTA -->
+                        <div class="d-flex align-items-center gap-2 flex-nowrap">
+                            <div class="dropdown">
+                                <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-2 px-xl-3 py-1 dropdown-toggle d-inline-flex align-items-center gap-1 text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.76rem; border-color: #CBD5E1;">
+                                    <span>Tools</span>
                                 </button>
-                                <button type="button" onclick="openCopyDayModal()" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1" title="Copy day's schedule to future dates">
-                                    📋 Copy Day
-                                </button>
-                                <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-semibold px-3 py-1" onclick="window.print()" title="Print daily schedule">
-                                    🖨️ Print
-                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.8rem; min-width: 220px; z-index: 1060;">
+                                    <li><h6 class="dropdown-header text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Schedule Tools</h6></li>
+                                    <li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="autoSortSchedule('{{ selected_date }}')" title="Reorder unpinned rows by permit code">Auto-Sort Schedule</button></li>
+                                    <li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="openCopyDayModal()" title="Copy day's schedule to future dates">Copy Day to Dates</button></li>
+                                    <li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="window.print()" title="Print daily schedule">Print Daily Schedule</button></li>
+                                    <li><button type="button" class="dropdown-item py-1.5 fw-semibold d-flex justify-content-between align-items-center" onclick="openScheduleDeletedBinModal()" title="View and restore recently deleted schedule entries"><span>Recently Deleted</span><span class="badge bg-light text-dark border mono-num" id="schedDeletedBinCount">{{ deleted_schedule_count|default(0) }}</span></button></li>
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    <li><a class="dropdown-item py-1.5 fw-semibold" href="/approvals?view=registry" title="Open Canonical Master Profile &amp; WVI Database">Master Profile Database</a></li>
+                                </ul>
                             </div>
 
                             <!-- Primary Crimson CTA: Open Add Schedule Offcanvas / Focus Pinned Form -->
-                            <button type="button" id="btnOpenScheduleAdd" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm d-flex align-items-center gap-2" onclick="handleAddScheduleBtnClick()" title="Schedule a new inbound load">
+                            <button type="button" id="btnOpenScheduleAdd" class="btn btn-crimson btn-sm fw-bold px-2 px-xl-3 py-1 shadow-sm d-flex align-items-center gap-1 text-nowrap" onclick="handleAddScheduleBtnClick()" title="Schedule a new inbound load" style="font-size: 0.76rem;">
                                 <span class="fs-6 lh-1">+</span> <span>Schedule Load</span>
                             </button>
                         </div>
                     </div>
 
                     <!-- Row 2: Scheduled Loads, Tonnage, and Site Avg VOC Telemetry + Search & Filter Controls -->
-                    <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0;">
+                    <div id="topTelemetryRibbon" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0;">
                         <!-- Left Group: Scheduled Received Loads + Site Tonnage + Unit 31 Liquid + Site Avg VOC -->
                         <div class="d-flex align-items-center gap-3 flex-wrap sched-recv-meter">
                             <!-- Scheduled Loads Progress Meter -->
-                            <div class="d-flex align-items-center gap-3">
+                            <div class="d-flex align-items-center gap-2">
                                 <div>
                                     <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Scheduled Loads</div>
                                     <div class="d-flex align-items-baseline gap-2">
@@ -664,8 +538,8 @@
                                         <span id="count-received-pct" class="mono-num small fw-semibold text-success">({% if total_loads > 0 %}{{ (total_received|default(0) / total_loads * 100)|round|int }}{% else %}0{% endif %}%)</span>
                                     </div>
                                 </div>
-                                <div style="width: 100px;">
-                                    <div class="progress" style="height: 6px; background-color: #E2E8F0;">
+                                <div style="width: 78px;">
+                                    <div class="progress" style="height: 5px; background-color: #E2E8F0;">
                                         <div id="scaleHouseProgressBar" class="progress-bar bg-success rounded" role="progressbar"
                                              style="width: {% if total_loads > 0 %}{{ [((total_received|default(0) / total_loads) * 100)|round|int, 100]|min }}{% else %}0{% endif %}%;">
                                         </div>
@@ -673,59 +547,92 @@
                                 </div>
                             </div>
 
-                            <!-- Site Tonnage (Solid Waste / Excl. U31) -->
-                            <div class="border-start ps-3" id="siteTonnageRibbonBlock" title="Actual scale receipts vs. estimated scheduled solid tonnage (Unit 35 + STU + Drums, excl. Unit 31 liquid). Remaining unreceived estimate: ~{{ '%.1f'|format(est_remaining_totals.SITE|default(0) if est_remaining_totals is defined else 0) }} t">
-                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Site Tonnage <span class="fw-semibold text-secondary">(Excl. U31)</span></div>
-                                <div class="d-flex align-items-baseline gap-2">
-                                    {% set s_tons = site_received_tons|default(received_tons_totals.SITE|default(0) if received_tons_totals is defined else 0) %}
-                                    {% set est_s = site_estimated_tons|default(est_tons_totals.SITE|default(0) if est_tons_totals is defined else 0) %}
-                                    {% set u35_t = received_tons_totals.UNIT35|default(0) if received_tons_totals is defined else 0 %}
-                                    {% set stu_t = received_tons_totals.STU|default(0) if received_tons_totals is defined else 0 %}
-                                    {% set drm_t = received_tons_totals.DRUM|default(0) if received_tons_totals is defined else 0 %}
-                                    <span id="count-site-tons" class="mono-num fw-bold fs-6 text-dark">{{ "%.2f"|format(s_tons) }} <span class="text-muted fw-normal" style="font-size: 0.8rem;">/ ~<span id="count-site-est-tons">{{ "%.1f"|format(est_s) }}</span>t est</span></span>
-                                    <span class="mono-num text-muted" style="font-size: 0.72rem;">
-                                        {% if stu_t > 0 or drm_t > 0 %}
-                                            (U35: <span class="fw-semibold text-dark" id="count-u35-tons">{{ "%.1f"|format(u35_t) }}t</span>{% if stu_t > 0 %} &bull; STU: <span class="fw-semibold text-dark">{{ "%.1f"|format(stu_t) }}t</span>{% endif %}{% if drm_t > 0 %} &bull; Drum: <span class="fw-semibold text-dark">{{ "%.1f"|format(drm_t) }}t</span>{% endif %})
+                            <!-- Total Inbound Solid (Hover popover holds unit split & All-In details) -->
+                            {% set s_tons = site_received_tons|default(received_tons_totals.SITE|default(0) if received_tons_totals is defined else 0) %}
+                            {% set est_s = site_estimated_tons|default(est_tons_totals.SITE|default(0) if est_tons_totals is defined else 0) %}
+                            {% set u35_t = received_tons_totals.UNIT35|default(0) if received_tons_totals is defined else 0 %}
+                            {% set stu_t = received_tons_totals.STU|default(0) if received_tons_totals is defined else 0 %}
+                            {% set drm_t = received_tons_totals.DRUM|default(0) if received_tons_totals is defined else 0 %}
+                            {% set u31_t = u31_received_tons|default(received_tons_totals.UNIT31|default(0) if received_tons_totals is defined else 0) %}
+                            {% set est_u35 = u35_estimated_tons|default(est_tons_totals.UNIT35|default(0) if est_tons_totals is defined else 0) %}
+                            {% set est_stu = est_tons_totals.STU|default(0) if est_tons_totals is defined else 0 %}
+                            {% set est_drm = est_tons_totals.DRUM|default(0) if est_tons_totals is defined else 0 %}
+                            {% set est_u31 = u31_estimated_tons|default(est_tons_totals.UNIT31|default(0) if est_tons_totals is defined else 0) %}
+                            {% set est_all = total_estimated_tons|default((est_s + est_u31)) %}
+                            <div class="border-start ps-3 wb-kpi-popover-host" id="siteTonnageRibbonBlock" tabindex="0" title="Actual scale receipts vs. historical/estimated scheduled solid inbound tonnage (Unit 35 + STU + Drums; Unit 31 liquid tracked right next to this).">
+                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Inbound Solid <span class="fw-semibold text-secondary">(Est / Act)</span><span class="wb-info-dot">i</span></div>
+                                <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                                    <span id="count-site-tons" class="mono-num fw-bold fs-6 text-dark">
+                                        {% if s_tons <= 0 and est_s > 0 %}
+                                            ~<span id="count-site-est-tons">{{ "%.1f"|format(est_s) }}</span> <span class="text-muted fw-normal" style="font-size: 0.78rem;">t est</span>
                                         {% else %}
-                                            (<span class="fw-semibold text-secondary" id="count-u35-tons">Unit 35</span>)
+                                            {{ "%.2f"|format(s_tons) }} <span class="text-muted fw-normal" style="font-size: 0.8rem;">/ ~<span id="count-site-est-tons">{{ "%.1f"|format(est_s) }}</span>t est</span>
                                         {% endif %}
                                     </span>
                                     {% if new_profile_loads is defined and new_profile_loads > 0 %}
-                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;" id="badgeNewProfLoads" title="{{ new_profile_loads }} scheduled load(s) have no scale history or sales estimate yet">+{{ new_profile_loads }} ld new</span>
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.66rem;" id="badgeNewProfLoads" title="{{ new_profile_loads }} scheduled load(s) have no scale history or sales estimate yet">+{{ new_profile_loads }} new</span>
                                     {% endif %}
+                                </div>
+                                <div class="wb-kpi-popover">
+                                    <div class="fw-bold text-uppercase text-muted mb-1" style="font-size: 0.64rem; letter-spacing: 0.05em;">Solid &amp; All-In Tonnage Breakdown</div>
+                                    <div class="mono-num text-muted" style="font-size: 0.72rem; line-height: 1.45;" id="siteBreakdownSub">
+                                        {% if stu_t > 0 or drm_t > 0 %}
+                                            (U35: <span class="fw-semibold text-dark" id="count-u35-tons">{{ "%.1f"|format(u35_t) }}t</span>{% if stu_t > 0 %} &bull; STU: <span class="fw-semibold text-dark">{{ "%.1f"|format(stu_t) }}t</span>{% endif %}{% if drm_t > 0 %} &bull; Drum: <span class="fw-semibold text-dark">{{ "%.1f"|format(drm_t) }}t</span>{% endif %} &bull; All-In Est: <span class="fw-semibold text-dark">~<span id="count-total-est-tons">{{ "%.1f"|format(est_all) }}</span>t</span>)
+                                        {% elif est_stu > 0 or est_drm > 0 %}
+                                            (<span class="fw-semibold text-dark" id="count-u35-tons">U35: ~<span id="count-u35-est-sub">{{ "%.1f"|format(est_u35) }}</span>t</span>{% if est_stu > 0 %} &bull; STU: ~<span id="count-stu-est-sub">{{ "%.1f"|format(est_stu) }}</span>t{% endif %}{% if est_drm > 0 %} &bull; Drum: ~<span id="count-drum-est-sub">{{ "%.1f"|format(est_drm) }}</span>t{% endif %} &bull; All-In: ~<span id="count-total-est-tons">{{ "%.1f"|format(est_all) }}</span>t)
+                                        {% else %}
+                                            (<span class="fw-semibold text-secondary" id="count-u35-tons">U35 Est</span> &bull; All-In: <span class="fw-semibold text-dark">~<span id="count-total-est-tons">{{ "%.1f"|format(est_all) }}</span>t</span>)
+                                        {% endif %}
+                                    </div>
                                 </div>
                             </div>
 
                             <!-- Unit 31 Liquid (Non-Site Tonnage) -->
                             <div class="border-start ps-3" id="u31TonnageRibbonBlock" title="Unit 31 Liquid Pond — actual receipts vs. estimated scheduled tonnage. Remaining unreceived estimate: ~{{ '%.1f'|format(est_remaining_totals.UNIT31|default(0) if est_remaining_totals is defined else 0) }} t">
-                                <div class="fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px; color: #0369A1;">Unit 31 Liquid <span class="fw-normal text-muted">(Non-Site)</span></div>
+                                <div class="fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px; color: #0369A1;">Unit 31 Liquid</div>
                                 <div class="d-flex align-items-baseline gap-2">
-                                    {% set u31_t = u31_received_tons|default(received_tons_totals.UNIT31|default(0) if received_tons_totals is defined else 0) %}
-                                    {% set est_u31 = u31_estimated_tons|default(est_tons_totals.UNIT31|default(0) if est_tons_totals is defined else 0) %}
-                                    <span id="count-u31-tons" class="mono-num fw-bold fs-6" style="color: #0369A1;">{{ "%.2f"|format(u31_t) }} <span class="fw-normal small" style="color: #0284C7;">/ ~<span id="count-u31-est-tons">{{ "%.1f"|format(est_u31) }}</span>t est</span></span>
-                                    <span class="badge mono-num" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.65rem;">Excl.</span>
+                                    <span id="count-u31-tons" class="mono-num fw-bold fs-6" style="color: #0369A1;">
+                                        {% if u31_t <= 0 and est_u31 > 0 %}
+                                            ~<span id="count-u31-est-tons">{{ "%.1f"|format(est_u31) }}</span> <span class="fw-normal small" style="color: #0284C7;">t est</span>
+                                        {% else %}
+                                            {{ "%.2f"|format(u31_t) }} <span class="fw-normal small" style="color: #0284C7;">/ ~<span id="count-u31-est-tons">{{ "%.1f"|format(est_u31) }}</span>t est</span>
+                                        {% endif %}
+                                    </span>
                                 </div>
                             </div>
 
-                            <!-- Site Average VOC ppm Telemetry (Beside Unit 31) -->
-                            <div class="border-start ps-3" title="Tonnage-weighted average VOC for site-received waste (Unit 35 + STU + Drums, excluding Unit 31 liquid): {{ '%.2f'|format(site_avg_voc_ppm|default(0)) }} ppm (unweighted load avg: {{ '%.1f'|format(site_arithmetic_avg_voc|default(0)) }} ppm across {{ site_received_truck_count|default(0) }} loads)">
-                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Site Avg VOC <span class="fw-semibold text-secondary">ppm</span></div>
-                                <div class="d-flex align-items-baseline gap-2">
-                                    <span id="count-site-avg-voc" class="mono-num fw-bold fs-6 {% if site_avg_voc_ppm|default(0) >= 500 %}text-danger{% elif site_avg_voc_ppm|default(0) >= 50 %}text-warning-emphasis{% else %}text-dark{% endif %}">
-                                        {{ "%.1f"|format(site_avg_voc_ppm|default(0)) }} <span class="text-muted fw-normal small">ppm</span>
-                                    </span>
-                                    {% if site_received_truck_count is defined and site_received_truck_count > 0 %}
-                                        <span class="mono-num text-muted" style="font-size: 0.72rem;" title="{{ site_received_truck_count }} site-received loads">
-                                            ({{ site_received_truck_count }} ld)
+                            <!-- Unit 35 VOC Expected & Actual Telemetry (Beside Unit 31) -->
+                            {% set u35_exp_voc = u35_expected_voc_ppm|default(0) %}
+                            {% set u35_act_voc = u35_avg_voc_ppm|default(site_avg_voc_ppm|default(0)) %}
+                            {% set u35_est_voc_cov = u35_est_voc_tons|default(0) %}
+                            <div class="border-start ps-3" id="u35VocRibbonBlock" title="Expected Unit 35 VOC (weighted by historical avg tons/load): ~{{ '%.2f'|format(u35_exp_voc) }} ppm across {{ '%.1f'|format(u35_est_voc_cov) }} t.{% if u35_t > 0 %}&#10;Actual Received Unit 35 VOC: {{ '%.2f'|format(u35_act_voc) }} ppm ({{ u35_received_truck_count|default(0) }} ld, {{ '%.1f'|format(u35_t) }} t) | Mid-Day EOD Projection: ~{{ '%.2f'|format(u35_projected_voc_ppm|default(u35_exp_voc)) }} ppm (~{{ '%.1f'|format(u35_projected_tons|default(est_u35)) }} t).{% endif %}{% if site_expected_voc_ppm is defined and (site_expected_voc_ppm - u35_exp_voc)|abs > 0.1 %}&#10;Site Solid Expected VOC (U35 + STU + Drums): ~{{ '%.2f'|format(site_expected_voc_ppm) }} ppm.{% endif %}{% if top_est_voc_drivers %}&#10;Top U35 VOC Drivers: {% for drv in top_est_voc_drivers %}{{ drv.profile_number }} ({{ drv.loads }} ld, {{ '%.1f'|format(drv.est_tons) }}t @ {{ '%.0f'|format(drv.voc_ppm) }} ppm — {{ '%.0f'|format(drv.share_pct) }}%){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+                                <div class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;">Unit 35 VOC <span class="fw-semibold text-secondary">{% if u35_t > 0 %}(Act / Est){% else %}(Expected){% endif %}</span></div>
+                                <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                                    {% if u35_t > 0 %}
+                                        <span id="count-site-avg-voc" class="mono-num fw-bold fs-6 {% if u35_act_voc >= 500 %}text-danger{% elif u35_act_voc >= 50 %}text-warning-emphasis{% else %}text-dark{% endif %}">
+                                            {{ "%.1f"|format(u35_act_voc) }} <span class="text-muted fw-normal small">ppm</span>
+                                        </span>
+                                        <span id="u35EstVocPill" class="badge mono-num px-2 py-1 {% if u35_exp_voc >= 500 or u35_exp_voc >= 50 %}{% else %}bg-white text-dark border{% endif %}"
+                                              style="font-size: 0.74rem; {% if u35_exp_voc >= 500 %}background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA;{% elif u35_exp_voc >= 50 %}background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;{% endif %}">
+                                            / ~<span id="count-u35-est-voc">{{ "%.1f"|format(u35_exp_voc) }}</span> est
+                                        </span>
+                                    {% else %}
+                                        <span id="count-site-avg-voc" class="d-none">0.0 ppm</span>
+                                        <span id="u35EstVocPill" class="badge mono-num px-2 py-1 fw-bold {% if u35_exp_voc < 50 %}bg-white text-dark border{% endif %}"
+                                              style="font-size: 0.82rem; {% if u35_exp_voc >= 500 %}background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA;{% elif u35_exp_voc >= 50 %}background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;{% endif %}">
+                                            ~<span id="count-u35-est-voc">{{ "%.1f"|format(u35_exp_voc) }}</span> <span class="fw-normal" style="font-size: 0.74rem;">ppm est</span>
                                         </span>
                                     {% endif %}
+                                    {% if u35_est_voc_tbd_loads is defined and u35_est_voc_tbd_loads > 0 %}
+                                        <span id="badgeTbdVocLoads" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.66rem;" title="{{ u35_est_voc_tbd_loads }} scheduled Unit 35 load(s) have TBD VOC and are excluded from weighted average">+{{ u35_est_voc_tbd_loads }} TBD VOC</span>
+                                    {% endif %}
                                     {% if received_tons_totals is defined and received_tons_totals.in_yard|default(0) > 0 %}
-                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.68rem;">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.66rem;">
                                             {{ received_tons_totals.in_yard }} on scale
                                         </span>
                                     {% endif %}
                                     {% if walkin_profiles is defined and walkin_profiles %}
-                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;"
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.66rem;"
                                               title="Unscheduled walk-in profiles received: {% for wp in walkin_profiles %}{{ wp.profile_number }} ({{ wp.count }} ld, {{ '%.1f'|format(wp.tons) }}t {{ wp.unit|default('UNIT35') }}){% if not loop.last %}, {% endif %}{% endfor %}">
                                             +{{ walkin_profiles|length }} walk-in
                                         </span>
@@ -736,26 +643,59 @@
 
                         <!-- Right Group: Filter Search, Search All, and Clear Pins -->
                         <div class="d-flex align-items-center gap-2">
-                            <div class="input-group input-group-sm shadow-xs" style="width: 380px;">
-                                <span class="input-group-text bg-white border-secondary text-muted pe-2">🔍</span>
-                                <input type="text" id="tableSearch" class="form-control border-secondary bg-white border-start-0" placeholder="Filter profile, SO, generator..." style="font-size: 0.82rem;">
-                                <button type="button" class="btn btn-outline-secondary fw-bold px-3 text-nowrap" onclick="openGlobalSearchModal()" title="Search all historical dates across the system">
+                            <div class="input-group input-group-sm shadow-xs" style="width: 255px;">
+                                <span class="input-group-text bg-white border-secondary text-muted pe-2"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg></span>
+                                <input type="text" id="tableSearch" class="form-control border-secondary bg-white border-start-0" placeholder="Filter profile, SO, generator..." style="font-size: 0.78rem;">
+                                <button type="button" class="btn btn-outline-secondary fw-bold px-2 text-nowrap" onclick="openGlobalSearchModal()" title="Search all historical dates across the system" style="font-size: 0.75rem;">
                                     Search All
                                 </button>
                             </div>
 
                             <form action="/clear_all_pins" method="POST" class="m-0 d-inline">
                                 <input type="hidden" name="schedule_date" value="{{ selected_date }}">
-                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold py-1 px-2 text-nowrap" onclick="return confirm('Are you sure you want to unpin all trucks for today?');" title="Unlock all pinned rows">
-                                    ❌ Clear Pins
+                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold py-1 px-2 text-nowrap" onclick="return confirm('Are you sure you want to unpin all trucks for today?');" title="Unlock all pinned rows" style="font-size: 0.75rem;">
+                                    Clear Pins
                                 </button>
                             </form>
                         </div>
                     </div>
                 </div>
 
-                <!-- Schedule Table Card (Full Horizontal Canvas!) -->
-                <div class="card shadow-sm border-0 mb-4 bg-white overflow-hidden">
+                <!-- Print-Only Daily Schedule Header & Estimated Tonnage / VOC Summary -->
+                {% set pr_est_site = site_estimated_tons|default(est_tons_totals.SITE|default(0) if est_tons_totals is defined else 0) %}
+                {% set pr_est_u35 = u35_estimated_tons|default(est_tons_totals.UNIT35|default(0) if est_tons_totals is defined else 0) %}
+                {% set pr_est_stu = est_tons_totals.STU|default(0) if est_tons_totals is defined else 0 %}
+                {% set pr_est_drm = est_tons_totals.DRUM|default(0) if est_tons_totals is defined else 0 %}
+                {% set pr_est_u31 = u31_estimated_tons|default(est_tons_totals.UNIT31|default(0) if est_tons_totals is defined else 0) %}
+                {% set pr_est_all = pr_est_site + pr_est_u31 %}
+                {% set pr_u35_voc = u35_expected_voc_ppm|default(0) %}
+                {% set pr_tbd_voc = u35_est_voc_tbd_loads|default(0) %}
+                <div id="schedulePrintHeader" class="schedule-print-header">
+                    <div class="schedule-print-title-row">
+                        <span>DAILY SCHEDULE: {{ selected_date }}</span>
+                        <span class="mono-num">TOTAL TRUCKS: <span id="printTotalLoads">{{ total_loads }}</span></span>
+                    </div>
+                    <div class="schedule-print-metrics-row mono-num">
+                        <div class="schedule-print-metric">
+                            <span class="schedule-print-metric-lbl">Est. Solid:</span>
+                            <strong id="printEstSiteTons">~{{ '%.1f'|format(pr_est_site) }} t</strong>
+                            <span id="printEstSolidBreakdown" class="schedule-print-sub">(U35 ~{{ '%.1f'|format(pr_est_u35) }}t{% if pr_est_stu > 0 %}, STU ~{{ '%.1f'|format(pr_est_stu) }}t{% endif %}{% if pr_est_drm > 0 %}, Drum ~{{ '%.1f'|format(pr_est_drm) }}t{% endif %})</span>
+                        </div>
+                        <div class="schedule-print-metric">
+                            <span class="schedule-print-metric-lbl">Est. U31 Liq:</span>
+                            <strong id="printEstU31Tons">~{{ '%.1f'|format(pr_est_u31) }} t</strong>
+                            <span class="schedule-print-sub">(All <span id="printEstAllTons">~{{ '%.1f'|format(pr_est_all) }} t</span>)</span>
+                        </div>
+                        <div class="schedule-print-metric">
+                            <span class="schedule-print-metric-lbl" id="printEstVocLabel">Est. U35 VOC:</span>
+                            <strong id="printEstVocVal">~{{ '%.1f'|format(pr_u35_voc) }} ppm</strong>
+                            <span id="printEstVocTbd" class="schedule-print-sub">{% if pr_tbd_voc > 0 %}(+{{ pr_tbd_voc }} TBD){% endif %}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Schedule Table Card (Full-Bleed Flush Ledger!) -->
+                <div class="card wb-flush-sheet bg-white overflow-hidden">
                     <div class="table-responsive" style="max-height: 750px; overflow-y: auto;">
                         <table class="table align-middle mb-0 table-fixed-layout schedule-table" id="scheduleTable">
                             <thead class="sticky-top">
@@ -783,12 +723,13 @@
                                         data-generator="{{ load.generator }}"
                                         data-waste="{{ load.waste_type }}"
                                         data-sales="{{ load.sales_order }}"
-                                        data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tons-u35="{{ '%.2f'|format(load.tons_u35|default(0)) }}" data-tons-u31="{{ '%.2f'|format(load.tons_u31|default(0)) }}" data-tons-stu="{{ '%.2f'|format(load.tons_stu|default(0)) }}" data-tons-drum="{{ '%.2f'|format(load.tons_drum|default(0)) }}" data-is-u31="{{ '1' if load.is_u31_liquid else '0' }}" data-voc-wt-sum="{{ '%.2f'|format(load.received_voc_wt_sum|default(0)) }}" data-avg-voc="{{ '%.1f'|format(load.received_avg_voc|default(0)) }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
+                                        data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tons-u35="{{ '%.2f'|format(load.tons_u35|default(0)) }}" data-tons-u31="{{ '%.2f'|format(load.tons_u31|default(0)) }}" data-tons-stu="{{ '%.2f'|format(load.tons_stu|default(0)) }}" data-tons-drum="{{ '%.2f'|format(load.tons_drum|default(0)) }}" data-is-u31="{{ '1' if load.is_u31_liquid else '0' }}" data-voc-wt-sum="{{ '%.2f'|format(load.received_voc_wt_sum|default(0)) }}" data-u35-voc-wt-sum="{{ '%.2f'|format(load.u35_received_voc_wt_sum|default(0)) }}" data-avg-voc="{{ '%.1f'|format(load.received_avg_voc|default(0)) }}" data-est-voc="{{ '%.2f'|format(load.est_voc_ppm) if load.est_voc_ppm is not none else '' }}" data-est-voc-valid="{{ '1' if load.est_voc_ppm is not none else '0' }}" data-est-voc-source="{{ load.est_voc_source|default('tbd') }}" data-est-voc-wt-sum="{{ '%.2f'|format(load.est_voc_wt_sum|default(0)) }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
                                         data-win="{{ load.routing_code }}"
                                         data-voc="{{ load.voc_level }}"
                                         data-initials="{{ load.scheduler_initials }}"
                                         data-notes="{{ load.special_notes }}"
                                         data-clean-notes="{{ load.clean_notes or '' }}"
+                                        data-is-norm="{{ '1' if load.is_norm_profile else '0' }}"
                                         data-unit="{% if 'DRUM' in load.profile_number|upper or 'DRUM' in load.routing_code|upper %}DRUM{% elif 'CCS' in load.profile_number|upper or 'CCS' in load.routing_code|upper or 'CSS' in load.profile_number|upper or 'CSS' in load.routing_code|upper %}STU{% elif 'CNOS' in load.profile_number|upper or 'CNOS' in load.routing_code|upper or 'CBPS' in load.profile_number|upper or 'CBPS' in load.routing_code|upper %}U31{% else %}U35{% endif %}" data-est-tons-per-load="{{ '%.2f'|format(load.est_tons_per_load|default(0)) }}" data-est-total-tons="{{ '%.2f'|format(load.est_total_tons|default(0)) }}" data-est-source="{{ load.est_source|default('none') }}" data-hist-avg="{{ '%.2f'|format(load.hist_avg_tons|default(0)) }}" data-hist-loads="{{ load.hist_loads|default(0) }}"
                                         onclick="if(!event.target.closest('.inline-edit-zone, .pin-btn, .drag-handle, .tons-ticket-trigger')) populateEditModal(this);"
                                         class="clickable-row border-bottom 
@@ -875,8 +816,10 @@
                                                 {% if 'CCS' in load.routing_code|upper or 'CCS' in load.profile_number|upper or 'CSS' in load.routing_code|upper or 'CSS' in load.profile_number|upper %}
                                                     <span class="badge bg-secondary text-dark shadow-sm print-badge">CCS</span>
                                                 {% endif %}
-                                                {% if 'CNON' in load.routing_code|upper or 'CNON' in load.profile_number|upper %}
+                                                {% if 'CNON' in load.routing_code|upper or 'CNON' in load.profile_number|upper or 'CNON' in (load.profile_win_code or '')|upper %}
                                                     <span class="badge bg-secondary text-dark shadow-sm print-badge">CNON</span>
+                                                {% elif load.is_norm %}
+                                                    <span class="badge bg-secondary text-dark shadow-sm print-badge">NORM</span>
                                                 {% endif %}
 
                                                 {% if load.is_unscheduled %}<span class="badge bg-warning text-dark shadow-sm">UNSCHEDULED</span>{% endif %}
@@ -888,6 +831,9 @@
                                                     <span class="inline-hover-hint d-print-none" title="Click to add note">+ Note</span>
                                                 {% endif %}
                                             </div>
+                                            {% if load.needs_print_norm_note %}
+                                                <div class="print-norm-protocol-note">***FOLLOW NORM PROTOCOL***</div>
+                                            {% endif %}
                                         </td>
                                         <td class="d-print-none text-end pe-3" style="vertical-align: middle;">
                                             {% set r_tons = load.received_tons|default(0) %}
@@ -907,7 +853,7 @@
                                                     </div>
                                                     <div class="d-flex align-items-center justify-content-end gap-1 mt-1">
                                                         <span class="mono-num text-muted lh-1" style="font-size: 0.67rem;" title="Scheduled estimate: {{ '%.1f'|format(e_tot) }} t (@ {{ '%.1f'|format(e_per_ld) }} t/ld)">
-                                                            / ~{{ "%.1f"|format(e_tot) }}t
+                                                            / ~<span class="row-est-tot-val">{{ "%.1f"|format(e_tot) }}</span>t
                                                         </span>
                                                         <span class="inline-edit-zone inline-est-trigger cursor-pointer text-muted opacity-75 hover-opacity-100" onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);" title="Click to adjust Est. Tons / Load" style="font-size: 0.68rem;">✏️</span>
                                                     </div>
@@ -961,9 +907,9 @@
                 </div>
 
                         {% if blcb_loads %}
-                        <div class="card shadow-sm border-0 mb-4 bg-white overflow-hidden mt-3">
+                        <div id="blcbTransfersCard" class="card shadow-sm border-0 mb-4 bg-white overflow-hidden mt-3">
                             <div class="card-header bg-light py-2 px-3 fw-bold text-dark border-bottom">
-                                🔄 Intercompany Transfers (BLCBPNONEB)
+                                Intercompany Transfers (BLCBPNONEB)
                             </div>
                             <div class="table-responsive" style="max-height: 450px; overflow-y: auto;">
                                 <table class="table align-middle mb-0 table-fixed-layout border-bottom schedule-table">
@@ -991,16 +937,17 @@
                                             data-generator="{{ load.generator }}"
                                             data-waste="{{ load.waste_type }}"
                                             data-sales="{{ load.sales_order }}"
-                                            data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tons-u35="{{ '%.2f'|format(load.tons_u35|default(0)) }}" data-tons-u31="{{ '%.2f'|format(load.tons_u31|default(0)) }}" data-tons-stu="{{ '%.2f'|format(load.tons_stu|default(0)) }}" data-tons-drum="{{ '%.2f'|format(load.tons_drum|default(0)) }}" data-is-u31="{{ '1' if load.is_u31_liquid else '0' }}" data-voc-wt-sum="{{ '%.2f'|format(load.received_voc_wt_sum|default(0)) }}" data-avg-voc="{{ '%.1f'|format(load.received_avg_voc|default(0)) }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
+                                            data-count="{{ load.load_count }}" data-received="{{ load.received_count|default(0) }}" data-tons="{{ '%.2f'|format(load.received_tons|default(0)) }}" data-tons-u35="{{ '%.2f'|format(load.tons_u35|default(0)) }}" data-tons-u31="{{ '%.2f'|format(load.tons_u31|default(0)) }}" data-tons-stu="{{ '%.2f'|format(load.tons_stu|default(0)) }}" data-tons-drum="{{ '%.2f'|format(load.tons_drum|default(0)) }}" data-is-u31="{{ '1' if load.is_u31_liquid else '0' }}" data-voc-wt-sum="{{ '%.2f'|format(load.received_voc_wt_sum|default(0)) }}" data-u35-voc-wt-sum="{{ '%.2f'|format(load.u35_received_voc_wt_sum|default(0)) }}" data-avg-voc="{{ '%.1f'|format(load.received_avg_voc|default(0)) }}" data-est-voc="{{ '%.2f'|format(load.est_voc_ppm) if load.est_voc_ppm is not none else '' }}" data-est-voc-valid="{{ '1' if load.est_voc_ppm is not none else '0' }}" data-est-voc-source="{{ load.est_voc_source|default('tbd') }}" data-est-voc-wt-sum="{{ '%.2f'|format(load.est_voc_wt_sum|default(0)) }}" data-tickets="{{ (load.received_tickets|default([]))|tojson|forceescape }}"
                                             data-win="{{ load.routing_code }}"
                                             data-voc="{{ load.voc_level }}"
                                             data-initials="{{ load.scheduler_initials }}"
                                             data-notes="{{ load.special_notes }}"
                                             data-clean-notes="{{ load.clean_notes or '' }}"
+                                            data-is-norm="{{ '1' if load.is_norm_profile else '0' }}"
                                             data-unit="U35" data-est-tons-per-load="{{ '%.2f'|format(load.est_tons_per_load|default(0)) }}" data-est-total-tons="{{ '%.2f'|format(load.est_total_tons|default(0)) }}" data-est-source="{{ load.est_source|default('none') }}" data-hist-avg="{{ '%.2f'|format(load.hist_avg_tons|default(0)) }}" data-hist-loads="{{ load.hist_loads|default(0) }}"
                                             onclick="if(!event.target.closest('.inline-edit-zone, .tons-ticket-trigger')) populateEditModal(this);"
                                             style="cursor: pointer;"
-                                            class="clickable-row border-bottom text-muted {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}so-pending-row{% endif %}">
+                                            class="clickable-row blcb-row border-bottom text-muted {% if load.sales_order|upper|replace(' ', '') == 'SOPENDING' %}so-pending-row{% endif %}">
                                             <td class="text-center d-print-none"></td>
                                             <td class="text-center py-2" style="vertical-align: middle;">
                                                 <div class="d-flex align-items-center justify-content-center gap-2">
@@ -1065,8 +1012,10 @@
                                                     {% if 'CCS' in load.routing_code|upper or 'CCS' in load.profile_number|upper or 'CSS' in load.routing_code|upper or 'CSS' in load.profile_number|upper %}
                                                         <span class="badge bg-secondary text-dark shadow-sm print-badge">CCS</span>
                                                     {% endif %}
-                                                    {% if 'CNON' in load.routing_code|upper or 'CNON' in load.profile_number|upper %}
+                                                    {% if 'CNON' in load.routing_code|upper or 'CNON' in load.profile_number|upper or 'CNON' in (load.profile_win_code or '')|upper %}
                                                         <span class="badge bg-secondary text-dark shadow-sm print-badge">CNON</span>
+                                                    {% elif load.is_norm %}
+                                                        <span class="badge bg-secondary text-dark shadow-sm print-badge">NORM</span>
                                                     {% endif %}
                                                 </div>
                                                 <div class="inline-edit-zone inline-notes-zone d-inline-block" onclick="startInlineNotesEdit(this, event)">
@@ -1076,6 +1025,9 @@
                                                         <span class="inline-hover-hint d-print-none" title="Click to add note">+ Note</span>
                                                     {% endif %}
                                                 </div>
+                                                {% if load.needs_print_norm_note %}
+                                                    <div class="print-norm-protocol-note">***FOLLOW NORM PROTOCOL***</div>
+                                                {% endif %}
                                             </td>
                                             <td class="d-print-none text-end pe-3" style="vertical-align: middle;">
                                                 {% set r_tons = load.received_tons|default(0) %}
@@ -1093,7 +1045,7 @@
                                                         </div>
                                                         <div class="d-flex align-items-center justify-content-end gap-1 mt-1">
                                                             <span class="mono-num text-muted lh-1" style="font-size: 0.67rem;" title="Scheduled estimate: {{ '%.1f'|format(e_tot) }} t (@ {{ '%.1f'|format(e_per_ld) }} t/ld)">
-                                                                / ~{{ "%.1f"|format(e_tot) }}t
+                                                                / ~<span class="row-est-tot-val">{{ "%.1f"|format(e_tot) }}</span>t
                                                             </span>
                                                             <span class="inline-edit-zone inline-est-trigger cursor-pointer text-muted opacity-75 hover-opacity-100" onclick="event.stopPropagation(); startInlineEstEdit(this.closest('tr'), event);" title="Click to adjust Est. Tons / Load" style="font-size: 0.68rem;">✏️</span>
                                                         </div>
@@ -1153,24 +1105,24 @@
 
             <!-- Panel 2: Master Profile Database -->
         <div id="masterRegistryPanel" class="d-none d-print-none">
-            <div class="card shadow-sm border-0 mb-4 bg-white">
-                <div class="card-header text-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" style="background-color: #00126b; border-bottom: 3px solid #ffc107;">
+            <div class="card shadow-sm mb-4 bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden;">
+                <div class="card-header text-white py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2" style="background-color: #1B202A; border-bottom: 2px solid #334155;">
                     <div class="fw-bold d-flex align-items-center flex-wrap gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-light fw-bold text-nowrap d-flex align-items-center gap-1 me-2" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
+                        <button type="button" class="btn btn-sm btn-outline-light fw-bold text-nowrap d-flex align-items-center gap-1 me-1" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
                             <span class="fs-6" style="line-height: 1;">☰</span> <span>Menu</span>
                         </button>
-                        <span class="fs-5">🗂️</span> Master Profile Database
-                        <span class="badge bg-secondary ms-2" id="kpiTotalProfiles">Total: 0</span>
-                        <span class="badge bg-success" id="kpiActiveProfiles">Active: 0</span>
-                        <span class="badge bg-warning text-dark" id="kpiPendingProfiles">Pending LAS: 0</span>
-                        <span class="badge bg-danger" id="kpiExpiredProfiles">Expired: 0</span>
-                        <span class="badge bg-info text-dark" id="kpiHubManagedProfiles">✨ Hub Managed: 0</span>
+                        <span class="fs-6">🗂️ Master Profile Database</span>
+                        <span class="badge bg-secondary ms-1 mono-num" id="kpiTotalProfiles">Total: 0</span>
+                        <span class="badge bg-success mono-num" id="kpiActiveProfiles">Active: 0</span>
+                        <span class="badge bg-warning text-dark mono-num" id="kpiPendingProfiles">Pending LAS: 0</span>
+                        <span class="badge bg-danger mono-num" id="kpiExpiredProfiles">Expired: 0</span>
+                        <span class="badge bg-info text-dark mono-num" id="kpiHubManagedProfiles">✨ Hub Managed: 0</span>
                     </div>
                     <div class="d-flex gap-2 align-items-center flex-wrap">
                         <button class="btn btn-sm btn-outline-light fw-bold text-nowrap" onclick="loadMasterRegistry(true)" title="Reload master profile">
                             🔄 Refresh
                         </button>
-                        <button type="button" class="btn btn-sm btn-light text-dark fw-bold text-nowrap" onclick="setSchedulePortalView('schedule')">
+                        <button type="button" class="btn btn-sm btn-crimson fw-bold text-nowrap" onclick="setSchedulePortalView('schedule')">
                             ◀ Schedule Board
                         </button>
                     </div>
@@ -1269,7 +1221,7 @@
 
         <!-- Panel 3: Unit 35 Tonnage Budget & Cap Space Portal -->
         <div id="tonnageBudgetPanel" class="d-none d-print-none">
-            <div class="card shadow-sm border-0 mb-3 bg-white p-3 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2">
+            <div class="card shadow-sm mb-3 bg-white px-3 py-2 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2" style="border: 1px solid #CBD5E1; border-radius: 6px;">
                 <div class="d-flex align-items-center gap-2">
                     <button type="button" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#scheduleNavOffcanvas" aria-controls="scheduleNavOffcanvas" title="Open Navigation Menu">
                         <span class="fs-6" style="line-height: 1;">☰</span>
@@ -1494,6 +1446,8 @@
                                     <label class="form-label text-muted small fw-bold mb-1">Special Notes / Flags</label>
                                     <textarea class="form-control border-secondary" id="special_notes" name="special_notes" rows="2"></textarea>
                                 </div>
+                                <!-- Live Future-Date / Profile LAS Warning Alert Banner -->
+                                <div id="addScheduleLasAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
                                 <!-- Live Budget Warning Alert Banner -->
                                 <div id="addScheduleBudgetAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
                                 <button type="submit" class="btn text-white w-100 fw-bold shadow-sm py-2" style="background-color: #3860b2;">Add to Schedule</button>
@@ -1504,7 +1458,7 @@
     </div> <!-- End .schedule-app-container --><div class="modal fade d-print-none" id="editModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
-                <div class="modal-header text-white" style="background-color: #00126b;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%); border-bottom: 2px solid #970000;">
                     <h5 class="modal-title fw-bold">✏️ Edit Load</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
@@ -1547,6 +1501,7 @@
                             <div class="col-6"><label class="fw-bold small">Initials</label><input type="text" class="form-control text-uppercase" id="edit_initials" name="scheduler_initials" required></div>
                         </div>
                         <div class="mb-3"><label class="fw-bold small">Notes</label><textarea class="form-control text-uppercase" id="edit_notes" name="special_notes" rows="2"></textarea></div>
+                        <div id="editScheduleLasAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
                         <div id="seriesCheckboxWrapper" class="p-3 bg-light border rounded d-none mb-3">
                             <div class="form-check mb-0">
                                 <input class="form-check-input" type="checkbox" name="apply_to_series" id="applyToSeriesCheckbox" style="cursor: pointer;">
@@ -1621,6 +1576,47 @@
         </div>
     </div>
 
+    <!-- Modal: Recently Deleted Schedule Entries -->
+    <div class="modal fade d-print-none" id="scheduleDeletedBinModal" tabindex="-1" aria-labelledby="scheduleDeletedBinModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content shadow-lg border-0">
+                <div class="modal-header bg-white border-bottom py-2.5">
+                    <div>
+                        <h6 class="modal-title fw-bold mb-0 text-dark" id="scheduleDeletedBinModalLabel">Recently Deleted Schedule Rows</h6>
+                        <div class="small text-muted" style="font-size: 0.74rem;">Archived automatically for 30 days before permanent removal. Restore any row or sequence in 1 click.</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Summary</th>
+                                    <th style="width: 155px;">Deleted At</th>
+                                    <th class="text-end pe-3" style="width: 110px;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="scheduleDeletedBinBody">
+                                <tr><td colspan="3" class="text-center py-4 text-muted">Loading recently deleted rows...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom-Right Floating Undo Bar after Row Delete -->
+    <div id="scheduleUndoToast" class="d-print-none position-fixed bottom-0 end-0 m-3 px-3 py-2 bg-dark text-white rounded shadow-lg align-items-center gap-3" style="display: none; z-index: 1090; border-left: 4px solid #F59E0B; font-size: 0.82rem;">
+        <span>Schedule row moved to Recently Deleted.</span>
+        <button type="button" class="btn btn-warning btn-sm fw-bold py-0 px-2" id="btnScheduleUndoRestore">Restore Undo</button>
+        <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Dismiss" onclick="document.getElementById('scheduleUndoToast').style.display='none'"></button>
+    </div>
+
     <!-- Modal: Search All Schedules (Global Search) -->
     <div class="modal fade d-print-none" id="scheduleSearchModal" tabindex="-1" aria-labelledby="scheduleSearchModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -1692,7 +1688,7 @@
     <div class="modal fade d-print-none" id="copyDayModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content shadow border-0">
-                <div class="modal-header text-white" style="background-color: #00126b;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%); border-bottom: 2px solid #970000;">
                     <div class="d-flex align-items-center gap-2">
                         <span class="fs-4">📋</span>
                         <div>
@@ -1796,7 +1792,7 @@
     <div class="modal fade d-print-none" id="masterProfileDetailsModal" tabindex="-1" aria-labelledby="mpmProfileNumber" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content shadow border-0">
-                <div class="modal-header text-white" style="background-color: #00126b;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%); border-bottom: 2px solid #970000;">
                     <div class="d-flex align-items-center gap-2">
                         <span class="fs-4">📑</span>
                         <div>
@@ -1830,7 +1826,7 @@
     <div class="modal fade d-print-none" id="assignBucketModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content shadow border-0">
-                <div class="modal-header text-white" style="background-color: #00126b;">
+                <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%); border-bottom: 2px solid #970000;">
                     <h5 class="modal-title fw-bold">🏷️ Configure Profile Tonnage & Bucket</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
@@ -1932,10 +1928,12 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.js"></script>
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/tom-select-2.2.2/tom-select.complete.min.js"></script>
+    <script src="/static/vendor/flatpickr-4.6.13/flatpickr.min.js"></script>
+    <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('scheduleNavOffcanvas', 'scheduleDockedSidebar') | indent(4) }}
 
     
     <script>
@@ -1958,6 +1956,25 @@
             applyCombinedFilters();
         }
 
+        function vocAlertPillStyle(vocVal) {
+            if (vocVal >= 500) {
+                return 'background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA;';
+            }
+            if (vocVal >= 50) {
+                return 'background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;';
+            }
+            return '';
+        }
+
+        function recomputeRowEstVocWtSum(tr) {
+            if (!tr) return;
+            const estTot = parseFloat(tr.getAttribute('data-est-total-tons')) || 0.0;
+            const estVocValid = tr.getAttribute('data-est-voc-valid') === '1';
+            const estVoc = parseFloat(tr.getAttribute('data-est-voc'));
+            const wtSum = (estVocValid && !isNaN(estVoc) && estTot > 0) ? (estTot * estVoc) : 0.0;
+            tr.setAttribute('data-est-voc-wt-sum', wtSum.toFixed(2));
+        }
+
         function updateVisibleFooterTotals() {
             let visRows = 0;
             let totalRows = 0;
@@ -1976,6 +1993,16 @@
 
             let vocWtSumSite = 0.0;
             let vocWtSumTotal = 0.0;
+            let vocWtSumU35 = 0.0;
+
+            let estVocWtU35 = 0.0;
+            let estVocTonsU35 = 0.0;
+            let estVocWtU31 = 0.0;
+            let estVocTonsU31 = 0.0;
+            let estVocWtSTU = 0.0;
+            let estVocTonsSTU = 0.0;
+            let estVocWtDrum = 0.0;
+            let estVocTonsDrum = 0.0;
 
             let rowsU35 = 0;
             let rowsU31 = 0;
@@ -1991,27 +2018,49 @@
 
                 const unit = row.getAttribute('data-unit') || 'U35';
                 const rowEst = parseFloat(row.getAttribute('data-est-total-tons')) || 0.0;
+                const estVocValid = row.getAttribute('data-est-voc-valid') === '1';
+                const estVoc = parseFloat(row.getAttribute('data-est-voc'));
+                const hasValidEstVoc = estVocValid && !isNaN(estVoc) && rowEst > 0;
+                const rowEstVocWt = hasValidEstVoc ? (rowEst * estVoc) : 0.0;
 
                 if (unit === 'DRUM') {
                     rowsDrum += 1;
                     tonsDrum += parseFloat(row.getAttribute('data-tons-drum')) || 0.0;
                     estTonsDrum += rowEst;
+                    if (hasValidEstVoc) {
+                        estVocWtDrum += rowEstVocWt;
+                        estVocTonsDrum += rowEst;
+                    }
                 } else if (unit === 'STU') {
                     rowsSTU += 1;
                     tonsSTU += parseFloat(row.getAttribute('data-tons-stu')) || 0.0;
                     estTonsSTU += rowEst;
+                    if (hasValidEstVoc) {
+                        estVocWtSTU += rowEstVocWt;
+                        estVocTonsSTU += rowEst;
+                    }
                 } else if (unit === 'U31') {
                     rowsU31 += 1;
                     tonsU31 += parseFloat(row.getAttribute('data-tons-u31')) || 0.0;
                     estTonsU31 += rowEst;
+                    if (hasValidEstVoc) {
+                        estVocWtU31 += rowEstVocWt;
+                        estVocTonsU31 += rowEst;
+                    }
                 } else {
                     rowsU35 += 1;
                     tonsU35 += parseFloat(row.getAttribute('data-tons-u35')) || 0.0;
                     estTonsU35 += rowEst;
+                    if (hasValidEstVoc) {
+                        estVocWtU35 += rowEstVocWt;
+                        estVocTonsU35 += rowEst;
+                    }
                 }
 
                 const rowVocSum = parseFloat(row.getAttribute('data-voc-wt-sum')) || 0.0;
+                const rowU35VocSum = parseFloat(row.getAttribute('data-u35-voc-wt-sum')) || 0.0;
                 vocWtSumTotal += rowVocSum;
+                vocWtSumU35 += rowU35VocSum;
                 if (unit !== 'U31') {
                     vocWtSumSite += rowVocSum;
                 }
@@ -2019,6 +2068,7 @@
 
             const siteTons = tonsU35 + tonsSTU + tonsDrum;
             const estSiteTons = estTonsU35 + estTonsSTU + estTonsDrum;
+            const allEstTons = estSiteTons + estTonsU31;
 
             const footLoads = document.getElementById('footVisibleLoads');
             const footLabel = document.getElementById('footVisibleLabel');
@@ -2038,7 +2088,7 @@
                     const unitTag = activeUnitFilter !== 'ALL' ? ` [${unitNames[activeUnitFilter] || activeUnitFilter}]` : '';
                     footLabel.innerText = `Filtered Summation • ${visRows} of ${totalRows} row(s)${unitTag}`;
                 } else {
-                    footLabel.innerText = `Per-Unit Tonnage Summation • ${totalRows} scheduled row(s)`;
+                    footLabel.innerText = `Per-Unit Tonnage & VOC Summation • ${totalRows} scheduled row(s)`;
                 }
             }
 
@@ -2070,20 +2120,108 @@
                         `<span class="fw-semibold">Unit 31 (Liquid &bull; Excl.):</span> <strong>${tonsU31.toFixed(2)} t</strong> <span class="opacity-75" style="font-size: 0.68rem;">/ ~${estTonsU31.toFixed(1)}t est</span></span>`
                     );
                 }
-
-                // Append Tonnage-Weighted Site Avg VOC pill
-                const relevantTons = (activeUnitFilter === 'U31') ? tonsU31 : siteTons;
-                const relevantVocSum = (activeUnitFilter === 'U31') ? (vocWtSumTotal - vocWtSumSite) : vocWtSumSite;
-                if (relevantTons > 0 && relevantVocSum > 0) {
-                    const avgVoc = relevantVocSum / relevantTons;
-                    const vocColor = avgVoc >= 50 ? 'text-danger' : 'text-dark';
+                if (activeUnitFilter === 'ALL' && estTonsU31 > 0) {
                     pills.push(
-                        `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Tonnage-weighted average VOC: ${avgVoc.toFixed(2)} ppm">` +
-                        `<span class="text-muted fw-semibold">${activeUnitFilter === 'U31' ? 'U31' : 'Site'} Avg VOC:</span> <strong class="${vocColor}">${avgVoc.toFixed(1)} ppm</strong></span>`
+                        `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Combined Estimated Tonnage across all scheduled units (Solid + Unit 31 Liquid)">` +
+                        `<span class="text-muted fw-semibold">All Units Est:</span> <strong class="text-dark">~${allEstTons.toFixed(1)} t</strong></span>`
+                    );
+                }
+
+                // Append Historical-Weighted Expected VOC pill
+                let estVocLabel = 'U35 Est VOC';
+                let estVocNum = estVocWtU35;
+                let estVocDen = estVocTonsU35;
+                if (activeUnitFilter === 'STU') {
+                    estVocLabel = 'STU Est VOC';
+                    estVocNum = estVocWtSTU;
+                    estVocDen = estVocTonsSTU;
+                } else if (activeUnitFilter === 'DRUM') {
+                    estVocLabel = 'Drum Est VOC';
+                    estVocNum = estVocWtDrum;
+                    estVocDen = estVocTonsDrum;
+                } else if (activeUnitFilter === 'U31') {
+                    estVocLabel = 'U31 Est VOC';
+                    estVocNum = estVocWtU31;
+                    estVocDen = estVocTonsU31;
+                }
+                if (estVocDen > 0) {
+                    const estAvgVoc = estVocNum / estVocDen;
+                    const alertCss = vocAlertPillStyle(estAvgVoc);
+                    const clsAttr = alertCss ? 'px-2 py-1 rounded' : 'px-2 py-1 rounded bg-white border text-dark';
+                    pills.push(
+                        `<span class="${clsAttr}" style="font-size: 0.74rem; ${alertCss}" title="Expected weighted VOC based on historical average load weights: ${estAvgVoc.toFixed(2)} ppm across ${estVocDen.toFixed(1)} t">` +
+                        `<span class="${alertCss ? '' : 'text-muted '}fw-semibold">${estVocLabel}:</span> <strong>~${estAvgVoc.toFixed(1)} ppm</strong></span>`
+                    );
+                }
+
+                // Append Actual Scale-Received Weighted VOC pill when receipts exist
+                let actVocLabel = 'U35 Act VOC';
+                let actTons = tonsU35;
+                let actVocSum = vocWtSumU35;
+                if (activeUnitFilter === 'U31') {
+                    actVocLabel = 'U31 Act VOC';
+                    actTons = tonsU31;
+                    actVocSum = vocWtSumTotal - vocWtSumSite;
+                } else if (activeUnitFilter === 'STU') {
+                    actVocLabel = 'STU Act VOC';
+                    actTons = tonsSTU;
+                    actVocSum = vocWtSumSite;
+                } else if (activeUnitFilter === 'DRUM') {
+                    actVocLabel = 'Drum Act VOC';
+                    actTons = tonsDrum;
+                    actVocSum = vocWtSumSite;
+                } else if (activeUnitFilter === 'ALL' && tonsU35 <= 0 && siteTons > 0) {
+                    actVocLabel = 'Site Act VOC';
+                    actTons = siteTons;
+                    actVocSum = vocWtSumSite;
+                }
+                if (actTons > 0 && actVocSum > 0) {
+                    const actAvgVoc = actVocSum / actTons;
+                    const vocColor = actAvgVoc >= 500 ? 'text-danger' : (actAvgVoc >= 50 ? 'text-warning-emphasis' : 'text-dark');
+                    pills.push(
+                        `<span class="px-2 py-1 rounded bg-white border text-dark" style="font-size: 0.74rem;" title="Actual tonnage-weighted VOC received: ${actAvgVoc.toFixed(2)} ppm">` +
+                        `<span class="text-muted fw-semibold">${actVocLabel}:</span> <strong class="${vocColor}">${actAvgVoc.toFixed(1)} ppm</strong></span>`
                     );
                 }
 
                 footBreakdown.innerHTML = pills.join('');
+            }
+
+            // Keep print-only daily header summary in sync with live edits & active unit filter
+            const prLoadsEl = document.getElementById('printTotalLoads');
+            if (prLoadsEl) prLoadsEl.textContent = String(visSched);
+            const prSiteEl = document.getElementById('printEstSiteTons');
+            if (prSiteEl) prSiteEl.textContent = `~${estSiteTons.toFixed(1)} t`;
+            const prSolidBkEl = document.getElementById('printEstSolidBreakdown');
+            if (prSolidBkEl) {
+                const bkParts = [`U35 ~${estTonsU35.toFixed(1)}t`];
+                if (estTonsSTU > 0) bkParts.push(`STU ~${estTonsSTU.toFixed(1)}t`);
+                if (estTonsDrum > 0) bkParts.push(`Drum ~${estTonsDrum.toFixed(1)}t`);
+                prSolidBkEl.textContent = `(${bkParts.join(', ')})`;
+            }
+            const prU31El = document.getElementById('printEstU31Tons');
+            if (prU31El) prU31El.textContent = `~${estTonsU31.toFixed(1)} t`;
+            const prAllEl = document.getElementById('printEstAllTons');
+            if (prAllEl) prAllEl.textContent = `~${allEstTons.toFixed(1)} t`;
+            const prVocLblEl = document.getElementById('printEstVocLabel');
+            const prVocValEl = document.getElementById('printEstVocVal');
+            if (prVocLblEl && prVocValEl) {
+                let pLbl = 'Est. U35 VOC:';
+                let pNum = estVocWtU35, pDen = estVocTonsU35;
+                if (activeUnitFilter === 'STU') { pLbl = 'Est. STU VOC:'; pNum = estVocWtSTU; pDen = estVocTonsSTU; }
+                else if (activeUnitFilter === 'DRUM') { pLbl = 'Est. Drum VOC:'; pNum = estVocWtDrum; pDen = estVocTonsDrum; }
+                else if (activeUnitFilter === 'U31') { pLbl = 'Est. U31 VOC:'; pNum = estVocWtU31; pDen = estVocTonsU31; }
+                prVocLblEl.textContent = pLbl;
+                prVocValEl.textContent = pDen > 0 ? `~${(pNum / pDen).toFixed(1)} ppm` : '0.0 ppm';
+            }
+
+            // Hide Intercompany Transfers card on print only if all its rows are filtered out on screen
+            const blcbCard = document.getElementById('blcbTransfersCard');
+            if (blcbCard) {
+                const hasVisibleBlcb = Array.from(document.querySelectorAll('#blcb-schedule tr.clickable-row')).some(
+                    r => r.style.display !== 'none'
+                );
+                blcbCard.classList.toggle('d-print-none', !hasVisibleBlcb);
             }
 
             if (footTons) {
@@ -2116,6 +2254,32 @@
                 if (countSiteEst) countSiteEst.innerText = estSiteTons.toFixed(1);
                 const countU31Est = document.getElementById('count-u31-est-tons');
                 if (countU31Est) countU31Est.innerText = estTonsU31.toFixed(1);
+                const countAllEst = document.getElementById('count-total-est-tons');
+                if (countAllEst) countAllEst.innerText = allEstTons.toFixed(1);
+                const countU35EstSub = document.getElementById('count-u35-est-sub');
+                if (countU35EstSub) countU35EstSub.innerText = estTonsU35.toFixed(1);
+                const countStuEstSub = document.getElementById('count-stu-est-sub');
+                if (countStuEstSub) countStuEstSub.innerText = estTonsSTU.toFixed(1);
+                const countDrumEstSub = document.getElementById('count-drum-est-sub');
+                if (countDrumEstSub) countDrumEstSub.innerText = estTonsDrum.toFixed(1);
+
+                const u35EstVocVal = estVocTonsU35 > 0 ? (estVocWtU35 / estVocTonsU35) : 0.0;
+                const countU35EstVoc = document.getElementById('count-u35-est-voc');
+                if (countU35EstVoc) countU35EstVoc.innerText = u35EstVocVal.toFixed(1);
+                const u35VocPill = document.getElementById('u35EstVocPill');
+                if (u35VocPill) {
+                    const isCompactRec = u35VocPill.textContent.trim().startsWith('/');
+                    const baseCls = isCompactRec ? 'badge mono-num px-2 py-1 ' : 'badge mono-num px-2 py-1 fw-bold ';
+                    const baseSize = isCompactRec ? 'font-size: 0.74rem; ' : 'font-size: 0.84rem; ';
+                    const thresholdCss = vocAlertPillStyle(u35EstVocVal);
+                    if (thresholdCss) {
+                        u35VocPill.className = baseCls;
+                        u35VocPill.setAttribute('style', baseSize + thresholdCss);
+                    } else {
+                        u35VocPill.className = baseCls + 'bg-white text-dark border';
+                        u35VocPill.setAttribute('style', baseSize);
+                    }
+                }
             }
         }
 
@@ -2430,7 +2594,11 @@
 
             const printStyleEl = document.getElementById('dynamicPrintHeaderStyle');
             if (printStyleEl) {
-                printStyleEl.textContent = `@media print { body::before { content: "DAILY SCHEDULE: {{ selected_date }} (TOTAL TRUCKS: ${total})" !important; } }`;
+                printStyleEl.textContent = '';
+            }
+            const printLoadsNode = document.getElementById('printTotalLoads');
+            if (printLoadsNode) {
+                printLoadsNode.textContent = String(total);
             }
 
             const limitToastEl = document.getElementById('limitToast');
@@ -2453,6 +2621,65 @@
         document.addEventListener('DOMContentLoaded', updateTruckCounts);
         updateTruckCounts(); // Immediate run as well
 
+        let addLasCheckSeq = 0;
+        let editLasCheckSeq = 0;
+
+        function renderScheduleLasBanner(alertEl, lasStatus) {
+            if (!alertEl) return;
+            if (!lasStatus || !lasStatus.is_las) {
+                alertEl.classList.add('d-none');
+                alertEl.innerHTML = '';
+                return;
+            }
+            const tags = Array.isArray(lasStatus.tags) ? lasStatus.tags : [];
+            const isUrgent = tags.includes('LAS RECERT') || tags.includes('LAS');
+            alertEl.className = `alert ${isUrgent ? 'alert-danger border-danger' : 'alert-warning border-warning'} py-2 px-3 small mb-3 shadow-sm border`;
+            const badgesHtml = tags.map(t => `<span class="badge bg-danger me-1">${escapeHtml(t)}</span>`).join('');
+            const titleText = (lasStatus.future_recert_dates && lasStatus.future_recert_dates.length > 0 && !lasStatus.is_las_today)
+                ? 'Future Scheduled Date Expiration Alert'
+                : 'LAS Trigger Active';
+            alertEl.innerHTML = `
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mb-1">
+                    <strong class="fw-bold">${escapeHtml(titleText)}</strong>
+                    <div>${badgesHtml}</div>
+                </div>
+                <div class="fw-semibold" style="font-size: 0.78rem; line-height: 1.35;">${escapeHtml(lasStatus.warning_message || '')}</div>
+            `;
+            alertEl.classList.remove('d-none');
+        }
+
+        function checkAddScheduleLasWarning() {
+            const profEl = document.getElementById('profile_number');
+            const alertEl = document.getElementById('addScheduleLasAlert');
+            if (!alertEl) return;
+            const profVal = (profEl?.value || '').trim().toUpperCase();
+            if (!profVal || profVal === 'BLCBPNONEB') {
+                renderScheduleLasBanner(alertEl, null);
+                return;
+            }
+            const datesVal = (document.getElementById('multiDateSelector')?.value || '{{ selected_date }}').trim();
+            const winVal = (document.getElementById('routing_code')?.value || '').trim().toUpperCase();
+            const seq = ++addLasCheckSeq;
+
+            fetch('/api/check_schedule_duplicate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile_number: profVal,
+                    routing_code: winVal,
+                    selected_dates: datesVal
+                })
+            })
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+                if (seq !== addLasCheckSeq) return;
+                renderScheduleLasBanner(alertEl, data ? data.las_status : null);
+            })
+            .catch(() => {
+                if (seq === addLasCheckSeq) renderScheduleLasBanner(alertEl, null);
+            });
+        }
+
         // 1. Initialize Flatpickr (Multi-Date Calendar)
         flatpickr("#multiDateSelector", {
             mode: "multiple",
@@ -2461,6 +2688,7 @@
             minDate: "today",
             onChange: function(selectedDates, dateStr, instance) {
                 checkLastWorkDayWarning();
+                checkAddScheduleLasWarning();
             }
         });
 
@@ -2535,6 +2763,7 @@
                     const notesEl = document.getElementById('special_notes');
                     applyProfileSpecialInstructionsToNotes('', notesEl);
                     checkLastWorkDayWarning();
+                    renderScheduleLasBanner(document.getElementById('addScheduleLasAlert'), null);
                     const addEst = document.getElementById('est_tons_per_load');
                     const addBadge = document.getElementById('addHistTonsBadge');
                     const addHint = document.getElementById('addEstTotalHint');
@@ -2546,7 +2775,9 @@
                     if (addHint) addHint.innerText = 'Total est: ~0.0 t';
                     return;
                 }
-                fetch(`/api/get_profile_details/${encodeURIComponent(val.trim())}`)
+                const datesParam = (document.getElementById('multiDateSelector')?.value || '{{ selected_date }}').trim();
+                const seq = ++addLasCheckSeq;
+                fetch(`/api/get_profile_details/${encodeURIComponent(val.trim())}${datesParam ? '?dates=' + encodeURIComponent(datesParam) : ''}`)
                     .then(res => res.json()).then(data => {
                         if(!data.error) {
                             document.getElementById('generator').value = data.generator || '';
@@ -2555,6 +2786,9 @@
                             const notesEl = document.getElementById('special_notes');
                             applyProfileSpecialInstructionsToNotes(data.special_instructions, notesEl);
                             checkLastWorkDayWarning();
+                            if (seq === addLasCheckSeq) {
+                                renderScheduleLasBanner(document.getElementById('addScheduleLasAlert'), data.las_status || null);
+                            }
 
                             const addEst = document.getElementById('est_tons_per_load');
                             const addBadge = document.getElementById('addHistTonsBadge');
@@ -2824,36 +3058,88 @@
             return false;
         }
 
+        async function patchScheduleBoardInPlace() {
+            const scrollY = window.scrollY;
+            const curSearch = document.getElementById('tableSearch')?.value || '';
+            try {
+                const resp = await fetch(window.location.href, { cache: 'no-store' });
+                if (!resp.ok) return false;
+                const html = await resp.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+
+                const newMain = doc.getElementById('sortable-schedule');
+                const curMain = document.getElementById('sortable-schedule');
+                if (!newMain || !curMain) return false;
+                curMain.innerHTML = newMain.innerHTML;
+
+                const newBlcb = doc.getElementById('blcb-schedule');
+                const curBlcb = document.getElementById('blcb-schedule');
+                if (newBlcb && curBlcb) curBlcb.innerHTML = newBlcb.innerHTML;
+
+                const newHdr = doc.getElementById('topWorkbenchHeader');
+                const curHdr = document.getElementById('topWorkbenchHeader');
+                if (newHdr && curHdr) {
+                    const newTelemetry = newHdr.querySelector('.border-top');
+                    const curTelemetry = curHdr.querySelector('.border-top');
+                    if (newTelemetry && curTelemetry) curTelemetry.innerHTML = newTelemetry.innerHTML;
+                }
+
+                const searchEl = document.getElementById('tableSearch');
+                if (searchEl) searchEl.value = curSearch;
+                if (typeof applyCombinedFilters === 'function') {
+                    applyCombinedFilters();
+                } else if (typeof filterScheduleTable === 'function') {
+                    filterScheduleTable();
+                }
+                window.scrollTo(0, scrollY);
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        let _scheduleSocketTimer = null;
         function handleLiveBoardRefresh(data) {
             if (!data) return;
             if (data.client_id && data.client_id === scheduleClientId) return;
             if (data.date !== viewedDateStr && data.date !== 'GLOBAL') return;
 
-            const regPanel = document.getElementById('masterRegistryPanel');
-            if (regPanel && !regPanel.classList.contains('d-none')) {
-                if (typeof loadMasterRegistry === 'function') {
-                    loadMasterRegistry(false);
-                }
-                return;
-            }
-
-            if (!isUserBusyOnSchedulePage()) {
-                try {
-                    const curSearch = (document.getElementById('tableSearch')?.value || '').trim();
-                    if (curSearch) {
-                        sessionStorage.setItem('sched_preserve_search_' + viewedDateStr, curSearch);
+            clearTimeout(_scheduleSocketTimer);
+            _scheduleSocketTimer = setTimeout(async () => {
+                const regPanel = document.getElementById('masterRegistryPanel');
+                if (regPanel && !regPanel.classList.contains('d-none')) {
+                    if (typeof loadMasterRegistry === 'function') {
+                        loadMasterRegistry(false);
                     }
-                } catch (e) {}
-                window.location.reload();
-            } else {
-                const toastEl = document.getElementById('updateToast');
-                if (toastEl) {
-                    bootstrap.Toast.getOrCreateInstance(toastEl).show();
+                    return;
                 }
-            }
+                const budgetPanel = document.getElementById('tonnageBudgetPanel');
+                if (budgetPanel && !budgetPanel.classList.contains('d-none')) {
+                    if (typeof loadTonnageMatrix === 'function') {
+                        loadTonnageMatrix();
+                    }
+                    return;
+                }
+
+                if (!isUserBusyOnSchedulePage()) {
+                    const patched = await patchScheduleBoardInPlace();
+                    if (!patched) {
+                        try {
+                            const curSearch = (document.getElementById('tableSearch')?.value || '').trim();
+                            if (curSearch) sessionStorage.setItem('sched_preserve_search_' + viewedDateStr, curSearch);
+                        } catch (e) {}
+                        window.location.reload();
+                    }
+                } else {
+                    const toastEl = document.getElementById('updateToast');
+                    if (toastEl) {
+                        bootstrap.Toast.getOrCreateInstance(toastEl).show();
+                    }
+                }
+            }, 350);
         }
 
-        const socket = io();
+        const socket = (typeof io === 'function') ? io() : { on: function() {}, emit: function() {} };
         socket.on('schedule_update', handleLiveBoardRefresh);
         socket.on('truck_update', handleLiveBoardRefresh);
         socket.on('lab_update', handleLiveBoardRefresh);
@@ -2887,7 +3173,7 @@
                 }
             }
 
-            // Recalculate row's total estimated tonnage when load count changes
+            // Recalculate row's total estimated tonnage & VOC weight product when load count changes
             const estPerLd = parseFloat(tr.getAttribute('data-est-tons-per-load')) || 0;
             if (estPerLd > 0) {
                 const newEstTotal = (newCount * estPerLd).toFixed(2);
@@ -2895,6 +3181,7 @@
                 const rowEstTotVal = tr.querySelector('.row-est-tot-val');
                 if (rowEstTotVal) rowEstTotVal.innerText = (newCount * estPerLd).toFixed(1);
             }
+            recomputeRowEstVocWtSum(tr);
             updateVisibleFooterTotals();
         }
 
@@ -3065,6 +3352,7 @@
                 if (nextSo !== origSo) {
                     tr.setAttribute('data-sales', nextSo);
                     tr.classList.toggle('so-pending-row', nextSo.replace(/\s+/g, '') === 'SOPENDING');
+                    updateVisibleFooterTotals();
                     saveInlineScheduleField(tr, 'sales_order', nextSo, origSo, td.querySelector('.inline-so-pill') || td);
                 }
             };
@@ -3076,6 +3364,16 @@
             input.addEventListener('blur', () => finish(true));
         }
 
+        function textIndicatesNorm(val) {
+            if (!val) return false;
+            const cleaned = String(val).toUpperCase().replace(/\b(?:NON|NOT|NO)[\s\-]+(?:TE)?NORM\b/g, ' ');
+            return /(?:CNON|(?:^|[^A-Z])(?:TE)?NORM(?:[^A-Z]|$|\d))/.test(cleaned);
+        }
+
+        function hasNormProtocolNote(val) {
+            return /\bNORM\s+PROTOC[OA]L\b/i.test(String(val || ''));
+        }
+
         function renderInlineNotesZone(zone, cleanNote, isBlcb) {
             const txt = (cleanNote || '').trim();
             if (txt) {
@@ -3083,6 +3381,23 @@
                 zone.innerHTML = `<span class="${mutedCls}small fst-italic wrap-text inline-notes-text px-1 rounded" title="Click to edit notes">${escapeHtml(txt)}</span>`;
             } else {
                 zone.innerHTML = '<span class="inline-hover-hint d-print-none" title="Click to add note">+ Note</span>';
+            }
+            const tr = zone.closest('tr');
+            const td = zone.parentElement;
+            if (td) {
+                const isNormRow = (tr && tr.getAttribute('data-is-norm') === '1') || textIndicatesNorm(txt);
+                const needsPrintNorm = isNormRow && !hasNormProtocolNote(txt);
+                let normNoteEl = td.querySelector('.print-norm-protocol-note');
+                if (needsPrintNorm) {
+                    if (!normNoteEl) {
+                        normNoteEl = document.createElement('div');
+                        normNoteEl.className = 'print-norm-protocol-note';
+                        normNoteEl.textContent = '***FOLLOW NORM PROTOCOL***';
+                        td.appendChild(normNoteEl);
+                    }
+                } else if (normNoteEl) {
+                    normNoteEl.remove();
+                }
             }
         }
 
@@ -3310,14 +3625,21 @@
                 const rawVal = input.value.trim();
                 const nextVal = rawVal === '' ? null : Math.max(0, parseFloat(rawVal));
                 if (nextVal === null) {
-                    tr.setAttribute('data-est-tons-per-load', '');
-                    tr.setAttribute('data-est-total-tons', '0.00');
-                    tr.setAttribute('data-est-source', histAvg > 0 ? 'history' : 'none');
+                    if (histAvg > 0) {
+                        tr.setAttribute('data-est-tons-per-load', histAvg.toFixed(2));
+                        tr.setAttribute('data-est-total-tons', (schedCount * histAvg).toFixed(2));
+                        tr.setAttribute('data-est-source', 'history');
+                    } else {
+                        tr.setAttribute('data-est-tons-per-load', '0.00');
+                        tr.setAttribute('data-est-total-tons', '0.00');
+                        tr.setAttribute('data-est-source', 'none');
+                    }
                 } else {
                     tr.setAttribute('data-est-tons-per-load', nextVal.toFixed(2));
                     tr.setAttribute('data-est-total-tons', (schedCount * nextVal).toFixed(2));
                     tr.setAttribute('data-est-source', 'manual');
                 }
+                recomputeRowEstVocWtSum(tr);
                 renderRowTonsCell(tr);
                 updateVisibleFooterTotals();
 
@@ -3372,6 +3694,7 @@
                     if (body.est_total_tons !== undefined && body.est_total_tons !== null) {
                         tr.setAttribute('data-est-total-tons', Number(body.est_total_tons).toFixed(2));
                     }
+                    recomputeRowEstVocWtSum(tr);
                     renderRowTonsCell(tr);
                     updateVisibleFooterTotals();
                     flashTarget = tr.querySelector('td.text-end.pe-3') || flashTarget;
@@ -3411,6 +3734,7 @@
                 } else if (field === 'sales_order') {
                     tr.setAttribute('data-sales', prevValue || '');
                     tr.classList.toggle('so-pending-row', String(prevValue || '').toUpperCase().replace(/\s+/g, '') === 'SOPENDING');
+                    updateVisibleFooterTotals();
                     const td = tr.querySelector('.inline-so-cell');
                     if (td) renderInlineSoCell(td, prevValue || '');
                 } else if (field === 'special_notes') {
@@ -3423,6 +3747,7 @@
                     const schedCount = parseInt(tr.getAttribute('data-count')) || 1;
                     const prevPerLd = parseFloat(prevValue) || 0;
                     tr.setAttribute('data-est-total-tons', (schedCount * prevPerLd).toFixed(2));
+                    recomputeRowEstVocWtSum(tr);
                     renderRowTonsCell(tr);
                     updateVisibleFooterTotals();
                 }
@@ -3474,9 +3799,11 @@
             });
         }
 
-        // 8. Auto-Sync Master Profiles (Background Sync every 2 minutes)
+        // 8. Auto-Sync Master Profiles (Background Sync every 2 minutes, single-flight guarded)
+        let _autoSyncInFlight = false;
         setInterval(() => {
-            if (document.hidden || isDragging) return; 
+            if (document.hidden || isDragging || _autoSyncInFlight) return;
+            _autoSyncInFlight = true;
             let formData = new FormData();
             formData.append('schedule_date', '{{ selected_date }}');
             fetch('/api/auto_sync_profiles', { method: 'POST', body: formData })
@@ -3484,7 +3811,7 @@
                 .then(data => {
                     if (data && data.updated) {
                         if (!isUserBusyOnSchedulePage()) {
-                            window.location.reload();
+                            patchScheduleBoardInPlace();
                         } else {
                             const toastEl = document.getElementById('updateToast');
                             if (toastEl) {
@@ -3493,7 +3820,8 @@
                         }
                     }
                 })
-                .catch(err => {});
+                .catch(err => {})
+                .finally(() => { _autoSyncInFlight = false; });
         }, 120000);
 
         // 9. Edit Modal Population
@@ -3548,8 +3876,11 @@
             document.getElementById('unscheduled_date').value = row.getAttribute('data-date');
             document.getElementById('deleteForm').action = '/delete_schedule/' + row.getAttribute('data-id');
             document.getElementById('delete_date').value = row.getAttribute('data-date');
+            document.getElementById('editProfileStatus').innerHTML = '';
+            renderScheduleLasBanner(document.getElementById('editScheduleLasAlert'), null);
             bootstrap.Modal.getOrCreateInstance(document.getElementById('editModal')).show();
             checkEditLastWorkDayWarning();
+            lookupEditProfile({ applyFieldUpdates: false });
         }
 
         // Live hint listeners for edit modal est tons
@@ -3580,7 +3911,10 @@
             if (hint) hint.innerText = v > 0 ? `Total est: ~${(cnt * v).toFixed(1)} t` : 'Total est: ~0.0 t';
         });
         // Attach listeners for Edit Modal fields
-        document.getElementById('edit_date').addEventListener('change', checkEditLastWorkDayWarning);
+        document.getElementById('edit_date').addEventListener('change', function() {
+            checkEditLastWorkDayWarning();
+            lookupEditProfile({ applyFieldUpdates: false });
+        });
         document.getElementById('edit_profile').addEventListener('input', checkEditLastWorkDayWarning);
 
         // draftEmail() function deleted (unused)
@@ -3669,6 +4003,8 @@
         });
 
         function syncScheduleProfiles() {
+            if (_autoSyncInFlight) return;
+            _autoSyncInFlight = true;
             const btns = document.querySelectorAll('.btn-sync-profiles');
             const btn = document.getElementById('btnSyncScheduleProfiles');
             const origHtml = btn ? btn.innerHTML : '<span>🔄 Sync Profiles</span><span class="small text-muted font-monospace sync-status-time">Live</span>';
@@ -3700,10 +4036,13 @@
                 }
             })
             .catch(err => {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
+                btns.forEach(b => {
+                    b.disabled = false;
+                    b.innerHTML = origHtml;
+                });
                 alert('Error syncing Master Profiles: ' + err.message);
-            });
+            })
+            .finally(() => { _autoSyncInFlight = false; });
         }
 
         // ==========================================
@@ -3712,8 +4051,8 @@
         let currentSchedulePortalView = 'schedule';
         let registryCurrentPage = 1;
         let registryPageSize = 100;
-        let registrySortKey = 'profile_number';
-        let registrySortDir = 'asc';
+        let registrySortKey = 'latest_added';
+        let registrySortDir = 'desc';
         let registryDebounceTimer = null;
         let registryTotalMatches = 0;
         let registryTotalPages = 1;
@@ -3776,40 +4115,8 @@
             }
         }
 
-        function toggleSidebarPin(shouldPin) {
-            const docked = document.getElementById('scheduleDockedSidebar');
-            const drawerEl = document.getElementById('scheduleNavOffcanvas');
-            if (drawerEl) {
-                const offcanvas = bootstrap.Offcanvas.getInstance(drawerEl);
-                if (offcanvas) offcanvas.hide();
-            }
-            if (docked) {
-                if (shouldPin) {
-                    docked.classList.remove('d-none');
-                    localStorage.setItem('schedule_sidebar_pinned', 'true');
-                } else {
-                    docked.classList.add('d-none');
-                    localStorage.setItem('schedule_sidebar_pinned', 'false');
-                }
-            }
-        }
-
-        function closeNavDrawer() {
-            const drawerEl = document.getElementById('scheduleNavOffcanvas');
-            if (drawerEl) {
-                const offcanvas = bootstrap.Offcanvas.getInstance(drawerEl);
-                if (offcanvas) offcanvas.hide();
-            }
-        }
-
-        // On document ready: check if sidebar or add form were pinned
+        // On document ready: check if add form was pinned
         document.addEventListener('DOMContentLoaded', function() {
-            const isPinned = localStorage.getItem('schedule_sidebar_pinned') === 'true';
-            if (isPinned) {
-                const docked = document.getElementById('scheduleDockedSidebar');
-                if (docked) docked.classList.remove('d-none');
-            }
-
             const isAddPinned = localStorage.getItem('schedule_add_form_pinned') === 'true';
             if (isAddPinned) {
                 toggleAddFormPin(true);
@@ -4147,7 +4454,8 @@
             }
             
             // Fetch and populate details into form
-            fetch(`/api/get_profile_details/${encodeURIComponent(profileNumber)}`)
+            const datesParam = (document.getElementById('multiDateSelector')?.value || '{{ selected_date }}').trim();
+            fetch(`/api/get_profile_details/${encodeURIComponent(profileNumber)}${datesParam ? '?dates=' + encodeURIComponent(datesParam) : ''}`)
                 .then(r => r.json())
                 .then(data => {
                     if (data && !data.error) {
@@ -4159,6 +4467,7 @@
                         if (vocEl) vocEl.value = data.voc_percentage || '0';
                         const notesEl = document.getElementById('special_notes');
                         applyProfileSpecialInstructionsToNotes(data.special_instructions, notesEl);
+                        renderScheduleLasBanner(document.getElementById('addScheduleLasAlert'), data.las_status || null);
                     }
                 }).catch(() => {});
 
@@ -4375,74 +4684,97 @@
         }
 
         // Edit Modal Live Profile Lookup & Form Auto-fill
-        function lookupEditProfile() {
+        function lookupEditProfile(opts = {}) {
+            const applyFieldUpdates = opts.applyFieldUpdates !== false;
             const prof = (document.getElementById('edit_profile').value || '').trim().toUpperCase();
+            const editDate = (document.getElementById('edit_date')?.value || '{{ selected_date }}').trim();
             const statusEl = document.getElementById('editProfileStatus');
+            const editLasAlert = document.getElementById('editScheduleLasAlert');
             if (!prof) {
                 if (statusEl) statusEl.innerHTML = '';
+                renderScheduleLasBanner(editLasAlert, null);
                 return;
             }
             if (statusEl) statusEl.innerHTML = '<span class="text-muted"><span class="spinner-border spinner-border-sm"></span> checking...</span>';
 
             if (prof === 'BLCBPNONEB') {
-                document.getElementById('edit_generator').value = 'CLEAN HARBORS ENV. SERVICES INC';
-                document.getElementById('edit_win').value = 'CBP';
-                document.getElementById('edit_voc').value = '0';
+                if (applyFieldUpdates) {
+                    document.getElementById('edit_generator').value = 'CLEAN HARBORS ENV. SERVICES INC';
+                    document.getElementById('edit_win').value = 'CBP';
+                    document.getElementById('edit_voc').value = '0';
+                }
                 if (statusEl) statusEl.innerHTML = '<span class="text-success">✓ Intercompany</span>';
+                renderScheduleLasBanner(editLasAlert, null);
                 checkEditLastWorkDayWarning();
                 return;
             }
 
-            fetch('/api/get_profile_details/' + encodeURIComponent(prof))
+            const seq = ++editLasCheckSeq;
+            fetch(`/api/get_profile_details/${encodeURIComponent(prof)}${editDate ? '?date=' + encodeURIComponent(editDate) : ''}`)
                 .then(res => {
                     if (!res.ok) throw new Error('Not found');
                     return res.json();
                 })
                 .then(data => {
+                    if (seq !== editLasCheckSeq) return;
                     if (data && !data.error && data.status !== 'NOT FOUND') {
-                        document.getElementById('edit_generator').value = data.generator || '';
-                        document.getElementById('edit_win').value = data.win_code || '';
-                        document.getElementById('edit_voc').value = data.voc_percentage !== undefined ? String(data.voc_percentage) : '0';
-                        const editNotesEl = document.getElementById('edit_notes');
-                        applyProfileSpecialInstructionsToNotes(data.special_instructions, editNotesEl);
+                        if (applyFieldUpdates) {
+                            document.getElementById('edit_generator').value = data.generator || '';
+                            document.getElementById('edit_win').value = data.win_code || '';
+                            document.getElementById('edit_voc').value = data.voc_percentage !== undefined ? String(data.voc_percentage) : '0';
+                            const editNotesEl = document.getElementById('edit_notes');
+                            applyProfileSpecialInstructionsToNotes(data.special_instructions, editNotesEl);
 
-                        const editEst = document.getElementById('edit_est_tons');
-                        const editBadge = document.getElementById('editHistTonsBadge');
-                        const editHint = document.getElementById('editEstTotalHint');
-                        const editCnt = parseInt(document.getElementById('edit_count')?.value) || 1;
+                            const editEst = document.getElementById('edit_est_tons');
+                            const editBadge = document.getElementById('editHistTonsBadge');
+                            const editHint = document.getElementById('editEstTotalHint');
+                            const editCnt = parseInt(document.getElementById('edit_count')?.value) || 1;
 
-                        if (editEst && (!editEst.value || editEst.value === '0')) {
-                            if (data.est_tons_per_load !== null && data.est_tons_per_load !== undefined && data.est_tons_per_load !== '') {
-                                editEst.value = Number(data.est_tons_per_load).toFixed(2);
-                            } else if (data.hist_avg_tons > 0) {
-                                editEst.value = Number(data.hist_avg_tons).toFixed(2);
+                            if (editEst && (!editEst.value || editEst.value === '0')) {
+                                if (data.est_tons_per_load !== null && data.est_tons_per_load !== undefined && data.est_tons_per_load !== '') {
+                                    editEst.value = Number(data.est_tons_per_load).toFixed(2);
+                                } else if (data.hist_avg_tons > 0) {
+                                    editEst.value = Number(data.hist_avg_tons).toFixed(2);
+                                }
+                            }
+                            const curV = parseFloat(editEst?.value) || 0;
+                            if (editHint) {
+                                editHint.innerText = curV > 0 ? `Total scheduled estimate: ~${(editCnt * curV).toFixed(1)} t` : 'No tonnage estimate entered';
+                            }
+                            if (editBadge) {
+                                if (data.hist_loads > 0 && data.hist_avg_tons > 0) {
+                                    editBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-normal';
+                                    editBadge.innerText = `Hist avg: ${Number(data.hist_avg_tons).toFixed(1)} t/ld (${data.hist_loads} lds)`;
+                                } else if (data.est_tons_per_load > 0) {
+                                    editBadge.className = 'badge bg-info-subtle text-info border border-info-subtle fw-normal';
+                                    editBadge.innerText = `Saved est: ${Number(data.est_tons_per_load).toFixed(1)} t/ld`;
+                                } else {
+                                    editBadge.className = 'badge bg-light text-secondary border fw-normal';
+                                    editBadge.innerText = 'No prior scale history';
+                                }
                             }
                         }
-                        const curV = parseFloat(editEst?.value) || 0;
-                        if (editHint) {
-                            editHint.innerText = curV > 0 ? `Total scheduled estimate: ~${(editCnt * curV).toFixed(1)} t` : 'No tonnage estimate entered';
-                        }
-                        if (editBadge) {
-                            if (data.hist_loads > 0 && data.hist_avg_tons > 0) {
-                                editBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-normal';
-                                editBadge.innerText = `Hist avg: ${Number(data.hist_avg_tons).toFixed(1)} t/ld (${data.hist_loads} lds)`;
-                            } else if (data.est_tons_per_load > 0) {
-                                editBadge.className = 'badge bg-info-subtle text-info border border-info-subtle fw-normal';
-                                editBadge.innerText = `Saved est: ${Number(data.est_tons_per_load).toFixed(1)} t/ld`;
+
+                        const lasStatus = data.las_status || {};
+                        const tags = Array.isArray(lasStatus.tags) ? lasStatus.tags : [];
+                        if (statusEl) {
+                            if (tags.length > 0) {
+                                statusEl.innerHTML = `<span class="text-danger">⚠️ ${escapeHtml(tags.join(', '))}</span>`;
                             } else {
-                                editBadge.className = 'badge bg-light text-secondary border fw-normal';
-                                editBadge.innerText = 'No prior scale history';
+                                statusEl.innerHTML = '<span class="text-success">✓ Master Approved</span>';
                             }
                         }
-
-                        if (statusEl) statusEl.innerHTML = '<span class="text-success">✓ Master Approved</span>';
+                        renderScheduleLasBanner(editLasAlert, lasStatus);
                         checkEditLastWorkDayWarning();
                     } else {
                         if (statusEl) statusEl.innerHTML = '<span class="text-danger">⚠️ Not Approved</span>';
+                        renderScheduleLasBanner(editLasAlert, null);
                     }
                 })
                 .catch(err => {
+                    if (seq !== editLasCheckSeq) return;
                     if (statusEl) statusEl.innerHTML = '<span class="text-danger">⚠️ Not In Master</span>';
+                    renderScheduleLasBanner(editLasAlert, null);
                 });
         }
 
@@ -5070,6 +5402,96 @@
                 alertEl.classList.add('d-none');
             });
         }
+
+        function escBinText(s) {
+            return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function openScheduleDeletedBinModal() {
+            const modalEl = document.getElementById('scheduleDeletedBinModal');
+            const tbody = document.getElementById('scheduleDeletedBinBody');
+            if (!modalEl || !tbody) return;
+            tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-muted">Loading recently deleted rows...</td></tr>';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+            fetch('/api/schedule/deleted_bin')
+                .then(r => r.json())
+                .then(data => {
+                    const countBadge = document.getElementById('schedDeletedBinCount');
+                    if (countBadge && typeof data.count === 'number') countBadge.textContent = data.count;
+                    const items = data.items || [];
+                    if (!items.length) {
+                        tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-muted">No deleted schedule rows in the 30-day restore bin.</td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = items.map(item => `
+                        <tr>
+                            <td class="ps-3 fw-semibold text-dark">${escBinText(item.summary)}</td>
+                            <td class="mono-num text-muted small">${escBinText(item.deleted_at)}</td>
+                            <td class="text-end pe-3">
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold py-0 px-2" onclick="restoreScheduleBinRow(${Number(item.id)}, this)">Restore</button>
+                            </td>
+                        </tr>
+                    `).join('');
+                })
+                .catch(() => {
+                    tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-danger">Failed to load recently deleted rows.</td></tr>';
+                });
+        }
+
+        function restoreScheduleBinRow(binId, btnEl) {
+            if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Restoring...'; }
+            fetch('/api/schedule/restore_deleted', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bin_id: binId })
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Restore failed');
+                window.location.reload();
+            })
+            .catch(err => {
+                alert('Error restoring schedule row: ' + err.message);
+                if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Restore'; }
+            });
+        }
+
+        function restoreScheduleUndoToken(token) {
+            const btn = document.getElementById('btnScheduleUndoRestore');
+            if (btn) { btn.disabled = true; btn.textContent = 'Restoring...'; }
+            fetch('/api/schedule/restore_deleted', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ batch_token: token })
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Undo restore failed');
+                window.location.reload();
+            })
+            .catch(err => {
+                alert('Error restoring deleted schedule row: ' + err.message);
+                if (btn) { btn.disabled = false; btn.textContent = 'Restore Undo'; }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const params = new URLSearchParams(window.location.search);
+            const undoToken = params.get('undo_token');
+            if (undoToken) {
+                const toast = document.getElementById('scheduleUndoToast');
+                const btn = document.getElementById('btnScheduleUndoRestore');
+                if (toast && btn) {
+                    toast.style.display = 'flex';
+                    btn.onclick = function() { restoreScheduleUndoToken(undoToken); };
+                }
+                params.delete('undo_token');
+                const qs = params.toString();
+                const cleanUrl = window.location.pathname + (qs ? '?' + qs : '');
+                window.history.replaceState({}, document.title, cleanUrl);
+            }
+        });
 
     </script>
 </body>

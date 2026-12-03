@@ -16,14 +16,17 @@ def home():
     with closing(get_db_connection()) as conn:
         pending_trucks_raw = conn.execute("SELECT * FROM truck_logs WHERE exit_weight IS NULL AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED') ORDER BY id DESC").fetchall()
         
-        # Get active (unreleased) LAS profile numbers
+        # Get active (in-yard unreleased) LAS profile numbers
         active_las_profiles = {row['profile_number'].strip().upper() for row in conn.execute(
-            "SELECT DISTINCT profile_number FROM truck_logs WHERE test_assigned LIKE 'LAS%' AND UPPER(COALESCE(test_status, '')) NOT IN ('RELEASED', 'REJECTED', 'VOID', 'VOIDED')"
+            "SELECT DISTINCT profile_number FROM truck_logs "
+            "WHERE test_assigned LIKE 'LAS%' AND exit_weight IS NULL "
+            "AND UPPER(COALESCE(test_status, '')) NOT IN ('RELEASED', 'COMPLETED', 'REJECTED', 'VOID', 'VOIDED')"
         ).fetchall() if row['profile_number']}
         
-        # Get released (RELEASED status) LAS profile numbers
+        # Get released (RELEASED or checked-out COMPLETED) LAS profile numbers
         released_las_profiles = {row['profile_number'].strip().upper() for row in conn.execute(
-            "SELECT DISTINCT profile_number FROM truck_logs WHERE test_assigned LIKE 'LAS%' AND test_status = 'RELEASED'"
+            "SELECT DISTINCT profile_number FROM truck_logs "
+            "WHERE test_assigned LIKE 'LAS%' AND UPPER(COALESCE(test_status, '')) IN ('RELEASED', 'COMPLETED')"
         ).fetchall() if row['profile_number']}
 
         pending_trucks = []
@@ -55,8 +58,9 @@ def home():
                         truck['badge_class'] = 'bg-info text-dark'
                 else:
                     # WEIGHED IN: Always show standard test assignment first so it undergoes testing
-                    truck['display_status'] = truck['test_assigned']
-                    if 'FINGERPRINT' in truck['test_assigned']:
+                    ta_val = str(truck.get('test_assigned') or '')
+                    truck['display_status'] = ta_val
+                    if 'FINGERPRINT' in ta_val.upper():
                         truck['badge_class'] = 'bg-warning text-dark'
                     else:
                         truck['badge_class'] = 'bg-success text-white'
@@ -64,8 +68,88 @@ def home():
 
         flagged_query = conn.execute("SELECT DISTINCT profile_number FROM daily_schedule WHERE schedule_date = ? AND is_unscheduled = 1", (today_str,)).fetchall()
         scheduled_query = conn.execute("SELECT DISTINCT profile_number FROM daily_schedule WHERE schedule_date = ?", (today_str,)).fetchall()
-        
-    return render_template('receiving_log.html', pending_trucks=pending_trucks, flagged_profiles=[row['profile_number'] for row in flagged_query], scheduled_profiles=[row['profile_number'] for row in scheduled_query], today_str=today_str)
+
+        today_schedule_picker = _build_today_schedule_picker(conn, today_str)
+
+    return render_template(
+        'receiving_log.html',
+        pending_trucks=pending_trucks,
+        flagged_profiles=[row['profile_number'] for row in flagged_query],
+        scheduled_profiles=[row['profile_number'] for row in scheduled_query],
+        today_schedule_picker=today_schedule_picker,
+        today_str=today_str,
+    )
+
+
+def _build_today_schedule_picker(conn, target_date):
+    """Return today's scheduled streams with live arrived & remaining counts for one-click Gate Check-In."""
+    sched_rows = conn.execute('''
+        SELECT TRIM(UPPER(ds.profile_number)) AS prof_key,
+               ds.profile_number AS profile_number,
+               SUM(COALESCE(ds.load_count, 1)) AS scheduled_loads,
+               MAX(COALESCE(ds.is_unscheduled, 0)) AS is_unscheduled,
+               GROUP_CONCAT(DISTINCT NULLIF(TRIM(COALESCE(ds.special_notes, '')), '')) AS notes,
+               COALESCE(
+                   NULLIF(TRIM(MAX(ds.generator)), ''),
+                   (SELECT p.generator FROM profiles p
+                    WHERE TRIM(UPPER(p.profile_number)) = TRIM(UPPER(ds.profile_number))
+                    ORDER BY COALESCE(p.is_user_modified, 0) DESC, p.rowid DESC LIMIT 1),
+                   ''
+               ) AS generator,
+               COALESCE(
+                   NULLIF(TRIM(MAX(ds.routing_code)), ''),
+                   (SELECT p.win_code FROM profiles p
+                    WHERE TRIM(UPPER(p.profile_number)) = TRIM(UPPER(ds.profile_number))
+                    ORDER BY COALESCE(p.is_user_modified, 0) DESC, p.rowid DESC LIMIT 1),
+                   ''
+               ) AS win_code
+        FROM daily_schedule ds
+        WHERE ds.schedule_date = ?
+          AND ds.profile_number IS NOT NULL
+          AND TRIM(ds.profile_number) != ''
+        GROUP BY TRIM(UPPER(ds.profile_number))
+        ORDER BY MIN(COALESCE(ds.order_index, 9999)), ds.profile_number
+    ''', (target_date,)).fetchall()
+
+    arrived_rows = conn.execute('''
+        SELECT TRIM(UPPER(profile_number)) AS prof_key, COUNT(*) AS cnt
+        FROM truck_logs
+        WHERE date_received = ?
+          AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+          AND profile_number IS NOT NULL
+        GROUP BY TRIM(UPPER(profile_number))
+    ''', (target_date,)).fetchall()
+    arrived_map = {r['prof_key']: int(r['cnt'] or 0) for r in arrived_rows}
+
+    items = []
+    for r in sched_rows:
+        prof_key = r['prof_key']
+        sched_cnt = int(r['scheduled_loads'] or 0)
+        arr_cnt = arrived_map.get(prof_key, 0)
+        rem_cnt = max(sched_cnt - arr_cnt, 0)
+        notes = str(r['notes'] or '').strip()
+        items.append({
+            'profile_number': str(r['profile_number'] or '').strip(),
+            'generator': str(r['generator'] or '').strip(),
+            'win_code': str(r['win_code'] or '').strip(),
+            'notes': notes,
+            'scheduled_loads': sched_cnt,
+            'arrived_loads': arr_cnt,
+            'remaining_loads': rem_cnt,
+            'is_bin': ('BIN' in notes.upper() or 'ROLL-OFF' in notes.upper() or 'ROLLOFF' in notes.upper()),
+            'is_unscheduled': bool(r['is_unscheduled']),
+        })
+    # Show streams with remaining loads first, completed streams below
+    items.sort(key=lambda x: (0 if x['remaining_loads'] > 0 else 1, -x['remaining_loads'], x['profile_number']))
+    return items
+
+
+@receiving_bp.route('/api/receiving/today_schedule')
+def api_receiving_today_schedule():
+    target_date = (request.args.get('date') or date.today().isoformat()).strip()
+    with closing(get_db_connection()) as conn:
+        items = _build_today_schedule_picker(conn, target_date)
+    return jsonify({'date': target_date, 'items': items})
 
 @receiving_bp.route('/api/search_profiles')
 def search_profiles():
@@ -127,7 +211,8 @@ def get_profile_details(profile_number):
             raw_spec = str(p_dict.get('special_instructions') or '').strip()
             if raw_spec.lower() in ('none', 'null', 'nan'):
                 raw_spec = ''
-            if not raw_spec and p_dict.get('win_code') == 'CNON':
+            from schedule_utils import is_norm_schedule_load
+            if not raw_spec and is_norm_schedule_load(p_dict, include_notes=False):
                 raw_spec = 'FOLLOW NORM PROTOCOL - TR TO ATTACH RAD READING TO WEIGHT TICKET'
             p_dict['special_instructions'] = raw_spec
             
@@ -136,10 +221,36 @@ def get_profile_details(profile_number):
 
             from schedule_utils import get_profile_historical_tonnage_map
             hist_map = get_profile_historical_tonnage_map(conn, [clean_profile])
-            h_stat = hist_map.get(clean_profile, {'hist_loads': 0, 'hist_avg_tons': 0.0})
+            h_stat = hist_map.get(clean_profile, {
+                'hist_loads': 0,
+                'hist_avg_tons': 0.0,
+                'hist_voc_loads': 0,
+                'hist_avg_voc': None,
+            })
             p_dict['hist_loads'] = h_stat['hist_loads']
             p_dict['hist_avg_tons'] = h_stat['hist_avg_tons']
+            p_dict['hist_voc_loads'] = h_stat.get('hist_voc_loads', 0)
+            p_dict['hist_avg_voc'] = h_stat.get('hist_avg_voc')
             p_dict['est_tons_per_load'] = float(profile['est_tons_per_load']) if ('est_tons_per_load' in profile.keys() and profile['est_tons_per_load'] is not None) else None
+
+            req_dates_raw = (request.args.get('dates') or request.args.get('date') or '').strip()
+            target_dates = [d.strip() for d in req_dates_raw.split(',') if d.strip()] if req_dates_raw else None
+            from profile_services import evaluate_profile_las_for_dates
+            las_info = evaluate_profile_las_for_dates(
+                conn,
+                clean_profile,
+                target_dates=target_dates,
+                routing_code=win_raw,
+                profile_row=profile,
+            )
+            p_dict['raw_status'] = p_dict.get('status')
+            p_dict['status'] = las_info['display_status']
+            p_dict['effective_status'] = las_info['effective_status']
+            eff_exp = str(las_info.get('expiration_date') or '').strip()
+            p_dict['expiration_date'] = '' if eff_exp.lower() in ('none', 'no date', 'null', 'nan') else eff_exp
+            p_dict['las_tags'] = las_info['tags']
+            p_dict['is_las'] = las_info['is_las']
+            p_dict['las_status'] = las_info
                 
             return jsonify(p_dict)
             
@@ -246,7 +357,7 @@ def submit_truck():
         gross_weight = parse_number(request.form.get('gross_weight'), 'Gross Weight', default=0.0, min_val=0.0) or 0.0
     except ValidationError as ve:
         flash(f"Invalid input: {ve}", "danger")
-        return redirect(url_for('receiving_bp.receiving_log'))
+        return redirect(url_for('receiving_bp.home'))
     
     received_date = request.form.get('date_received')
     if not received_date:
@@ -294,22 +405,6 @@ def submit_truck():
         if not profile or profile['status'] == 'NOT FOUND':
             return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400
 
-        
-        # Count non-rejected, non-void loads overall for the profile
-        overall_count = conn.execute('''
-            SELECT COUNT(*) FROM truck_logs 
-            WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?))
-              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
-        ''', (profile_number,)).fetchone()[0]
-        
-        # Count non-rejected, non-void loads daily for the profile
-        daily_count = conn.execute('''
-            SELECT COUNT(*) FROM truck_logs 
-            WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?)) 
-              AND date_received = ? 
-              AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
-        ''', (profile_number, received_date)).fetchone()[0]
-        
         # Auto-fetch the Sales Order from today's schedule (case-insensitive, prioritizing non-blank)
         schedule_entry = conn.execute('''
             SELECT sales_order FROM daily_schedule 
@@ -331,7 +426,7 @@ def submit_truck():
                 manifest_weight = parse_number(request.form.get('manifest_weight'), 'Manifest Weight', default=0.0, min_val=0.0) or 0.0
             except ValidationError as ve:
                 flash(f"Invalid input: {ve}", "danger")
-                return redirect(url_for('receiving_bp.receiving_log'))
+                return redirect(url_for('receiving_bp.home'))
             
             if exit_weight >= gross_weight and exit_weight > 0:
                 return "Critical Error: Tare weight cannot be greater than or equal to Gross weight.", 400
@@ -357,6 +452,11 @@ def submit_truck():
                 except ValueError:
                     sg_num = None
 
+            try:
+                custom_voc_measured = float(custom_voc) if custom_voc else None
+            except (ValueError, TypeError):
+                custom_voc_measured = None
+
             conn.execute('''
                 INSERT INTO truck_logs (
                     truck_id, profile_number, manifest_number, load_number, 
@@ -370,7 +470,7 @@ def submit_truck():
                   gross_weight, exit_weight, net_weight_tons, cell_location, grid_location,
                   manifest_weight, manifest_units, extra_fees, test_assigned, 
                   received_date, sales_order, time_in, time_out, shipping_mode, job_type, container_type,
-                  voc_percentage, sg_num))
+                  custom_voc_measured, sg_num))
         else:
             # Added sales_order and time_in to the INSERT statement
             conn.execute('''
@@ -401,7 +501,7 @@ def checkout_truck():
         manifest_weight = parse_number(request.form.get('manifest_weight'), 'Manifest Weight', default=0.0, min_val=0.0) or 0.0
     except ValidationError as ve:
         flash(f"Invalid input: {ve}", "danger")
-        return redirect(url_for('receiving_bp.receiving_log'))
+        return redirect(url_for('receiving_bp.home'))
 
     cell_location = request.form.get('cell_location', '')
     grid_location = request.form.get('grid_location', '')
@@ -412,9 +512,9 @@ def checkout_truck():
         gross_weight = float(truck['gross_weight']) if truck and truck['gross_weight'] else 0.0
         received_date = truck['date_received'] if truck else date.today().isoformat()
         
-        # Tare weight must be less than gross weight to produce a valid net tonnage.
-        if exit_weight >= gross_weight and exit_weight > 0: 
-            return "Critical Error: Tare weight cannot be greater than or equal to Gross weight.", 400
+        # Tare weight must be positive and less than gross weight to produce a valid net tonnage.
+        if gross_weight > 0 and (exit_weight <= 0 or exit_weight >= gross_weight):
+            return "Critical Error: Exit / Tare weight must be greater than 0 and less than Gross weight.", 400
             
         net_weight_tons = (gross_weight - exit_weight) / 2000.0
         
@@ -434,7 +534,8 @@ def reject_truck():
     with closing(get_db_connection()) as conn:
         truck = conn.execute('SELECT date_received FROM truck_logs WHERE id = ?', (request.form.get('log_id'),)).fetchone()
         received_date = truck['date_received'] if truck else date.today().isoformat()
-        conn.execute("UPDATE truck_logs SET exit_weight = NULL, net_weight = 0, test_status = 'REJECTED', rejection_reason = ? WHERE id = ?", (request.form.get('rejection_reason').strip(), request.form.get('log_id')))
+        rejection_reason = (request.form.get('rejection_reason') or '').strip()
+        conn.execute("UPDATE truck_logs SET exit_weight = NULL, net_weight = 0, test_status = 'REJECTED', rejection_reason = ? WHERE id = ?", (rejection_reason, request.form.get('log_id')))
         conn.commit()
         socketio.emit('truck_update', {'date': received_date})
     return redirect(url_for('receiving_bp.home'))
@@ -553,11 +654,14 @@ def edit_truck(log_id):
             
             # Unified weight calculation:
             # 1. Scale truck with both weights: (gross - tare) / 2000
-            # 2. In-progress scale truck (WEIGHED IN): 0.0 tons (prevent vehicle chassis metal counted as waste)
-            # 3. Yellow Entry / Retroactive ticket (exit_weight == 0): gross_weight IS net pounds
-            if exit_weight > 0 and gross_weight > exit_weight:
+            # 2. Invalid tare >= gross: reject with 400
+            # 3. In-progress / open / rejected / voided scale statuses without tare: 0.0 tons (prevent chassis weight as waste)
+            # 4. Yellow Entry / Retroactive ticket (COMPLETED with exit_weight == 0): gross_weight IS net pounds
+            if exit_weight > 0 and gross_weight > 0 and exit_weight >= gross_weight:
+                return "Critical Error: Tare weight cannot be greater than or equal to Gross weight.", 400
+            elif exit_weight > 0 and gross_weight > exit_weight:
                 net_weight_tons = (gross_weight - exit_weight) / 2000.0
-            elif current_status == 'WEIGHED IN':
+            elif current_status in ('WEIGHED IN', 'LAB COMPLETED', 'RELEASED', 'PENDING', 'REJECTED', 'VOID', 'VOIDED'):
                 net_weight_tons = 0.0
             else:
                 net_weight_tons = gross_weight / 2000.0
@@ -610,8 +714,17 @@ def edit_truck(log_id):
 
 @receiving_bp.route('/delete_truck/<int:log_id>', methods=['POST'])
 def delete_truck(log_id):
+    from routes_admin import is_admin_authenticated
+    if not is_admin_authenticated():
+        if request.is_json:
+            return jsonify({'status': 'error', 'success': False, 'error': 'Admin authentication required.', 'login_url': '/admin/login'}), 401
+        flash("Admin authentication required to permanently delete scale tickets.", "warning")
+        return redirect(url_for('admin_bp.admin_login', next=url_for('reports_bp.reports')))
     date_received = request.form.get('date_received', date.today().isoformat())
     with closing(get_db_connection()) as conn:
+        from deleted_bin_services import archive_rows_before_delete
+        target_rows = conn.execute('SELECT * FROM truck_logs WHERE id = ?', (log_id,)).fetchall()
+        archive_rows_before_delete(conn, 'truck_logs', target_rows, request.remote_addr or '')
         conn.execute('DELETE FROM truck_logs WHERE id = ?', (log_id,))
         conn.commit()
         socketio.emit('truck_update', {'date': date_received})

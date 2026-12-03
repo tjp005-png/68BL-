@@ -49,17 +49,16 @@ class TestYellowEntryDesign(unittest.TestCase):
         self.assertIn('68BL Buttonwillow Ops', html)
         self.assertIn('toggleSidebarPin(true)', html)
 
-        # Standard Navigation Module Links in Drawer
+        # Standard Navigation Module Links in Drawer (Unified Option A Sidebar)
         self.assertIn('href="/schedule?date=', html)
         self.assertIn('href="/reports?date=', html)
-        self.assertIn('href="/stu/hub"', html)
+        self.assertIn('href="/stu/hub?view=inventory"', html)
         self.assertIn('href="/approvals"', html)
 
-        # Active Yellow Entry Group in Drawer
-        self.assertIn('border-left: 3px solid #EAB308;', html)
-        self.assertIn('Daily Tickets Log', html)
-        self.assertIn('Add New Ticket', html)
-        self.assertIn('Move / Copy Tickets', html)
+        # Active Yellow Entry Link in Drawer (no shape-shifting action shortcuts)
+        self.assertIn('href="/yellow_entry?date=', html)
+        self.assertIn('class="side-subtab-link active"', html)
+        self.assertNotIn('Daily Tickets Log', html)
 
         # Pinned Docked Sidebar
         self.assertIn('id="yellowDockedSidebar"', html)
@@ -97,9 +96,10 @@ class TestYellowEntryDesign(unittest.TestCase):
 
         # Telemetry KPI Strip
         self.assertIn('id="kpiTotalTons"', html)
+        self.assertIn('Total Inbound (U35 + U31 + STU + Drums):', html)
         self.assertIn('Unit 35 Direct:', html)
         self.assertIn('STU Stabilization:', html)
-        self.assertIn('U31 Liquid (Excl.):', html)
+        self.assertIn('U31 Liquid:', html)
         self.assertIn('Workstation Prefix:', html)
 
     def test_03_refined_add_yellow_entry_form(self):
@@ -184,6 +184,40 @@ class TestYellowEntryDesign(unittest.TestCase):
         self.assertIn('id="eodEmailModal"', html)
         self.assertIn('id="btnSendEodEmail"', html)
         self.assertIn('loadEodEmailPreview(', html)
+
+    def test_06_unit35_voc_only_kpi_and_math(self):
+        """Verifies Unit 35 VOC Only KPI & footer exclude U31, STU, Drum, and VOID tickets and match EOD math."""
+        vocab_date = '2026-11-05'
+        try:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (vocab_date,))
+                conn.execute('''
+                    INSERT INTO truck_logs (truck_id, manifest_number, profile_number, cell_location, grid_location, net_weight, gross_weight, measured_voc, date_received, test_status)
+                    VALUES
+                        ('545901', 'MAN-U35-A', 'CH2546079', '35-7', '54-M-13', 40000, 40000, 200.0, ?, 'COMPLETED'),
+                        ('545902', 'MAN-U35-B', 'CH2546079', '35-7', '54-M-13', 40000, 40000, 0.0,   ?, 'COMPLETED'),
+                        ('545903', 'MAN-U31',   'CH530741B-01', '31', '',       60000, 60000, 900.0, ?, 'COMPLETED'),
+                        ('545904', 'MAN-STU',   'CH-STU-TEST', 'STU', 'BAY 1',  30000, 30000, 450.0, ?, 'COMPLETED'),
+                        ('545905', 'MAN-VOID',  'CH2546079', '35-7', '54-M-13', 50000, 50000, 1500.0, ?, 'VOID')
+                ''', (vocab_date, vocab_date, vocab_date, vocab_date, vocab_date))
+                conn.commit()
+
+            res = self.client.get(f'/yellow_entry?date={vocab_date}')
+            self.assertEqual(res.status_code, 200)
+            html = res.get_data(as_text=True)
+
+            # Unit 35 only: (200*20 + 0*20) / (20 + 20) = 100.00 ppm across 40.00 t
+            self.assertIn('id="kpiU35VocBadge"', html)
+            self.assertIn('id="kpiU35VocPpm"', html)
+            self.assertIn('100.00 ppm', html)
+            self.assertIn('(40.00 t)', html)
+            self.assertIn('id="footU35Voc"', html)
+            # Print closeout header also includes Unit 35 VOC
+            self.assertIn('Unit 35 VOC: <strong>100.00 ppm</strong> (40.00 t)', html)
+        finally:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (vocab_date,))
+                conn.commit()
 
 if __name__ == '__main__':
     unittest.main()

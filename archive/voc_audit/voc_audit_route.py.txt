@@ -1,0 +1,214 @@
+# Archived from routes_reports.py on 2026-12-01 (unused /voc_audit screen).
+# Saved with .txt extension so it is never imported or packaged by PyInstaller.
+
+_VOC_AUDIT_DIR_CACHE = {}
+_VOC_AUDIT_DIR_TTL = 300.0
+
+
+def _scan_voc_audit_files(voc_folder):
+    now_m = time.monotonic()
+    with _VOC_CACHE_LOCK:
+        cached = _VOC_AUDIT_DIR_CACHE.get(voc_folder)
+        if cached and (now_m - cached[0]) < _VOC_AUDIT_DIR_TTL:
+            return cached[1]
+    items = []
+    try:
+        if os.path.isdir(voc_folder):
+            with os.scandir(voc_folder) as it:
+                for entry in it:
+                    fname = entry.name
+                    if fname.startswith('~$'):
+                        continue
+                    match = re.match(r'(\d{2})(\d{2})(\d{4})VOC\.xlsx', fname, re.IGNORECASE)
+                    if not match:
+                        continue
+                    mm, dd, yyyy = match.groups()
+                    iso_date = f"{yyyy}-{mm}-{dd}"
+                    items.append((iso_date, fname, entry.path))
+            items.sort(key=lambda x: x[1], reverse=True)
+    except OSError:
+        items = []
+    with _VOC_CACHE_LOCK:
+        _VOC_AUDIT_DIR_CACHE[voc_folder] = (now_m, items)
+    return items
+
+
+@reports_bp.route('/voc_audit')
+def voc_audit():
+    selected_date = request.args.get('date', '').strip()
+    filter_typos_only = request.args.get('typos_only', 'false').lower() == 'true'
+    scope = request.args.get('scope', '').strip().lower()
+
+    from tonnage_services import VOC_TONNAGE_BASE_DIR
+    audit_year = int(selected_date[:4]) if (selected_date and len(selected_date) >= 4 and selected_date[:4].isdigit()) else date.today().year
+    voc_folder = os.path.join(VOC_TONNAGE_BASE_DIR, f'{audit_year}VOC')
+    all_voc_entries = _scan_voc_audit_files(voc_folder)
+    total_files = len(all_voc_entries)
+
+    if not selected_date and scope != 'all' and not filter_typos_only and all_voc_entries:
+        selected_date = all_voc_entries[0][0]
+
+    if selected_date:
+        target_entries = [item for item in all_voc_entries if item[0] == selected_date]
+        if not target_entries and len(selected_date) == 10:
+            try:
+                dt_sel = datetime.strptime(selected_date, '%Y-%m-%d')
+                direct_name = f"{dt_sel.strftime('%m%d%Y')}VOC.xlsx"
+                direct_path = os.path.join(voc_folder, direct_name)
+                if os.path.exists(direct_path):
+                    target_entries = [(selected_date, direct_name, direct_path)]
+            except Exception:
+                pass
+    else:
+        target_entries = all_voc_entries
+
+    with closing(get_db_connection()) as conn:
+        master_rows = conn.execute(
+            'SELECT profile_number, generator, win_code FROM profiles ORDER BY COALESCE(is_user_modified, 0) ASC, rowid ASC'
+        ).fetchall()
+        master_profiles = {str(r['profile_number']).strip().upper(): dict(r) for r in master_rows if r['profile_number']}
+
+        sched_query = 'SELECT schedule_date, profile_number, load_count FROM daily_schedule'
+        params = ()
+        if selected_date:
+            sched_query += ' WHERE schedule_date = ?'
+            params = (selected_date,)
+
+        sched_rows = conn.execute(sched_query, params).fetchall()
+        schedule_by_date = {}
+        for r in sched_rows:
+            sdate = str(r['schedule_date']).strip()
+            prof = str(r['profile_number'] or '').strip().upper()
+            if not sdate or not prof:
+                continue
+            schedule_by_date.setdefault(sdate, {})
+            schedule_by_date[sdate][prof] = schedule_by_date[sdate].get(prof, 0) + (r['load_count'] or 1)
+
+    master_list = None
+    audit_records = []
+    total_typos = 0
+
+    profile_cache_path = os.path.join(os.path.dirname(__file__), 'voc_profile_cache.json')
+    profile_cache = {}
+    cache_dirty = False
+    if os.path.exists(profile_cache_path):
+        try:
+            with open(profile_cache_path, 'r', encoding='utf-8') as f:
+                profile_cache = json.load(f) or {}
+        except Exception:
+            profile_cache = {}
+    fuzzy_cache = profile_cache.get('_fuzzy_matches')
+    if not isinstance(fuzzy_cache, dict):
+        fuzzy_cache = {}
+        profile_cache['_fuzzy_matches'] = fuzzy_cache
+    master_sig = str(len(master_profiles))
+
+    for iso_date, fname, fpath in target_entries:
+        try:
+            mtime = os.path.getmtime(fpath)
+        except OSError:
+            continue
+
+        cached_entry = profile_cache.get(fname)
+        if isinstance(cached_entry, dict) and cached_entry.get('mtime') == mtime:
+            file_actual_counts = cached_entry.get('counts', {})
+        else:
+            try:
+                wb = openpyxl.load_workbook(fpath, data_only=True, read_only=True)
+            except Exception:
+                continue
+
+            file_actual_counts = {}
+            for sheet_name in ['35', 'NON-VOC']:
+                if sheet_name not in wb.sheetnames:
+                    continue
+                ws = wb[sheet_name]
+                header_found = False
+                approval_col_idx = None
+                for row in ws.iter_rows(values_only=True):
+                    if not row:
+                        continue
+                    row_str = [str(c or '').strip().upper() for c in row]
+                    if 'APPROVAL #' in row_str or 'APPROVAL#' in row_str:
+                        header_found = True
+                        approval_col_idx = row_str.index('APPROVAL #') if 'APPROVAL #' in row_str else row_str.index('APPROVAL#')
+                        continue
+                    if header_found and approval_col_idx is not None and len(row) > approval_col_idx:
+                        raw_prof = row[approval_col_idx]
+                        if not raw_prof or str(raw_prof).strip().upper() in ['TOTAL', 'APPROVAL #', 'NONE', '']:
+                            continue
+                        prof_clean = str(raw_prof).strip().upper()
+                        if is_valid_profile_entry(prof_clean):
+                            file_actual_counts[prof_clean] = file_actual_counts.get(prof_clean, 0) + 1
+
+            wb.close()
+            profile_cache[fname] = {'mtime': mtime, 'counts': file_actual_counts}
+            cache_dirty = True
+
+        scheduled_for_date = schedule_by_date.get(iso_date, {})
+
+        for prof, actual_cnt in file_actual_counts.items():
+            if not is_valid_profile_entry(prof):
+                continue
+
+            if prof in master_profiles:
+                is_exact = True
+                suggested = prof
+                score = 100.0
+                gen_name = master_profiles[prof].get('generator', '---')
+            else:
+                is_exact = False
+                f_key = f"{master_sig}:{prof}"
+                if f_key in fuzzy_cache:
+                    suggested, score = fuzzy_cache[f_key]
+                else:
+                    if master_list is None:
+                        master_list = list(master_profiles.keys())
+                    matches = difflib.get_close_matches(prof, master_list, n=1, cutoff=0.55)
+                    if matches:
+                        suggested = matches[0]
+                        score = round(difflib.SequenceMatcher(None, prof, suggested).ratio() * 100, 1)
+                    else:
+                        suggested = None
+                        score = 0.0
+                    fuzzy_cache[f_key] = [suggested, score]
+                    cache_dirty = True
+                gen_name = master_profiles.get(suggested, {}).get('generator', '---') if suggested else '---'
+
+            if not is_exact:
+                total_typos += 1
+
+            if filter_typos_only and is_exact:
+                continue
+
+            sched_cnt = scheduled_for_date.get(prof, 0) or (scheduled_for_date.get(suggested, 0) if suggested else 0)
+
+            audit_records.append({
+                'date': iso_date,
+                'file_name': fname,
+                'file_profile': prof,
+                'suggested_master': suggested or 'UNKNOWN',
+                'is_exact': is_exact,
+                'score': score,
+                'generator': gen_name,
+                'actual_count': actual_cnt,
+                'scheduled_count': sched_cnt,
+                'variance': actual_cnt - sched_cnt
+            })
+
+    if cache_dirty:
+        try:
+            with open(profile_cache_path, 'w', encoding='utf-8') as f:
+                json.dump(profile_cache, f)
+        except Exception:
+            pass
+
+    return render_template(
+        'voc_audit.html',
+        records=audit_records,
+        selected_date=selected_date,
+        filter_typos_only=filter_typos_only,
+        scope=scope,
+        total_files=total_files,
+        total_typos=total_typos
+    )

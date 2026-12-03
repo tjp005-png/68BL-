@@ -1,0 +1,218 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VOC Files vs Schedule Audit — Clean Harbors 68BL</title>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+    <style>
+        :root {
+            --ch-red: #970000;
+            --ch-red-dark: #7A0000;
+            --ch-navy: #1B202A;
+            --ch-canvas: #F5F6F8;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
+        }
+        body { font-family: var(--font-sans); background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num, .font-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        .workbench-title { font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
+        .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red-dark); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: var(--ch-red-dark); border-color: var(--ch-red-dark); }
+        .kpi-strip-panel { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; }
+        @media (max-width: 991.98px) { .kpi-strip-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .kpi-cell { padding: 0.75rem 1rem; border-right: 1px solid #E2E8F0; }
+        .kpi-cell:last-child { border-right: none; }
+        .kpi-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 0.15rem; }
+        .kpi-val { font-size: 1.35rem; font-weight: 800; line-height: 1.15; color: var(--ch-text); }
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid #CBD5E1; }
+        .workbench-card-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; margin: 0; }
+        .table-custom th {
+            background-color: #F8FAFC;
+            color: #475569;
+            border-bottom: 2px solid #CBD5E1;
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .table-custom td {
+            font-size: 0.9rem;
+            vertical-align: middle;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="vocAuditNavOffcanvas" aria-labelledby="vocAuditNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('vocAuditNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='voc_audit', nav_date='', is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
+            </div>
+        </div>
+
+        <aside id="vocAuditDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='voc_audit', nav_date='', is_docked=true) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <main class="schedule-main p-3">
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#vocAuditNavOffcanvas" aria-controls="vocAuditNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">2026VOC Files vs Schedule Audit</h5>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold dropdown-toggle" style="border-color: #CBD5E1; font-size: 0.76rem;" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Tools
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li><a class="dropdown-item fw-semibold" href="/">Facility Overview</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/compliance">Compliance Hub</a></li>
+                            <li><a class="dropdown-item fw-semibold" href="/yellow_entry">Yellow Entry</a></li>
+                        </ul>
+                    </div>
+                    <a href="/reports" class="btn btn-sm wb-btn-nav px-3">Daily Reports</a>
+                </div>
+            </header>
+
+            <div class="container-fluid px-0 mb-4">
+                <!-- 4-Cell KPI Strip -->
+                <div class="kpi-strip-panel shadow-xs mb-3">
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Total VOC Files Processed</div>
+                        <div class="kpi-val mono-num">{{ total_files }} Files</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Profile Typos / Mismatches</div>
+                        <div class="kpi-val mono-num text-danger">{{ total_typos }} Flagged</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Records Displayed</div>
+                        <div class="kpi-val mono-num text-primary">{{ records|length }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Filter Date</div>
+                        <div class="kpi-val mono-num" style="font-size: 1.05rem;">{{ selected_date or 'All Dates' }}</div>
+                    </div>
+                </div>
+
+                <!-- Filter Bar -->
+                <div class="workbench-card shadow-xs mb-3">
+                    <div class="p-3 bg-white">
+                        <form method="GET" action="/voc_audit" class="row g-2 align-items-end">
+                            <div class="col-sm-4 col-md-3">
+                                <label class="form-label text-dark small fw-bold mb-1">Filter Date:</label>
+                                <input type="date" name="date" class="form-control form-control-sm fw-bold" value="{{ selected_date }}">
+                            </div>
+                            <div class="col-sm-4 col-md-3 pb-1">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="typos_only" value="true" id="typosCheck" {% if filter_typos_only %}checked{% endif %} onchange="this.form.submit()">
+                                    <label class="form-check-label text-dark fw-bold small" for="typosCheck">Show Typos Only</label>
+                                </div>
+                            </div>
+                            <div class="col-sm-4 col-md-2">
+                                <button type="submit" class="btn btn-sm btn-crimson w-100 fw-bold">Filter</button>
+                            </div>
+                            <div class="col-sm-4 col-md-2">
+                                <a href="/voc_audit?scope=all{% if filter_typos_only %}&typos_only=true{% endif %}" class="btn btn-sm wb-btn-nav w-100">All Dates</a>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Audit Table -->
+                <div class="workbench-card shadow-xs">
+                    <div class="workbench-card-header wb-subcard-header">
+                        <h6 class="workbench-card-title">Profile Audit Details</h6>
+                        <span class="badge bg-white text-dark border mono-num">{{ records|length }} Records Displayed</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle table-custom mb-0">
+                            <thead>
+                                <tr>
+                                    <th class="ps-3">Date &amp; File</th>
+                                    <th>VOC File Profile</th>
+                                    <th>Master Profile Match</th>
+                                    <th>Generator Name</th>
+                                    <th class="text-center">VOC File Loads</th>
+                                    <th class="text-center">Scheduled Loads</th>
+                                    <th class="text-center pe-3">Variance / Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if records %}
+                                    {% for r in records %}
+                                        <tr class="{% if not r.is_exact %}table-warning{% endif %}">
+                                            <td class="ps-3">
+                                                <span class="fw-bold text-dark d-block mono-num">{{ r.date }}</span>
+                                                <small class="text-muted font-mono">{{ r.file_name }}</small>
+                                            </td>
+                                            <td>
+                                                <span class="fw-bold font-mono {% if not r.is_exact %}text-danger{% else %}text-dark{% endif %}">{{ r.file_profile }}</span>
+                                            </td>
+                                            <td>
+                                                {% if r.is_exact %}
+                                                    <span class="text-success fw-semibold font-mono small"><span class="wb-legend-dot bg-success" style="width:7px;height:7px;"></span>Match: {{ r.file_profile }}</span>
+                                                {% elif r.suggested_master and r.suggested_master != 'UNKNOWN' %}
+                                                    <span class="badge bg-danger text-white font-mono">Typo: {{ r.suggested_master }}</span>
+                                                    <small class="text-dark fw-bold d-block mt-1">({{ r.score }}% similarity)</small>
+                                                {% else %}
+                                                    <span class="badge bg-secondary font-mono">Unknown Profile</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <span class="small fw-semibold text-truncate d-inline-block" style="max-width: 200px;" title="{{ r.generator }}">{{ r.generator }}</span>
+                                            </td>
+                                            <td class="text-center fw-bold fs-6 text-primary mono-num">{{ r.actual_count }}</td>
+                                            <td class="text-center fw-bold fs-6 text-dark mono-num">{{ r.scheduled_count }}</td>
+                                            <td class="text-center pe-3">
+                                                {% if not r.is_exact %}
+                                                    <span class="badge bg-danger">PROFILE TYPO</span>
+                                                {% elif r.variance > 0 %}
+                                                    <span class="badge wb-voc-amber">+{{ r.variance }} Unscheduled</span>
+                                                {% elif r.variance < 0 %}
+                                                    <span class="text-secondary fw-semibold small mono-num">{{ r.variance }} Pending</span>
+                                                {% else %}
+                                                    <span class="text-muted small fw-semibold">Matched</span>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr>
+                                        <td colspan="7" class="text-center text-muted py-4">No audit records found matching the filter criteria.</td>
+                                    </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('vocAuditNavOffcanvas', 'vocAuditDockedSidebar') | indent(4) }}
+</body>
+</html>

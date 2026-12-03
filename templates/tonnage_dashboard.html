@@ -4,14 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Buttonwillow Waste Profile Analyzer</title>
-    <!-- Google Fonts: Outfit -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Chart.js (Vendored locally for offline safety) -->
+    <script src="/static/vendor/chartjs-4.4.1/chart.umd.min.js"></script>
     <!-- Custom CSS Link -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='tonnage/dashboard.css') }}?v=20260610-5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tonnage/dashboard.css') }}?v=20261125-2">
     <style>
         /* Extra Dashboard Styling for Multi-Year Support & Tabs */
         .tabs-header {
@@ -433,9 +429,9 @@
                         <select class="input-control" id="filter-voc">
                             <option value="all">All VOC Levels</option>
                             <option value="zero">Zero VOC (0 ppm)</option>
-                            <option value="low">Low VOC (0.1 - 50 ppm)</option>
-                            <option value="medium">Medium VOC (50 - 500 ppm)</option>
-                            <option value="high">High VOC (&gt;500 ppm)</option>
+                            <option value="low">Low VOC (&lt; 50 ppm)</option>
+                            <option value="medium">Medium VOC (50 – 499 ppm)</option>
+                            <option value="high">High VOC (&gt;= 500 ppm)</option>
                         </select>
                     </div>
                     <div class="filter-group">
@@ -958,7 +954,7 @@
                 </select>
             </div>
             <div style="font-size: 13px; color: var(--text-secondary); padding-bottom: 8px;">
-                June is shown as available partial-month volume; YTD comparison totals use completed months only.
+                Current partial month is shown as available volume; YTD comparison totals use completed months only.
             </div>
         </div>
         <!-- KPI Cards Grid for Actuals -->
@@ -1022,7 +1018,6 @@
         </section>
     </div>
 </div>
-
 <!-- Load global data.js -->
 <script src="{{ url_for('static', filename='tonnage/data.js') }}"></script>
 <script src="{{ url_for('static', filename='tonnage/projection-engine.js') }}"></script>
@@ -1044,7 +1039,7 @@
     let activeGlobalWmuData = null;
     let activeExtraStats = null;
     let forecastScenario = 'expected';
-    let projectionCompletedMonths = 6;
+    let projectionCompletedMonths = Math.max(1, new Date().getMonth());
     let potentialJobs = [];
     let useScheduleFloor = true;
     let scheduleImpact = {
@@ -1183,8 +1178,8 @@
 
     function getVocClass(val) {
         if (val === 0) return 'zero';
-        if (val <= 50) return 'low';
-        if (val <= 500) return 'medium';
+        if (val < 50) return 'low';
+        if (val < 500) return 'medium';
         return 'high';
     }
 
@@ -1296,9 +1291,22 @@
     }
 
     // Initialize UI, populate dropdowns and compute initial KPIs
+    function getActive2026YtdCount(tonsArr) {
+        const latestDataIdx = Array.isArray(tonsArr)
+            ? tonsArr.reduce((latest, v, idx) => (v > 0 ? idx + 1 : latest), 0)
+            : 0;
+        return Math.max(1, Math.min(12, Math.max(projectionCompletedMonths, latestDataIdx)));
+    }
+
     function initDashboard() {
         loadPotentialJobs();
         activeGlobalWmuData = computeIncludedGlobalData();
+        const global26Tons = ((activeGlobalWmuData.ALL || {})['2026'] || {}).tons || [];
+        const latestDataMonth = global26Tons.reduce((latest, v, idx) => (v > 0 ? idx + 1 : latest), 0);
+        const nowCalCompleted = Math.max(1, new Date().getMonth());
+        projectionCompletedMonths = Math.max(1, Math.min(12, latestDataMonth > 1 ? Math.min(latestDataMonth, nowCalCompleted || latestDataMonth) : nowCalCompleted));
+        const cutoffEl = document.getElementById('forecast-cutoff');
+        if (cutoffEl) cutoffEl.value = String(projectionCompletedMonths);
         activeExtraStats = calculateProjections();
 
         // Populate WMU dropdown dynamically
@@ -1343,10 +1351,11 @@
         // Setup initial list state
         filteredData = [...PROFILE_DATA];
         
-        // Render initial view
-        updateKpisAndOverviewCharts();
-        applyFilters();
-        loadScheduleImpact();
+        // Fetch schedule impact first so charts render once with complete schedule floor data
+        loadScheduleImpact().finally(() => {
+            updateKpisAndOverviewCharts();
+            applyFilters();
+        });
     }
 
     // Recompute KPIs and update Overview Charts based on filters
@@ -1505,8 +1514,8 @@
         const data23 = wmuGlobal['2023'].tons;
         const data24 = wmuGlobal['2024'].tons;
         const data25 = wmuGlobal['2025'].tons;
-        // In 2026, crop after month 6 (June) because it's current YTD
-        const data26 = wmuGlobal['2026'].tons.slice(0, 6);
+        // Slice 2026 dynamically through latest available/completed YTD month
+        const data26 = wmuGlobal['2026'].tons.slice(0, getActive2026YtdCount(wmuGlobal['2026'].tons));
         
         if (monthlyTrendChartInst) {
             monthlyTrendChartInst.data.datasets[0].data = data23;
@@ -1844,8 +1853,8 @@
             });
         }
         
-        // In 2026, slice to show only YTD months (1-6)
-        datasetMap[2026] = datasetMap[2026].slice(0, 6);
+        // In 2026, slice dynamically to active YTD months
+        datasetMap[2026] = datasetMap[2026].slice(0, getActive2026YtdCount(datasetMap[2026]));
         
         const metricName = activeDetailChartType === 'loads' ? 'Loads' : 'Tons';
         
