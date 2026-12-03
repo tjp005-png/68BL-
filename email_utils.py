@@ -66,6 +66,7 @@ $Mail.{body_prop} = $body
 $Mail.Send()
 Write-Output "SUCCESS_OUTLOOK_SENT"
 """
+    temp_ps1 = None
     try:
         with tempfile.NamedTemporaryFile(suffix='.ps1', mode='w', encoding='utf-8', delete=False) as tf:
             tf.write(ps_code)
@@ -75,11 +76,6 @@ Write-Output "SUCCESS_OUTLOOK_SENT"
             ['powershell', '-ExecutionPolicy', 'Bypass', '-File', temp_ps1],
             capture_output=True, text=True, timeout=15
         )
-        if os.path.exists(temp_ps1):
-            try:
-                os.remove(temp_ps1)
-            except Exception:
-                pass
         if "SUCCESS_OUTLOOK_SENT" in res.stdout:
             print(f"Email sent successfully via Outlook app: '{subject}' to {recipients}")
             return True
@@ -87,25 +83,37 @@ Write-Output "SUCCESS_OUTLOOK_SENT"
             print(f"Outlook app script returned: {res.stdout} {res.stderr}")
     except Exception as err:
         print(f"Outlook COM dispatch warning: {err}")
+    finally:
+        if temp_ps1 and os.path.exists(temp_ps1):
+            try:
+                os.remove(temp_ps1)
+            except Exception:
+                pass
     return False
+
+def _sanitize_header_value(val):
+    """Strip CR/LF characters to prevent SMTP header injection."""
+    return str(val or '').replace('\r', ' ').replace('\n', ' ').strip()
+
 
 def send_email_alert(subject, body, recipients=None, is_html=False):
     """
     Sends an email alert using local Windows Outlook App (primary) or SMTP. 
     If both fail or are unconfigured, logs the alert cleanly to email_alerts.log.
     """
+    subject = _sanitize_header_value(subject)
     if recipients is None:
-        recipients = [r.strip() for r in DEFAULT_RECIPIENT.replace(';', ',').split(',') if r.strip()]
+        recipients = [_sanitize_header_value(r) for r in DEFAULT_RECIPIENT.replace(';', ',').split(',') if r.strip()]
     elif isinstance(recipients, str):
-        recipients = [r.strip() for r in recipients.replace(';', ',').split(',') if r.strip()]
+        recipients = [_sanitize_header_value(r) for r in recipients.replace(';', ',').split(',') if r.strip()]
     elif isinstance(recipients, list):
         flat = []
         for r in recipients:
             if isinstance(r, str):
-                flat.extend([item.strip() for item in r.replace(';', ',').split(',') if item.strip()])
+                flat.extend([_sanitize_header_value(item) for item in r.replace(';', ',').split(',') if item.strip()])
             else:
-                flat.append(str(r))
-        recipients = flat
+                flat.append(_sanitize_header_value(r))
+        recipients = [x for x in flat if x]
 
     # 1. Try sending via local Windows Outlook App (no SMTP server configuration required!)
     if send_via_outlook_app(subject, body, recipients, is_html=is_html):
@@ -131,20 +139,19 @@ def send_email_alert(subject, body, recipients=None, is_html=False):
         log_alert_fallback(subject, body, recipients)
         return False
 
-def get_facility_holidays(year):
-    """Returns facility holidays for a given calendar year."""
-    return {
-        f'{year}-01-01', f'{year}-01-02', f'{year}-05-25', f'{year}-05-26',
-        f'{year}-07-03', f'{year}-07-04', f'{year}-09-07', f'{year}-11-26',
-        f'{year}-11-27', f'{year}-12-24', f'{year}-12-25', f'{year}-12-26'
-    }
+from domain_metrics import (
+    classify_wmu_bucket as _classify_wmu_bucket,
+    compute_ticket_tons_and_lbs as _compute_ticket_tons_and_lbs,
+    get_facility_holidays,
+)
 
-def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
+
+def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None, skip_auto_sync=False, skip_history=False):
     """
     Computes daily operations and historical metrics based on yellow entry tickets (truck_logs)
     and schedule for target_date:
     1. Multi-unit tonnage & volumes (Unit 35 Landfill, Unit 31 Pond Liquids + Gallons, STU Treatment Bays)
-    2. Total Site Tonnage, loads received vs scheduled, and void count
+    2. Total Site Tonnage (Unit 35 + Unit 31; inbound STU bays excluded to avoid double-counting against STU->35 exits), loads received vs scheduled, and void count
     3. Unit 35 VOC compliance: weighted average VOC (ppm), VOC vs Non-VOC split, and Top VOC Drivers
     4. MTD & YTD Unit 35 Tonnage vs Monthly Budget & 352,100 T Permit Limit + Remaining Cap Space
     5. Trailing 30-day historical trend series for Chart.js
@@ -152,66 +159,122 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     7. LAS Action Items (Received Untested + Scheduled Unreceived)
     """
     from schedule_utils import calculate_las_tags
+    from profile_services import (
+        EFFECTIVE_EXPIRATION_DATE_SQL,
+        EFFECTIVE_PROFILE_STATUS_SQL,
+        resolve_effective_profile_state,
+    )
+    from tonnage_services import (
+        auto_sync_tonnage_report_if_modified,
+        get_authoritative_vpi_disposals_by_date,
+        is_tonnage_report_row,
+        sum_authoritative_vpi_tons,
+    )
+
+    if not skip_auto_sync:
+        try:
+            auto_sync_tonnage_report_if_modified(conn=conn)
+        except Exception as sync_ex:
+            print(f"Warning auto-syncing Tonnage Report in compute_daily_eod_metrics: {sync_ex}")
 
     if not target_date:
         target_date = datetime.now().strftime('%Y-%m-%d')
 
+    from datetime import date, timedelta
     dt = datetime.strptime(target_date, '%Y-%m-%d')
     year_month = dt.strftime('%Y-%m')
     first_day_of_month = f"{year_month}-01"
+    hist_window_start = min(first_day_of_month, (dt - timedelta(days=45)).strftime('%Y-%m-%d'))
 
-    # --- 1. Profiles & Waste Acceptance Metadata ---
-    prof_rows = conn.execute('''
-        SELECT profile_number, generator, win_code, voc_percentage, status, expiration_date, special_handling
-        FROM profiles
-    ''').fetchall()
+    # --- 1. Targeted Profiles & Waste Acceptance Metadata (avoid 33k+ full-table scan) ---
+    needed_profs = set()
+    try:
+        for r in conn.execute("SELECT DISTINCT TRIM(UPPER(profile_number)) FROM daily_schedule WHERE schedule_date = ? AND profile_number IS NOT NULL", (target_date,)).fetchall():
+            if r[0]:
+                needed_profs.add(r[0])
+        for r in conn.execute("SELECT DISTINCT TRIM(UPPER(profile_number)) FROM truck_logs WHERE date_received >= ? AND date_received <= ? AND profile_number IS NOT NULL", (hist_window_start, target_date)).fetchall():
+            if r[0]:
+                needed_profs.add(r[0])
+        for r in conn.execute("SELECT DISTINCT TRIM(UPPER(inb_prof)) FROM vpi_disposal_log WHERE processed_date = ? AND inb_prof IS NOT NULL", (target_date,)).fetchall():
+            if r[0]:
+                needed_profs.add(r[0])
+    except Exception:
+        pass
+    expanded_profs = set(needed_profs)
+    for pk in needed_profs:
+        if pk.endswith('.0') and pk[:-2].isdigit():
+            expanded_profs.add(pk[:-2])
+        elif pk.isdigit():
+            expanded_profs.add(f"{pk}.0")
+    sorted_profs = sorted(expanded_profs)
+
     profile_gen_map = {}
     profile_win_map = {}
     profile_voc_map = {}
     profile_map = {}
-    for pr in prof_rows:
-        key = str(pr['profile_number'] or '').strip().upper()
-        if key.endswith('.0') and key[:-2].isdigit():
-            key = key[:-2]
-        profile_gen_map[key] = pr['generator'] or '---'
-        profile_win_map[key] = pr['win_code'] or '---'
-        voc_val = 0.0
-        try:
-            if pr['voc_percentage'] is not None and str(pr['voc_percentage']).strip() not in ['', '?', 'NONE', 'TBD', 'NAN', 'NULL']:
-                voc_val = float(pr['voc_percentage'])
-        except (ValueError, TypeError):
-            voc_val = 0.0
-        profile_voc_map[key] = voc_val
-        profile_map[key] = dict(pr)
-
-    wa_rows = conn.execute('''
-        SELECT profile_number, status 
-        FROM waste_acceptance_log
-        WHERE COALESCE(is_archived, 0) = 0
-    ''').fetchall()
     wa_map = {}
-    for wa in wa_rows:
-        key = str(wa['profile_number'] or '').strip().upper()
-        wa_map[key] = wa['status']
+    wa_row_map = {}
+    if sorted_profs:
+        for chunk_i in range(0, len(sorted_profs), 900):
+            chunk = sorted_profs[chunk_i:chunk_i + 900]
+            ph = ','.join(['?'] * len(chunk))
+            prof_rows = conn.execute(f'''
+                SELECT profile_number, generator, win_code, voc_percentage, status, expiration_date, special_handling, is_user_modified,
+                       last_modified_date, last_modified_epoch
+                FROM profiles
+                WHERE TRIM(UPPER(profile_number)) IN ({ph})
+                ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC
+            ''', chunk).fetchall()
+            for pr in prof_rows:
+                key = str(pr['profile_number'] or '').strip().upper()
+                if key.endswith('.0') and key[:-2].isdigit():
+                    key = key[:-2]
+                if key in profile_map:
+                    continue
+                profile_gen_map[key] = pr['generator'] or '---'
+                profile_win_map[key] = pr['win_code'] or '---'
+                voc_val = 0.0
+                try:
+                    if pr['voc_percentage'] is not None and str(pr['voc_percentage']).strip() not in ['', '?', 'NONE', 'TBD', 'NAN', 'NULL']:
+                        voc_val = float(pr['voc_percentage'])
+                except (ValueError, TypeError):
+                    voc_val = 0.0
+                profile_voc_map[key] = voc_val
+                profile_map[key] = dict(pr)
 
-    # --- 2. Schedule for Target Date ---
-    sched_rows = conn.execute('''
+            wa_rows = conn.execute(f'''
+                SELECT profile_number, status, expiration_date, last_updated, status_updated_at, status_updated_epoch
+                FROM waste_acceptance_log
+                WHERE COALESCE(is_archived, 0) = 0 AND TRIM(UPPER(profile_number)) IN ({ph})
+                ORDER BY id DESC
+            ''', chunk).fetchall()
+            for wa in wa_rows:
+                key = str(wa['profile_number'] or '').strip().upper()
+                if key not in wa_map:
+                    wa_map[key] = wa['status']
+                    wa_row_map[key] = dict(wa)
+
+    # --- 2. Schedule for Target Date (deduplicated profile/WA join) ---
+    sched_rows = conn.execute(f'''
         SELECT ds.*, 
-               COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date, 
-               CASE 
-                   WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
-                   WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
-                   WHEN w.status IN ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS') THEN 'S'
-                   WHEN w.status IN ('Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
-                   WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
-                   WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
-                   ELSE p.status 
-               END AS profile_status, 
+               {EFFECTIVE_EXPIRATION_DATE_SQL} AS expiration_date, 
+               {EFFECTIVE_PROFILE_STATUS_SQL} AS profile_status, 
                p.special_handling,
                p.voc_percentage AS profile_voc_percentage
         FROM daily_schedule ds
-        LEFT JOIN profiles p ON TRIM(UPPER(ds.profile_number)) = TRIM(UPPER(p.profile_number))
-        LEFT JOIN waste_acceptance_log w ON TRIM(UPPER(ds.profile_number)) = TRIM(UPPER(w.profile_number)) AND COALESCE(w.is_archived, 0) = 0
+        LEFT JOIN profiles p ON p.rowid = (
+            SELECT p2.rowid FROM profiles p2
+            WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(ds.profile_number))
+            ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+            LIMIT 1
+        )
+        LEFT JOIN waste_acceptance_log w ON w.id = (
+            SELECT w2.id FROM waste_acceptance_log w2
+            WHERE TRIM(UPPER(w2.profile_number)) = TRIM(UPPER(ds.profile_number))
+              AND COALESCE(w2.is_archived, 0) = 0
+            ORDER BY w2.id DESC
+            LIMIT 1
+        )
         WHERE ds.schedule_date = ?
     ''', (target_date,)).fetchall()
     schedule_loads = [dict(s) for s in sched_rows]
@@ -270,31 +333,20 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     received_untested = []
 
     for t in active_trucks:
-        nw = float(t.get('net_weight') or 0.0)
-        gw = float(t.get('gross_weight') or 0.0)
-        ew = float(t.get('exit_weight') or 0.0)
-
-        if nw > 500:
-            tons = nw / 2000.0
-            lbs = nw
-        elif nw == 0.0 and gw > 0.0:
-            tons = (gw - ew) / 2000.0
-            lbs = gw - ew
-        else:
-            tons = nw
-            lbs = tons * 2000.0
+        tons, lbs = _compute_ticket_tons_and_lbs(
+            t.get('net_weight'), t.get('gross_weight'), t.get('exit_weight'), t.get('test_status')
+        )
 
         prof = str(t.get('profile_number') or '').strip().upper()
         if prof.endswith('.0') and prof[:-2].isdigit():
             prof = prof[:-2]
         received_profiles_set.add(prof)
 
-        wmu = str(t.get('cell_location') or '').strip().upper()
         win = str(t.get('win_code') or profile_win_map.get(prof, '')).strip().upper()
-
-        is_u31 = ('31' in wmu) or wmu.startswith('U31') or (win in ('CBPS', 'CNOS'))
-        is_stu = (not is_u31) and (wmu.startswith('34') or 'STU' in wmu or 'BAY' in wmu or wmu in ('CCS', 'CCSF', 'CCSM'))
-        is_u35 = (not is_u31) and (not is_stu)
+        bucket = _classify_wmu_bucket(t.get('cell_location'), win)
+        is_u31 = (bucket == 'U31')
+        is_stu = (bucket == 'STU')
+        is_u35 = (bucket == 'U35')
 
         # SG for liquids
         sg_raw = t.get('specific_gravity')
@@ -369,18 +421,21 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
 
         # LAS evaluation for this received load
         p_info = profile_map.get(prof, {})
+        wa_info = wa_row_map.get(prof, {})
+        eff_status, eff_exp = resolve_effective_profile_state(p_info, wa_info)
         eval_load = {
             'profile_number': prof,
             'routing_code': p_info.get('win_code', t.get('win_code', '')),
             'special_notes': t.get('notes', ''),
             'special_handling': p_info.get('special_handling', ''),
-            'profile_status': p_info.get('status', ''),
-            'expiration_date': p_info.get('expiration_date', ''),
+            'profile_status': eff_status,
+            'expiration_date': eff_exp,
             'voc_level': str(t.get('voc_percentage', '')),
-            'profile_voc_percentage': p_info.get('voc_percentage')
+            'profile_voc_percentage': p_info.get('voc_percentage'),
+            'date_received': target_date,
         }
-        tags = calculate_las_tags(eval_load)
-        is_approved = (p_info.get('status') == 'ACTIVE') or (wa_map.get(prof) in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE'])
+        tags = calculate_las_tags(eval_load, reference_date=target_date)
+        is_approved = (eff_status in ['A', 'ACTIVE', 'APPROVED', 'RECERTIFIED', 'COMPLETE', 'RELEASED'] and 'LAS RECERT' not in tags)
         if len(tags) > 0 and not is_approved:
             t['las_tags'] = tags
             t['generator'] = p_info.get('generator', t.get('generator', ''))
@@ -392,7 +447,7 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         p_key = str(s.get('profile_number') or '').strip().upper()
         if p_key.endswith('.0') and p_key[:-2].isdigit():
             p_key = p_key[:-2]
-        tags = calculate_las_tags(s)
+        tags = calculate_las_tags(s, reference_date=target_date)
         if len(tags) > 0 and p_key not in received_profiles_set:
             s['las_tags'] = tags
             scheduled_unreceived.append(s)
@@ -406,19 +461,19 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     vpi_put_pile_tons = 0.0
     vpi_put_pile_count = 0
     try:
-        vpi_rows = conn.execute('''
-            SELECT item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product, inb_prof, process_type
-            FROM vpi_disposal_log
-            WHERE processed_date = ?
-        ''', (target_date,)).fetchall()
+        auth_daily_vpi = get_authoritative_vpi_disposals_by_date(conn, target_date, target_date).get(target_date, {})
+        vpi_rows = auth_daily_vpi.get('rows', [])
 
         for vr in vpi_rows:
-            cat = str(vr['item_category'] or '').strip().upper()
-            w_tons = float(vr['weight_tons'] or 0.0)
-            v_ppm = float(vr['voc_ppm'] or 0.0)
-            v_prod = float(vr['voc_weight_product'] or (w_tons * v_ppm))
-            prof = str(vr['inb_prof'] or '').strip().upper()
-            if not prof:
+            is_report = is_tonnage_report_row(vr.get('batch_id', ''), vr.get('inb_prof', ''))
+            cat = str(vr.get('item_category') or '').strip().upper()
+            w_tons = float(vr.get('weight_tons') or 0.0)
+            v_ppm = float(vr.get('voc_ppm') or 0.0)
+            v_prod = float(vr.get('voc_weight_product') or (w_tons * v_ppm))
+            prof = str(vr.get('inb_prof') or '').strip().upper()
+            if is_report:
+                prof = 'STU-DRUMS'
+            elif not prof:
                 prof = 'STU-PUT-PILE' if cat == 'PUT_PILE' else 'WIN-DRUM'
 
             if cat == 'PUT_PILE':
@@ -442,10 +497,16 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
             prof_u35_loads[prof] = prof_u35_loads.get(prof, 0) + 1
 
             if prof not in prof_daily_agg:
+                default_gen = (
+                    'STU Tonnage to 35 (Tonnage Report)'
+                    if is_report
+                    else ('STU Cell 34 Put Pile' if cat == 'PUT_PILE' else 'WIN Drum Inventory')
+                )
+                default_win = 'STU->35' if is_report else (vr.get('process_type') or 'DRUM')
                 prof_daily_agg[prof] = {
                     'profile_number': prof,
-                    'generator': profile_gen_map.get(prof, 'STU Cell 34 Put Pile' if cat == 'PUT_PILE' else 'WIN Drum Inventory'),
-                    'win_code': profile_win_map.get(prof, vr['process_type'] or 'DRUM'),
+                    'generator': default_gen if is_report else profile_gen_map.get(prof, default_gen),
+                    'win_code': default_win if is_report else profile_win_map.get(prof, default_win),
                     'loads': 0,
                     'total_tons': 0.0,
                     'u35_tons': 0.0,
@@ -469,7 +530,8 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     # Unit 35 VOC & Top Drivers
     u35_weighted_voc_ppm = round(u35_voc_x_tons / u35_tons, 2) if u35_tons > 0 else 0.0
     u31_avg_sg = round(u31_sg_tons_sum / u31_tons, 2) if u31_tons > 0 else 1.0
-    total_site_tons = round(u35_tons + u31_tons + stu_tons, 2)
+    # Exclude inbound STU bays from Site Total (counted once when transferred/placed in U35)
+    total_site_tons = round(u35_tons + u31_tons, 2)
     total_received_loads = len(active_trucks)
 
     top_voc_drivers = []
@@ -508,7 +570,6 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     profile_summary.sort(key=lambda x: x['total_tons'], reverse=True)
 
     # --- 4. Permit Cap Burndown, Safe Daily Operating Pace & Annual Cap Space ---
-    from datetime import date, timedelta
     yr = dt.year
     month = dt.month
     month_name = dt.strftime('%B')
@@ -547,26 +608,21 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         u35_t = 0.0
         site_t = 0.0
         for r in rows:
-            nw = float(r['net_weight'] or 0.0)
-            gw = float(r['gross_weight'] or 0.0)
-            ew = float(r['exit_weight'] or 0.0)
-            if nw > 500: t_tons = nw / 2000.0
-            elif nw == 0.0 and gw > 0.0: t_tons = (gw - ew) / 2000.0
-            else: t_tons = nw
-
-            wmu = str(r['cell_location'] or '').strip().upper()
-            is_u31 = ('31' in wmu) or wmu.startswith('U31')
-            is_stu = (not is_u31) and (wmu.startswith('34') or 'STU' in wmu or 'BAY' in wmu or wmu in ('CCS', 'CCSF', 'CCSM'))
-            is_u35 = (not is_u31) and (not is_stu)
-
-            site_t += t_tons
-            if is_u35:
+            t_status = r['test_status'] if 'test_status' in r.keys() else None
+            t_tons, _ = _compute_ticket_tons_and_lbs(
+                r['net_weight'], r['gross_weight'], r['exit_weight'], t_status
+            )
+            bucket = _classify_wmu_bucket(r['cell_location'])
+            # Inbound STU scale tickets are tracked at bay entry only; Permit Disposal counts U35 + U31
+            if bucket != 'STU':
+                site_t += t_tons
+            if bucket == 'U35':
                 u35_t += t_tons
         return u35_t, site_t
 
     # Month-to-Date (MTD) Actuals
     mtd_rows = conn.execute('''
-        SELECT cell_location, net_weight, gross_weight, exit_weight
+        SELECT cell_location, net_weight, gross_weight, exit_weight, test_status
         FROM truck_logs
         WHERE date_received >= ? AND date_received <= ?
           AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
@@ -574,8 +630,7 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     mtd_u35_tons, mtd_site_tons = _calc_tons(mtd_rows)
 
     try:
-        r_mtd = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date <= ?", (first_of_month, target_date)).fetchone()
-        vpi_mtd_tons = float(r_mtd[0] or 0.0) if r_mtd else 0.0
+        vpi_mtd_tons = sum_authoritative_vpi_tons(conn, first_of_month, target_date, end_exclusive=False)
     except Exception:
         vpi_mtd_tons = 0.0
 
@@ -587,15 +642,14 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     if month >= 10:
         # Q4 Mode: Track against Q4 cap and Q1-Q3 actual baseline
         prior_q4_rows = conn.execute('''
-            SELECT cell_location, net_weight, gross_weight, exit_weight
+            SELECT cell_location, net_weight, gross_weight, exit_weight, test_status
             FROM truck_logs
             WHERE date_received >= ? AND date_received < ?
               AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
         ''', (q4_start_date, first_of_month)).fetchall()
         prior_q4_u35, _ = _calc_tons(prior_q4_rows)
         try:
-            r_pq4 = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date < ?", (q4_start_date, first_of_month)).fetchone()
-            prior_q4_u35 += float(r_pq4[0] or 0.0) if r_pq4 else 0.0
+            prior_q4_u35 += sum_authoritative_vpi_tons(conn, q4_start_date, first_of_month, end_exclusive=True)
         except Exception:
             pass
 
@@ -633,15 +687,14 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
         # Q1-Q3 Mode: Prior actuals within current year
         year_start_date = f"{yr}-01-01"
         prior_year_rows = conn.execute('''
-            SELECT cell_location, net_weight, gross_weight, exit_weight
+            SELECT cell_location, net_weight, gross_weight, exit_weight, test_status
             FROM truck_logs
             WHERE date_received >= ? AND date_received < ?
               AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
         ''', (year_start_date, first_of_month)).fetchall()
         prior_year_u35, _ = _calc_tons(prior_year_rows)
         try:
-            r_pyr = conn.execute("SELECT COALESCE(SUM(weight_tons), 0.0) FROM vpi_disposal_log WHERE processed_date >= ? AND processed_date < ?", (year_start_date, first_of_month)).fetchone()
-            prior_year_u35 += float(r_pyr[0] or 0.0) if r_pyr else 0.0
+            prior_year_u35 += sum_authoritative_vpi_tons(conn, year_start_date, first_of_month, end_exclusive=True)
         except Exception:
             pass
 
@@ -710,110 +763,107 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
     schedule_mode = "6day" if include_saturdays else "5day"
 
     # --- 5. Trailing 30-Day Historical Trend Series ---
-    active_dates_rows = conn.execute('''
-        SELECT DISTINCT date_received
-        FROM truck_logs
-        WHERE date_received <= ? AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
-        ORDER BY date_received DESC
-        LIMIT 30
-    ''', (target_date,)).fetchall()
-
-    historical_dates = sorted([r['date_received'] for r in active_dates_rows if r['date_received']])
-    try:
-        vpi_dates = conn.execute('''
-            SELECT DISTINCT processed_date FROM vpi_disposal_log
-            WHERE processed_date <= ?
-            ORDER BY processed_date DESC LIMIT 30
-        ''', (target_date,)).fetchall()
-        for vd in vpi_dates:
-            d_val = vd['processed_date']
-            if d_val and d_val not in historical_dates:
-                historical_dates.append(d_val)
-    except Exception:
-        pass
-
-    if target_date not in historical_dates:
-        historical_dates.append(target_date)
-    historical_dates = sorted(historical_dates)[-30:]
-
     historical_trend = []
-    if historical_dates:
-        min_d = historical_dates[0]
-        max_d = historical_dates[-1]
-        hist_loads = conn.execute('''
-            SELECT date_received, cell_location, net_weight, gross_weight, exit_weight, measured_voc, profile_number
+    if not skip_history:
+        active_dates_rows = conn.execute('''
+            SELECT DISTINCT date_received
             FROM truck_logs
-            WHERE date_received >= ? AND date_received <= ?
-              AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
-            ORDER BY date_received ASC
-        ''', (min_d, max_d)).fetchall()
+            WHERE date_received <= ? AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
+            ORDER BY date_received DESC
+            LIMIT 30
+        ''', (target_date,)).fetchall()
 
-        loads_by_d = defaultdict(list)
-        for hl in hist_loads:
-            loads_by_d[hl['date_received']].append(hl)
+        historical_dates = sorted([r['date_received'] for r in active_dates_rows if r['date_received']])
+        try:
+            vpi_dates = conn.execute('''
+                SELECT DISTINCT processed_date FROM vpi_disposal_log
+                WHERE processed_date <= ?
+                ORDER BY processed_date DESC LIMIT 30
+            ''', (target_date,)).fetchall()
+            for vd in vpi_dates:
+                d_val = vd['processed_date']
+                if d_val and d_val not in historical_dates:
+                    historical_dates.append(d_val)
+        except Exception:
+            pass
 
-        cum_u35 = 0.0
-        for d in historical_dates:
-            d_u35 = 0.0
-            d_u31 = 0.0
-            d_stu = 0.0
-            d_voc_prod = 0.0
-            for l in loads_by_d.get(d, []):
-                nw = float(l['net_weight'] or 0.0)
-                gw = float(l['gross_weight'] or 0.0)
-                ew = float(l['exit_weight'] or 0.0)
-                if nw > 500: lt = nw / 2000.0
-                elif nw == 0.0 and gw > 0.0: lt = (gw - ew) / 2000.0
-                else: lt = nw
+        if target_date not in historical_dates:
+            historical_dates.append(target_date)
+        historical_dates = sorted(historical_dates)[-30:]
 
-                wmu = str(l['cell_location'] or '').strip().upper()
-                is_u31 = ('31' in wmu) or wmu.startswith('U31')
-                is_stu = (not is_u31) and (wmu.startswith('34') or 'STU' in wmu or 'BAY' in wmu or wmu in ('CCS', 'CCSF', 'CCSM'))
-                is_u35 = (not is_u31) and (not is_stu)
+        if historical_dates:
+            min_d = historical_dates[0]
+            max_d = historical_dates[-1]
+            hist_loads = conn.execute('''
+                SELECT date_received, cell_location, net_weight, gross_weight, exit_weight, test_status, measured_voc, profile_number
+                FROM truck_logs
+                WHERE date_received >= ? AND date_received <= ?
+                  AND UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED', 'REJECTED')
+                ORDER BY date_received ASC
+            ''', (min_d, max_d)).fetchall()
 
-                if is_u31:
-                    d_u31 += lt
-                elif is_stu:
-                    d_stu += lt
-                elif is_u35:
-                    d_u35 += lt
-                    p_clean = str(l['profile_number'] or '').strip().upper()
-                    if p_clean.endswith('.0') and p_clean[:-2].isdigit(): p_clean = p_clean[:-2]
-                    v_val = l['measured_voc']
-                    if v_val is not None and str(v_val).strip() not in ['', '?', 'NONE', 'TBD', 'NAN', 'NULL']:
-                        try: v_num = float(v_val)
-                        except: v_num = profile_voc_map.get(p_clean, 0.0)
-                    else:
-                        v_num = profile_voc_map.get(p_clean, 0.0)
-                    d_voc_prod += (v_num * lt)
+            loads_by_d = defaultdict(list)
+            for hl in hist_loads:
+                loads_by_d[hl['date_received']].append(hl)
 
             try:
-                vpi_d_items = conn.execute("SELECT weight_tons, voc_weight_product FROM vpi_disposal_log WHERE processed_date = ?", (d,)).fetchall()
-                for vi in vpi_d_items:
-                    vt = float(vi['weight_tons'] or 0.0)
-                    vp = float(vi['voc_weight_product'] or 0.0)
-                    d_u35 += vt
-                    d_voc_prod += vp
+                auth_vpi_hist = get_authoritative_vpi_disposals_by_date(conn, min_d, max_d, end_exclusive=False)
             except Exception:
-                pass
+                auth_vpi_hist = {}
 
-            cum_u35 += d_u35
-            d_voc_ppm = round(d_voc_prod / d_u35, 2) if d_u35 > 0 else 0.0
-            historical_trend.append({
-                'date': d,
-                'u35_tons': round(d_u35, 2),
-                'u31_tons': round(d_u31, 2),
-                'stu_tons': round(d_stu, 2),
-                'total_tons': round(d_u35 + d_u31 + d_stu, 2),
-                'cum_u35_tons': round(cum_u35, 2),
-                'voc_ppm': d_voc_ppm
-            })
+            cum_u35 = 0.0
+            for d in historical_dates:
+                d_u35 = 0.0
+                d_u31 = 0.0
+                d_stu = 0.0
+                d_voc_prod = 0.0
+                for l in loads_by_d.get(d, []):
+                    lt, _ = _compute_ticket_tons_and_lbs(l['net_weight'], l['gross_weight'], l['exit_weight'], l['test_status'])
+                    p_clean = str(l['profile_number'] or '').strip().upper()
+                    if p_clean.endswith('.0') and p_clean[:-2].isdigit():
+                        p_clean = p_clean[:-2]
+                    bucket = _classify_wmu_bucket(l['cell_location'], profile_win_map.get(p_clean))
+
+                    if bucket == 'U31':
+                        d_u31 += lt
+                    elif bucket == 'STU':
+                        d_stu += lt
+                    else:
+                        d_u35 += lt
+                        v_val = l['measured_voc']
+                        if v_val is not None and str(v_val).strip() not in ['', '?', 'NONE', 'TBD', 'NAN', 'NULL']:
+                            try:
+                                v_num = float(v_val)
+                            except Exception:
+                                v_num = profile_voc_map.get(p_clean, 0.0)
+                        else:
+                            v_num = profile_voc_map.get(p_clean, 0.0)
+                        d_voc_prod += (v_num * lt)
+
+                vpi_day_summary = auth_vpi_hist.get(d)
+                if vpi_day_summary:
+                    d_u35 += vpi_day_summary['total_tons']
+                    d_voc_prod += vpi_day_summary['voc_product']
+
+                cum_u35 += d_u35
+                d_voc_ppm = round(d_voc_prod / d_u35, 2) if d_u35 > 0 else 0.0
+                historical_trend.append({
+                    'date': d,
+                    'u35_tons': round(d_u35, 2),
+                    'u31_tons': round(d_u31, 2),
+                    'stu_tons': round(d_stu, 2),
+                    'total_tons': round(d_u35 + d_u31, 2),
+                    'cum_u35_tons': round(cum_u35, 2),
+                    'voc_ppm': d_voc_ppm
+                })
 
     return {
         'target_date': target_date,
         'year_month': year_month,
         # Multi-unit daily metrics
         'total_site_tons': total_site_tons,
+        'permit_disposal_tons': total_site_tons,
+        'total_inbound_tons': round(u35_tons + u31_tons + stu_tons, 2),
         'total_received_loads': total_received_loads,
         'total_scheduled_loads': total_scheduled_loads,
         'void_count': void_count,
@@ -886,11 +936,13 @@ def compute_daily_eod_metrics(conn, target_date=None, include_saturdays=None):
 
 def build_eod_digest_html(target_date=None, metrics=None):
     """
-    Builds the complete HTML email body for the Unified EOD Operations & LAS Digest.
+    Builds the complete HTML email body for the Unified EOD Operations & LAS Digest
+    in the 68BL Industrial Flush Ledger design language (Outlook-compatible tables).
     Returns (subject, html_body, metrics_dict).
     """
     from contextlib import closing
     from database import get_db_connection
+    import html as _html
 
     if not target_date:
         target_date = datetime.now().strftime('%Y-%m-%d')
@@ -901,178 +953,349 @@ def build_eod_digest_html(target_date=None, metrics=None):
 
     m = metrics
     gen_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    _esc = lambda v: _html.escape(str(v if v is not None else ''), quote=True)
+
+    sans_font = "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Arial, sans-serif"
+    mono_font = "Consolas, Menlo, Courier New, monospace"
 
     subject = (
         f"[EOD REPORT] Daily Operations & LAS Digest - {target_date} "
         f"({m['total_received_loads']} Loads | {m['total_site_tons']:,.2f} Tons | Unit 35 VOC: {m['u35_weighted_voc_ppm']} ppm)"
     )
 
-    h = []
-    h.append("<!DOCTYPE html><html><head><meta charset='utf-8'></head><body style='margin:0; padding:20px; font-family:Arial, sans-serif; background-color:#f4f6f9; color:#333333;'>")
-    
-    # Outer Container
-    h.append("<div style='max-width:900px; margin:0 auto; background-color:#ffffff; border-radius:8px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.08); border:1px solid #e1e4e8;'>")
+    def _section_bar(title_text, margin_top='18px'):
+        return (
+            f"<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; margin-top:{margin_top}; margin-bottom:10px;'>"
+            "<tr>"
+            "<td style='background-color:#F8FAFC; border-top:1px solid #CBD5E1; border-bottom:1px solid #CBD5E1; border-right:1px solid #CBD5E1; border-left:3px solid #970000; "
+            f"padding:7px 12px; font-family:{sans_font}; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#0F172A;'>"
+            f"{_esc(title_text)}"
+            "</td>"
+            "</tr>"
+            "</table>"
+        )
 
-    # Header Banner
-    h.append(
-        "<div style='background-color:#970000; padding:20px 24px; border-bottom:4px solid #5a0000; color:#ffffff;'>"
-        f"<h2 style='margin:0 0 6px 0; font-size:22px; font-weight:bold; letter-spacing:0.5px;'>📊 CLEAN HARBORS BUTTONWILLOW — DAILY OPERATIONS & LAS DIGEST</h2>"
-        f"<div style='font-size:13px; opacity:0.9;'>Operational Date: <strong>{target_date}</strong> &nbsp;|&nbsp; Generated: <strong>{gen_time}</strong></div>"
-        "</div>"
+    th_style = (
+        f"padding:7px 9px; background-color:#F1F5F9; color:#475569; font-family:{sans_font}; font-size:10.5px; "
+        "font-weight:700; text-transform:uppercase; letter-spacing:0.04em; border-top:1px solid #CBD5E1; border-bottom:2px solid #CBD5E1;"
     )
 
-    h.append("<div style='padding:24px;'>")
+    h = []
+    h.append(
+        "<!DOCTYPE html><html><head><meta charset='utf-8'></head>"
+        f"<body style='margin:0; padding:16px; font-family:{sans_font}; background-color:#F5F6F8; color:#111827;'>"
+    )
 
-    # SECTION 1: Daily Operations & Multi-Unit Summary
-    h.append("<h3 style='margin:0 0 12px 0; color:#00126b; font-size:16px; border-bottom:2px solid #00126b; padding-bottom:6px;'>1. 🚛 Daily Operations & Multi-Unit Volume</h3>")
-    h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:13px;'>")
-    h.append("<tr style='background-color:#f8f9fa;'>")
-    h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>Total Site Fulfillment</div><div style='font-size:20px; font-weight:bold; color:#198754; margin:4px 0;'>{m['total_received_loads']} <span style='font-size:13px; color:#6c757d;'>/ {m['total_scheduled_loads']} sched</span></div><div style='font-size:12px; color:#495057;'><strong>{m['total_site_tons']:,.2f}</strong> Total Tons ({m['void_count']} voids)</div></td>")
-    u35_sub = f"<strong>{m['u35_loads']}</strong> loads received"
+    # Outer Flush Sheet Container
+    h.append(
+        "<div style='max-width:900px; margin:0 auto; background-color:#FFFFFF; border:1px solid #CBD5E1;'>"
+    )
+
+    # Header Command Strip (#1B202A dark slate with 4px #970000 top accent bar)
+    h.append(
+        "<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; background-color:#1B202A; border-top:4px solid #970000; border-bottom:1px solid #334155;'>"
+        "<tr>"
+        "<td style='padding:14px 20px; vertical-align:middle;'>"
+        f"<div style='font-family:{sans_font}; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#FCA5A5; margin-bottom:4px;'>CLEAN HARBORS 68BL &bull; BUTTONWILLOW</div>"
+        f"<div style='font-family:{sans_font}; font-size:17px; font-weight:700; color:#FFFFFF; letter-spacing:-0.01em; margin:0;'>Clean Harbors Buttonwillow &mdash; Daily Operations &amp; LAS Digest</div>"
+        "</td>"
+        "<td style='padding:14px 20px; text-align:right; vertical-align:middle; white-space:nowrap;'>"
+        f"<div style='display:inline-block; background-color:#0F172A; border:1px solid #334155; color:#F8FAFC; font-family:{mono_font}; font-size:12px; font-weight:700; padding:3px 9px; border-radius:4px;'>{_esc(target_date)}</div>"
+        f"<div style='font-family:{mono_font}; font-size:10.5px; color:#94A3B8; margin-top:5px;'>Generated {_esc(gen_time)}</div>"
+        "</td>"
+        "</tr>"
+        "</table>"
+    )
+
+    h.append("<div style='padding:18px 20px;'>")
+
+    # SECTION 1: Daily Operations & Multi-Unit Volume (4-Column Flush KPI Strip)
+    h.append(_section_bar("1. Daily Operations & Multi-Unit Volume", margin_top="0px"))
+    u35_sub = f"<strong style='color:#0F172A;'>{m['u35_loads']}</strong> loads received"
     if m.get('vpi_total_est_tons', 0) > 0:
         u35_sub = (
-            f"<div><strong>{m['u35_bulk_loads']}</strong> bulk scale ({m['u35_bulk_tons']:,.2f} t)</div>"
-            f"<div style='font-size:11px; color:#6c757d; margin-top:2px;'>~{m['vpi_total_est_tons']:,.2f} t Est. ({m['vpi_drum_count']} drums, {m['vpi_put_pile_count']} piles)</div>"
+            f"<div><strong style='color:#0F172A;'>{m['u35_bulk_loads']}</strong> bulk scale ({m['u35_bulk_tons']:,.2f} t)</div>"
+            f"<div style='font-size:11px; color:#64748B; margin-top:2px;'>~{m['vpi_total_est_tons']:,.2f} t Est. ({m['vpi_drum_count']} drums, {m['vpi_put_pile_count']} piles)</div>"
         )
-    h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>Unit 35 Landfill</div><div style='font-size:20px; font-weight:bold; color:#00126b; margin:4px 0;'>{m['u35_tons']:,.2f} <span style='font-size:13px; color:#6c757d;'>tons</span></div><div style='font-size:12px; color:#495057;'>{u35_sub}</div></td>")
-    h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>Unit 31 Pond Liquids</div><div style='font-size:20px; font-weight:bold; color:#0d6efd; margin:4px 0;'>{m['u31_gallons']:,.0f} <span style='font-size:13px; color:#6c757d;'>gal</span></div><div style='font-size:12px; color:#495057;'>{m['u31_tons']:,.2f} T ({m['u31_loads']} loads, Avg SG {m['u31_avg_sg']})</div></td>")
-    h.append(f"<td style='padding:12px; border:1px solid #dee2e6; width:25%; text-align:center;'><div style='color:#6c757d; font-size:11px; text-transform:uppercase; font-weight:bold;'>STU / Treatment Bays</div><div style='font-size:20px; font-weight:bold; color:#6f42c1; margin:4px 0;'>{m['stu_tons']:,.2f} <span style='font-size:13px; color:#6c757d;'>tons</span></div><div style='font-size:12px; color:#495057;'><strong>{m['stu_loads']}</strong> loads received</div></td>")
+    kpi_lbl = f"font-family:{sans_font}; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#64748B; margin-bottom:4px;"
+    kpi_val = f"font-family:{mono_font}; font-size:20px; font-weight:700; color:#0F172A; line-height:1.15; margin-bottom:4px;"
+    kpi_sub = f"font-family:{sans_font}; font-size:11.5px; color:#475569; line-height:1.35;"
+
+    h.append("<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; border:1px solid #CBD5E1; background-color:#F8FAFC; margin-bottom:14px;'>")
+    h.append("<tr>")
+    h.append(
+        f"<td style='padding:10px 12px; width:25%; vertical-align:top; border-right:1px solid #E2E8F0;'>"
+        f"<div style='{kpi_lbl}'>Permit Disposal (U35 + U31)</div>"
+        f"<div style='{kpi_val} color:#15803D;'>{m['total_received_loads']} <span style='font-size:12px; font-weight:600; color:#64748B;'>/ {m['total_scheduled_loads']} sched</span></div>"
+        f"<div style='{kpi_sub}'><strong style='color:#0F172A;'>{m['total_site_tons']:,.2f}</strong> Permit Disposal Tons ({m['void_count']} voids)</div>"
+        "</td>"
+    )
+    h.append(
+        f"<td style='padding:10px 12px; width:25%; vertical-align:top; border-right:1px solid #E2E8F0;'>"
+        f"<div style='{kpi_lbl}'>Unit 35 Landfill</div>"
+        f"<div style='{kpi_val}'>{m['u35_tons']:,.2f} <span style='font-size:12px; font-weight:600; color:#64748B;'>t</span></div>"
+        f"<div style='{kpi_sub}'>{u35_sub}</div>"
+        "</td>"
+    )
+    h.append(
+        f"<td style='padding:10px 12px; width:25%; vertical-align:top; border-right:1px solid #E2E8F0;'>"
+        f"<div style='{kpi_lbl}'>Unit 31 Pond Liquids</div>"
+        f"<div style='{kpi_val} color:#0369A1;'>{m['u31_gallons']:,.0f} <span style='font-size:12px; font-weight:600; color:#64748B;'>gal</span></div>"
+        f"<div style='{kpi_sub}'>{m['u31_tons']:,.2f} T ({m['u31_loads']} loads, Avg SG {m['u31_avg_sg']})</div>"
+        "</td>"
+    )
+    h.append(
+        f"<td style='padding:10px 12px; width:25%; vertical-align:top;'>"
+        f"<div style='{kpi_lbl}'>STU / Treatment Bays</div>"
+        f"<div style='{kpi_val}'>{m['stu_tons']:,.2f} <span style='font-size:12px; font-weight:600; color:#64748B;'>t</span></div>"
+        f"<div style='{kpi_sub}'><strong style='color:#0F172A;'>{m['stu_loads']}</strong> loads received</div>"
+        "</td>"
+    )
     h.append("</tr></table>")
 
-    # SECTION 2: Permit Cap Burndown, Safe Daily Pace & Annual Cap Space
-    h.append("<h3 style='margin:20px 0 12px 0; color:#00126b; font-size:16px; border-bottom:2px solid #00126b; padding-bottom:6px;'>2. 📈 Permit Cap Burndown, Safe Daily Operating Pace & Annual Limit</h3>")
-    h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:12px;'>")
-    h.append("<tr style='background-color:#f8f9fa;'>")
+    # SECTION 2: Permit Cap Burndown, Safe Daily Pace & Annual Limit (3-Column Ledger)
+    h.append(_section_bar("2. Permit Cap Burndown, Safe Daily Operating Pace & Annual Limit"))
     month_subtext = m.get('month_alloc_subtext')
+    target_yr = str(m.get('target_date', ''))[:4] or str(datetime.now().year)
     if not month_subtext:
-        target_yr = str(m.get('target_date', ''))[:4] or '2026'
         rem_m = m.get('remaining_months', 2)
         month_subtext = f"Even split across {rem_m} remaining months in {target_yr}"
 
+    pace_diff = float(m.get('today_pace_diff', 0) or 0)
+    is_on_pace = pace_diff <= 0
+    pace_badge_bg = '#DCFCE7' if is_on_pace else '#FEE2E2'
+    pace_badge_fg = '#166534' if is_on_pace else '#991B1B'
+    pace_badge_bd = '#BBF7D0' if is_on_pace else '#FECACA'
+    pace_label = (
+        f"ON PACE ({abs(pace_diff):,.1f} t under)"
+        if is_on_pace
+        else f"OVER PACE (+{pace_diff:,.1f} t)"
+    )
+
+    cap_card_hdr = f"font-family:{sans_font}; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#0F172A; margin-bottom:7px; padding-bottom:5px; border-bottom:1px solid #E2E8F0;"
+    cap_row = f"font-family:{sans_font}; font-size:12px; color:#374151; line-height:1.55;"
+
+    h.append("<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; border:1px solid #CBD5E1; background-color:#FFFFFF; margin-bottom:14px;'>")
+    h.append("<tr>")
     h.append(
-        f"<td style='padding:12px; border:1px solid #dee2e6; width:33.3%; vertical-align:top;'>"
-        f"<div style='font-weight:bold; color:#00126b; margin-bottom:4px;'>📅 {m.get('month_name', 'Month')} Cap Allocation</div>"
-        f"<div>Month Actuals: <strong>{m['mtd_u35_tons']:,.2f} Tons</strong></div>"
-        f"<div>Safe Allowance: <strong>{m.get('month_safe_target', m['monthly_budget']):,.2f} Tons</strong></div>"
-        f"<div style='margin-top:4px;'>Utilized: <strong>{m.get('month_pct', m['mtd_pct'])}%</strong> | Rem: <strong style='color:#198754;'>{m.get('month_remaining', m['mtd_remaining']):,.2f} T</strong></div>"
-        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>{month_subtext}</div>"
+        f"<td style='padding:11px 12px; width:33.3%; vertical-align:top; border-right:1px solid #E2E8F0;'>"
+        f"<div style='{cap_card_hdr}'>{_esc(m.get('month_name', 'Month'))} Cap Allocation</div>"
+        f"<div style='{cap_row}'>Month Actuals: <strong style='font-family:{mono_font}; color:#0F172A;'>{m['mtd_u35_tons']:,.2f} T</strong></div>"
+        f"<div style='{cap_row}'>Safe Allowance: <strong style='font-family:{mono_font}; color:#0F172A;'>{m.get('month_safe_target', m['monthly_budget']):,.2f} T</strong></div>"
+        f"<div style='{cap_row} margin-top:4px;'>Utilized: <strong style='font-family:{mono_font};'>{m.get('month_pct', m['mtd_pct'])}%</strong> &nbsp;|&nbsp; Rem: <strong style='font-family:{mono_font}; color:#15803D;'>{m.get('month_remaining', m['mtd_remaining']):,.2f} T</strong></div>"
+        f"<div style='font-size:11px; color:#64748B; margin-top:5px;'>{_esc(month_subtext)}</div>"
         "</td>"
     )
     h.append(
-        f"<td style='padding:12px; border:1px solid #dee2e6; width:33.3%; vertical-align:top;'>"
-        f"<div style='font-weight:bold; color:#00126b; margin-bottom:4px;'>⚡ Daily Safe Pace Cap</div>"
-        f"<div>Max Daily Safe Pace: <strong style='color:#0d6efd;'>{m.get('daily_safe_pace', 0.0):,.1f} Tons/day</strong></div>"
-        f"<div>Today's Unit 35: <strong>{m['u35_tons']:,.2f} Tons</strong></div>"
-        f"<div style='margin-top:4px;'>Pace Status: <strong style='color:{"#198754" if m.get("today_pace_diff", 0) <= 0 else "#dc3545"};'>{"[OK] " + f"{abs(m.get('today_pace_diff', 0)):,.1f} T under daily pace" if m.get("today_pace_diff", 0) <= 0 else "[ELEVATED] " + f"{m.get('today_pace_diff', 0):,.1f} T over daily pace"}</strong></div>"
-        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Based on {m.get('remaining_operating_days', 37)} operating days left in {m.get('target_date', '')[:4]} ({m.get('workweek_label', '5-Day Mon–Fri')})</div>"
+        f"<td style='padding:11px 12px; width:33.3%; vertical-align:top; border-right:1px solid #E2E8F0;'>"
+        f"<div style='{cap_card_hdr}'>Daily Safe Pace Cap</div>"
+        f"<div style='{cap_row}'>Max Daily Safe Pace: <strong style='font-family:{mono_font}; color:#0369A1;'>{m.get('daily_safe_pace', 0.0):,.1f} T/day</strong></div>"
+        f"<div style='{cap_row}'>Today's Unit 35: <strong style='font-family:{mono_font}; color:#0F172A;'>{m['u35_tons']:,.2f} T</strong></div>"
+        f"<div style='margin-top:6px;'><span style='display:inline-block; background-color:{pace_badge_bg}; color:{pace_badge_fg}; border:1px solid {pace_badge_bd}; font-family:{mono_font}; font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:3px;'>{pace_label}</span></div>"
+        f"<div style='font-size:11px; color:#64748B; margin-top:5px;'>{_esc(m.get('remaining_operating_days', 37))} operating days left in {_esc(target_yr)} ({_esc(m.get('workweek_label', '5-Day Mon–Fri'))})</div>"
         "</td>"
     )
     h.append(
-        f"<td style='padding:12px; border:1px solid #dee2e6; width:33.3%; vertical-align:top;'>"
-        f"<div style='font-weight:bold; color:#00126b; margin-bottom:4px;'>🏛️ Q4 & Annual Permit Cap</div>"
-        f"<div>YTD Processed: <strong>{m['ytd_u35_tons']:,.2f} Tons</strong> ({m['ytd_cap_pct']}%)</div>"
-        f"<div>Annual Permit Limit: <strong>{m['annual_cap']:,.1f} Tons</strong></div>"
-        f"<div style='margin-top:4px;'>Remaining 2026 Cap Space: <strong style='color:#198754;'>{m['ytd_cap_remaining']:,.2f} Tons</strong></div>"
-        f"<div style='font-size:11px; color:#6c757d; margin-top:4px;'>Q4 Burndown: {m.get('q4_u35_tons', 0):,.2f} / {m.get('q4_initial_cap', 51957.23):,.2f} T ({m.get('q4_burned_pct', 0)}%)</div>"
+        f"<td style='padding:11px 12px; width:33.3%; vertical-align:top;'>"
+        f"<div style='{cap_card_hdr}'>Q4 &amp; Annual Permit Cap</div>"
+        f"<div style='{cap_row}'>YTD Processed: <strong style='font-family:{mono_font}; color:#0F172A;'>{m['ytd_u35_tons']:,.2f} T</strong> <span style='font-family:{mono_font}; color:#64748B;'>({m['ytd_cap_pct']}%)</span></div>"
+        f"<div style='{cap_row}'>Annual Permit Limit: <strong style='font-family:{mono_font}; color:#0F172A;'>{m['annual_cap']:,.1f} T</strong></div>"
+        f"<div style='{cap_row} margin-top:4px;'>Remaining {_esc(target_yr)} Cap Space: <strong style='font-family:{mono_font}; color:#15803D;'>{m['ytd_cap_remaining']:,.2f} T</strong></div>"
+        f"<div style='font-size:11px; color:#64748B; margin-top:5px;'>Q4 Burndown: <span style='font-family:{mono_font};'>{m.get('q4_u35_tons', 0):,.2f} / {m.get('q4_initial_cap', 51957.23):,.2f} T ({m.get('q4_burned_pct', 0)}%)</span></div>"
         "</td>"
     )
     h.append("</tr></table>")
 
-    # SECTION 3: VOC Compliance & Top Drivers
-    h.append("<h3 style='margin:20px 0 12px 0; color:#00126b; font-size:16px; border-bottom:2px solid #00126b; padding-bottom:6px;'>3. 🧪 Unit 35 VOC Compliance & Drivers</h3>")
+    # SECTION 3: Unit 35 VOC Compliance & Drivers
+    h.append(_section_bar("3. Unit 35 VOC Compliance & Drivers"))
     h.append(
-        f"<div style='background-color:#eef2f7; padding:10px 14px; border-radius:4px; margin-bottom:12px; font-size:13px;'>"
-        f"Weighted Avg VOC: <strong style='color:#d9534f; font-size:15px;'>{m['u35_weighted_voc_ppm']} ppm</strong> &nbsp;|&nbsp; "
-        f"VOC (>0 ppm): <strong>{m['u35_voc_tons']:,.2f} T</strong> ({m['u35_voc_loads']} loads) &nbsp;|&nbsp; "
-        f"Non-VOC (0 ppm): <strong>{m['u35_non_voc_tons']:,.2f} T</strong> ({m['u35_non_voc_loads']} loads)"
-        f"</div>"
+        "<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; background-color:#F8FAFC; border:1px solid #CBD5E1; margin-bottom:10px;'>"
+        "<tr>"
+        f"<td style='padding:8px 12px; font-family:{sans_font}; font-size:12px; color:#374151;'>"
+        f"<span style='font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#64748B;'>Weighted Avg VOC:</span> "
+        f"<strong style='font-family:{mono_font}; color:#970000; font-size:13.5px;'>{m['u35_weighted_voc_ppm']} ppm</strong>"
+        f" &nbsp;&nbsp;|&nbsp;&nbsp; <span style='font-size:10.5px; font-weight:700; text-transform:uppercase; color:#64748B;'>VOC (&gt;0 ppm):</span> "
+        f"<strong style='font-family:{mono_font}; color:#0F172A;'>{m['u35_voc_tons']:,.2f} T</strong> ({m['u35_voc_loads']} loads)"
+        f" &nbsp;&nbsp;|&nbsp;&nbsp; <span style='font-size:10.5px; font-weight:700; text-transform:uppercase; color:#64748B;'>Non-VOC (0 ppm):</span> "
+        f"<strong style='font-family:{mono_font}; color:#0F172A;'>{m['u35_non_voc_tons']:,.2f} T</strong> ({m['u35_non_voc_loads']} loads)"
+        "</td>"
+        "</tr>"
+        "</table>"
     )
+
     if m['top_voc_drivers']:
-        h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:12px;'>")
-        h.append("<tr style='background-color:#00126b; color:#ffffff;'><th style='padding:6px 8px; text-align:left;'>Profile #</th><th style='padding:6px 8px; text-align:left;'>Generator</th><th style='padding:6px 8px; text-align:center;'>WIN</th><th style='padding:6px 8px; text-align:right;'>U35 Tons</th><th style='padding:6px 8px; text-align:center;'>Loads</th><th style='padding:6px 8px; text-align:right;'>Avg VOC (ppm)</th><th style='padding:6px 8px; text-align:right;'>% Daily VOC Share</th></tr>")
-        for d in m['top_voc_drivers'][:10]:
+        h.append("<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; border:1px solid #CBD5E1; margin-bottom:14px; font-size:12px;'>")
+        h.append(
+            f"<tr>"
+            f"<th style='{th_style} text-align:left;'>Profile #</th>"
+            f"<th style='{th_style} text-align:left;'>Generator</th>"
+            f"<th style='{th_style} text-align:center;'>WIN</th>"
+            f"<th style='{th_style} text-align:right;'>U35 Tons</th>"
+            f"<th style='{th_style} text-align:center;'>Loads</th>"
+            f"<th style='{th_style} text-align:right;'>Avg VOC (ppm)</th>"
+            f"<th style='{th_style} text-align:right;'>% Daily VOC Share</th>"
+            f"</tr>"
+        )
+        for idx, d in enumerate(m['top_voc_drivers'][:10]):
+            row_bg = '#FFFFFF' if idx % 2 == 0 else '#F8FAFC'
             h.append(
-                f"<tr style='border-bottom:1px solid #e1e4e8;'>"
-                f"<td style='padding:6px 8px; font-weight:bold; color:#00126b;'>{d['profile_number']}</td>"
-                f"<td style='padding:6px 8px; color:#555555;'>{d['generator']}</td>"
-                f"<td style='padding:6px 8px; text-align:center;'>{d['win_code']}</td>"
-                f"<td style='padding:6px 8px; text-align:right; font-weight:bold;'>{d['tons']:,.2f}</td>"
-                f"<td style='padding:6px 8px; text-align:center;'>{d['loads']}</td>"
-                f"<td style='padding:6px 8px; text-align:right; color:#d9534f; font-weight:bold;'>{d['avg_voc_ppm']}</td>"
-                f"<td style='padding:6px 8px; text-align:right; font-weight:bold;'>{d['share_pct']}%</td>"
-                f"</tr>"
+                f"<tr style='background-color:{row_bg}; border-bottom:1px solid #E2E8F0;'>"
+                f"<td style='padding:6px 9px; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{_esc(d['profile_number'])}</td>"
+                f"<td style='padding:6px 9px; color:#374151;'>{_esc(d['generator'])}</td>"
+                f"<td style='padding:6px 9px; text-align:center;'><span style='display:inline-block; background-color:#F8FAFC; border:1px solid #CBD5E1; font-family:{mono_font}; font-size:10.5px; font-weight:700; color:#334155; padding:1px 5px; border-radius:3px;'>{_esc(d['win_code'])}</span></td>"
+                f"<td style='padding:6px 9px; text-align:right; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{d['tons']:,.2f}</td>"
+                f"<td style='padding:6px 9px; text-align:center; font-family:{mono_font}; color:#374151;'>{d['loads']}</td>"
+                f"<td style='padding:6px 9px; text-align:right; font-family:{mono_font}; color:#970000; font-weight:700;'>{d['avg_voc_ppm']}</td>"
+                f"<td style='padding:6px 9px; text-align:right; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{d['share_pct']}%</td>"
+                "</tr>"
             )
         h.append("</table>")
     else:
-        h.append("<p style='color:#28a745; font-size:13px; font-weight:bold;'>[OK] No VOC (>0 ppm) profiles received today.</p>")
+        h.append(
+            "<div style='background-color:#F0FDF4; border:1px solid #BBF7D0; border-left:3px solid #16A34A; color:#166534; padding:7px 12px; font-size:12px; font-weight:600; margin-bottom:14px;'>"
+            "No VOC (&gt;0 ppm) profiles received today."
+            "</div>"
+        )
 
-    # SECTION 4: Daily Profile Summary Table
-    h.append("<h3 style='margin:20px 0 12px 0; color:#00126b; font-size:16px; border-bottom:2px solid #00126b; padding-bottom:6px;'>4. 📋 Daily Profile Receipt Summary</h3>")
+    # SECTION 4: Daily Profile Receipt Summary
+    h.append(_section_bar("4. Daily Profile Receipt Summary"))
     if m['profile_summary']:
-        h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:12px;'>")
-        h.append("<tr style='background-color:#495057; color:#ffffff;'><th style='padding:6px 8px; text-align:left;'>Profile #</th><th style='padding:6px 8px; text-align:left;'>Generator</th><th style='padding:6px 8px; text-align:center;'>WIN</th><th style='padding:6px 8px; text-align:center;'>Loads</th><th style='padding:6px 8px; text-align:right;'>Total Tons</th><th style='padding:6px 8px; text-align:right;'>U35 Tons</th><th style='padding:6px 8px; text-align:right;'>U31 Gallons</th><th style='padding:6px 8px; text-align:right;'>VOC (ppm)</th></tr>")
-        for p in m['profile_summary']:
+        h.append("<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; border:1px solid #CBD5E1; margin-bottom:14px; font-size:12px;'>")
+        h.append(
+            f"<tr>"
+            f"<th style='{th_style} text-align:left;'>Profile #</th>"
+            f"<th style='{th_style} text-align:left;'>Generator</th>"
+            f"<th style='{th_style} text-align:center;'>WIN</th>"
+            f"<th style='{th_style} text-align:center;'>Loads</th>"
+            f"<th style='{th_style} text-align:right;'>Total Tons</th>"
+            f"<th style='{th_style} text-align:right;'>U35 Tons</th>"
+            f"<th style='{th_style} text-align:right;'>U31 Gallons</th>"
+            f"<th style='{th_style} text-align:right;'>VOC (ppm)</th>"
+            f"</tr>"
+        )
+        sum_loads = 0
+        sum_total_t = 0.0
+        sum_u35_t = 0.0
+        sum_gal = 0.0
+        for idx, p in enumerate(m['profile_summary']):
+            row_bg = '#FFFFFF' if idx % 2 == 0 else '#F8FAFC'
             u31_gal_str = f"{p['gallons']:,.0f}" if p['gallons'] > 0 else "---"
+            sum_loads += int(p.get('loads') or 0)
+            sum_total_t += float(p.get('total_tons') or 0.0)
+            sum_u35_t += float(p.get('u35_tons') or 0.0)
+            sum_gal += float(p.get('gallons') or 0.0)
             h.append(
-                f"<tr style='border-bottom:1px solid #e1e4e8;'>"
-                f"<td style='padding:6px 8px; font-weight:bold;'>{p['profile_number']}</td>"
-                f"<td style='padding:6px 8px; color:#555555;'>{p['generator']}</td>"
-                f"<td style='padding:6px 8px; text-align:center;'>{p['win_code']}</td>"
-                f"<td style='padding:6px 8px; text-align:center; font-weight:bold;'>{p['loads']}</td>"
-                f"<td style='padding:6px 8px; text-align:right; font-weight:bold;'>{p['total_tons']:,.2f}</td>"
-                f"<td style='padding:6px 8px; text-align:right;'>{p['u35_tons']:,.2f}</td>"
-                f"<td style='padding:6px 8px; text-align:right;'>{u31_gal_str}</td>"
-                f"<td style='padding:6px 8px; text-align:right;'>{p['avg_voc_ppm']}</td>"
-                f"</tr>"
+                f"<tr style='background-color:{row_bg}; border-bottom:1px solid #E2E8F0;'>"
+                f"<td style='padding:6px 9px; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{_esc(p['profile_number'])}</td>"
+                f"<td style='padding:6px 9px; color:#374151;'>{_esc(p['generator'])}</td>"
+                f"<td style='padding:6px 9px; text-align:center;'><span style='display:inline-block; background-color:#F8FAFC; border:1px solid #CBD5E1; font-family:{mono_font}; font-size:10.5px; font-weight:700; color:#334155; padding:1px 5px; border-radius:3px;'>{_esc(p['win_code'])}</span></td>"
+                f"<td style='padding:6px 9px; text-align:center; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{p['loads']}</td>"
+                f"<td style='padding:6px 9px; text-align:right; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{p['total_tons']:,.2f}</td>"
+                f"<td style='padding:6px 9px; text-align:right; font-family:{mono_font}; color:#374151;'>{p['u35_tons']:,.2f}</td>"
+                f"<td style='padding:6px 9px; text-align:right; font-family:{mono_font}; color:#374151;'>{u31_gal_str}</td>"
+                f"<td style='padding:6px 9px; text-align:right; font-family:{mono_font}; color:#374151;'>{p['avg_voc_ppm']}</td>"
+                "</tr>"
             )
+        sum_gal_str = f"{sum_gal:,.0f}" if sum_gal > 0 else "---"
+        h.append(
+            f"<tr style='background-color:#F1F5F9; border-top:2px solid #CBD5E1;'>"
+            f"<td colspan='3' style='padding:7px 9px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#0F172A;'>Total Daily Receipts ({len(m['profile_summary'])} Profiles)</td>"
+            f"<td style='padding:7px 9px; text-align:center; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{sum_loads}</td>"
+            f"<td style='padding:7px 9px; text-align:right; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{sum_total_t:,.2f}</td>"
+            f"<td style='padding:7px 9px; text-align:right; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{sum_u35_t:,.2f}</td>"
+            f"<td style='padding:7px 9px; text-align:right; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{sum_gal_str}</td>"
+            f"<td style='padding:7px 9px; text-align:right; font-family:{mono_font}; font-weight:700; color:#970000;'>{m['u35_weighted_voc_ppm']} ppm</td>"
+            "</tr>"
+        )
         h.append("</table>")
     else:
-        h.append("<p style='color:#6c757d; font-size:13px;'>No profile receipts recorded for this date.</p>")
+        h.append("<p style='color:#64748B; font-size:12px; margin:6px 0 14px 0;'>No profile receipts recorded for this date.</p>")
 
-    # SECTION 5: LAS Action Items
-    h.append("<h3 style='margin:20px 0 12px 0; color:#00126b; font-size:16px; border-bottom:2px solid #00126b; padding-bottom:6px;'>5. ⚠️ Daily LAS Summary & Action Items</h3>")
-    
+    # SECTION 5: Daily LAS Summary & Action Items
+    h.append(_section_bar("5. Daily LAS Summary & Action Items"))
+
     # 5A. Untested Received
-    h.append(f"<div style='font-weight:bold; color:#d9534f; margin-bottom:6px;'>[ATTENTION] 5A. Received LAS Loads Missing Lab/Profile Updates ({len(m['received_untested'])})</div>")
+    untested_cnt = len(m['received_untested'])
+    h.append(
+        f"<div style='font-size:11.5px; font-weight:700; color:#0F172A; margin:6px 0 6px 0;'>"
+        f"5A. Received LAS Loads Missing Lab / Profile Updates "
+        f"<span style='display:inline-block; background-color:{'#FEE2E2' if untested_cnt > 0 else '#F1F5F9'}; color:{'#991B1B' if untested_cnt > 0 else '#334155'}; border:1px solid {'#FECACA' if untested_cnt > 0 else '#CBD5E1'}; font-family:{mono_font}; font-size:10.5px; padding:1px 6px; border-radius:3px;'>{untested_cnt}</span>"
+        "</div>"
+    )
     if m['received_untested']:
-        h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:16px; font-size:12px;'>")
-        h.append("<tr style='background-color:#d9534f; color:#ffffff;'><th style='padding:6px 8px; text-align:left;'>Ticket #</th><th style='padding:6px 8px; text-align:left;'>Manifest #</th><th style='padding:6px 8px; text-align:left;'>Profile #</th><th style='padding:6px 8px; text-align:left;'>Generator</th><th style='padding:6px 8px; text-align:left;'>LAS Tags</th></tr>")
-        for r in m['received_untested']:
+        h.append("<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; border:1px solid #CBD5E1; margin-bottom:14px; font-size:12px;'>")
+        h.append(
+            f"<tr>"
+            f"<th style='{th_style} text-align:left;'>Ticket #</th>"
+            f"<th style='{th_style} text-align:left;'>Manifest #</th>"
+            f"<th style='{th_style} text-align:left;'>Profile #</th>"
+            f"<th style='{th_style} text-align:left;'>Generator</th>"
+            f"<th style='{th_style} text-align:left;'>LAS Tags</th>"
+            f"</tr>"
+        )
+        for idx, r in enumerate(m['received_untested']):
+            row_bg = '#FFFFFF' if idx % 2 == 0 else '#F8FAFC'
             h.append(
-                f"<tr style='border-bottom:1px solid #e1e4e8;'>"
-                f"<td style='padding:6px 8px;'>{r.get('truck_id') or r.get('load_number') or '---'}</td>"
-                f"<td style='padding:6px 8px;'>{r.get('manifest_number') or '---'}</td>"
-                f"<td style='padding:6px 8px; font-weight:bold;'>{r.get('profile_number')}</td>"
-                f"<td style='padding:6px 8px;'>{r.get('generator') or '---'}</td>"
-                f"<td style='padding:6px 8px; color:#d9534f; font-weight:bold;'>{', '.join(r.get('las_tags', []))}</td>"
-                f"</tr>"
+                f"<tr style='background-color:{row_bg}; border-bottom:1px solid #E2E8F0;'>"
+                f"<td style='padding:6px 9px; font-family:{mono_font}; color:#374151;'>{_esc(r.get('truck_id') or r.get('load_number') or '---')}</td>"
+                f"<td style='padding:6px 9px; font-family:{mono_font}; color:#374151;'>{_esc(r.get('manifest_number') or '---')}</td>"
+                f"<td style='padding:6px 9px; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{_esc(r.get('profile_number'))}</td>"
+                f"<td style='padding:6px 9px; color:#374151;'>{_esc(r.get('generator') or '---')}</td>"
+                f"<td style='padding:6px 9px;'><span style='display:inline-block; background-color:#FEE2E2; color:#991B1B; border:1px solid #FECACA; font-family:{mono_font}; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:3px;'>{_esc(', '.join(r.get('las_tags', [])))}</span></td>"
+                "</tr>"
             )
         h.append("</table>")
     else:
-        h.append("<p style='color:#28a745; font-size:13px; font-weight:bold; margin-bottom:16px;'>[OK] All received LAS loads today have updated lab/approval status!</p>")
+        h.append(
+            "<div style='background-color:#F0FDF4; border:1px solid #BBF7D0; border-left:3px solid #16A34A; color:#166534; padding:7px 12px; font-size:12px; font-weight:600; margin-bottom:12px;'>"
+            "All received LAS loads today have updated lab/approval status."
+            "</div>"
+        )
 
     # 5B. Scheduled Unreceived
-    h.append(f"<div style='font-weight:bold; color:#0275d8; margin-bottom:6px;'>[SCHEDULED] 5B. Scheduled LAS Loads NOT Received ({len(m['scheduled_unreceived'])})</div>")
+    unrecv_cnt = len(m['scheduled_unreceived'])
+    h.append(
+        f"<div style='font-size:11.5px; font-weight:700; color:#0F172A; margin:6px 0 6px 0;'>"
+        f"5B. Scheduled LAS Loads Not Received "
+        f"<span style='display:inline-block; background-color:{'#FEF3C7' if unrecv_cnt > 0 else '#F1F5F9'}; color:{'#92400E' if unrecv_cnt > 0 else '#334155'}; border:1px solid {'#FDE68A' if unrecv_cnt > 0 else '#CBD5E1'}; font-family:{mono_font}; font-size:10.5px; padding:1px 6px; border-radius:3px;'>{unrecv_cnt}</span>"
+        "</div>"
+    )
     if m['scheduled_unreceived']:
-        h.append("<table style='width:100%; border-collapse:collapse; margin-bottom:20px; font-size:12px;'>")
-        h.append("<tr style='background-color:#0275d8; color:#ffffff;'><th style='padding:6px 8px; text-align:left;'>Profile #</th><th style='padding:6px 8px; text-align:left;'>Generator</th><th style='padding:6px 8px; text-align:center;'>WIN</th><th style='padding:6px 8px; text-align:center;'>Loads Sched</th><th style='padding:6px 8px; text-align:left;'>LAS Tags</th></tr>")
-        for s in m['scheduled_unreceived']:
+        h.append("<table width='100%' cellpadding='0' cellspacing='0' style='width:100%; border-collapse:collapse; border:1px solid #CBD5E1; margin-bottom:16px; font-size:12px;'>")
+        h.append(
+            f"<tr>"
+            f"<th style='{th_style} text-align:left;'>Profile #</th>"
+            f"<th style='{th_style} text-align:left;'>Generator</th>"
+            f"<th style='{th_style} text-align:center;'>WIN</th>"
+            f"<th style='{th_style} text-align:center;'>Loads Sched</th>"
+            f"<th style='{th_style} text-align:left;'>LAS Tags</th>"
+            f"</tr>"
+        )
+        for idx, s in enumerate(m['scheduled_unreceived']):
+            row_bg = '#FFFFFF' if idx % 2 == 0 else '#F8FAFC'
             h.append(
-                f"<tr style='border-bottom:1px solid #e1e4e8;'>"
-                f"<td style='padding:6px 8px; font-weight:bold;'>{s.get('profile_number')}</td>"
-                f"<td style='padding:6px 8px;'>{s.get('generator') or '---'}</td>"
-                f"<td style='padding:6px 8px; text-align:center;'>{s.get('routing_code') or '---'}</td>"
-                f"<td style='padding:6px 8px; text-align:center;'>{s.get('load_count', 1)}</td>"
-                f"<td style='padding:6px 8px; color:#d9534f; font-weight:bold;'>{', '.join(s.get('las_tags', []))}</td>"
-                f"</tr>"
+                f"<tr style='background-color:{row_bg}; border-bottom:1px solid #E2E8F0;'>"
+                f"<td style='padding:6px 9px; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{_esc(s.get('profile_number'))}</td>"
+                f"<td style='padding:6px 9px; color:#374151;'>{_esc(s.get('generator') or '---')}</td>"
+                f"<td style='padding:6px 9px; text-align:center;'><span style='display:inline-block; background-color:#F8FAFC; border:1px solid #CBD5E1; font-family:{mono_font}; font-size:10.5px; font-weight:700; color:#334155; padding:1px 5px; border-radius:3px;'>{_esc(s.get('routing_code') or '---')}</span></td>"
+                f"<td style='padding:6px 9px; text-align:center; font-family:{mono_font}; font-weight:700; color:#0F172A;'>{_esc(s.get('load_count', 1))}</td>"
+                f"<td style='padding:6px 9px;'><span style='display:inline-block; background-color:#FEF3C7; color:#92400E; border:1px solid #FDE68A; font-family:{mono_font}; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:3px;'>{_esc(', '.join(s.get('las_tags', [])))}</span></td>"
+                "</tr>"
             )
         h.append("</table>")
     else:
-        h.append("<p style='color:#28a745; font-size:13px; font-weight:bold; margin-bottom:20px;'>[OK] All scheduled LAS loads for today have been received!</p>")
+        h.append(
+            "<div style='background-color:#F0FDF4; border:1px solid #BBF7D0; border-left:3px solid #16A34A; color:#166534; padding:7px 12px; font-size:12px; font-weight:600; margin-bottom:16px;'>"
+            "All scheduled LAS loads for today have been received."
+            "</div>"
+        )
 
-    # Footer
-    h.append("<hr style='border:none; border-top:1px solid #e1e4e8; margin:24px 0 12px 0;'>")
-    h.append("<div style='font-size:11px; color:#6c757d; text-align:center;'>Clean Harbors Buttonwillow Facility &bull; 25000 W. Lokern Rd, Buttonwillow CA 93206 &bull; Automated Operations & LAS Monitoring System</div>")
+    # Flush Footer
+    h.append(
+        f"<div style='border-top:1px solid #E2E8F0; padding-top:10px; margin-top:18px; font-family:{sans_font}; font-size:11px; color:#64748B; text-align:center;'>"
+        "Clean Harbors Buttonwillow Facility &bull; 25000 W. Lokern Rd, Buttonwillow, CA 93206 &bull; 68BL Operations Workbench"
+        "</div>"
+    )
     h.append("</div></div></body></html>")
 
     html_body = "".join(h)
@@ -1109,7 +1332,11 @@ def generate_and_send_las_digest(target_date=None, recipient=None, skip_weekends
         print(f"[EMAIL DIGEST] Skipping automated LAS/EOD digest on weekend ({target_date}).")
         return False
     if not recipient:
-        recipient = DEFAULT_RECIPIENT
+        try:
+            from admin_services import get_email_digest_settings
+            recipient = get_email_digest_settings().get('recipients') or DEFAULT_RECIPIENT
+        except Exception:
+            recipient = DEFAULT_RECIPIENT
 
     subject, html_body, _ = build_eod_digest_html(target_date)
 

@@ -1,0 +1,1118 @@
+{% extends "dept_base.html" %}
+
+{% block dept_tools_menu %}
+<li><h6 class="dropdown-header text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">HazCom Archive &amp; Sync</h6></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="triggerImportIDrive()">Rescan I:\MSDS_CHEM_INVENTORY</button></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="triggerSyncLab()">Sync Lab Inventory</button></li>
+<li><a class="dropdown-item py-1.5 fw-semibold" href="/api/safety/sds/export_excel">Export Compliance Binder (.xlsx)</a></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" data-bs-toggle="modal" data-bs-target="#regRulesModal">Cal/OSHA &amp; OSHA SDS Rules</button></li>
+{% endblock %}
+
+{% block dept_primary_cta %}
+<button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm text-nowrap" style="font-size: 0.78rem;" onclick="openAddChemModal()">
+    + Add Chemical
+</button>
+{% endblock %}
+
+{% block dept_head_extra %}
+<style>
+    .sds-tab-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+    .sds-tab-btn {
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: #64748B;
+        font-family: var(--font-heading);
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 0.6rem 0.8rem;
+        cursor: pointer;
+        transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .sds-tab-btn:hover {
+        color: #0F172A;
+    }
+    .sds-tab-btn.active {
+        color: #0F172A;
+        border-bottom-color: #970000;
+        background-color: #FFFFFF;
+    }
+    .dept-filter-pill {
+        border: 1px solid #CBD5E1;
+        background: #FFFFFF;
+        color: #334155;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.25rem 0.6rem;
+        border-radius: 4px;
+    }
+    .dept-filter-pill.active {
+        background: #15181E;
+        border-color: #15181E;
+        color: #FFFFFF;
+    }
+    .nfpa-pill {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid #CBD5E1;
+        border-radius: 4px;
+        overflow: hidden;
+        font-size: 0.72rem;
+        font-weight: 700;
+        font-family: var(--font-mono);
+    }
+    .nfpa-cell {
+        padding: 1px 6px;
+        line-height: 1.3;
+    }
+    .nfpa-h { background-color: #EFF6FF; color: #1E3A8A; }
+    .nfpa-f { background-color: #FEF2F2; color: #991B1B; }
+    .nfpa-r { background-color: #FEFCE8; color: #854D0E; }
+    .nfpa-o { background-color: #FFFFFF; color: #334155; }
+    .kpi-clickable {
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+    }
+    .kpi-clickable:hover {
+        background-color: #F8FAFC;
+    }
+    .sds-pdf-frame {
+        display: block;
+        width: 100%;
+        height: 520px;
+        border: 1px solid #CBD5E1;
+        border-radius: 4px;
+        background: #E2E8F0;
+    }
+    .rev-history-card {
+        cursor: pointer;
+        transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+    .rev-history-card:hover {
+        border-color: #970000 !important;
+    }
+</style>
+{% endblock %}
+
+{% block dept_content %}
+<!-- 4-Column Precision KPI Strip -->
+<div class="kpi-strip-panel mb-3 shadow-xs">
+    <div class="row g-0">
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchSafetyTab('active'); setStateFilter('ALL');">
+            <div class="kpi-label">Active Chemicals</div>
+            <div class="kpi-value mono-num" id="kpiActiveCount">{{ initial_dashboard.kpi.active_count }}</div>
+            <div class="kpi-subtext">Lab, STU, TR, Landfill &amp; Safety</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchSafetyTab('active'); setStateFilter('CURRENT');">
+            <div class="kpi-label">Current GHS SDS / Info</div>
+            <div class="d-flex align-items-baseline gap-2">
+                <span class="kpi-value mono-num text-success" id="kpiCurrentCount">{{ initial_dashboard.kpi.current_count }}</span>
+                <span class="fw-bold text-success mono-num" style="font-size: 0.8rem;" id="kpiCurrentPct">({{ initial_dashboard.kpi.current_pct }}%)</span>
+            </div>
+            <div class="kpi-subtext">8 CCR &sect; 5194 shift-ready library</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchSafetyTab('gaps');">
+            <div class="kpi-label">Missing / &gt;10 Yr Review</div>
+            <div class="kpi-value mono-num text-danger" id="kpiGapCount">{{ initial_dashboard.kpi.gap_count }}</div>
+            <div class="kpi-subtext">Needs current manufacturer PDF</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchSafetyTab('archived');">
+            <div class="kpi-label">Not In Use (30-Yr Vault)</div>
+            <div class="kpi-value mono-num text-dark" id="kpiArchivedCount">{{ initial_dashboard.kpi.archived_count }}</div>
+            <div class="kpi-subtext">8 CCR &sect; 3204 archived records</div>
+        </div>
+    </div>
+</div>
+
+<!-- Inline Action Toast Banner -->
+<div id="safetyToastBanner" class="alert alert-dark py-2 px-3 mb-3 d-none d-flex align-items-center justify-content-between" role="status" style="font-size: 0.8rem; background-color: #15181E; color: #F8FAFC; border-color: #334155;">
+    <span id="safetyToastText"></span>
+    <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Close" onclick="hideSafetyToast()"></button>
+</div>
+
+<!-- Main Workbench Card -->
+<div class="workbench-card shadow-xs">
+    <div class="workbench-card-header py-0 px-3" style="min-height: 44px;">
+        <div class="sds-tab-bar" role="tablist">
+            <button type="button" id="tabBtnActive" class="sds-tab-btn active" onclick="switchSafetyTab('active')">
+                Active SDS List (<span id="tabCountActive" class="mono-num">{{ initial_dashboard.kpi.active_count }}</span>)
+            </button>
+            <button type="button" id="tabBtnArchived" class="sds-tab-btn" onclick="switchSafetyTab('archived')">
+                Not In Use / 30-Yr Archive (<span id="tabCountArchived" class="mono-num">{{ initial_dashboard.kpi.archived_count }}</span>)
+            </button>
+            <button type="button" id="tabBtnGaps" class="sds-tab-btn" onclick="switchSafetyTab('gaps')">
+                Missing / Outdated (<span id="tabCountGaps" class="mono-num">{{ initial_dashboard.kpi.gap_count }}</span>)
+            </button>
+            <button type="button" id="tabBtnSops" class="sds-tab-btn" onclick="switchSafetyTab('sops')">
+                SOP Library
+            </button>
+        </div>
+        <span class="badge bg-white border text-secondary mono-num d-none d-md-inline-block" style="font-size: 0.68rem;">
+            Vault: uploads/sds_library &bull; I:\ Read-Only
+        </span>
+    </div>
+
+    <!-- TAB 1: ACTIVE SDS LIST -->
+    <div id="panelActive">
+        <div class="p-3 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <input id="activeSearchInput" type="search" class="form-control form-control-sm" style="width: 270px; border-color: #CBD5E1; font-size: 0.8rem;" placeholder="Search chemical, CAS #, catalog #, location..." oninput="renderSafetyTables()">
+                <div class="d-flex flex-wrap align-items-center gap-1" id="deptFilterBar">
+                    <button type="button" class="dept-filter-pill active" data-dept="ALL" onclick="setDeptFilter('ALL')">All</button>
+                    <button type="button" class="dept-filter-pill" data-dept="LAB" onclick="setDeptFilter('LAB')">Lab</button>
+                    <button type="button" class="dept-filter-pill" data-dept="STU" onclick="setDeptFilter('STU')">STU</button>
+                    <button type="button" class="dept-filter-pill" data-dept="TR" onclick="setDeptFilter('TR')">Truck Rec.</button>
+                    <button type="button" class="dept-filter-pill" data-dept="LANDFILL" onclick="setDeptFilter('LANDFILL')">Landfill</button>
+                    <button type="button" class="dept-filter-pill" data-dept="SAFETY" onclick="setDeptFilter('SAFETY')">Safety / ATC</button>
+                </div>
+            </div>
+            <div class="dropdown">
+                <input type="hidden" id="activeStateFilter" value="ALL">
+                <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold dropdown-toggle d-inline-flex align-items-center justify-content-between gap-2 text-nowrap" type="button" id="activeStateDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false" style="min-width: 175px; border-color: #CBD5E1; font-size: 0.78rem;">
+                    <span id="activeStateFilterLabel">All SDS States</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.8rem; min-width: 210px;">
+                    <li><button type="button" class="dropdown-item fw-semibold" onclick="setStateFilter('ALL')">All SDS States</button></li>
+                    <li><button type="button" class="dropdown-item fw-semibold" onclick="setStateFilter('CURRENT')">Current GHS / Article Exempt</button></li>
+                    <li><button type="button" class="dropdown-item fw-semibold" onclick="setStateFilter('OUTDATED')">Legacy / &gt;10 Yr Review</button></li>
+                    <li><button type="button" class="dropdown-item fw-semibold" onclick="setStateFilter('MISSING')">Missing PDF</button></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Chemical / Manufacturer</th>
+                        <th>Dept &amp; Location</th>
+                        <th>Catalog / CAS #</th>
+                        <th>Hazard (NFPA)</th>
+                        <th>SDS Date &amp; Status</th>
+                        <th class="text-end pe-3">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="activeSdsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TAB 2: NOT IN USE / 30-YEAR ARCHIVE -->
+    <div id="panelArchived" class="d-none">
+        <div class="p-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <input id="archivedSearchInput" type="search" class="form-control form-control-sm" style="width: 285px; border-color: #CBD5E1; font-size: 0.8rem;" placeholder="Search historical chemical, location used, CAS..." oninput="renderSafetyTables()">
+            <span class="text-muted fw-semibold" style="font-size: 0.76rem;">
+                Preserves identity, where used, dates used, &amp; PDFs for 30 years (Cal/OSHA 8 CCR &sect; 3204 / 29 CFR 1910.1020).
+            </span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Historical Chemical</th>
+                        <th>Where Used</th>
+                        <th>When Used</th>
+                        <th>Retain Until (30 Yr)</th>
+                        <th>Records</th>
+                        <th class="text-end pe-3">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="archivedSdsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TAB 3: MISSING / OUTDATED SOURCING QUEUE -->
+    <div id="panelGaps" class="d-none">
+        <div class="px-3 py-2 bg-danger bg-opacity-10 border-bottom border-danger border-opacity-25 text-danger fw-semibold" style="font-size: 0.78rem;">
+            Active chemicals currently missing a PDF or carrying a pre-GHS / &gt;10-year sheet. Use Vendor Search to download the current 16-section GHS PDF or open the record to mark it Not In Use.
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Chemical &amp; Catalog #</th>
+                        <th>Dept &amp; Stock</th>
+                        <th>Audit Status</th>
+                        <th class="text-end pe-3">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="gapsSdsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TAB 4: SOP LIBRARY (STAGING PLACEHOLDER) -->
+    <div id="panelSops" class="d-none p-5 text-center">
+        <div class="mx-auto" style="max-width: 440px;">
+            <h5 class="fw-bold text-dark mt-2">Safety SOP Library Ready</h5>
+            <p class="text-muted mb-0" style="font-size: 0.84rem; line-height: 1.6;">
+                This portal section is reserved for 68BL Buttonwillow Standard Operating Procedures (SOPs), safety documentation, and review workflows when ready for upload.
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 1: UNIFIED SDS VIEWER + 30-YR REVISION HISTORY + ARCHIVE / UPLOAD -->
+<div class="modal fade" id="sdsViewerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white py-2.5" style="background-color: #1B202A; border-bottom: 2px solid #970000;">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0" id="viewerModalTitle">Chemical SDS</h6>
+                    <div class="text-white-50 mono-num" style="font-size: 0.74rem;" id="viewerModalSubtitle">--</div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-crimson btn-sm fw-bold px-3" id="viewerOpenUploadBtn" style="font-size: 0.76rem;">
+                        ⬆ Upload New Rev
+                    </button>
+                    <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0">
+                <div class="row g-0">
+                    <!-- Left: Inline PDF Preview or Sourcing Fallback -->
+                    <div class="col-12 col-lg-8 p-3 bg-light border-end">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <span class="fw-bold text-dark" style="font-size: 0.8rem;" id="viewerActiveFileLabel">Safety Data Sheet Document</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <a id="viewerOpenNewTabLink" href="#" target="_blank" rel="noopener" class="btn btn-dark btn-sm fw-bold d-none" style="font-size: 0.76rem;" title="Open SDS PDF fullscreen in native viewer (recommended on iPads &amp; tablets)">⛶ Open SDS PDF Fullscreen &nearr;</a>
+                                <a id="viewerVendorSearchLink" href="#" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm bg-white" style="font-size: 0.74rem;">Vendor SDS Portal &nearr;</a>
+                            </div>
+                        </div>
+                        <div id="viewerTabletPdfTip" class="d-none mb-2 px-2 py-1 rounded bg-white border small text-muted" style="font-size: 0.74rem;">
+                            📱 <strong>On an iPad or tablet?</strong> Tap <strong>Open SDS PDF Fullscreen</strong> above to scroll all 16 GHS sections smoothly.
+                        </div>
+                        <div id="viewerPdfContainer" class="mt-1">
+                            <iframe id="viewerPdfFrame" class="sds-pdf-frame d-none" title="Safety Data Sheet Viewer"></iframe>
+                            <div id="viewerNoPdfBox" class="bg-white border rounded p-4 d-none" style="min-height: 360px;">
+                                <div class="text-danger fw-bold text-uppercase mb-1" style="font-size: 0.72rem;" id="viewerFallbackBadge">OSHA 8 CCR &sect; 5194 RECORD</div>
+                                <h5 class="fw-bold text-dark" id="viewerFallbackTitle">--</h5>
+                                <div class="row g-2 my-3 p-2.5 bg-light border rounded" style="font-size: 0.8rem;">
+                                    <div class="col-6"><strong>Manufacturer:</strong> <span id="viewerFallbackMfg">--</span></div>
+                                    <div class="col-6"><strong>Catalog #:</strong> <span class="mono-num" id="viewerFallbackCat">--</span></div>
+                                    <div class="col-6"><strong>CAS #:</strong> <span class="mono-num" id="viewerFallbackCas">--</span></div>
+                                    <div class="col-6"><strong>Location:</strong> <span id="viewerFallbackLoc">--</span></div>
+                                </div>
+                                <div class="mb-3" style="font-size: 0.82rem;">
+                                    <strong>Hazard &amp; Handling Summary:</strong>
+                                    <p class="text-muted mb-0 mt-1" id="viewerFallbackHazards">--</p>
+                                </div>
+                                <div id="viewerNoPdfNotice" class="alert alert-warning py-2 px-3 mb-0" style="font-size: 0.78rem;">
+                                    No PDF attached yet. Click <strong>Vendor SDS Portal</strong> above or click <strong>⬆ Upload New Rev</strong> to attach the official 16-section GHS PDF into the dual-mirrored vault.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: 30-Yr Revision History + Exposure Log + Archive/Restore -->
+                    <div class="col-12 col-lg-4 p-3 bg-white d-flex flex-column justify-content-between gap-3">
+                        <div class="d-flex flex-column gap-3">
+                            <div>
+                                <div class="text-uppercase fw-bold text-dark mb-2" style="font-size: 0.72rem; letter-spacing: 0.04em;">📜 30-Yr Revision History (Option A)</div>
+                                <div id="viewerRevisionList" class="d-flex flex-column gap-2" style="max-height: 250px; overflow-y: auto;"></div>
+                            </div>
+
+                            <div class="border-top pt-3">
+                                <div class="text-uppercase fw-bold text-dark mb-2" style="font-size: 0.72rem; letter-spacing: 0.04em;">🗓️ Exposure &amp; Location Log (&sect; 3204 Option B)</div>
+                                <div id="viewerExposureMeta" class="p-2.5 bg-light border rounded mono-num" style="font-size: 0.75rem; line-height: 1.65;"></div>
+                            </div>
+                        </div>
+
+                        <div class="border-top pt-3" id="viewerLifecycleArea"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 2: UPLOAD NEW SDS REVISION (PRESERVES PRIOR REVISION) -->
+<div class="modal fade" id="sdsUploadModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white py-2.5" style="background-color: #1B202A; border-bottom: 2px solid #970000;">
+                <h6 class="modal-title fw-bold mb-0">⬆ Upload New SDS Revision</h6>
+                <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="sdsUploadForm" onsubmit="submitSdsUpload(event)">
+                <div class="modal-body d-flex flex-column gap-3" style="font-size: 0.82rem;">
+                    <div class="alert alert-info py-2 px-3 mb-0" style="font-size: 0.78rem;">
+                        Uploading a newer PDF for <strong id="uploadTargetName">--</strong> automatically locks any existing PDF as <strong>SUPERSEDED</strong> for 30-year Cal/OSHA retention.
+                    </div>
+                    <input type="hidden" id="uploadTargetChemId">
+                    <div>
+                        <label class="form-label fw-bold mb-1">SDS Document File (PDF recommended)</label>
+                        <input type="file" id="uploadFileInput" class="form-control form-control-sm" accept=".pdf,.doc,.docx,.htm,.html" onchange="previewSelectedSdsFile(this)" required>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label fw-bold mb-1">Revision Date</label>
+                            <input type="date" id="uploadRevDateInput" class="form-control form-control-sm mono-num" oninput="document.getElementById('uploadRevDateHint').textContent = this.value ? 'Using manual revision date.' : 'Leave blank to auto-parse on save.';">
+                            <div id="uploadRevDateHint" class="form-text mb-0" style="font-size: 0.7rem;">Auto-fills when you select a PDF.</div>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-bold mb-1">Document Type</label>
+                            <select id="uploadDocTypeInput" class="form-select form-select-sm">
+                                <option value="">Auto-Detect (pypdf)</option>
+                                <option value="SDS">16-Section GHS SDS</option>
+                                <option value="ARTICLE_INFO">OSHA Article Info Sheet (SDS Exempt)</option>
+                                <option value="LEGACY_MSDS">Legacy Pre-GHS MSDS</option>
+                            </select>
+                            <div id="uploadDocTypeHint" class="form-text mb-0" style="font-size: 0.7rem;">&nbsp;</div>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label fw-bold mb-1">Uploaded By (Initials)</label>
+                        <input type="text" id="uploadActorInput" class="form-control form-control-sm" placeholder="e.g. TP" maxlength="20">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm bg-white" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-crimson btn-sm fw-bold px-3">Save &amp; Archive Prior PDF</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: MARK NOT IN USE (RETIRE TO 30-YR ARCHIVE) -->
+<div class="modal fade" id="sdsArchiveModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white py-2.5" style="background-color: #1B202A;">
+                <h6 class="modal-title fw-bold mb-0">🗄️ Mark Chemical Not In Use (30-Yr Archive)</h6>
+                <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form onsubmit="submitArchiveChemical(event)">
+                <div class="modal-body d-flex flex-column gap-3" style="font-size: 0.82rem;">
+                    <input type="hidden" id="archiveTargetChemId">
+                    <div class="alert alert-warning py-2 px-3 mb-0" style="font-size: 0.78rem;">
+                        <strong id="archiveTargetName">--</strong> will move out of the Active Shift Inventory into the permanent <strong>Not In Use / 30-Yr Archive</strong> (8 CCR &sect; 3204).
+                    </div>
+                    <div>
+                        <label class="form-label fw-bold mb-1">Last Date Used On Site</label>
+                        <input type="date" id="archiveLastUsedInput" class="form-control form-control-sm mono-num" required oninput="updateArchiveRetentionPreview()">
+                    </div>
+                    <div class="p-2.5 bg-light border rounded d-flex align-items-center justify-content-between">
+                        <span class="fw-bold text-secondary">Mandatory Retention Expiration (+30 Years):</span>
+                        <span class="badge bg-dark mono-num" id="archiveRetentionPreview">--</span>
+                    </div>
+                    <div>
+                        <label class="form-label fw-bold mb-1">Initials &amp; Reason Note</label>
+                        <input type="text" id="archiveNotesInput" class="form-control form-control-sm" placeholder="e.g. Discontinued reagent — TP">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm bg-white" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-crimson btn-sm fw-bold px-3">Move to 30-Yr Vault</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 4: ADD CHEMICAL TO REGISTRY -->
+<div class="modal fade" id="addChemModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white py-2.5" style="background-color: #1B202A; border-bottom: 2px solid #970000;">
+                <h6 class="modal-title fw-bold mb-0">+ Add Active Hazardous Chemical</h6>
+                <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="addChemForm" onsubmit="submitAddChemical(event)">
+                <div class="modal-body d-flex flex-column gap-2.5" style="font-size: 0.82rem;">
+                    <div>
+                        <label class="form-label fw-bold mb-1">Chemical / Product Name *</label>
+                        <input type="text" id="addChemName" class="form-control form-control-sm" placeholder="e.g. Nitric Acid 70%" required>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label fw-bold mb-1">Department</label>
+                            <select id="addChemDept" class="form-select form-select-sm">
+                                <option value="LAB">LAB</option>
+                                <option value="STU">STU</option>
+                                <option value="TR">TR (Truck Rec.)</option>
+                                <option value="LANDFILL">LANDFILL</option>
+                                <option value="SAFETY">SAFETY / ATC</option>
+                                <option value="SHOP">SHOP</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-bold mb-1">Specific Location</label>
+                            <input type="text" id="addChemLoc" class="form-control form-control-sm" placeholder="e.g. A LAB Acid Cabinet">
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label fw-bold mb-1">Manufacturer / Supplier</label>
+                            <input type="text" id="addChemMfg" class="form-control form-control-sm" placeholder="e.g. Fisher Chemical">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-bold mb-1">Catalog / Part #</label>
+                            <input type="text" id="addChemCat" class="form-control form-control-sm mono-num" placeholder="e.g. A200-212">
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-5">
+                            <label class="form-label fw-bold mb-1">CAS #</label>
+                            <input type="text" id="addChemCas" class="form-control form-control-sm mono-num" placeholder="e.g. 7697-37-2">
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label fw-bold mb-1">Qty</label>
+                            <input type="text" id="addChemQty" class="form-control form-control-sm mono-num" value="1">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label fw-bold mb-1">Signal Word</label>
+                            <select id="addChemSignal" class="form-select form-select-sm">
+                                <option value="DANGER">DANGER</option>
+                                <option value="WARNING">WARNING</option>
+                                <option value="NONE">NONE</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm bg-white" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-crimson btn-sm fw-bold px-3">Add to Active SDS List</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 5: CAL/OSHA & FEDERAL OSHA REGULATORY RULES -->
+<div class="modal fade" id="regRulesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white py-2.5" style="background-color: #1B202A;">
+                <h6 class="modal-title fw-bold mb-0">⚖️ Cal/OSHA &amp; Federal OSHA SDS &amp; 30-Year Recordkeeping Rules</h6>
+                <button type="button" class="btn-close btn-close-white shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-2.5" style="font-size: 0.82rem; line-height: 1.55;">
+                <div class="p-3 bg-light border rounded">
+                    <div class="fw-bold text-dark">1. Active Inventory &amp; On-Shift SDS Access (Cal/OSHA 8 CCR &sect; 5194(e), (g) / 29 CFR 1910.1200)</div>
+                    Maintain an up-to-date hazardous chemical list matching every labeled chemical container on site and keep a current 16-section GHS Safety Data Sheet immediately accessible to workers on all shifts.
+                </div>
+                <div class="p-3 bg-light border rounded">
+                    <div class="fw-bold text-dark">2. Mandatory 30-Year Retention Rule (Cal/OSHA 8 CCR &sect; 3204(d)(1)(B) / 29 CFR 1910.1020)</div>
+                    SDSs count as employee exposure records and must be preserved for <strong>30 years</strong> even after a chemical leaves the site:
+                    <ul class="mb-0 mt-1 ps-3">
+                        <li><strong>Option A (Full Revision Vault):</strong> Prior and superseded SDS PDFs are never deleted or overwritten when new revisions arrive; all historical files remain view-ready in Revision History.</li>
+                        <li><strong>Option B (Identity / Where / When Log):</strong> Every archived item preserves chemical identity / CAS #, department &amp; location used (<strong>Where</strong>), and first/last/retired dates (<strong>When</strong>) with a +30-year lock date.</li>
+                    </ul>
+                </div>
+                <div class="p-3 bg-light border rounded">
+                    <div class="fw-bold text-dark">3. California 15-Calendar-Day Employee &amp; Inspector Access (8 CCR &sect; 3204(e)(1))</div>
+                    Exposure records and archived SDS histories must be provided upon request within 15 calendar days. Use <strong>⚙️ Tools &rarr; Export Compliance Binder (.xlsx)</strong> to produce the full 4-sheet audit package immediately.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block dept_scripts %}
+<script>
+    const SAFETY_INITIAL_DATA = {{ initial_dashboard | tojson }};
+    let safetyState = {
+        kpi: SAFETY_INITIAL_DATA.kpi || {},
+        active: SAFETY_INITIAL_DATA.active || [],
+        archived: SAFETY_INITIAL_DATA.archived || [],
+        gaps: SAFETY_INITIAL_DATA.gaps || [],
+        currentTab: 'active',
+        deptFilter: 'ALL',
+    };
+
+    function escapeHtml(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function safeExternalUrl(url) {
+        const s = String(url || '').trim();
+        if (s.startsWith('https://') || s.startsWith('http://')) return s;
+        return '#';
+    }
+
+    function showSafetyToast(msg) {
+        const banner = document.getElementById('safetyToastBanner');
+        document.getElementById('safetyToastText').textContent = msg;
+        banner.classList.remove('d-none');
+        clearTimeout(window._safetyToastTimer);
+        window._safetyToastTimer = setTimeout(() => hideSafetyToast(), 5000);
+    }
+
+    function hideSafetyToast() {
+        document.getElementById('safetyToastBanner').classList.add('d-none');
+    }
+
+    async function refreshSafetyData() {
+        const resp = await fetch('/api/safety/sds');
+        const data = await resp.json();
+        if (!data.success) return;
+        safetyState.kpi = data.kpi;
+        safetyState.active = data.active || [];
+        safetyState.archived = data.archived || [];
+        safetyState.gaps = data.gaps || [];
+        renderKpis();
+        renderSafetyTables();
+    }
+
+    function renderKpis() {
+        const k = safetyState.kpi;
+        document.getElementById('kpiActiveCount').textContent = k.active_count ?? 0;
+        document.getElementById('kpiCurrentCount').textContent = k.current_count ?? 0;
+        document.getElementById('kpiCurrentPct').textContent = `(${k.current_pct ?? 0}%)`;
+        document.getElementById('kpiGapCount').textContent = k.gap_count ?? 0;
+        document.getElementById('kpiArchivedCount').textContent = k.archived_count ?? 0;
+
+        document.getElementById('tabCountActive').textContent = k.active_count ?? 0;
+        document.getElementById('tabCountArchived').textContent = k.archived_count ?? 0;
+        document.getElementById('tabCountGaps').textContent = k.gap_count ?? 0;
+    }
+
+    function switchSafetyTab(tabName) {
+        const map = {
+            active: ['tabBtnActive', 'panelActive'],
+            archived: ['tabBtnArchived', 'panelArchived'],
+            gaps: ['tabBtnGaps', 'panelGaps'],
+            sops: ['tabBtnSops', 'panelSops'],
+        };
+        if (!map[tabName]) tabName = 'active';
+        safetyState.currentTab = tabName;
+        Object.entries(map).forEach(([key, [btnId, panelId]]) => {
+            const btn = document.getElementById(btnId);
+            const pnl = document.getElementById(panelId);
+            if (btn) btn.classList.toggle('active', key === tabName);
+            if (pnl) pnl.classList.toggle('d-none', key !== tabName);
+            document.querySelectorAll(`.side-safety-tab-${key}`).forEach(el => {
+                el.classList.toggle('active', key === tabName);
+            });
+        });
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', tabName);
+            window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+    }
+
+    function setDeptFilter(dept) {
+        safetyState.deptFilter = dept;
+        document.querySelectorAll('#deptFilterBar .dept-filter-pill').forEach(el => {
+            el.classList.toggle('active', el.dataset.dept === dept);
+        });
+        renderSafetyTables();
+    }
+
+    const STATE_FILTER_LABELS = {
+        ALL: 'All SDS States',
+        CURRENT: 'Current GHS / Article Exempt',
+        OUTDATED: 'Legacy / >10 Yr Review',
+        MISSING: 'Missing PDF',
+    };
+
+    function setStateFilter(stateVal) {
+        const val = STATE_FILTER_LABELS[stateVal] ? stateVal : 'ALL';
+        document.getElementById('activeStateFilter').value = val;
+        const lblEl = document.getElementById('activeStateFilterLabel');
+        if (lblEl) lblEl.textContent = STATE_FILTER_LABELS[val];
+        renderSafetyTables();
+    }
+
+    function renderSignalBadge(sig) {
+        const s = (sig || '').toUpperCase();
+        if (s === 'DANGER') return '<span class="badge bg-danger">DANGER</span>';
+        if (s === 'WARNING') return '<span class="badge bg-warning text-dark">WARNING</span>';
+        return '<span class="badge bg-light text-secondary border">No Signal</span>';
+    }
+
+    function renderNfpaPill(c) {
+        const h = c.nfpa_h !== null && c.nfpa_h !== undefined ? c.nfpa_h : '-';
+        const f = c.nfpa_f !== null && c.nfpa_f !== undefined ? c.nfpa_f : '-';
+        const r = c.nfpa_r !== null && c.nfpa_r !== undefined ? c.nfpa_r : '-';
+        const o = c.nfpa_other || '';
+        const oSpan = o ? `<span class="nfpa-cell nfpa-o">${escapeHtml(o)}</span>` : '';
+        return `<span class="nfpa-pill" title="NFPA 704 H/F/R">${`<span class="nfpa-cell nfpa-h">${escapeHtml(h)}</span><span class="nfpa-cell nfpa-f">${escapeHtml(f)}</span><span class="nfpa-cell nfpa-r">${escapeHtml(r)}</span>${oSpan}`}</span>`;
+    }
+
+    function renderSdsStateBadge(c) {
+        const st = c.sds_state;
+        const dt = c.sds_revision_date ? `<span class="mono-num fw-bold text-dark me-1">${escapeHtml(c.sds_revision_date)}</span>` : '';
+        let pill = '';
+        if (st === 'CURRENT') {
+            pill = '<span class="text-success fw-semibold" style="font-size: 0.74rem;"><span class="wb-legend-dot bg-success" style="width:7px;height:7px;"></span>Current GHS</span>';
+        } else if (st === 'ARTICLE_INFO') {
+            pill = '<span class="text-primary fw-semibold" style="font-size: 0.74rem;" title="Exempt from formal SDS under 29 CFR 1910.1200(b)(6)(v) / (c); manufacturer Product Safety Info Sheet optional">Article (SDS Exempt)</span>';
+        } else if (st === 'OUTDATED') {
+            pill = '<span class="badge wb-voc-amber">Review &gt;10 Yr</span>';
+        } else {
+            pill = '<span class="badge wb-voc-red">Missing PDF</span>';
+        }
+        const hist = c.superseded_count > 0 ? `<div class="text-muted mono-num mt-1" style="font-size: 0.7rem;">+${c.superseded_count} superseded rev archived</div>` : '';
+        return `<div class="text-nowrap">${dt}${pill}</div>${hist}`;
+    }
+
+    function findChemicalById(chemId) {
+        return safetyState.active.find(x => x.id === chemId)
+            || safetyState.archived.find(x => x.id === chemId)
+            || safetyState.gaps.find(x => x.id === chemId)
+            || null;
+    }
+
+    function renderSafetyTables() {
+        const qActive = (document.getElementById('activeSearchInput').value || '').trim().toLowerCase();
+        const stFilter = document.getElementById('activeStateFilter').value;
+
+        const filteredActive = safetyState.active.filter(c => {
+            if (safetyState.deptFilter !== 'ALL' && c.department !== safetyState.deptFilter) return false;
+            if (stFilter === 'CURRENT' && c.sds_state !== 'CURRENT' && c.sds_state !== 'ARTICLE_INFO') return false;
+            if ((stFilter === 'OUTDATED' || stFilter === 'MISSING') && c.sds_state !== stFilter) return false;
+            if (qActive) {
+                const hay = `${c.chemical_name} ${c.manufacturer} ${c.catalog_number} ${c.cas_number} ${c.location_detail} ${c.department}`.toLowerCase();
+                if (!hay.includes(qActive)) return false;
+            }
+            return true;
+        });
+
+        const activeBody = document.getElementById('activeSdsBody');
+        activeBody.innerHTML = filteredActive.length
+            ? filteredActive.map(c => {
+                const hasDoc = Boolean(c.current_doc);
+                const labPill = c.has_lab_link ? '<span class="badge bg-light text-secondary border ms-1" style="font-size: 0.65rem;">Lab Synced</span>' : '';
+                const zeroPill = String(c.qty_on_hand) === '0' ? '<span class="text-warning-emphasis fw-bold ms-1" style="font-size: 0.7rem;">(Qty 0 Reorder)</span>' : '';
+                const btnHtml = hasDoc
+                    ? `<button type="button" class="btn btn-xs wb-btn-nav px-2.5 py-1" onclick="openViewerModal(${c.id})">View SDS</button>`
+                    : `<button type="button" class="btn btn-xs btn-outline-danger bg-white fw-semibold px-2.5 py-1" style="font-size: 0.74rem;" onclick="openViewerModal(${c.id})">Details / Upload</button>`;
+                return `
+                    <tr>
+                        <td class="ps-3">
+                            <div class="fw-bold text-dark">${escapeHtml(c.chemical_name)}${labPill}</div>
+                            <div class="text-muted" style="font-size: 0.74rem;">${escapeHtml(c.manufacturer)}</div>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border mono-num me-1">${escapeHtml(c.department)}</span>
+                            <span class="text-secondary">${escapeHtml(c.location_detail)}</span>
+                            <div class="text-muted mono-num" style="font-size: 0.72rem;">Stock: ${escapeHtml(c.qty_on_hand)} ${escapeHtml(c.uom)}${zeroPill}</div>
+                        </td>
+                        <td class="mono-num">
+                            <div class="fw-semibold text-dark">${escapeHtml(c.catalog_number || '--')}</div>
+                            <div class="text-muted" style="font-size: 0.72rem;">CAS: ${escapeHtml(c.cas_number || '--')}</div>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                ${renderSignalBadge(c.signal_word)}
+                                ${renderNfpaPill(c)}
+                            </div>
+                        </td>
+                        <td>${renderSdsStateBadge(c)}</td>
+                        <td class="text-end pe-3 text-nowrap">${btnHtml}</td>
+                    </tr>`;
+            }).join('')
+            : '<tr><td colspan="6" class="text-center text-muted py-4">No active chemicals match your filter.</td></tr>';
+
+        // Tab 2: Archived (Not In Use / 30-Yr Archive)
+        const qArch = (document.getElementById('archivedSearchInput').value || '').trim().toLowerCase();
+        const filteredArch = safetyState.archived.filter(c => {
+            if (!qArch) return true;
+            const hay = `${c.chemical_name} ${c.manufacturer} ${c.location_detail} ${c.cas_number} ${c.department}`.toLowerCase();
+            return hay.includes(qArch);
+        });
+
+        const archBody = document.getElementById('archivedSdsBody');
+        archBody.innerHTML = filteredArch.length
+            ? filteredArch.slice(0, 250).map(c => `
+                <tr>
+                    <td class="ps-3">
+                        <div class="fw-bold text-dark">${escapeHtml(c.chemical_name)}</div>
+                        <div class="text-muted mono-num" style="font-size: 0.72rem;">${escapeHtml(c.manufacturer)} &bull; CAS: ${escapeHtml(c.cas_number)}</div>
+                    </td>
+                    <td style="max-width: 340px;">
+                        <span class="badge bg-light text-dark border mono-num me-1">${escapeHtml(c.department)}</span>
+                        <span class="text-break">${escapeHtml(c.location_detail)}</span>
+                    </td>
+                    <td class="mono-num text-nowrap">${escapeHtml(c.first_used_date || '--')} &rarr; ${escapeHtml(c.last_used_date || '--')}</td>
+                    <td class="text-nowrap"><span class="badge bg-secondary bg-opacity-10 text-dark border mono-num">${escapeHtml(c.retention_until_date || '--')}</span></td>
+                    <td class="mono-num fw-semibold text-secondary text-nowrap">${c.doc_count} doc(s)</td>
+                    <td class="text-end pe-3 text-nowrap">
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary" style="font-size: 0.73rem;" onclick="openViewerModal(${c.id})">View</button>
+                            <button type="button" class="btn btn-outline-success fw-semibold" style="font-size: 0.73rem;" onclick="triggerRestoreChemical(${c.id})">↺ Restore</button>
+                        </div>
+                    </td>
+                </tr>`).join('')
+            : '<tr><td colspan="6" class="text-center text-muted py-4">No archived records match your search.</td></tr>';
+
+        // Tab 3: Missing / Outdated Queue
+        const gapsBody = document.getElementById('gapsSdsBody');
+        gapsBody.innerHTML = safetyState.gaps.length
+            ? safetyState.gaps.map(c => `
+                <tr>
+                    <td class="ps-3">
+                        <div class="fw-bold text-dark">${escapeHtml(c.chemical_name)}</div>
+                        <div class="text-muted mono-num" style="font-size: 0.72rem;">${escapeHtml(c.manufacturer)} &bull; Cat: ${escapeHtml(c.catalog_number || '--')}</div>
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-dark border mono-num me-1">${escapeHtml(c.department)}</span>
+                        <span>${escapeHtml(c.location_detail)} (Stock: ${escapeHtml(c.qty_on_hand)} ${escapeHtml(c.uom)})</span>
+                    </td>
+                    <td>${renderSdsStateBadge(c)}</td>
+                    <td class="text-end pe-3 text-nowrap">
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-crimson btn-sm fw-bold" style="font-size: 0.73rem;" onclick="openUploadModal(${c.id})">⬆ Upload</button>
+                            <button type="button" class="btn btn-outline-dark btn-sm bg-white" style="font-size: 0.73rem;" onclick="openViewerModal(${c.id})">Details</button>
+                        </div>
+                    </td>
+                </tr>`).join('')
+            : '<tr><td colspan="4" class="text-center text-success fw-bold py-4">All active non-article chemicals have current 16-section GHS SDS PDFs!</td></tr>';
+    }
+
+    function previewDocInFrame(docObj, isArticle = false) {
+        const frame = document.getElementById('viewerPdfFrame');
+        const noBox = document.getElementById('viewerNoPdfBox');
+        const openLink = document.getElementById('viewerOpenNewTabLink');
+        const tabletTip = document.getElementById('viewerTabletPdfTip');
+        const label = document.getElementById('viewerActiveFileLabel');
+
+        if (!docObj) {
+            frame.classList.add('d-none');
+            frame.src = 'about:blank';
+            noBox.classList.remove('d-none');
+            openLink.classList.add('d-none');
+            if (tabletTip) tabletTip.classList.add('d-none');
+            label.textContent = isArticle
+                ? 'OSHA HCS Article — SDS Exempt (29 CFR 1910.1200(b)(6)(v))'
+                : 'No PDF Attached Yet (8 CCR § 5194 Gap)';
+            return;
+        }
+        const url = `/safety/sds/file/${docObj.id}`;
+        label.textContent = `${docObj.filename} (Rev: ${docObj.sds_revision_date || 'Undated'})`;
+        noBox.classList.add('d-none');
+        frame.classList.remove('d-none');
+        frame.src = url;
+        openLink.href = url;
+        openLink.classList.remove('d-none');
+        if (tabletTip) tabletTip.classList.remove('d-none');
+    }
+
+    function openViewerModal(chemId, selectDocId = null) {
+        const c = findChemicalById(chemId);
+        if (!c) return;
+
+        document.getElementById('viewerModalTitle').textContent = c.chemical_name;
+        document.getElementById('viewerModalSubtitle').textContent = `${c.manufacturer} • Cat: ${c.catalog_number || '--'} • CAS: ${c.cas_number || '--'} • ${c.status}`;
+        document.getElementById('viewerVendorSearchLink').href = safeExternalUrl(c.vendor_lookup_url);
+
+        const badgeEl = document.getElementById('viewerFallbackBadge');
+        badgeEl.textContent = c.is_article
+            ? 'OSHA HCS ARTICLE — SDS EXEMPT (29 CFR 1910.1200(b)(6)(v) / (c))'
+            : 'OSHA 8 CCR § 5194 RECORD';
+        badgeEl.className = c.is_article
+            ? 'text-primary fw-bold text-uppercase mb-1'
+            : 'text-danger fw-bold text-uppercase mb-1';
+
+        const noticeEl = document.getElementById('viewerNoPdfNotice');
+        if (noticeEl) {
+            if (c.is_article) {
+                noticeEl.className = 'alert alert-primary py-2 px-3 mb-0';
+                noticeEl.innerHTML = '<strong>Exempt from Formal SDS (29 CFR 1910.1200(b)(6)(v)):</strong> Manufactured articles do not require a 16-section GHS SDS under normal conditions of use. Use <strong>⬆ Upload New Rev</strong> if you want to attach an optional manufacturer Product Safety Information Sheet.';
+            } else {
+                noticeEl.className = 'alert alert-warning py-2 px-3 mb-0';
+                noticeEl.innerHTML = 'No PDF attached yet. Click <strong>Vendor SDS Portal</strong> above or click <strong>⬆ Upload New Rev</strong> to attach the official 16-section GHS PDF into the dual-mirrored vault.';
+            }
+        }
+        document.getElementById('viewerFallbackTitle').textContent = c.chemical_name;
+        document.getElementById('viewerFallbackMfg').textContent = c.manufacturer;
+        document.getElementById('viewerFallbackCat').textContent = c.catalog_number || '--';
+        document.getElementById('viewerFallbackCas').textContent = c.cas_number || '--';
+        document.getElementById('viewerFallbackLoc').textContent = `${c.department} / ${c.location_detail}`;
+        document.getElementById('viewerFallbackHazards').textContent = c.hazards_summary || 'No hazard summary recorded yet.';
+
+        const targetDoc = selectDocId
+            ? (c.docs || []).find(d => d.id === selectDocId)
+            : (c.current_doc || ((c.docs || [])[0] || null));
+        previewDocInFrame(targetDoc, Boolean(c.is_article));
+
+        document.getElementById('viewerOpenUploadBtn').onclick = () => {
+            bootstrap.Modal.getInstance(document.getElementById('sdsViewerModal'))?.hide();
+            openUploadModal(c.id);
+        };
+
+        const revEl = document.getElementById('viewerRevisionList');
+        revEl.innerHTML = (c.docs && c.docs.length)
+            ? c.docs.map(d => {
+                const badge = d.is_current
+                    ? '<span class="text-success fw-bold">● CURRENT</span>'
+                    : '<span class="text-secondary fw-bold">🔒 SUPERSEDED</span>';
+                const borderCls = d.is_current ? 'border-success bg-white' : 'border-secondary-subtle bg-light';
+                return `
+                    <div class="p-2 border rounded rev-history-card ${borderCls}" onclick="openViewerModal(${c.id}, ${d.id})">
+                        <div class="d-flex justify-content-between mono-num" style="font-size: 0.72rem;">
+                            ${badge}
+                            <span>${escapeHtml(d.sds_revision_date || 'Undated')}</span>
+                        </div>
+                        <div class="mono-num text-dark text-break mt-1" style="font-size: 0.73rem;">${escapeHtml(d.filename)}</div>
+                        <div class="text-muted mono-num" style="font-size: 0.68rem;">${escapeHtml(d.document_type)} &bull; Retain: ${escapeHtml(d.retention_until_date || '+30y')}</div>
+                    </div>`;
+            }).join('')
+            : '<div class="p-2 border rounded bg-warning bg-opacity-10 text-dark" style="font-size: 0.76rem;">No SDS files stored yet. Section 3204 Option B identity &amp; location metadata is active.</div>';
+
+        document.getElementById('viewerExposureMeta').innerHTML = `
+            <div><strong>Where Used:</strong> ${escapeHtml(c.department)} &mdash; ${escapeHtml(c.location_detail)}</div>
+            <div><strong>Dates Used:</strong> ${escapeHtml(c.first_used_date || '--')} &rarr; ${escapeHtml(c.last_used_date || 'Active')}</div>
+            <div><strong>Retain Until:</strong> ${escapeHtml(c.retention_until_date || 'Active (+30y)')}</div>
+            <div><strong>Stock:</strong> ${escapeHtml(c.qty_on_hand)} ${escapeHtml(c.uom)}</div>`;
+
+        document.getElementById('viewerLifecycleArea').innerHTML = c.status === 'ACTIVE'
+            ? `<button type="button" class="btn btn-outline-danger btn-sm w-100 fw-bold" onclick="openArchiveModal(${c.id})">🗄️ Mark Not In Use (30-Yr Archive)</button>`
+            : `<button type="button" class="btn btn-success btn-sm w-100 fw-bold" onclick="triggerRestoreChemical(${c.id}, true)">↺ Restore to Active Inventory</button>`;
+
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('sdsViewerModal')).show();
+    }
+
+    let sdsPreviewSeq = 0;
+
+    function openUploadModal(chemId) {
+        sdsPreviewSeq += 1;
+        const c = findChemicalById(chemId);
+        document.getElementById('uploadTargetChemId').value = chemId;
+        document.getElementById('uploadTargetName').textContent = c ? c.chemical_name : `#${chemId}`;
+        document.getElementById('sdsUploadForm').reset();
+        const revHint = document.getElementById('uploadRevDateHint');
+        const typeHint = document.getElementById('uploadDocTypeHint');
+        if (revHint) {
+            revHint.className = 'form-text mb-0 text-muted';
+            revHint.textContent = 'Auto-fills when you select a PDF.';
+        }
+        if (typeHint) {
+            typeHint.className = 'form-text mb-0 text-muted';
+            typeHint.innerHTML = '&nbsp;';
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('sdsUploadModal')).show();
+    }
+
+    async function previewSelectedSdsFile(inputEl) {
+        const revInput = document.getElementById('uploadRevDateInput');
+        const revHint = document.getElementById('uploadRevDateHint');
+        const typeHint = document.getElementById('uploadDocTypeHint');
+        if (!inputEl || !inputEl.files || !inputEl.files.length) return;
+
+        const seq = ++sdsPreviewSeq;
+        if (revHint) {
+            revHint.className = 'form-text mb-0 text-muted';
+            revHint.textContent = 'Reading PDF date...';
+        }
+        try {
+            const fd = new FormData();
+            fd.append('file', inputEl.files[0]);
+            const resp = await fetch('/api/safety/sds/preview', { method: 'POST', body: fd });
+            const data = await resp.json();
+            if (seq !== sdsPreviewSeq) return;
+            if (!data.success || !data.metadata) {
+                if (revHint) {
+                    revHint.className = 'form-text mb-0 text-warning';
+                    revHint.textContent = data.error || 'Could not inspect file — enter date manually if visible.';
+                }
+                return;
+            }
+            const meta = data.metadata;
+            if (meta.sds_revision_date) {
+                revInput.value = meta.sds_revision_date;
+                if (revHint) {
+                    revHint.className = 'form-text mb-0 text-success';
+                    revHint.textContent = `Auto-detected ${meta.sds_revision_date} from PDF (editable).`;
+                }
+            } else {
+                revInput.value = '';
+                if (revHint) {
+                    revHint.className = 'form-text mb-0 text-warning';
+                    revHint.textContent = 'No revision date found in PDF text — enter manually if visible.';
+                }
+            }
+            if (typeHint && meta.document_type) {
+                const labels = {
+                    SDS: 'Detected: 16-Section GHS SDS',
+                    ARTICLE_INFO: 'Detected: OSHA Article Info Sheet',
+                    LEGACY_MSDS: 'Detected: Legacy Pre-GHS MSDS'
+                };
+                typeHint.className = 'form-text mb-0 text-muted';
+                typeHint.textContent = labels[meta.document_type] || `Detected: ${meta.document_type}`;
+            }
+        } catch (err) {
+            if (seq !== sdsPreviewSeq) return;
+            if (revHint) {
+                revHint.className = 'form-text mb-0 text-muted';
+                revHint.textContent = 'Leave blank to auto-parse on save, or enter manually.';
+            }
+        }
+    }
+
+    async function submitSdsUpload(ev) {
+        ev.preventDefault();
+        const chemId = document.getElementById('uploadTargetChemId').value;
+        const fileEl = document.getElementById('uploadFileInput');
+        if (!fileEl.files || !fileEl.files.length) return;
+
+        const fd = new FormData();
+        fd.append('file', fileEl.files[0]);
+        fd.append('sds_revision_date', document.getElementById('uploadRevDateInput').value);
+        fd.append('document_type', document.getElementById('uploadDocTypeInput').value);
+        fd.append('uploaded_by', document.getElementById('uploadActorInput').value || 'User');
+
+        const resp = await fetch(`/api/safety/sds/${chemId}/upload`, { method: 'POST', body: fd });
+        const data = await resp.json();
+        if (!data.success) {
+            showSafetyToast(`Upload failed: ${data.error || 'Unknown error'}`);
+            return;
+        }
+        bootstrap.Modal.getInstance(document.getElementById('sdsUploadModal'))?.hide();
+        await refreshSafetyData();
+        showSafetyToast(`Saved "${data.upload.filename}" and locked any superseded PDFs in 30-Yr Archive.`);
+    }
+
+    function openArchiveModal(chemId) {
+        bootstrap.Modal.getInstance(document.getElementById('sdsViewerModal'))?.hide();
+        const c = findChemicalById(chemId);
+        document.getElementById('archiveTargetChemId').value = chemId;
+        document.getElementById('archiveTargetName').textContent = c ? c.chemical_name : `#${chemId}`;
+        document.getElementById('archiveLastUsedInput').value = '{{ today_str }}';
+        document.getElementById('archiveNotesInput').value = '';
+        updateArchiveRetentionPreview();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('sdsArchiveModal')).show();
+    }
+
+    function updateArchiveRetentionPreview() {
+        const val = document.getElementById('archiveLastUsedInput').value || '{{ today_str }}';
+        const yr = parseInt(val.slice(0, 4), 10) + 30;
+        document.getElementById('archiveRetentionPreview').textContent = `${yr}${val.slice(4)}`;
+    }
+
+    async function submitArchiveChemical(ev) {
+        ev.preventDefault();
+        const chemId = document.getElementById('archiveTargetChemId').value;
+        const resp = await fetch(`/api/safety/sds/${chemId}/archive`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                last_used_date: document.getElementById('archiveLastUsedInput').value,
+                notes: document.getElementById('archiveNotesInput').value,
+                actor_initials: 'Safety',
+            }),
+        });
+        const data = await resp.json();
+        if (!data.success) {
+            showSafetyToast(`Archive failed: ${data.error || 'Unknown error'}`);
+            return;
+        }
+        bootstrap.Modal.getInstance(document.getElementById('sdsArchiveModal'))?.hide();
+        await refreshSafetyData();
+        showSafetyToast(`Moved chemical to Not In Use / 30-Yr Archive (retain until ${data.retention_until_date}).`);
+    }
+
+    async function triggerRestoreChemical(chemId, closeViewer = false) {
+        const resp = await fetch(`/api/safety/sds/${chemId}/restore`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ actor_initials: 'Safety' }),
+        });
+        const data = await resp.json();
+        if (closeViewer) {
+            bootstrap.Modal.getInstance(document.getElementById('sdsViewerModal'))?.hide();
+        }
+        if (data.success) {
+            await refreshSafetyData();
+            showSafetyToast('Restored chemical back to Active Shift Inventory.');
+        }
+    }
+
+    function openAddChemModal() {
+        document.getElementById('addChemForm').reset();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('addChemModal')).show();
+    }
+
+    async function submitAddChemical(ev) {
+        ev.preventDefault();
+        const resp = await fetch('/api/safety/sds/item', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chemical_name: document.getElementById('addChemName').value,
+                department: document.getElementById('addChemDept').value,
+                location_detail: document.getElementById('addChemLoc').value,
+                manufacturer: document.getElementById('addChemMfg').value,
+                catalog_number: document.getElementById('addChemCat').value,
+                cas_number: document.getElementById('addChemCas').value,
+                qty_on_hand: document.getElementById('addChemQty').value,
+                signal_word: document.getElementById('addChemSignal').value,
+                actor_initials: 'Safety',
+            }),
+        });
+        const data = await resp.json();
+        if (!data.success) {
+            showSafetyToast(`Add failed: ${data.error || 'Unknown error'}`);
+            return;
+        }
+        bootstrap.Modal.getInstance(document.getElementById('addChemModal'))?.hide();
+        switchSafetyTab('active');
+        await refreshSafetyData();
+        showSafetyToast(`Added "${data.chemical.chemical_name}" to Active SDS List.`);
+    }
+
+    async function triggerSyncLab() {
+        const resp = await fetch('/api/safety/sds/sync_lab', { method: 'POST' });
+        const data = await resp.json();
+        if (data.success) {
+            await refreshSafetyData();
+            showSafetyToast(`Synced Lab Inventory: ${data.linked} linked, ${data.added} new chemicals added, ${data.updated_qty} quantities updated.`);
+        }
+    }
+
+    async function triggerImportIDrive() {
+        showSafetyToast('Scanning read-only I:\\Buttonwillow\\MSDS_CHEM_INVENTORY...');
+        const resp = await fetch('/api/safety/sds/import_i_drive', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ actor_initials: 'Safety' }),
+        });
+        const data = await resp.json();
+        if (data.success) {
+            await refreshSafetyData();
+            if (!data.available) {
+                showSafetyToast(`Network share unavailable (${data.root}). Local archive unchanged.`);
+            } else {
+                showSafetyToast(`I:\\ Scan complete: ${data.files_scanned} files checked, ${data.active_matched_docs} active SDS matched, ${data.archived_chemicals_added} archived items indexed.`);
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        renderKpis();
+        renderSafetyTables();
+        const urlTab = new URLSearchParams(window.location.search).get('tab');
+        if (urlTab && ['active', 'archived', 'gaps', 'sops'].includes(urlTab)) {
+            switchSafetyTab(urlTab);
+        }
+        const viewerEl = document.getElementById('sdsViewerModal');
+        if (viewerEl) {
+            viewerEl.addEventListener('hidden.bs.modal', () => {
+                const frame = document.getElementById('viewerPdfFrame');
+                if (frame) frame.src = 'about:blank';
+            });
+        }
+    });
+</script>
+{% endblock %}

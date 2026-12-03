@@ -9,8 +9,15 @@ import threading
 import tempfile
 
 _excel_cache = None
+_excel_cache_path = None
 _excel_cache_mtime = None
+_excel_row_index = None
+_excel_row_index_df_id = None
 _excel_cache_lock = threading.Lock()
+
+_WVI_DIR_CACHE = {}
+_WVI_DIR_LOCK = threading.Lock()
+_WVI_DIR_TTL_SECONDS = 60.0
 
 import shared_state
 from shared_state import MASTER_EXCEL_PATH
@@ -34,22 +41,110 @@ def _is_network_drive(path):
     return False
 
 _configured_wal_dbs = set()
+_configured_wal_lock = threading.Lock()
+
+
+def _ensure_profile_sync_columns(conn):
+    """Ensure additive profile/WA timestamp columns exist on pre-existing DB snapshots."""
+    try:
+        tables = {
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('profiles', 'waste_acceptance_log', 'profile_wvi')"
+            ).fetchall()
+        }
+        if 'profiles' in tables:
+            p_cols = {r[1] for r in conn.execute("PRAGMA table_info(profiles)").fetchall()}
+            for col_name, col_type in (
+                ('last_modified_epoch', 'REAL'),
+                ('last_excel_status', 'TEXT'),
+                ('last_excel_exp_date', 'TEXT'),
+                ('notes_revisions', 'TEXT'),
+            ):
+                if col_name not in p_cols:
+                    conn.execute(f"ALTER TABLE profiles ADD COLUMN {col_name} {col_type}")
+        if 'profile_wvi' in tables:
+            pw_cols = {r[1] for r in conn.execute("PRAGMA table_info(profile_wvi)").fetchall()}
+            if 'file_mtime' not in pw_cols:
+                conn.execute("ALTER TABLE profile_wvi ADD COLUMN file_mtime REAL")
+        if 'waste_acceptance_log' in tables:
+            w_cols = {r[1] for r in conn.execute("PRAGMA table_info(waste_acceptance_log)").fetchall()}
+            if 'status_updated_at' not in w_cols:
+                conn.execute("ALTER TABLE waste_acceptance_log ADD COLUMN status_updated_at DATETIME")
+                conn.execute("UPDATE waste_acceptance_log SET status_updated_at = COALESCE(last_updated, date_added) WHERE status_updated_at IS NULL")
+            if 'status_updated_epoch' not in w_cols:
+                conn.execute("ALTER TABLE waste_acceptance_log ADD COLUMN status_updated_epoch REAL")
+        conn.commit()
+    except Exception:
+        pass
+
 
 def get_db_connection(db_path=None):
     target_db = db_path or shared_state.DB_PATH
     conn = sqlite3.connect(target_db, timeout=30)
     conn.row_factory = sqlite3.Row 
     conn.execute('PRAGMA busy_timeout = 30000;')
+    is_net = _is_network_drive(target_db)
+    if not is_net:
+        # Per-connection PRAGMAs: synchronous=NORMAL is safe in WAL mode and avoids fsync stalls
+        conn.execute('PRAGMA synchronous=NORMAL;')
+        conn.execute('PRAGMA cache_size=-16000;')
+        conn.execute('PRAGMA temp_store=MEMORY;')
     
-    # Configure journal mode once per target DB to avoid repetitive Win32 disk round-trips
+    # Configure persistent journal mode & ensure sync schema once per target DB path (thread-safe)
     if target_db not in _configured_wal_dbs:
-        if _is_network_drive(target_db):
-            conn.execute('PRAGMA journal_mode=DELETE;')
-        else:
-            conn.execute('PRAGMA journal_mode=WAL;')
-        _configured_wal_dbs.add(target_db)
+        with _configured_wal_lock:
+            if target_db not in _configured_wal_dbs:
+                if is_net:
+                    conn.execute('PRAGMA journal_mode=DELETE;')
+                else:
+                    conn.execute('PRAGMA journal_mode=WAL;')
+                _ensure_profile_sync_columns(conn)
+                _configured_wal_dbs.add(target_db)
         
     return conn
+
+
+def clear_db_connection_caches(db_path=None):
+    """Clear per-DB cached setup sets (e.g. after hot database restore or Pull Live DB)."""
+    import sys as _sys
+    abs_target = os.path.abspath(db_path) if db_path else None
+
+    def _evict_key_set(cache_set, lock=None):
+        if lock is not None:
+            with lock:
+                if abs_target:
+                    to_drop = {k for k in cache_set if k == db_path or k == abs_target or str(k).startswith(abs_target + "|")}
+                    cache_set.difference_update(to_drop)
+                else:
+                    cache_set.clear()
+        else:
+            if abs_target:
+                to_drop = {k for k in cache_set if k == db_path or k == abs_target or str(k).startswith(abs_target + "|")}
+                cache_set.difference_update(to_drop)
+            else:
+                cache_set.clear()
+
+    with _configured_wal_lock:
+        if db_path:
+            _configured_wal_dbs.discard(db_path)
+            if abs_target:
+                _configured_wal_dbs.discard(abs_target)
+        else:
+            _configured_wal_dbs.clear()
+
+    # Evict per-module DDL/schema initialization caches so in-place SQLite backups/restores re-verify tables
+    for mod_name, set_attr, lock_attr in (
+        ('dtsc_inspection_services', '_DTSC_INITIALIZED_DBS', '_DTSC_SCHEMA_LOCK'),
+        ('admin_services', '_ADMIN_SCHEMA_INITIALIZED_DBS', '_ADMIN_SCHEMA_LOCK'),
+        ('tonnage_services', '_TONNAGE_INITIALIZED_DBS', '_TONNAGE_SCHEMA_LOCK'),
+    ):
+        mod = _sys.modules.get(mod_name)
+        if mod is not None:
+            cache_set = getattr(mod, set_attr, None)
+            lock_obj = getattr(mod, lock_attr, None)
+            if isinstance(cache_set, set):
+                _evict_key_set(cache_set, lock_obj)
 
 def parse_ph_from_any_text(*text_sources):
     for src in text_sources:
@@ -72,7 +167,7 @@ def parse_ph_from_any_text(*text_sources):
         if 'NEUTRAL' in s or 'PH 7' in s or 'PH: 7' in s:
             return "4.0 - 10.0"
 
-        gt_match = re.search(r'PH\s*[>=]+\s*(\d+\.?\d*)', s)
+        gt_match = re.search(r'PH\s*>=?\s*(\d+\.?\d*)', s)
         if gt_match:
             try:
                 val = float(gt_match.group(1))
@@ -81,7 +176,7 @@ def parse_ph_from_any_text(*text_sources):
             except:
                 pass
 
-        lt_match = re.search(r'PH\s*[<=]+\s*(\d+\.?\d*)', s)
+        lt_match = re.search(r'PH\s*<=?\s*(\d+\.?\d*)', s)
         if lt_match:
             try:
                 val = float(lt_match.group(1))
@@ -100,29 +195,103 @@ def extract_color_from_text(text):
     matched = [c for c in colors if c in t]
     return "/".join(matched) if matched else None
 
+def _get_wvi_dir_map(wvi_dir=None, force_rescan=False):
+    """Scan WVI directory once per TTL window, picking newest file (.xls/.xlsx) per profile stem."""
+    import time as _wvi_time
+    target_dir = wvi_dir or os.environ.get("WVI_DIR", r"I:\Buttonwillow\WAP\WVI")
+    now_mono = _wvi_time.monotonic()
+    if not force_rescan:
+        with _WVI_DIR_LOCK:
+            cached_dir = _WVI_DIR_CACHE.get(target_dir)
+            if cached_dir and (now_mono - cached_dir[0]) < _WVI_DIR_TTL_SECONDS:
+                return cached_dir[1]
+
+    scanned_map = None
+    try:
+        if os.path.isdir(target_dir):
+            scanned_map = {}
+            with os.scandir(target_dir) as it:
+                for entry in it:
+                    try:
+                        if not entry.is_file() or entry.name.startswith('~$'):
+                            continue
+                        stem, ext = os.path.splitext(entry.name)
+                        ext_low = ext.lower()
+                        if ext_low not in ('.xls', '.xlsx'):
+                            continue
+                        stem_up = stem.strip().upper()
+                        if not stem_up:
+                            continue
+                        mtime = float(entry.stat().st_mtime)
+                        prev = scanned_map.get(stem_up)
+                        if prev is None:
+                            scanned_map[stem_up] = (entry.path, entry.name, mtime)
+                        else:
+                            prev_mtime = prev[2]
+                            # Pick newer file; on tie prefer .xlsx over .xls
+                            if (mtime > prev_mtime + 1e-6) or (
+                                abs(mtime - prev_mtime) <= 1e-6 and ext_low == '.xlsx' and not prev[1].lower().endswith('.xlsx')
+                            ):
+                                scanned_map[stem_up] = (entry.path, entry.name, mtime)
+                    except OSError:
+                        continue
+    except OSError:
+        scanned_map = None
+
+    with _WVI_DIR_LOCK:
+        _WVI_DIR_CACHE[target_dir] = (now_mono, scanned_map)
+    return scanned_map
+
+
+def wvi_needs_refresh(profile_number, cached_filename=None, cached_mtime=None, cached_is_synced=1):
+    """Return True if a WVI file on disk is newer or different from the cached profile_wvi row."""
+    prof_up = str(profile_number or '').strip().upper()
+    if not prof_up:
+        return False
+    dir_map = _get_wvi_dir_map()
+    if dir_map is None:
+        return False
+    candidate = dir_map.get(prof_up)
+    if not candidate:
+        return False
+    _, found_filename, found_mtime = candidate
+    if not cached_is_synced or not cached_filename or str(cached_filename).strip() != found_filename:
+        return True
+    if cached_mtime is None:
+        return True
+    try:
+        return abs(float(cached_mtime) - float(found_mtime)) >= 1.0
+    except (TypeError, ValueError):
+        return True
+
+
 def sync_profile_from_wvi_file(conn, profile_number, commit=True):
     r"""
     On-demand WVI File Sync (Per-Profile).
-    Reads from I:\Buttonwillow\WAP\WVI\<PROFILE>.xls / .xlsx
-    Caches parsed specs in SQLite profile_wvi table.
-    If no WVI file is found, caches is_synced = 1 in profile_wvi to prevent repeated network searches.
+    Reads from I:\Buttonwillow\WAP\WVI\<PROFILE>.xls / .xlsx (newest mtime wins).
+    Supports both legacy .xls layout and modern 2-column .xlsx layout.
+    Caches parsed specs + file_mtime in SQLite profile_wvi table.
     """
     if not profile_number:
         return None
-        
-    profile_clean = str(profile_number).strip().upper()
 
-    # Fast cached check: if already in profile_wvi with is_synced = 1, return cached record
+    profile_clean = str(profile_number).strip().upper()
+    _ensure_profile_sync_columns(conn)
+
     try:
         w_row = conn.execute("SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?", (profile_clean,)).fetchone()
-        if w_row and w_row['is_synced'] == 1:
-            return dict(w_row)
     except Exception:
         w_row = None
-        
-    wvi_dir = os.environ.get("WVI_DIR", r"I:\Buttonwillow\WAP\WVI")
-    if not os.path.exists(wvi_dir):
-        # Cache that no WVI file was found on network so we don't repeat network searches
+
+    dir_map = _get_wvi_dir_map()
+    if dir_map is None:
+        # Network WVI folder is temporarily offline/unreachable: do NOT poison is_synced = 1
+        return dict(w_row) if w_row else None
+
+    candidate = dir_map.get(profile_clean)
+    if not candidate:
+        if w_row and w_row['is_synced'] == 1 and not w_row['filename']:
+            return dict(w_row)
         try:
             conn.execute("INSERT OR IGNORE INTO profile_wvi (profile, is_synced) VALUES (?, 1)", (profile_clean,))
             conn.execute("UPDATE profile_wvi SET is_synced = 1 WHERE TRIM(UPPER(profile)) = ?", (profile_clean,))
@@ -131,73 +300,41 @@ def sync_profile_from_wvi_file(conn, profile_number, commit=True):
         except Exception as ex:
             print(f"Error caching missing WVI for profile {profile_clean}: {ex}")
         return dict(w_row) if w_row else None
-        
-    # Search for files matching the profile number
-    file_path = None
-    for name in [profile_clean, profile_clean.lower()]:
-        for ext in ['.xls', '.xlsx', '.XLS', '.XLSX']:
-            p = os.path.join(wvi_dir, f"{name}{ext}")
-            if os.path.exists(p):
-                file_path = p
-                break
-        if file_path:
-            break
-            
-    if not file_path:
-        # Cache that no WVI file was found on network so we don't repeat network searches
-        try:
-            conn.execute("INSERT OR IGNORE INTO profile_wvi (profile, is_synced) VALUES (?, 1)", (profile_clean,))
-            conn.execute("UPDATE profile_wvi SET is_synced = 1 WHERE TRIM(UPPER(profile)) = ?", (profile_clean,))
-            if commit:
-                conn.commit()
-        except Exception as ex:
-            print(f"Error caching missing WVI for profile {profile_clean}: {ex}")
-        return dict(w_row) if w_row else None
-        
+
+    file_path, found_filename, found_mtime = candidate
+    if w_row and w_row['is_synced'] == 1 and not wvi_needs_refresh(
+        profile_clean, w_row['filename'], w_row['file_mtime'] if 'file_mtime' in w_row.keys() else None, w_row['is_synced']
+    ):
+        return dict(w_row)
+
     try:
         import pandas as pd
+        from profile_services import clean_wvi_sulfide_spec, parse_ph_range
+
         if file_path.lower().endswith('.xlsx'):
             df = pd.read_excel(file_path, header=None, engine='openpyxl')
         else:
             df = pd.read_excel(file_path, header=None, engine='xlrd')
-            
+
         data = {
-            'profile': profile_clean, 'filename': os.path.basename(file_path),
+            'profile': profile_clean, 'filename': found_filename,
             'generator_name': None, 'waste_name': None, 'physical_description': None,
             'ldr': None, 'state_waste_codes': None, 'federal_waste_codes': None,
             'dot_description': None, 'handling_instruction': None, 'sample_procedures': None,
             'verification_procedures': None, 'ph_min': None, 'ph_max': None, 'sulfides': None,
             'cyanide': None, 'free_liquids': None, 'flashpoint': None, 'unloading_instructions': None,
             'reactivity_codes': None, 'approved_date': None, 'expiration_date': None, 'lab_num': None,
-            'voc_ppm': None, 'treatment_information': None, 'notes_revisions': None, 'color': None, 'is_synced': 1
+            'voc_ppm': None, 'treatment_information': None, 'notes_revisions': None, 'color': None,
+            'is_synced': 1, 'file_mtime': found_mtime,
         }
-        
-        # Clean boolean helper
+
         def clean_bool(val):
             if pd.isna(val): return None
             val_str = str(val).replace('*', '').strip().upper()
             if val_str in ['YES', 'TRUE', 'POS', 'POSITIVE', 'Y']: return 'Yes'
             if val_str in ['NO', 'FALSE', 'NEG', 'NEGATIVE', 'NONE', 'ND', 'N', '<0.1']: return 'No'
             return val_str.title()
-            
-        # Clean sulfides helper
-        def clean_sulf(val):
-            if pd.isna(val): return None
-            raw_str = str(val).replace('*', ' ').strip()
-            raw_str = re.sub(r'\s+', ' ', raw_str)
-            val_upper = raw_str.upper()
-            base = None
-            if 'NEG' in val_upper and 'POS' in val_upper: base = "Neg or Pos"
-            elif 'NEG' in val_upper: base = "Negative"
-            elif 'POS' in val_upper: base = "Positive"
-            if not base: return raw_str
-            note_text = raw_str
-            for word in ['NEG', 'POS', 'OR', 'NEGATIVE', 'POSITIVE']:
-                note_text = re.sub(word, '', note_text, flags=re.IGNORECASE)
-            note_text = note_text.strip(' -/,')
-            return f"{base} - {note_text}" if note_text else base
 
-        # Clean date helper
         def clean_date_val(val):
             if pd.isna(val): return None
             val_str = str(val).strip()
@@ -220,94 +357,203 @@ def sync_profile_from_wvi_file(conn, profile_number, commit=True):
                     v_str = v_str[:-2]
                 vals.append(v_str)
             return ' '.join(vals).strip() if vals else None
-                
+
+        def norm_modern_label(val):
+            if val is None or (isinstance(val, float) and pd.isna(val)):
+                return ""
+            return re.sub(r'\s+', ' ', str(val).strip().rstrip(':')).upper()
+
+        # Detect modern 2-column side-by-side WVI layout (generated .xlsx WVI forms)
+        is_modern_wvi = False
+        for _, r_chk in df.head(15).iterrows():
+            c0_up = norm_modern_label(r_chk.iloc[0] if len(r_chk) > 0 else None)
+            c2_up = norm_modern_label(r_chk.iloc[2] if len(r_chk) > 2 else None)
+            if 'WASTE VERIFICATION INSTRUCTIONS' in c0_up or c0_up == 'PROFILE NUMBER':
+                is_modern_wvi = True
+                break
+            if any(c2_up.startswith(k) for k in ('PH RANGE', 'SULFIDE', 'CYANIDE', 'FEDERAL WASTE CODES')):
+                is_modern_wvi = True
+                break
+
         capturing_notes = False
         notes_lines = []
-        
-        for index, row in df.iterrows():
-            col0 = row.iloc[0] if len(row) > 0 else None
-            col1 = row.iloc[1] if len(row) > 1 else None
-            col2 = row.iloc[2] if len(row) > 2 else None
-            col3 = row.iloc[3] if len(row) > 3 else None
-            col4 = row.iloc[4] if len(row) > 4 else None
-            
-            label0 = str(col0).strip().upper() if pd.notna(col0) else ""
-            label1 = str(col1).strip().upper() if pd.notna(col1) else ""
-            
-            if label0 and label0 != 'NOTES/REVISIONS':
-                capturing_notes = False
-                
-            if label0 == 'PROFILE':
-                data['profile'] = str(col1).strip().upper() if pd.notna(col1) else profile_clean
-            elif label0 == 'GENERATOR NAME':
-                data['generator_name'] = join_row_values(row.iloc[1:])
-            elif label0 == 'WASTE NAME':
-                data['waste_name'] = join_row_values(row.iloc[1:])
-            elif label0 == 'PHYSICAL DESCRIPTION':
-                data['physical_description'] = join_row_values(row.iloc[1:])
-                data['color'] = extract_color_from_text(data['physical_description'])
-            elif label0 == 'LDR':
-                data['ldr'] = join_row_values(row.iloc[1:])
-            elif label0 == 'STATE WASTE CODES':
-                data['state_waste_codes'] = join_row_values(row.iloc[1:])
-            elif label0 == 'FEDERAL WASTE CODES':
-                data['federal_waste_codes'] = join_row_values(row.iloc[1:])
-            elif label0 == 'DOT DESCRIPTION':
-                data['dot_description'] = join_row_values(row.iloc[1:])
-            elif label0 == 'HANDLING INSTRUCTION':
-                data['handling_instruction'] = join_row_values(row.iloc[1:])
-            elif label0 == 'SAMPLE PROCEDURES':
-                data['sample_procedures'] = join_row_values(row.iloc[1:])
-            elif label0 == 'VERIFICATION PROCEDURES':
-                data['verification_procedures'] = join_row_values(row.iloc[1:])
-            elif label0 == 'UNLOADING INSTRUCTIONS':
-                data['unloading_instructions'] = join_row_values(row.iloc[1:])
-            elif label0 == 'REACTIVITY CODES':
-                data['reactivity_codes'] = join_row_values(row.iloc[1:])
-            elif label0 == 'APPROVED DATE':
-                data['approved_date'] = clean_date_val(col1)
-            elif label0 == 'EXPIRATION DATE':
-                data['expiration_date'] = clean_date_val(col1)
-            elif label0 == 'TREATMENT INFORMATION':
-                data['treatment_information'] = join_row_values(row.iloc[1:])
-            
-            if label0 == 'NOTES/REVISIONS':
-                capturing_notes = True
-                val = join_row_values(row.iloc[1:])
-                if val:
-                    notes_lines.append(val)
-            elif capturing_notes and not label0:
-                val = join_row_values(row.iloc[1:])
-                if val:
-                    notes_lines.append(val)
-                
-            if 'PH RANGE' in label1:
-                try:
-                    data['ph_min'] = float(col2) if pd.notna(col2) else None
-                    data['ph_max'] = float(col4) if pd.notna(col4) else None
-                except:
-                    pass
-            elif 'SULFIDES' in label1:
-                data['sulfides'] = clean_sulf(col2)
-            elif 'CYANIDE' in label1:
-                data['cyanide'] = clean_bool(col2)
-            elif 'FREE LIQUIDS' in label1:
-                data['free_liquids'] = clean_bool(col2)
-            elif 'FLASHPOINT' in label1 or 'FLASH POINT' in label1:
-                data['flashpoint'] = str(col2).strip().upper() if pd.notna(col2) else None
-            elif 'LAB.' in label1 or 'LAB #' in label1:
-                data['lab_num'] = str(col2).strip() if pd.notna(col2) else None
-            elif 'VOC' in label1:
-                try:
-                    data['voc_ppm'] = float(col2) if pd.notna(col2) else None
-                except:
-                    pass
-                    
+        raw_sulfide_cells = []
+
+        if is_modern_wvi:
+            for _, row in df.iterrows():
+                col0 = row.iloc[0] if len(row) > 0 else None
+                col1 = row.iloc[1] if len(row) > 1 else None
+                col2 = row.iloc[2] if len(row) > 2 else None
+                col3 = row.iloc[3] if len(row) > 3 else None
+
+                l0 = norm_modern_label(col0)
+                l2 = norm_modern_label(col2)
+
+                if l0 and l0 not in ('NOTES / REVISIONS', 'NOTES/REVISIONS'):
+                    capturing_notes = False
+
+                if l0 in ('NOTES / REVISIONS', 'NOTES/REVISIONS'):
+                    capturing_notes = True
+                    nval = join_row_values(row.iloc[1:])
+                    if nval:
+                        notes_lines.append(nval)
+                    continue
+                elif capturing_notes and not l0:
+                    nval = join_row_values(row.iloc[1:])
+                    if nval:
+                        notes_lines.append(nval)
+                    continue
+
+                for lbl, val in ((l0, col1), (l2, col3)):
+                    if not lbl:
+                        continue
+                    has_val = val is not None and not (isinstance(val, float) and pd.isna(val)) and str(val).strip() != ''
+                    v_str = str(val).strip() if has_val else ''
+                    if lbl in ('PROFILE NUMBER', 'PROFILE'):
+                        if v_str:
+                            data['profile'] = v_str.upper()
+                    elif lbl == 'APPROVED DATE' and has_val:
+                        data['approved_date'] = clean_date_val(val)
+                    elif lbl == 'EXPIRATION DATE' and has_val:
+                        data['expiration_date'] = clean_date_val(val)
+                    elif lbl == 'GENERATOR NAME' and has_val:
+                        data['generator_name'] = v_str
+                    elif lbl == 'WASTE NAME' and has_val:
+                        data['waste_name'] = v_str
+                    elif lbl in ('LAB NUMBER', 'LAB #', 'LAB.') and has_val:
+                        data['lab_num'] = v_str[:-2] if (v_str.endswith('.0') and v_str[:-2].isdigit()) else v_str
+                    elif lbl == 'PHYSICAL DESCRIPTION' and has_val:
+                        data['physical_description'] = v_str
+                        if not data['color']:
+                            data['color'] = extract_color_from_text(v_str)
+                    elif lbl == 'PH RANGE' and has_val:
+                        pmin, pmax = parse_ph_range(v_str)
+                        if pmin is not None:
+                            data['ph_min'] = pmin
+                        if pmax is not None:
+                            data['ph_max'] = pmax
+                    elif lbl in ('FLASH POINT', 'FLASHPOINT') and has_val:
+                        data['flashpoint'] = v_str.upper()
+                    elif lbl == 'CYANIDE' and has_val:
+                        data['cyanide'] = clean_bool(val)
+                    elif lbl == 'FREE LIQUIDS' and has_val:
+                        data['free_liquids'] = clean_bool(val)
+                    elif lbl in ('SULFIDES', 'SULFIDE'):
+                        if has_val:
+                            raw_sulfide_cells.append(val)
+                    elif lbl in ('VOC PPM', 'VOC') and has_val:
+                        try:
+                            data['voc_ppm'] = float(v_str)
+                        except (ValueError, TypeError):
+                            pass
+                    elif lbl == 'COLOR' and has_val:
+                        data['color'] = v_str
+                    elif lbl == 'DOT DESCRIPTION' and has_val:
+                        data['dot_description'] = v_str
+                    elif lbl == 'STATE WASTE CODES' and has_val:
+                        data['state_waste_codes'] = v_str[:-2] if (v_str.endswith('.0') and v_str[:-2].isdigit()) else v_str
+                    elif lbl == 'FEDERAL WASTE CODES' and has_val:
+                        data['federal_waste_codes'] = v_str
+                    elif lbl == 'REACTIVITY CODES' and has_val:
+                        data['reactivity_codes'] = v_str
+                    elif lbl in ('LDR REQUIRED', 'LDR') and has_val:
+                        data['ldr'] = v_str
+                    elif lbl == 'SAMPLE PROCEDURES' and has_val:
+                        data['sample_procedures'] = v_str
+                    elif lbl in ('HANDLING INSTRUCTIONS', 'HANDLING INSTRUCTION') and has_val:
+                        data['handling_instruction'] = v_str
+                    elif lbl == 'UNLOADING INSTRUCTIONS' and has_val:
+                        data['unloading_instructions'] = v_str
+                    elif lbl == 'TREATMENT INFORMATION' and has_val:
+                        data['treatment_information'] = v_str
+                    elif lbl == 'VERIFICATION PROCEDURES' and has_val:
+                        data['verification_procedures'] = v_str
+        else:
+            for _, row in df.iterrows():
+                col0 = row.iloc[0] if len(row) > 0 else None
+                col1 = row.iloc[1] if len(row) > 1 else None
+                col2 = row.iloc[2] if len(row) > 2 else None
+                col4 = row.iloc[4] if len(row) > 4 else None
+
+                label0 = str(col0).strip().upper() if pd.notna(col0) else ""
+                label1 = str(col1).strip().upper() if pd.notna(col1) else ""
+
+                if label0 and label0 != 'NOTES/REVISIONS':
+                    capturing_notes = False
+
+                if label0 == 'PROFILE':
+                    data['profile'] = str(col1).strip().upper() if pd.notna(col1) else profile_clean
+                elif label0 == 'GENERATOR NAME':
+                    data['generator_name'] = join_row_values(row.iloc[1:])
+                elif label0 == 'WASTE NAME':
+                    data['waste_name'] = join_row_values(row.iloc[1:])
+                elif label0 == 'PHYSICAL DESCRIPTION':
+                    data['physical_description'] = join_row_values(row.iloc[1:])
+                    data['color'] = extract_color_from_text(data['physical_description'])
+                elif label0 == 'LDR':
+                    data['ldr'] = join_row_values(row.iloc[1:])
+                elif label0 == 'STATE WASTE CODES':
+                    data['state_waste_codes'] = join_row_values(row.iloc[1:])
+                elif label0 == 'FEDERAL WASTE CODES':
+                    data['federal_waste_codes'] = join_row_values(row.iloc[1:])
+                elif label0 == 'DOT DESCRIPTION':
+                    data['dot_description'] = join_row_values(row.iloc[1:])
+                elif label0 == 'HANDLING INSTRUCTION':
+                    data['handling_instruction'] = join_row_values(row.iloc[1:])
+                elif label0 == 'SAMPLE PROCEDURES':
+                    data['sample_procedures'] = join_row_values(row.iloc[1:])
+                elif label0 == 'VERIFICATION PROCEDURES':
+                    data['verification_procedures'] = join_row_values(row.iloc[1:])
+                elif label0 == 'UNLOADING INSTRUCTIONS':
+                    data['unloading_instructions'] = join_row_values(row.iloc[1:])
+                elif label0 == 'REACTIVITY CODES':
+                    data['reactivity_codes'] = join_row_values(row.iloc[1:])
+                elif label0 == 'APPROVED DATE':
+                    data['approved_date'] = clean_date_val(col1)
+                elif label0 == 'EXPIRATION DATE':
+                    data['expiration_date'] = clean_date_val(col1)
+                elif label0 == 'TREATMENT INFORMATION':
+                    data['treatment_information'] = join_row_values(row.iloc[1:])
+
+                if label0 == 'NOTES/REVISIONS':
+                    capturing_notes = True
+                    val = join_row_values(row.iloc[1:])
+                    if val:
+                        notes_lines.append(val)
+                elif capturing_notes and not label0:
+                    val = join_row_values(row.iloc[1:])
+                    if val:
+                        notes_lines.append(val)
+
+                if 'PH RANGE' in label1:
+                    try:
+                        data['ph_min'] = float(col2) if pd.notna(col2) else None
+                        data['ph_max'] = float(col4) if pd.notna(col4) else None
+                    except Exception:
+                        pass
+                elif 'SULFIDE' in label1:
+                    raw_sulfide_cells.extend(list(row.iloc[2:6]))
+                elif 'CYANIDE' in label1:
+                    data['cyanide'] = clean_bool(col2)
+                elif 'FREE LIQUIDS' in label1:
+                    data['free_liquids'] = clean_bool(col2)
+                elif 'FLASHPOINT' in label1 or 'FLASH POINT' in label1:
+                    data['flashpoint'] = str(col2).strip().upper() if pd.notna(col2) else None
+                elif 'LAB.' in label1 or 'LAB #' in label1:
+                    data['lab_num'] = str(col2).strip() if pd.notna(col2) else None
+                elif 'VOC' in label1:
+                    try:
+                        data['voc_ppm'] = float(col2) if pd.notna(col2) else None
+                    except Exception:
+                        pass
+
         if notes_lines:
             data['notes_revisions'] = '; '.join(notes_lines)
             if not data['color']:
                 data['color'] = extract_color_from_text(data['notes_revisions'])
-                    
+
+        data['sulfides'] = clean_wvi_sulfide_spec(*raw_sulfide_cells, notes_text=data['notes_revisions'])
+
         cols_order = [
             'profile', 'filename', 'generator_name', 'waste_name', 'physical_description',
             'ldr', 'state_waste_codes', 'federal_waste_codes', 'dot_description',
@@ -315,13 +561,13 @@ def sync_profile_from_wvi_file(conn, profile_number, commit=True):
             'ph_min', 'ph_max', 'sulfides', 'cyanide', 'free_liquids', 'flashpoint',
             'unloading_instructions', 'reactivity_codes', 'approved_date',
             'expiration_date', 'lab_num', 'voc_ppm', 'treatment_information',
-            'notes_revisions', 'color', 'is_synced'
+            'notes_revisions', 'color', 'is_synced', 'file_mtime'
         ]
-        
+
         placeholders = ', '.join(['?'] * len(cols_order))
         cols_str = ', '.join(cols_order)
         vals_tuple = tuple(data[c] for c in cols_order)
-        
+
         conn.execute(f'''
             INSERT OR REPLACE INTO profile_wvi ({cols_str})
             VALUES ({placeholders})
@@ -333,20 +579,23 @@ def sync_profile_from_wvi_file(conn, profile_number, commit=True):
         print(f"Error parsing WVI file {file_path} for {profile_clean}: {e}")
         return dict(w_row) if w_row else None
 
+
 def enrich_profile_from_wvi(conn, clean_profile, commit=True):
     """Enriches a profile in the 'profiles' table with WVI specs (pH, color, sulfides, cyanide, etc.)."""
     try:
-        # Trigger on-demand sync from WVI file if not already cached
+        from profile_services import normalize_profile_sulfide_choice
+
+        # Trigger on-demand sync from WVI file if not already cached / stale
         sync_profile_from_wvi_file(conn, clean_profile, commit=commit)
 
         p_row = conn.execute("SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?", (clean_profile,)).fetchone()
         w_row = conn.execute("SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?", (clean_profile,)).fetchone()
-        
+
         is_user_mod = bool(p_row['is_user_modified']) if (p_row and 'is_user_modified' in p_row.keys() and p_row['is_user_modified']) else False
         if p_row and w_row and not is_user_mod:
             updates = []
             params = []
-            
+
             # 1. pH Range
             if not p_row['ph_range'] or p_row['ph_range'] == '---':
                 ph_str = f"{w_row['ph_min']} - {w_row['ph_max']}".strip(" -") if (w_row['ph_min'] is not None or w_row['ph_max'] is not None) else None
@@ -408,6 +657,19 @@ def enrich_profile_from_wvi(conn, clean_profile, commit=True):
                 updates.append("treatment_recipe = ?")
                 params.append(w_row['treatment_information'])
 
+            # 10. Sulfide, Cyanide, Free Liquids from parsed WVI
+            if w_row['filename']:
+                mapped_sulf = normalize_profile_sulfide_choice(w_row['sulfides']) or 'Not Specified'
+                if p_row['sulfide'] != mapped_sulf:
+                    updates.append("sulfide = ?")
+                    params.append(mapped_sulf)
+            if w_row['cyanide'] and p_row['cyanide'] != w_row['cyanide']:
+                updates.append("cyanide = ?")
+                params.append(w_row['cyanide'])
+            if w_row['free_liquids'] and p_row['free_liquids'] != w_row['free_liquids']:
+                updates.append("free_liquids = ?")
+                params.append(w_row['free_liquids'])
+
             if updates:
                 sql = f"UPDATE profiles SET {', '.join(updates)} WHERE TRIM(UPPER(profile_number)) = ?"
                 params.append(clean_profile)
@@ -417,100 +679,663 @@ def enrich_profile_from_wvi(conn, clean_profile, commit=True):
     except Exception as e:
         print(f"Error enriching profile {clean_profile} from WVI: {e}")
 
+
+def sync_all_wvi_files_from_folder(conn, limit=None):
+    """Read-only folder pass parsing stale/missing WVI files and enriching profiles."""
+    from profile_services import normalize_profile_sulfide_choice
+
+    _ensure_profile_sync_columns(conn)
+    dir_map = _get_wvi_dir_map(force_rescan=True)
+    if dir_map is None:
+        return {'success': False, 'error': 'WVI directory is not reachable.'}
+
+    existing_wvi = {
+        str(r['profile']).strip().upper(): dict(r)
+        for r in conn.execute("SELECT profile, filename, is_synced, file_mtime, sulfides FROM profile_wvi").fetchall()
+        if r['profile']
+    }
+    profiles_state = {
+        str(r['profile_number']).strip().upper(): dict(r)
+        for r in conn.execute("SELECT profile_number, sulfide, is_user_modified FROM profiles").fetchall()
+        if r['profile_number']
+    }
+
+    parsed_cnt = 0
+    enriched_cnt = 0
+    processed_batch = 0
+
+    for prof_key, (_, found_fn, found_mtime) in sorted(dir_map.items()):
+        w_cached = existing_wvi.get(prof_key)
+        needs_parse = (
+            w_cached is None
+            or not w_cached.get('is_synced')
+            or w_cached.get('filename') != found_fn
+            or w_cached.get('file_mtime') is None
+            or abs(float(w_cached['file_mtime']) - float(found_mtime)) >= 1.0
+        )
+        p_info = profiles_state.get(prof_key)
+        needs_enrich = False
+        if p_info and not p_info.get('is_user_modified'):
+            if needs_parse:
+                needs_enrich = True
+            elif w_cached and w_cached.get('filename'):
+                expected_sulf = normalize_profile_sulfide_choice(w_cached.get('sulfides')) or 'Not Specified'
+                if p_info.get('sulfide') != expected_sulf:
+                    needs_enrich = True
+
+        if not needs_parse and not needs_enrich:
+            continue
+
+        if needs_parse:
+            sync_profile_from_wvi_file(conn, prof_key, commit=False)
+            parsed_cnt += 1
+        if p_info and not p_info.get('is_user_modified'):
+            enrich_profile_from_wvi(conn, prof_key, commit=False)
+            enriched_cnt += 1
+
+        processed_batch += 1
+        if processed_batch % 100 == 0:
+            conn.commit()
+        if limit and (parsed_cnt >= limit or processed_batch >= limit):
+            break
+
+    conn.commit()
+    return {
+        'success': True,
+        'total_wvi_files': len(dir_map),
+        'parsed_files': parsed_cnt,
+        'enriched_profiles': enriched_cnt,
+    }
+
 def clear_excel_cache():
-    global _excel_cache, _excel_cache_mtime
+    global _excel_cache, _excel_cache_path, _excel_cache_mtime, _excel_row_index, _excel_row_index_df_id
     with _excel_cache_lock:
         _excel_cache = None
+        _excel_cache_path = None
         _excel_cache_mtime = None
+        _excel_row_index = None
+        _excel_row_index_df_id = None
+    with _WVI_DIR_LOCK:
+        _WVI_DIR_CACHE.clear()
+
+def _build_excel_row_index(df):
+    idx_map = {}
+    if df is not None and '_NORM_PROF_' in df.columns:
+        for pos, p in enumerate(df['_NORM_PROF_'].tolist()):
+            if p and p not in ('NAN', 'NONE', 'NULL'):
+                idx_map.setdefault(p, []).append(pos)
+    return idx_map
+
+def _find_excel_profile_matches(df, clean_profile, prof_col=None):
+    if df is None:
+        return df
+    if _excel_row_index is not None and _excel_row_index_df_id == id(df):
+        positions = _excel_row_index.get(clean_profile)
+        if not positions:
+            return df.iloc[0:0]
+        return df.iloc[positions]
+    if '_NORM_PROF_' in df.columns:
+        return df[df['_NORM_PROF_'] == clean_profile]
+    if not prof_col:
+        prof_col = next((c for c in df.columns if str(c).strip().upper() in ['PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER']), None)
+    if not prof_col:
+        return df.iloc[0:0]
+    normalized_col = df[prof_col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
+    return df[normalized_col == clean_profile]
 
 def _load_excel_dataframe(excel_path):
-    global _excel_cache, _excel_cache_mtime
+    global _excel_cache, _excel_cache_path, _excel_cache_mtime, _excel_row_index, _excel_row_index_df_id
     import pandas as pd
     import shutil
     import io
     
-    with _excel_cache_lock:
-        try:
-            mtime = os.path.getmtime(excel_path)
-        except Exception:
-            if _excel_cache is not None:
+    abs_path = os.path.abspath(excel_path) if excel_path else None
+    try:
+        mtime = os.path.getmtime(excel_path)
+    except Exception:
+        with _excel_cache_lock:
+            if _excel_cache is not None and _excel_cache_path == abs_path:
                 return _excel_cache
-            raise
-            
-        if _excel_cache is not None and _excel_cache_mtime == mtime:
+        raise
+
+    with _excel_cache_lock:
+        if _excel_cache is not None and _excel_cache_path == abs_path and _excel_cache_mtime == mtime:
             return _excel_cache
         
-        def _read_file(target_path):
-            with open(target_path, 'rb') as f:
-                file_bytes = io.BytesIO(f.read())
-            with pd.ExcelFile(file_bytes, engine='openpyxl') as xl:
-                sheet_to_use = 'Data' if 'Data' in xl.sheet_names else 0
-                if sheet_to_use == 0 and len(xl.sheet_names) > 1:
-                    for sname in xl.sheet_names:
-                        sample_df = pd.read_excel(xl, sheet_name=sname, nrows=5)
-                        for col in sample_df.columns:
-                            if str(col).strip().upper() in ['PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER']:
-                                sheet_to_use = sname
-                                break
-                        if sheet_to_use != 0:
+    def _read_file(target_path):
+        with open(target_path, 'rb') as f:
+            file_bytes = io.BytesIO(f.read())
+        with pd.ExcelFile(file_bytes, engine='openpyxl') as xl:
+            sheet_to_use = 'Data' if 'Data' in xl.sheet_names else 0
+            if sheet_to_use == 0 and len(xl.sheet_names) > 1:
+                for sname in xl.sheet_names:
+                    sample_df = pd.read_excel(xl, sheet_name=sname, nrows=5)
+                    for col in sample_df.columns:
+                        if str(col).strip().upper() in ['PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER']:
+                            sheet_to_use = sname
                             break
-                loaded_df = pd.read_excel(xl, sheet_name=sheet_to_use)
-                for col in loaded_df.columns:
-                    if str(col).strip().upper() in ['PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER']:
-                        loaded_df['_NORM_PROF_'] = loaded_df[col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
+                    if sheet_to_use != 0:
                         break
-                return loaded_df
+            loaded_df = pd.read_excel(xl, sheet_name=sheet_to_use)
+            for col in loaded_df.columns:
+                if str(col).strip().upper() in ['PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER']:
+                    loaded_df['_NORM_PROF_'] = loaded_df[col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
+                    break
+            return loaded_df
 
+    try:
         try:
             df = _read_file(excel_path)
-            _excel_cache = df
-            _excel_cache_mtime = mtime
-            return df
         except PermissionError:
             fd, temp_copy = tempfile.mkstemp(suffix=".xlsx", prefix="masterprofile_")
             os.close(fd)
             try:
                 shutil.copy2(excel_path, temp_copy)
                 df = _read_file(temp_copy)
-                _excel_cache = df
-                _excel_cache_mtime = mtime
-                return df
-            except Exception as e:
-                if _excel_cache is not None:
-                    return _excel_cache
-                raise e
             finally:
                 if os.path.exists(temp_copy):
                     try:
                         os.remove(temp_copy)
                     except OSError:
                         pass
-        except Exception as e:
-            if _excel_cache is not None:
+        idx_map = _build_excel_row_index(df)
+        with _excel_cache_lock:
+            _excel_cache = df
+            _excel_cache_path = abs_path
+            _excel_cache_mtime = mtime
+            _excel_row_index = idx_map
+            _excel_row_index_df_id = id(df)
+        return df
+    except Exception as e:
+        with _excel_cache_lock:
+            if _excel_cache is not None and _excel_cache_path == abs_path:
                 return _excel_cache
-            raise e
+        raise e
+
+PENDING_LAS_WA_STATUSES = ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS')
+WA_ACTIVE_STATUS_SET = {'Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE'}
+WA_HOLD_STATUS_SET = {'Needs Review', 'Expired', 'INACTIVE', 'Rejected'}
+
+
+def normalize_profile_code(profile_number):
+    clean_profile = str(profile_number or '').strip().upper()
+    if clean_profile.endswith('.0') and clean_profile[:-2].isdigit():
+        clean_profile = clean_profile[:-2]
+    return clean_profile
+
+
+def parse_timestamp_epoch(val):
+    """Parse a Unix epoch float, datetime, or SQLite/ISO timestamp string into UTC epoch seconds."""
+    if val is None or val == '':
+        return None
+    if isinstance(val, (int, float)):
+        return float(val) if val > 0 else None
+    from datetime import datetime, timezone
+    if isinstance(val, datetime):
+        dt = val if val.tzinfo else val.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    raw = str(val).strip()
+    if not raw or raw.lower() in ('none', 'null', 'nan', 'nat'):
+        return None
+    try:
+        num = float(raw)
+        return num if num > 0 else None
+    except ValueError:
+        pass
+    for fmt in ('%Y-%m-%d %H:%M:%S.%f', '%Y-%m-%d %H:%M:%S'):
+        try:
+            dt = datetime.strptime(raw, fmt).replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+        except ValueError:
+            pass
+    try:
+        dt = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except ValueError:
+        return None
+
+
+def format_utc_datetime(epoch_ts):
+    """Format a UTC Unix epoch timestamp as SQLite DATETIME string ('YYYY-MM-DD HH:MM:SS')."""
+    if epoch_ts is None:
+        return None
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(float(epoch_ts), tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def normalize_excel_status(raw_val):
+    """Normalize an Excel STATUS cell into canonical profile status string."""
+    if raw_val is None:
+        return 'ACTIVE'
+    s = str(raw_val).strip()
+    if not s or s.lower() in ('nan', 'none', '<na>', 'null'):
+        return 'ACTIVE'
+    su = s.upper()
+    if su in ('A', 'ACTIVE', 'ACT'):
+        return 'ACTIVE'
+    if su in ('E', 'EXP', 'EXPIRED', 'INACTIVE', 'INACT'):
+        return 'EXPIRED'
+    return su
+
+
+def normalize_excel_exp_date(val_exp):
+    """Normalize an Excel EXP DATE cell into 'YYYY-MM-DD', literal non-date text (e.g. 'NONE'), or 'No Date'."""
+    if val_exp is None:
+        return 'No Date'
+    import pandas as pd
+    if pd.isna(val_exp):
+        return 'No Date'
+    s = str(val_exp).strip()
+    if not s or s.lower() in ('', 'nan', 'none', 'nat', '<na>', 'null'):
+        return 'No Date'
+    try:
+        dt_parsed = pd.to_datetime(val_exp, errors='coerce')
+        if pd.notna(dt_parsed):
+            return dt_parsed.strftime('%Y-%m-%d')
+    except Exception:
+        pass
+    return s
+
+
+def _is_exp_date_past(exp_date):
+    if not exp_date or str(exp_date).strip() == 'No Date':
+        return False
+    import pandas as pd
+    from datetime import datetime
+    try:
+        dt = pd.to_datetime(exp_date, errors='coerce')
+        return bool(pd.notna(dt) and dt.date() < datetime.now().date())
+    except Exception:
+        return False
+
+
+def select_excel_profile_row(matching_df, columns):
+    """Pick a deterministic row when MASTERPROFILE.xlsx contains duplicate entries for a profile."""
+    if len(matching_df) > 1 and 'STATUS' in columns:
+        active_matches = matching_df[
+            matching_df['STATUS'].astype(str).str.strip().str.upper().isin(['A', 'ACTIVE'])
+        ]
+        if not active_matches.empty:
+            return active_matches.iloc[-1]
+    return matching_df.iloc[-1]
+
+
+def parse_excel_profile_row(row_data, col_map, clean_profile):
+    """Extract normalized profile fields from a MASTERPROFILE.xlsx row."""
+    import pandas as pd
+
+    def get_col_val(candidate_keys, default=''):
+        for key in candidate_keys:
+            k_upper = key.strip().upper()
+            if k_upper in col_map:
+                val = row_data.get(col_map[k_upper])
+                if pd.notna(val):
+                    s_val = str(val).strip()
+                    if s_val not in ['', 'nan', 'None', 'NAN', 'NULL', '<NA>']:
+                        return val
+        return default
+
+    generator = str(get_col_val(['GENERATOR', 'GENERATOR NAME', 'GENERATOR_NAME', 'GEN NAME', 'GEN'])).strip()
+    excel_status_raw = normalize_excel_status(
+        get_col_val(['STATUS', 'PROFILE STATUS', 'PROFILE_STATUS', 'ACTIVE/INACTIVE', 'STATE'], 'ACTIVE')
+    )
+    val_exp = get_col_val(['EXP DATE', 'EXP_DATE', 'EXPIRATION DATE', 'EXPIRATION_DATE', 'EXPIRES', 'EXPIRE DATE'], None)
+    excel_exp_date = normalize_excel_exp_date(val_exp)
+    excel_effective_status = 'EXPIRED' if _is_exp_date_past(excel_exp_date) else excel_status_raw
+
+    waste_name = str(get_col_val(['WASTE NAME', 'WASTE_NAME', 'WASTE DESCRIPTION', 'WASTE_DESCRIPTION', 'DESCRIPTION', 'COMMON NAME'])).strip()
+    win_code = str(get_col_val(['WIN CODE', 'WIN_CODE', 'WIN', 'ROUTING CODE', 'ROUTING_CODE', 'DISPOSAL CODE'])).strip()
+    is_cnia = ('CNIA' in win_code.upper()) or ('CNIA' in clean_profile)
+
+    voc_val = get_col_val(['VOC #', 'VOC', 'VOC %', 'VOC_PERCENTAGE', 'VOC PERCENTAGE', 'VOC LEVEL', 'VOC_LEVEL', 'VOC PPM'], None)
+    voc_percentage = 0.0
+    if voc_val is not None:
+        voc_str = str(voc_val).strip()
+        if voc_str.upper() in ['NONE', 'N/A', 'NA', '0', '0.0']:
+            voc_percentage = 0.0
+        elif voc_str.upper() in ['TBD', '?', 'NAN']:
+            voc_percentage = 0.0 if is_cnia else None
+        else:
+            voc_match = re.search(r'(\d+\.?\d*)', voc_str)
+            if voc_match:
+                try:
+                    voc_percentage = float(voc_match.group(1))
+                except Exception:
+                    voc_percentage = 0.0
+            else:
+                voc_percentage = 0.0
+
+    lab_number = str(get_col_val(['LAB #', 'LAB NUMBER', 'LAB_NUMBER', 'LAB NO', 'CP1', 'LAB'])).strip()
+    if lab_number.lower() in ['nan', 'none']:
+        lab_number = ''
+    haz = str(get_col_val(['HAZ', 'HAZARDOUS', 'HAZ / NON-HAZ', 'HAZ/NON-HAZ'])).strip()
+    rcra = str(get_col_val(['RCRA', 'RCRA / NON-RCRA', 'RCRA/NON-RCRA'])).strip()
+    comments = str(get_col_val(['COMMENTS', 'SPECIAL INSTRUCTIONS', 'NOTES', 'HANDLING', 'SPECIAL_HANDLING'])).strip()
+    epa_id = str(get_col_val(['EPA ID', 'EPA_ID', 'EPA NUMBER', 'EPA NO', 'EPA'])).strip()
+
+    c_upper = str(comments or '').upper()
+    w_upper = str(win_code or '').strip().upper()
+    if 'SIP' in c_upper or 'TREA' in c_upper:
+        container_type = 'Containerized'
+    elif w_upper in ['CNOS', 'CBPS']:
+        container_type = 'Bulk Liquid'
+    else:
+        container_type = 'Bulk Solid'
+
+    return {
+        'generator': generator,
+        'excel_status_raw': excel_status_raw,
+        'excel_exp_date': excel_exp_date,
+        'excel_effective_status': excel_effective_status,
+        'waste_name': waste_name,
+        'win_code': win_code,
+        'voc_percentage': voc_percentage,
+        'lab_number': lab_number,
+        'haz': haz,
+        'rcra': rcra,
+        'comments': comments,
+        'epa_id': epa_id,
+        'container_type': container_type,
+    }
+
+
+def get_excel_baseline_snapshot(profile_number, excel_path=None):
+    """Return (excel_mtime, excel_status_raw, excel_exp_date) for a profile at save time.
+
+    Used by Hub write endpoints so later saves to OTHER rows in MASTERPROFILE.xlsx
+    do not falsely overwrite a Hub edit as long as this profile's row in Excel is unchanged.
+    """
+    import time
+    clean_profile = normalize_profile_code(profile_number)
+    excel_path = excel_path or (shared_state.get_master_excel_path() if hasattr(shared_state, 'get_master_excel_path') else shared_state.MASTER_EXCEL_PATH)
+    excel_mtime = None
+    try:
+        if excel_path and os.path.exists(excel_path):
+            excel_mtime = os.path.getmtime(excel_path)
+    except Exception:
+        excel_mtime = None
+
+    if not excel_mtime or not clean_profile:
+        return (excel_mtime or time.time(), None, None)
+
+    try:
+        df = _load_excel_dataframe(excel_path)
+        matching = _find_excel_profile_matches(df, clean_profile)
+        if matching.empty:
+            return (excel_mtime, '__MISSING__', '__MISSING__')
+        row_data = select_excel_profile_row(matching, df.columns)
+        col_map = {str(c).strip().upper(): c for c in df.columns}
+        fields = parse_excel_profile_row(row_data, col_map, clean_profile)
+        return (excel_mtime, fields['excel_status_raw'], fields['excel_exp_date'])
+    except Exception:
+        return (excel_mtime, None, None)
+
+
+def _map_wa_override_status(wa_status):
+    if wa_status in PENDING_LAS_WA_STATUSES:
+        return 'S'
+    if wa_status in WA_ACTIVE_STATUS_SET:
+        return 'ACTIVE'
+    if wa_status in WA_HOLD_STATUS_SET:
+        return 'EXPIRED' if wa_status == 'Expired' else 'INACTIVE'
+    return None
+
+
+def resolve_profile_sync_state(existing_row, excel_fields, excel_mtime, wa_override=None, force_overwrite_user=False):
+    """Resolve authoritative profile values across Hub edits, WA log, and MASTERPROFILE.xlsx.
+
+    Protects Hub edits (is_user_modified=1) unless either force_overwrite_user=True OR
+    MASTERPROFILE.xlsx has a newer modification timestamp than the Hub edit AND this
+    specific profile row's STATUS or EXP DATE in Excel actually changed since baseline.
+    """
+    row_dict = dict(existing_row) if existing_row else None
+    wa_dict = dict(wa_override) if wa_override else None
+
+    xl_status_raw = excel_fields['excel_status_raw']
+    xl_exp = excel_fields['excel_exp_date']
+    xl_eff_status = excel_fields['excel_effective_status']
+
+    generator = excel_fields['generator']
+    waste_name = excel_fields['waste_name']
+    win_code = excel_fields['win_code']
+    voc_percentage = excel_fields['voc_percentage']
+    lab_number = excel_fields['lab_number']
+    haz = excel_fields['haz']
+    rcra = excel_fields['rcra']
+    comments = excel_fields['comments']
+    epa_id = excel_fields['epa_id']
+    container_type = excel_fields['container_type']
+    status_val = xl_eff_status
+    exp_date = xl_exp
+    promote_pending_las = False
+
+    def _apply_wa(curr_status, curr_exp, curr_lab, allow_cp1=True):
+        if not wa_dict:
+            return curr_status, curr_exp, curr_lab
+        mapped = _map_wa_override_status(wa_dict.get('status'))
+        if mapped:
+            curr_status = mapped
+        wa_exp = str(wa_dict.get('expiration_date') or '').strip()
+        if wa_exp and wa_exp.lower() not in ('no date', 'none', 'null', 'nan'):
+            curr_exp = wa_exp
+        wa_cp1 = str(wa_dict.get('cp1_lab_number') or '').strip()
+        if allow_cp1 and wa_cp1 and not (row_dict and row_dict.get('lab_number') and str(row_dict.get('lab_number')).strip()):
+            curr_lab = wa_cp1
+        return curr_status, curr_exp, curr_lab
+
+    # Preserve non-empty DB lab_number if Excel LAB # is blank
+    if row_dict and row_dict.get('lab_number') and str(row_dict.get('lab_number')).strip() and not lab_number:
+        lab_number = str(row_dict['lab_number']).strip()
+
+    # Case 1: Brand new profile OR explicit manual force sync from Master Excel
+    if not row_dict or force_overwrite_user:
+        if row_dict and row_dict.get('status') and str(row_dict['status']).strip() and str(status_val or '').strip().lower() in ('', 'nan', 'none'):
+            status_val = str(row_dict['status']).strip()
+        if force_overwrite_user and wa_dict and status_val == 'ACTIVE' and wa_dict.get('status') in PENDING_LAS_WA_STATUSES:
+            promote_pending_las = True
+        elif wa_dict:
+            wa_cp1 = str(wa_dict.get('cp1_lab_number') or '').strip()
+            status_val, exp_date, lab_number = _apply_wa(status_val, exp_date, lab_number, allow_cp1=not force_overwrite_user)
+            if wa_cp1 and not force_overwrite_user and not (row_dict and row_dict.get('lab_number') and str(row_dict.get('lab_number')).strip()):
+                lab_number = wa_cp1
+        return {
+            'generator': generator,
+            'status_val': status_val,
+            'exp_date': exp_date,
+            'waste_name': waste_name,
+            'voc_percentage': voc_percentage,
+            'win_code': win_code,
+            'epa_id': epa_id,
+            'lab_number': lab_number,
+            'haz': haz,
+            'rcra': rcra,
+            'comments': comments,
+            'container_type': container_type,
+            'next_is_user_modified': 0,
+            'next_last_modified_date': None,
+            'next_last_modified_epoch': None,
+            'next_excel_status': xl_status_raw,
+            'next_excel_exp_date': xl_exp,
+            'promote_pending_las': promote_pending_las,
+            'action': 'force_excel' if row_dict else 'insert',
+        }
+
+    # Case 2: Existing profile without forced overwrite
+    is_user_mod = bool(row_dict.get('is_user_modified'))
+    wa_cp1 = str(wa_dict.get('cp1_lab_number') or '').strip() if wa_dict else ''
+
+    if not is_user_mod:
+        # Excel-mirrored profile (active WA holds still override Excel)
+        if not lab_number and wa_cp1:
+            lab_number = wa_cp1
+        if wa_dict:
+            status_val, exp_date, lab_number = _apply_wa(status_val, exp_date, lab_number, allow_cp1=True)
+        return {
+            'generator': generator,
+            'status_val': status_val,
+            'exp_date': exp_date,
+            'waste_name': waste_name,
+            'voc_percentage': voc_percentage,
+            'win_code': win_code,
+            'epa_id': epa_id,
+            'lab_number': lab_number,
+            'haz': haz,
+            'rcra': rcra,
+            'comments': comments,
+            'container_type': container_type,
+            'next_is_user_modified': 0,
+            'next_last_modified_date': row_dict.get('last_modified_date'),
+            'next_last_modified_epoch': row_dict.get('last_modified_epoch'),
+            'next_excel_status': xl_status_raw,
+            'next_excel_exp_date': xl_exp,
+            'promote_pending_las': False,
+            'action': 'update_from_excel',
+        }
+
+    # Case 3: Hub-modified profile (is_user_modified = 1)
+    # Protect all Hub-customized metadata (backfill only empty Hub fields)
+    row_gen = str(row_dict.get('generator') or '').strip()
+    if row_gen and row_gen.lower() != 'none':
+        generator = row_dict['generator']
+    if row_dict.get('waste_description') and str(row_dict['waste_description']).strip():
+        waste_name = row_dict['waste_description']
+    if row_dict.get('win_code') and str(row_dict['win_code']).strip():
+        win_code = row_dict['win_code']
+    if row_dict.get('voc_percentage') is not None and str(row_dict['voc_percentage']).strip() != '':
+        voc_percentage = row_dict['voc_percentage']
+    if row_dict.get('epa_id') and str(row_dict['epa_id']).strip():
+        epa_id = row_dict['epa_id']
+    if row_dict.get('lab_number') and str(row_dict['lab_number']).strip():
+        lab_number = str(row_dict['lab_number']).strip()
+    elif wa_cp1:
+        lab_number = wa_cp1
+    if row_dict.get('haz') and str(row_dict['haz']).strip():
+        haz = row_dict['haz']
+    if row_dict.get('rcra') and str(row_dict['rcra']).strip():
+        rcra = row_dict['rcra']
+    if row_dict.get('comments') and str(row_dict['comments']).strip():
+        comments = row_dict['comments']
+    if row_dict.get('shipping_container_type') and str(row_dict['shipping_container_type']).strip():
+        container_type = row_dict['shipping_container_type']
+
+    hub_ts = parse_timestamp_epoch(row_dict.get('last_modified_epoch') or row_dict.get('last_modified_date'))
+    wa_ts = parse_timestamp_epoch(
+        (wa_dict or {}).get('status_updated_epoch')
+        or (wa_dict or {}).get('status_updated_at')
+        or (wa_dict or {}).get('last_updated')
+    )
+    stored_xl_status = row_dict.get('last_excel_status')
+    stored_xl_exp = row_dict.get('last_excel_exp_date')
+    has_baseline = (stored_xl_status is not None or stored_xl_exp is not None)
+
+    status_changed_in_xl = has_baseline and (xl_status_raw != (stored_xl_status or ''))
+    exp_changed_in_xl = has_baseline and (xl_exp != (stored_xl_exp or ''))
+    excel_row_changed = status_changed_in_xl or exp_changed_in_xl
+    excel_is_newer = bool(excel_mtime is not None and hub_ts is not None and excel_mtime > hub_ts)
+    apply_excel_over_hub = excel_is_newer and excel_row_changed
+
+    row_status = str(row_dict.get('status') or '').strip()
+    row_exp = row_dict.get('expiration_date') if row_dict.get('expiration_date') is not None else ''
+    next_last_mod_date = row_dict.get('last_modified_date')
+    next_last_mod_epoch = row_dict.get('last_modified_epoch')
+
+    wa_beats_excel = bool(wa_dict and wa_ts is not None and excel_mtime is not None and wa_ts > excel_mtime)
+
+    if apply_excel_over_hub and not wa_beats_excel:
+        # Older manager genuinely modified THIS profile in Excel after the Hub edit
+        status_val = row_status or xl_eff_status
+        exp_date = xl_exp if exp_changed_in_xl else row_exp
+        if status_changed_in_xl:
+            status_val = xl_status_raw
+        elif exp_changed_in_xl and row_status.upper() in ('', 'A', 'ACTIVE', 'EXPIRED', 'EXP', 'EXPIRED (AUTO)') and xl_status_raw == 'ACTIVE' and not _is_exp_date_past(exp_date):
+            status_val = 'ACTIVE'
+        if _is_exp_date_past(exp_date) and str(status_val or '').strip().upper() not in ('S', 'PENDING', 'NOT APPROVED', 'INACTIVE', 'REJECTED'):
+            status_val = 'EXPIRED'
+        next_last_mod_epoch = excel_mtime
+        next_last_mod_date = format_utc_datetime(excel_mtime)
+        action = 'update_from_excel'
+    else:
+        # Keep Hub status and Hub expiration date intact (never revert to stale Excel values)
+        status_val = row_status or xl_eff_status
+        exp_date = row_exp
+        wa_beats_hub = bool(wa_dict and wa_ts is not None and hub_ts is not None and wa_ts > hub_ts)
+        legacy_wa_override = bool(wa_dict and hub_ts is None and row_status.upper() not in ('S', 'PENDING', 'NOT APPROVED', 'EXPIRED'))
+        if wa_beats_hub or legacy_wa_override:
+            status_val, exp_date, lab_number = _apply_wa(status_val, exp_date, lab_number, allow_cp1=False)
+        action = 'preserve_hub'
+
+    return {
+        'generator': generator,
+        'status_val': status_val,
+        'exp_date': exp_date,
+        'waste_name': waste_name,
+        'voc_percentage': voc_percentage,
+        'win_code': win_code,
+        'epa_id': epa_id,
+        'lab_number': lab_number,
+        'haz': haz,
+        'rcra': rcra,
+        'comments': comments,
+        'container_type': container_type,
+        'next_is_user_modified': 1,
+        'next_last_modified_date': next_last_mod_date,
+        'next_last_modified_epoch': next_last_mod_epoch,
+        'next_excel_status': xl_status_raw,
+        'next_excel_exp_date': xl_exp,
+        'promote_pending_las': False,
+        'action': action,
+    }
+
+
+def promote_pending_las_log_on_active(conn, profile_number, expiration_date=None):
+    """Promote open Pending LAS WA log entries to Approved (Active) and archive them when profile becomes ACTIVE."""
+    import time
+    clean_profile = normalize_profile_code(profile_number)
+    if not clean_profile:
+        return 0
+    placeholders = ','.join('?' for _ in PENDING_LAS_WA_STATUSES)
+    exp_str = str(expiration_date).strip() if expiration_date is not None else ''
+    exp_clean = exp_str if exp_str and exp_str.lower() not in ('none', 'no date') else None
+    now_epoch = time.time()
+    cur = conn.execute(
+        f'''
+        UPDATE waste_acceptance_log
+        SET status = 'Approved',
+            is_archived = 1,
+            expiration_date = CASE WHEN ? IS NOT NULL THEN ? ELSE expiration_date END,
+            last_updated = CURRENT_TIMESTAMP,
+            status_updated_at = CURRENT_TIMESTAMP,
+            status_updated_epoch = ?
+        WHERE TRIM(UPPER(profile_number)) = ?
+          AND COALESCE(is_archived, 0) = 0
+          AND status IN ({placeholders})
+        ''',
+        (exp_clean, exp_clean, now_epoch, clean_profile, *PENDING_LAS_WA_STATUSES),
+    )
+    return cur.rowcount
+
 
 def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=False, commit=True, force_overwrite_user=False):
     if not profile_number or not str(profile_number).strip():
         return None
         
-    import pandas as pd
-    from datetime import datetime
-    import re
-    
-    clean_profile = str(profile_number).strip().upper()
-    if clean_profile.endswith('.0') and clean_profile[:-2].isdigit():
-        clean_profile = clean_profile[:-2]
+    clean_profile = normalize_profile_code(profile_number)
     excel_path = excel_path or (shared_state.get_master_excel_path() if hasattr(shared_state, 'get_master_excel_path') else shared_state.MASTER_EXCEL_PATH)
     
-    row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
+    row = conn.execute(
+        'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+        'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+        (clean_profile,)
+    ).fetchone()
     is_user_modified = bool(row['is_user_modified']) if (row and 'is_user_modified' in row.keys() and row['is_user_modified']) else False
     
     excel_mtime = None
     try:
         if os.path.exists(excel_path):
             excel_mtime = os.path.getmtime(excel_path)
-    except:
+    except Exception:
         pass
         
     last_mtime = None
@@ -522,7 +1347,11 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
 
     if not force_refresh and row and last_mtime and excel_mtime and last_mtime == excel_mtime:
         enrich_profile_from_wvi(conn, clean_profile, commit=commit)
-        return conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
+        return conn.execute(
+            'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+            'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+            (clean_profile,)
+        ).fetchone()
 
     try:
         if not os.path.exists(excel_path):
@@ -541,171 +1370,30 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
             enrich_profile_from_wvi(conn, clean_profile, commit=commit)
             return row
             
-        if '_NORM_PROF_' in df.columns:
-            matching = df[df['_NORM_PROF_'] == clean_profile]
-        else:
-            normalized_col = df[prof_col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
-            matching = df[normalized_col == clean_profile]
+        matching = _find_excel_profile_matches(df, clean_profile, prof_col=prof_col)
         if matching.empty:
             raise ValueError(f"Profile {clean_profile} not found in Excel")
             
-        # Handle potential duplicates in the master Excel sheet by preferring the Active entry or the latest one
-        if len(matching) > 1:
-            if 'STATUS' in df.columns:
-                active_matches = matching[matching['STATUS'].astype(str).str.strip().str.upper().isin(['A', 'ACTIVE'])]
-                if not active_matches.empty:
-                    row_data = active_matches.iloc[-1]
-                else:
-                    row_data = matching.iloc[-1]
-            else:
-                row_data = matching.iloc[-1]
-        else:
-            row_data = matching.iloc[0]
-        
-        # Flexible case-insensitive column map
+        row_data = select_excel_profile_row(matching, df.columns)
         col_map = {str(c).strip().upper(): c for c in df.columns}
-        
-        def get_col_val(candidate_keys, default=''):
-            for key in candidate_keys:
-                k_upper = key.strip().upper()
-                if k_upper in col_map:
-                    val = row_data.get(col_map[k_upper])
-                    if pd.notna(val):
-                        s_val = str(val).strip()
-                        if s_val not in ['', 'nan', 'None', 'NAN', 'NULL', '<NA>']:
-                            return val
-            return default
+        excel_fields = parse_excel_profile_row(row_data, col_map, clean_profile)
 
-        generator = str(get_col_val(['GENERATOR', 'GENERATOR NAME', 'GENERATOR_NAME', 'GEN NAME', 'GEN'])).strip()
-        status_val = str(get_col_val(['STATUS', 'PROFILE STATUS', 'PROFILE_STATUS', 'ACTIVE/INACTIVE', 'STATE'], 'ACTIVE')).strip()
-        if not status_val or status_val.lower() in ['nan', 'none']:
-            status_val = 'ACTIVE'
-        elif status_val.upper() in ['A', 'ACTIVE', 'ACT']:
-            status_val = 'ACTIVE'
-        elif status_val.upper() in ['E', 'EXP', 'EXPIRED', 'INACTIVE', 'INACT']:
-            status_val = 'EXPIRED'
-            
-        exp_date = 'No Date'
-        val_exp = get_col_val(['EXP DATE', 'EXP_DATE', 'EXPIRATION DATE', 'EXPIRATION_DATE', 'EXPIRES', 'EXPIRE DATE'], None)
-        if val_exp is not None:
-            import pandas as pd
-            from datetime import datetime
-            try:
-                dt_parsed = pd.to_datetime(val_exp, errors='coerce')
-                if pd.notna(dt_parsed):
-                    exp_date = dt_parsed.strftime('%Y-%m-%d')
-                else:
-                    exp_date = str(val_exp).strip()
-            except Exception:
-                exp_date = str(val_exp).strip()
-
-        # PRIORITY RULE: Expiration date in the past automatically overrides status to 'EXPIRED'
-        if exp_date and exp_date != 'No Date':
-            try:
-                import pandas as pd
-                from datetime import datetime
-                dt = pd.to_datetime(exp_date, errors='coerce')
-                if pd.notna(dt) and dt.date() < datetime.now().date():
-                    status_val = 'EXPIRED'
-            except Exception:
-                pass
-                    
-        waste_name = str(get_col_val(['WASTE NAME', 'WASTE_NAME', 'WASTE DESCRIPTION', 'WASTE_DESCRIPTION', 'DESCRIPTION', 'COMMON NAME'])).strip()
-        
-        win_code = str(get_col_val(['WIN CODE', 'WIN_CODE', 'WIN', 'ROUTING CODE', 'ROUTING_CODE', 'DISPOSAL CODE'])).strip()
-        is_cnia = ('CNIA' in win_code.upper()) or ('CNIA' in clean_profile)
-
-        voc_val = get_col_val(['VOC #', 'VOC', 'VOC %', 'VOC_PERCENTAGE', 'VOC PERCENTAGE', 'VOC LEVEL', 'VOC_LEVEL', 'VOC PPM'], None)
-        voc_percentage = 0.0
-        if voc_val is not None:
-            voc_str = str(voc_val).strip()
-            if voc_str.upper() in ['NONE', 'N/A', 'NA', '0', '0.0']:
-                voc_percentage = 0.0
-            elif voc_str.upper() in ['TBD', '?', 'NAN']:
-                voc_percentage = 0.0 if is_cnia else None
-            else:
-                voc_match = re.search(r'(\d+\.?\d*)', voc_str)
-                if voc_match:
-                    try:
-                        voc_percentage = float(voc_match.group(1))
-                    except:
-                        voc_percentage = 0.0
-                else:
-                    voc_percentage = 0.0
-        lab_number = str(get_col_val(['LAB #', 'LAB NUMBER', 'LAB_NUMBER', 'LAB NO', 'CP1', 'LAB'])).strip()
-        if lab_number.lower() in ['nan', 'none']:
-            lab_number = ''
-        haz = str(get_col_val(['HAZ', 'HAZARDOUS', 'HAZ / NON-HAZ', 'HAZ/NON-HAZ'])).strip()
-        rcra = str(get_col_val(['RCRA', 'RCRA / NON-RCRA', 'RCRA/NON-RCRA'])).strip()
-        comments = str(get_col_val(['COMMENTS', 'SPECIAL INSTRUCTIONS', 'NOTES', 'HANDLING', 'SPECIAL_HANDLING'])).strip()
-        
-        # Preserve user-edited CP1/lab_number in SQLite if Excel lab_number is blank
-        if row and row['lab_number'] and str(row['lab_number']).strip() and not lab_number:
-            lab_number = str(row['lab_number']).strip()
-
-        # Preserve user-edited status in SQLite if Excel status is blank/nan
-        if row and row['status'] and str(row['status']).strip() and status_val.lower() in ['', 'nan', 'none']:
-            status_val = str(row['status']).strip()
-
-        epa_id = str(get_col_val(['EPA ID', 'EPA_ID', 'EPA NUMBER', 'EPA NO', 'EPA'])).strip()
-            
-        c_upper = str(comments or '').upper()
-        w_upper = str(win_code or '').strip().upper()
-        if 'SIP' in c_upper or 'TREA' in c_upper:
-            container_type = 'Containerized'
-        elif w_upper in ['CNOS', 'CBPS']:
-            container_type = 'Bulk Liquid'
-        else:
-            container_type = 'Bulk Solid'
-
-        # Waste Acceptance Log override check (WA Log always takes precedence over Excel)
         wa_override = conn.execute('''
-            SELECT id, expiration_date, status, cp1_lab_number FROM waste_acceptance_log 
+            SELECT id, expiration_date, status, cp1_lab_number, last_updated, status_updated_at, status_updated_epoch
+            FROM waste_acceptance_log 
             WHERE TRIM(UPPER(profile_number)) = ? AND COALESCE(is_archived, 0) = 0
+            ORDER BY id DESC LIMIT 1
         ''', (clean_profile,)).fetchone()
-        if wa_override:
-            if wa_override['status'] in ['Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS']:
-                status_val = 'S'
-            elif wa_override['status'] in ['Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE']:
-                status_val = 'ACTIVE'
-            elif wa_override['status'] in ['Needs Review', 'Expired', 'INACTIVE', 'Rejected']:
-                status_val = 'EXPIRED' if wa_override['status'] == 'Expired' else 'INACTIVE'
 
-        # Expiration date precedence:
-        # 1. Active WA Log explicit expiration date
-        # 2. Existing saved DB profile expiration date (if user-modified in Hub and not force_overwrite_user)
-        # 3. Master Profile Excel expiration date
-        if wa_override and wa_override['expiration_date'] and str(wa_override['expiration_date']).strip() and str(wa_override['expiration_date']).strip() != 'No Date':
-            exp_date = str(wa_override['expiration_date']).strip()
-        elif row and is_user_modified and not force_overwrite_user and row['expiration_date'] and str(row['expiration_date']).strip() and str(row['expiration_date']).strip() != 'No Date':
-            exp_date = str(row['expiration_date']).strip()
-
-        # CP1 Lab Number precedence:
-        # 1. Existing saved DB profile lab_number (if user-modified and not force_overwrite_user, OR if Excel has no lab_number)
-        # 2. Waste Acceptance Log cp1_lab_number (if populated and not force_overwrite_user)
-        # 3. Master Profile Excel LAB #
-        wa_cp1 = str(wa_override['cp1_lab_number']).strip() if (wa_override and 'cp1_lab_number' in wa_override.keys() and wa_override['cp1_lab_number']) else ''
-        if row and is_user_modified and not force_overwrite_user and row['lab_number'] and str(row['lab_number']).strip():
-            lab_number = str(row['lab_number']).strip()
-        elif row and row['lab_number'] and str(row['lab_number']).strip() and not lab_number:
-            lab_number = str(row['lab_number']).strip()
-        elif wa_cp1 and not force_overwrite_user:
-            lab_number = wa_cp1
-
-        # If profile was user-modified in the Hub, protect user edits from being overwritten by Excel
-        if row and is_user_modified and not force_overwrite_user:
-            generator = row['generator'] if (row['generator'] and str(row['generator']).strip() and str(row['generator']).strip().lower() != 'none') else generator
-            if not (wa_override and wa_override['status'] and str(wa_override['status']).strip()):
-                status_val = row['status'] if (row['status'] and str(row['status']).strip()) else status_val
-            waste_name = row['waste_description'] if (row['waste_description'] and str(row['waste_description']).strip()) else waste_name
-            win_code = row['win_code'] if (row['win_code'] and str(row['win_code']).strip()) else win_code
-            voc_percentage = row['voc_percentage'] if (row['voc_percentage'] is not None and str(row['voc_percentage']).strip() != '') else voc_percentage
-            epa_id = row['epa_id'] if (row['epa_id'] and str(row['epa_id']).strip()) else epa_id
-            lab_number = row['lab_number'] if (row['lab_number'] and str(row['lab_number']).strip()) else lab_number
-            haz = row['haz'] if (row['haz'] and str(row['haz']).strip()) else haz
-            rcra = row['rcra'] if (row['rcra'] and str(row['rcra']).strip()) else rcra
-            comments = row['comments'] if (row['comments'] and str(row['comments']).strip()) else comments
-            container_type = row['shipping_container_type'] if (row['shipping_container_type'] and str(row['shipping_container_type']).strip()) else container_type
+        resolved = resolve_profile_sync_state(
+            row,
+            excel_fields,
+            excel_mtime,
+            wa_override=wa_override,
+            force_overwrite_user=force_overwrite_user,
+        )
+        if resolved['promote_pending_las']:
+            promote_pending_las_log_on_active(conn, clean_profile, expiration_date=resolved['exp_date'])
 
         if row:
             conn.execute('''
@@ -713,24 +1401,45 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                 SET generator = ?, status = ?, expiration_date = ?, 
                     waste_description = ?, voc_percentage = ?, win_code = ?,
                     last_synced_mtime = ?, epa_id = ?, lab_number = ?, haz = ?, rcra = ?, comments = ?,
-                    shipping_container_type = ?, is_user_modified = ?
+                    shipping_container_type = ?, is_user_modified = ?,
+                    last_modified_date = ?, last_modified_epoch = ?,
+                    last_excel_status = ?, last_excel_exp_date = ?
                 WHERE TRIM(UPPER(profile_number)) = ?
-            ''', (generator, status_val, exp_date, waste_name, voc_percentage, win_code, excel_mtime, epa_id, lab_number, haz, rcra, comments, container_type, 1 if (is_user_modified and not force_overwrite_user) else 0, clean_profile))
+            ''', (
+                resolved['generator'], resolved['status_val'], resolved['exp_date'],
+                resolved['waste_name'], resolved['voc_percentage'], resolved['win_code'],
+                excel_mtime, resolved['epa_id'], resolved['lab_number'], resolved['haz'],
+                resolved['rcra'], resolved['comments'], resolved['container_type'],
+                resolved['next_is_user_modified'], resolved['next_last_modified_date'],
+                resolved['next_last_modified_epoch'], resolved['next_excel_status'],
+                resolved['next_excel_exp_date'], clean_profile
+            ))
         else:
             conn.execute('''
                 INSERT INTO profiles (
                     profile_number, generator, status, expiration_date, 
                     waste_description, voc_percentage, win_code, last_synced_mtime, epa_id,
-                    lab_number, haz, rcra, comments, shipping_container_type, is_user_modified
+                    lab_number, haz, rcra, comments, shipping_container_type, is_user_modified,
+                    last_excel_status, last_excel_exp_date
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-            ''', (clean_profile, generator, status_val, exp_date, waste_name, voc_percentage, win_code, excel_mtime, epa_id, lab_number, haz, rcra, comments, container_type))
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+            ''', (
+                clean_profile, resolved['generator'], resolved['status_val'], resolved['exp_date'],
+                resolved['waste_name'], resolved['voc_percentage'], resolved['win_code'], excel_mtime,
+                resolved['epa_id'], resolved['lab_number'], resolved['haz'], resolved['rcra'],
+                resolved['comments'], resolved['container_type'],
+                resolved['next_excel_status'], resolved['next_excel_exp_date']
+            ))
             
         if commit:
             conn.commit()
         enrich_profile_from_wvi(conn, clean_profile, commit=commit)
         
-        return conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
+        return conn.execute(
+            'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+            'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+            (clean_profile,)
+        ).fetchone()
 
     except Exception as e:
         print(f"Profile {clean_profile} not found in master Excel or error occurred: {e}")
@@ -749,19 +1458,63 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                     )
                 color_str = wvi['color'] if (wvi['color'] and str(wvi['color']).strip() != 'None') else extract_color_from_text(wvi['physical_description'])
                 import time
-                conn.execute('''
-                    INSERT OR REPLACE INTO profiles (
-                        profile_number, generator, status, expiration_date, waste_description,
-                        voc_percentage, ph_range, physical_appearance, flash_point, special_handling,
-                        state_waste_code, federal_waste_code, dot_description, color, treatment_recipe,
-                        lab_number, ldr_required, last_synced_mtime
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ''', (
-                    clean_profile, wvi['generator_name'], 'ACTIVE', wvi['expiration_date'], wvi['waste_name'],
-                    wvi['voc_ppm'], ph_str, wvi['physical_description'], wvi['flashpoint'], wvi['handling_instruction'],
-                    wvi['state_waste_codes'], wvi['federal_waste_codes'], wvi['dot_description'], color_str, wvi['treatment_information'],
-                    wvi['lab_num'], wvi['ldr'], time.time()
-                ))
+                now_ts = time.time()
+                existing_prof = conn.execute(
+                    "SELECT rowid, status FROM profiles WHERE TRIM(UPPER(profile_number)) = ? "
+                    "ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1",
+                    (clean_profile,),
+                ).fetchone()
+                from profile_services import normalize_profile_sulfide_choice
+                wvi_sulf_norm = (
+                    (normalize_profile_sulfide_choice(wvi['sulfides']) or 'Not Specified')
+                    if wvi['filename'] else wvi['sulfides']
+                )
+                if existing_prof:
+                    # Preserve existing columns (e.g., win_code, est_tons_per_load, special_instructions, status)
+                    eff_status = existing_prof['status'] if (existing_prof['status'] and str(existing_prof['status']).strip().upper() != 'NOT FOUND') else 'ACTIVE'
+                    conn.execute('''
+                        UPDATE profiles SET
+                            generator = COALESCE(NULLIF(?, ''), generator),
+                            status = ?,
+                            expiration_date = COALESCE(NULLIF(?, ''), expiration_date),
+                            waste_description = COALESCE(NULLIF(?, ''), waste_description),
+                            voc_percentage = COALESCE(?, voc_percentage),
+                            ph_range = COALESCE(NULLIF(?, ''), ph_range),
+                            physical_appearance = COALESCE(NULLIF(?, ''), physical_appearance),
+                            flash_point = COALESCE(NULLIF(?, ''), flash_point),
+                            special_handling = COALESCE(NULLIF(?, ''), special_handling),
+                            state_waste_code = COALESCE(NULLIF(?, ''), state_waste_code),
+                            federal_waste_code = COALESCE(NULLIF(?, ''), federal_waste_code),
+                            dot_description = COALESCE(NULLIF(?, ''), dot_description),
+                            color = COALESCE(NULLIF(?, ''), color),
+                            treatment_recipe = COALESCE(NULLIF(?, ''), treatment_recipe),
+                            lab_number = COALESCE(NULLIF(?, ''), lab_number),
+                            ldr_required = COALESCE(NULLIF(?, ''), ldr_required),
+                            sulfide = COALESCE(NULLIF(?, ''), sulfide),
+                            cyanide = COALESCE(NULLIF(?, ''), cyanide),
+                            free_liquids = COALESCE(NULLIF(?, ''), free_liquids),
+                            last_synced_mtime = ?
+                        WHERE rowid = ?
+                    ''', (
+                        wvi['generator_name'], eff_status, wvi['expiration_date'], wvi['waste_name'],
+                        wvi['voc_ppm'], ph_str, wvi['physical_description'], wvi['flashpoint'], wvi['handling_instruction'],
+                        wvi['state_waste_codes'], wvi['federal_waste_codes'], wvi['dot_description'], color_str, wvi['treatment_information'],
+                        wvi['lab_num'], wvi['ldr'], wvi_sulf_norm, wvi['cyanide'], wvi['free_liquids'], now_ts, existing_prof['rowid']
+                    ))
+                else:
+                    conn.execute('''
+                        INSERT INTO profiles (
+                            profile_number, generator, status, expiration_date, waste_description,
+                            voc_percentage, ph_range, physical_appearance, flash_point, special_handling,
+                            state_waste_code, federal_waste_code, dot_description, color, treatment_recipe,
+                            lab_number, ldr_required, sulfide, cyanide, free_liquids, last_synced_mtime
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (
+                        clean_profile, wvi['generator_name'], 'ACTIVE', wvi['expiration_date'], wvi['waste_name'],
+                        wvi['voc_ppm'], ph_str, wvi['physical_description'], wvi['flashpoint'], wvi['handling_instruction'],
+                        wvi['state_waste_codes'], wvi['federal_waste_codes'], wvi['dot_description'], color_str, wvi['treatment_information'],
+                        wvi['lab_num'], wvi['ldr'], wvi_sulf_norm, wvi['cyanide'], wvi['free_liquids'], now_ts
+                    ))
                 if commit:
                     conn.commit()
                 return conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (clean_profile,)).fetchone()
@@ -771,10 +1524,9 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
 
 def auto_sanitize_expired_profiles(conn=None):
     """
-    Automated Priority Task: Enforces EXPIRED status on all database profiles whose expiration_date has passed.
-    Overrides any legacy or Excel 'ACTIVE' statuses.
+    Automated Priority Task: Enforces EXPIRED status on active database profiles whose expiration_date has passed.
+    Never overwrites REJECTED, INACTIVE, NOT APPROVED, S, PENDING, or NEEDS REVIEW statuses.
     """
-    import pandas as pd
     from datetime import datetime
     
     close_at_end = False
@@ -785,29 +1537,51 @@ def auto_sanitize_expired_profiles(conn=None):
     try:
         conn.row_factory = sqlite3.Row
         today_date = datetime.now().date()
-        rows = conn.execute("SELECT profile_number, status, expiration_date FROM profiles WHERE expiration_date IS NOT NULL AND expiration_date != '' AND TRIM(UPPER(status)) NOT IN ('EXPIRED', 'EXPIRED (AUTO)')").fetchall()
-        
-        expired_profiles = []
-        for r in rows:
-            p_num = r['profile_number']
-            exp_str = str(r['expiration_date']).strip()
-            curr_status = str(r['status']).strip().upper()
-            try:
-                dt = pd.to_datetime(exp_str, errors='coerce')
-                if pd.notna(dt) and dt.date() < today_date:
-                    if curr_status not in ['EXPIRED', 'EXPIRED (AUTO)']:
-                        expired_profiles.append(p_num)
-            except Exception:
-                pass
+        today_iso = today_date.isoformat()
 
-        if expired_profiles:
+        # 1. Fast SQL update for standard ISO YYYY-MM-DD dates on active statuses only
+        cur_iso = conn.execute("""
+            UPDATE profiles
+            SET status = 'EXPIRED'
+            WHERE TRIM(UPPER(COALESCE(status, ''))) IN ('A', 'ACTIVE', 'APPROVED', 'RECERTIFIED', 'RELEASED', 'COMPLETE')
+              AND expiration_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+              AND expiration_date < ?
+        """, (today_iso,))
+        updated_count = cur_iso.rowcount if cur_iso.rowcount and cur_iso.rowcount > 0 else 0
+
+        # 2. Parse only non-ISO date strings remaining on active profiles
+        rows = conn.execute("""
+            SELECT rowid, expiration_date FROM profiles
+            WHERE TRIM(UPPER(COALESCE(status, ''))) IN ('A', 'ACTIVE', 'APPROVED', 'RECERTIFIED', 'RELEASED', 'COMPLETE')
+              AND expiration_date IS NOT NULL
+              AND TRIM(expiration_date) != ''
+              AND LOWER(TRIM(expiration_date)) NOT IN ('no date', 'none', 'null', 'nan')
+              AND expiration_date NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+        """).fetchall()
+        
+        expired_rowids = []
+        if rows:
+            import pandas as pd
+            for r in rows:
+                exp_str = str(r['expiration_date']).strip()
+                try:
+                    dt = pd.to_datetime(exp_str, errors='coerce')
+                    if pd.notna(dt) and dt.date() < today_date:
+                        expired_rowids.append(r['rowid'])
+                except Exception:
+                    pass
+
+        if expired_rowids:
             batch_size = 500
-            for i in range(0, len(expired_profiles), batch_size):
-                batch = expired_profiles[i:i+batch_size]
+            for i in range(0, len(expired_rowids), batch_size):
+                batch = expired_rowids[i:i+batch_size]
                 placeholders = ','.join(['?'] * len(batch))
-                conn.execute(f"UPDATE profiles SET status = 'EXPIRED' WHERE profile_number IN ({placeholders})", batch)
+                conn.execute(f"UPDATE profiles SET status = 'EXPIRED' WHERE rowid IN ({placeholders})", batch)
+            updated_count += len(expired_rowids)
+
+        if updated_count:
             conn.commit()
-            print(f"Auto-sanitized {len(expired_profiles)} expired profiles in database.")
+            print(f"Auto-sanitized {updated_count} expired profiles in database.")
     except Exception as e:
         print(f"Error during auto_sanitize_expired_profiles: {e}")
     finally:
@@ -891,9 +1665,18 @@ def pull_live_database_snapshot(target_db_path=None, force=False):
         dst_conn.close()
         src_conn.close()
         
+        # Flush all per-DB WAL & DDL schema initialization caches (in-place backup preserves Windows inode/ctime)
+        clear_db_connection_caches(target)
+
         try:
-            from app import upgrade_db
-            upgrade_db()
+            import shared_state as _ss
+            from migrations import upgrade_db
+            prev_db = _ss.DB_PATH
+            try:
+                _ss.DB_PATH = target
+                upgrade_db(force=True)
+            finally:
+                _ss.DB_PATH = prev_db
         except Exception as up_err:
             print(f"[TEST DB PULL] Warning during upgrade_db: {up_err}")
             

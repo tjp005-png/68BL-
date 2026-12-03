@@ -1,0 +1,508 @@
+{% macro render_workbench_sidebar_styles() %}
+/* Canonical 68BL Workbench Sidebar Styles (Single Source of Truth Across All Portals) */
+.schedule-app-container {
+    overflow-x: clip !important;
+}
+.schedule-main {
+    min-width: 0;
+}
+.schedule-sidebar-docked {
+    width: 248px !important;
+    min-width: 248px !important;
+    max-width: 248px !important;
+    flex: 0 0 248px !important;
+    box-sizing: border-box !important;
+    background-color: #14171D !important;
+    color: #E5E7EB !important;
+    border-right: 1px solid #252A35;
+    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.15);
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: #374151 #14171D;
+    z-index: 1020;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    user-select: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    line-height: 1.35;
+}
+.workbench-nav-offcanvas {
+    width: 268px !important;
+    background-color: #14171D !important;
+    color: #E5E7EB !important;
+    border-right: 1px solid #252A35 !important;
+    box-shadow: 5px 0 25px rgba(0, 0, 0, 0.3) !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    line-height: 1.35;
+}
+.workbench-docked-header {
+    background: linear-gradient(135deg, #970000 0%, #6B0000 100%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 8px 12px;
+}
+.schedule-sidebar-docked > div.border-top,
+.workbench-sidebar-footer {
+    border-top: 1px solid #252A35 !important;
+    background-color: #0F1217 !important;
+    padding: 8px 10px !important;
+    font-size: 12px !important;
+}
+.schedule-sidebar-docked > div.border-top .btn,
+.workbench-sidebar-footer .btn {
+    font-size: 12px !important;
+    padding: 5px 8px !important;
+}
+.schedule-sidebar-docked nav,
+.workbench-nav-offcanvas nav {
+    padding: 8px !important;
+    gap: 2px !important;
+    font-size: 12.5px !important;
+}
+.nav-item-link {
+    transition: background-color 0.15s ease, color 0.15s ease;
+    color: #D1D5DB;
+    text-decoration: none;
+    padding: 6px 9px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap !important;
+}
+.nav-item-link:hover {
+    background-color: #1E232D;
+    color: #FFFFFF !important;
+}
+.nav-item-link.active {
+    background-color: #1E232D;
+    color: #FFFFFF !important;
+    font-weight: 700;
+    border-left: 3px solid #970000;
+    padding-left: 7px;
+}
+.dept-nav-header-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: transparent;
+    border: none;
+    color: #D1D5DB;
+    padding: 6px 8px 6px 9px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.dept-nav-header-btn:hover {
+    background-color: #1E232D;
+    color: #FFFFFF;
+}
+.dept-nav-group:not(.is-collapsed) > .dept-nav-header-btn {
+    color: #FFFFFF;
+}
+.dept-nav-header-btn.has-active-child {
+    color: #FFFFFF;
+    font-weight: 700;
+}
+.nav-group-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #6B7280;
+    padding: 6px 7px 2px 7px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.nav-group-label:first-child {
+    padding-top: 2px;
+}
+.side-subtab-link {
+    color: #9CA3AF;
+    transition: color 0.15s ease, background-color 0.15s ease;
+    padding: 4px 8px !important;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.3;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    text-decoration: none;
+    white-space: nowrap !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-left: 3px solid transparent;
+}
+.side-subtab-link > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.side-subtab-link:hover {
+    color: #FFFFFF !important;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.side-subtab-link.active {
+    color: #FFFFFF !important;
+    font-weight: 700;
+    background-color: #1E232D;
+    border-left-color: #970000;
+}
+@media (max-width: 991.98px) {
+    .schedule-sidebar-docked {
+        display: none !important;
+    }
+    #btnMenuToggle.d-none {
+        display: inline-flex !important;
+    }
+}
+.dept-nav-group.is-collapsed .dept-nested-links {
+    display: none !important;
+}
+.dept-nav-toggle-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 1px solid #334155;
+    background-color: #1C222D;
+    color: #CBD5E1;
+    border-radius: 4px;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.dept-nav-header-btn:hover .dept-nav-toggle-icon {
+    color: #FFFFFF;
+    background-color: #2B3547;
+    border-color: #64748B;
+}
+.dept-nav-group:not(.is-collapsed) .dept-nav-toggle-icon {
+    background-color: #252E3E;
+    border-color: #475569;
+    color: #FFFFFF;
+}
+.dept-nav-chevron {
+    width: 12px;
+    height: 12px;
+    display: block;
+    transition: transform 0.15s ease;
+    transform: rotate(90deg);
+}
+.dept-nav-group.is-collapsed .dept-nav-chevron {
+    transform: rotate(0deg);
+}
+@media print {
+    .schedule-sidebar-docked,
+    .workbench-nav-offcanvas {
+        display: none !important;
+    }
+}
+{% endmacro %}
+
+{% macro render_docked_sidebar_header() %}
+<div class="workbench-docked-header">
+    <div class="d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-1 flex-nowrap" style="min-width: 0;">
+            <span class="fw-bold text-white text-nowrap" style="font-size: 13px; letter-spacing: 0.35px;">CLEAN HARBORS</span>
+            <span class="badge" style="background: rgba(0, 0, 0, 0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 10.5px; padding: 2px 5px;">68BL</span>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-light fw-semibold text-nowrap flex-shrink-0" style="font-size: 11px; padding: 1px 7px; line-height: 1.35;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
+            Unpin
+        </button>
+    </div>
+    <div style="color: #FECACA; font-size: 11px; line-height: 1.2; margin-top: 2px;">Buttonwillow Ops</div>
+</div>
+{% endmacro %}
+
+{% macro render_offcanvas_drawer_header(label_id='') %}
+<div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
+    <div>
+        <div{% if label_id %} id="{{ label_id }}"{% endif %} class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
+        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
+    </div>
+    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold text-nowrap" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
+            Pin
+        </button>
+        <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro _render_nav_module_entries(mod, active_page, date_qs, close_call, is_docked, total_loads, eod_received, stu_view, stu_drums_len, stu_pipeline_len, stu_mtd_tons, yellow_logs_len, stu_put_piles_count, req_args, req_path, show_group_label=true, as_top_level=false) %}
+{% set mkey = mod.key %}
+{% set is_mod_active = active_page in (mod.active_pages or []) %}
+{% set req_tab = (req_args.get('tab', '') if req_args else '') %}
+{% set req_view = (req_args.get('view', '') if req_args else '') %}
+
+{% if mkey == 'schedule' %}
+    {% set is_sched_board = (active_page == 'schedule') and (req_tab not in ('registry', 'tonnage')) %}
+    <a href="/schedule{{ date_qs }}" {% if not is_docked %}id="sideNavTabSchedule" {% endif %}class="side-subtab-link side-tab-sched{% if is_sched_board %} active{% endif %}" onclick="if(typeof setSchedulePortalView==='function'){event.preventDefault();setSchedulePortalView('schedule');}{{ close_call }}">
+        <span>Schedule</span>
+        {% if active_page == 'schedule' %}<span class="badge sidebar-total-loads-badge" style="background-color: #374151; font-family: ui-monospace, monospace; font-size: 0.66rem;">{{ total_loads }}</span>{% endif %}
+    </a>
+    {% if active_page == 'schedule' %}
+    <div id="{{ 'dockedNavTabTonnage' if is_docked else 'sideNavTabTonnage' }}" class="side-subtab-link cursor-pointer d-flex justify-content-between align-items-center side-tab-tonnage d-none" onclick="if(typeof setSchedulePortalView==='function'){setSchedulePortalView('tonnage');}{{ close_call }}">
+        <span>Unit 35 Budget</span>
+        <span class="badge" style="background: rgba(52, 211, 153, 0.2); color: #34D399; font-size: 0.65rem;" {% if not is_docked %}id="sideTonnageBadge"{% endif %}>53k</span>
+    </div>
+    {% endif %}
+
+{% elif mkey == 'stu_hub' %}
+    {% if show_group_label %}<div class="nav-group-label">{{ mod.label }}</div>{% endif %}
+    {% set active_stu = (stu_view or req_view or 'inventory') if active_page == 'stu_hub' else '' %}
+    <a href="/stu/hub?view=inventory" class="side-subtab-link{% if active_stu == 'inventory' %} active{% endif %}">
+        <span>STU Yard Inventory</span>
+        {% if active_page == 'stu_hub' %}<span class="badge mono-num" style="background-color: #374151; font-size: 0.64rem;">{{ stu_drums_len }}</span>{% endif %}
+    </a>
+    <a href="/stu/hub?view=put_piles" class="side-subtab-link{% if active_stu == 'put_piles' %} active{% endif %}">
+        <span>Put Pile Map &amp; Releases</span>
+        {% if active_page == 'stu_hub' %}<span class="badge mono-num" style="background-color: #374151; font-size: 0.64rem;">{{ stu_put_piles_count or 0 }}</span>{% endif %}
+    </a>
+    <a href="/stu/hub?view=disposals" class="side-subtab-link{% if active_stu == 'disposals' %} active{% endif %}">
+        <span>Landfill Disposals</span>
+        {% if active_page == 'stu_hub' %}<span class="badge mono-num" style="background-color: #374151; font-size: 0.62rem;">~{{ "%.2f"|format(stu_mtd_tons or 0.0) }}t</span>{% endif %}
+    </a>
+
+{% elif mkey == 'approvals' %}
+    {% if show_group_label %}<div class="nav-group-label">{{ mod.label }}</div>{% endif %}
+    {% set is_app_reg = (active_page == 'approvals') and (req_view == 'registry' or req_path == '/approvals/profiles') %}
+    {% set is_app_dwvi = (active_page == 'approvals') and (req_view == 'drum_wvi') %}
+    {% set is_app_log = (active_page == 'approvals') and (not is_app_reg) and (not is_app_dwvi) %}
+    <a href="/approvals" class="side-subtab-link side-approvals-tab-log{% if is_app_log %} active{% endif %}" onclick="if(typeof showApprovalsHome==='function'&&typeof setApprovalsHomeView==='function'){event.preventDefault();showApprovalsHome();setApprovalsHomeView('log');}{{ close_call }}">
+        <span>Reviews Log</span>
+    </a>
+    <a href="/approvals?view=registry" class="side-subtab-link side-approvals-tab-registry{% if is_app_reg %} active{% endif %}" onclick="if(typeof showApprovalsHome==='function'&&typeof setApprovalsHomeView==='function'){event.preventDefault();showApprovalsHome();setApprovalsHomeView('registry');}{{ close_call }}">
+        <span>Master Profile</span>
+    </a>
+    <a href="/approvals?view=drum_wvi" class="side-subtab-link side-approvals-tab-drum_wvi{% if is_app_dwvi %} active{% endif %}" onclick="if(typeof showApprovalsHome==='function'&&typeof setApprovalsHomeView==='function'){event.preventDefault();showApprovalsHome();setApprovalsHomeView('drum_wvi');}{{ close_call }}">
+        <span>Drum WVI Queue</span>
+    </a>
+
+{% elif mkey == 'compliance' %}
+    {% if show_group_label %}<div class="nav-group-label">{{ mod.label }}</div>{% endif %}
+    {% set active_comp = (req_tab or 'tonnage') if active_page == 'compliance' else '' %}
+    <a href="/compliance?tab=tonnage" class="side-subtab-link side-compliance-tab-tonnage{% if active_comp == 'tonnage' %} active{% endif %}" onclick="if(typeof switchComplianceTab==='function'){event.preventDefault();switchComplianceTab('tonnage');}{{ close_call }}">
+        <span>Tonnage vs. Cap</span>
+    </a>
+    <a href="/compliance?tab=permit" class="side-subtab-link side-compliance-tab-permit{% if active_comp == 'permit' %} active{% endif %}" onclick="if(typeof switchComplianceTab==='function'){event.preventDefault();switchComplianceTab('permit');}{{ close_call }}">
+        <span>Our Permit &amp; Binder</span>
+    </a>
+    <a href="/compliance?tab=regulations" class="side-subtab-link side-compliance-tab-regulations{% if active_comp == 'regulations' %} active{% endif %}" onclick="if(typeof switchComplianceTab==='function'){event.preventDefault();switchComplianceTab('regulations');}{{ close_call }}">
+        <span>Regulations &amp; Watchlist</span>
+    </a>
+    <a href="/compliance?tab=checker" class="side-subtab-link side-compliance-tab-checker{% if active_comp == 'checker' %} active{% endif %}" onclick="if(typeof switchComplianceTab==='function'){event.preventDefault();switchComplianceTab('checker');}{{ close_call }}">
+        <span>Waste Code Checker</span>
+    </a>
+    <a href="/compliance?tab=dtsc" class="side-subtab-link side-compliance-tab-dtsc{% if active_comp == 'dtsc' %} active{% endif %}" onclick="if(typeof switchComplianceTab==='function'){event.preventDefault();switchComplianceTab('dtsc');}{{ close_call }}">
+        <span>DTSC Inspection Readiness</span>
+    </a>
+
+{% elif mkey == 'reports' %}
+    {% if show_group_label %}<div class="nav-group-label">{{ mod.label }}</div>{% endif %}
+    {% set active_rep = (req_view or 'summary') if active_page == 'reports' else '' %}
+    <a href="/reports{% if date_qs %}{{ date_qs }}&view=summary{% else %}?view=summary{% endif %}" class="side-subtab-link side-tab-summary{% if active_rep == 'summary' %} active{% endif %}" onclick="if(typeof setReportsPortalView==='function'){event.preventDefault();setReportsPortalView('summary');}{{ close_call }}">
+        <span>Summary &amp; Variance</span>
+        {% if active_page == 'reports' %}<span class="badge mono-num" style="background-color: #374151; font-size: 0.64rem;">{{ eod_received }}</span>{% endif %}
+    </a>
+    <a href="/reports{% if date_qs %}{{ date_qs }}&view=logs{% else %}?view=logs{% endif %}" class="side-subtab-link side-tab-logs{% if active_rep == 'logs' %} active{% endif %}" onclick="if(typeof setReportsPortalView==='function'){event.preventDefault();setReportsPortalView('logs');}{{ close_call }}">
+        <span>Flat Detailed Logs</span>
+    </a>
+    <a href="/reports{% if date_qs %}{{ date_qs }}&view=charts{% else %}?view=charts{% endif %}" class="side-subtab-link side-tab-charts{% if active_rep == 'charts' %} active{% endif %}" onclick="if(typeof setReportsPortalView==='function'){event.preventDefault();setReportsPortalView('charts');}{{ close_call }}">
+        <span>Visual Insights</span>
+    </a>
+
+{% elif mkey == 'safety' %}
+    {% if show_group_label %}<div class="nav-group-label">{{ mod.label }}</div>{% endif %}
+    {% set active_saf = (req_tab or 'active') if active_page == 'safety' else '' %}
+    <a href="/safety?tab=active" class="side-subtab-link side-safety-tab-active{% if active_saf == 'active' %} active{% endif %}" onclick="if(typeof switchSafetyTab==='function'){event.preventDefault();switchSafetyTab('active');}{{ close_call }}">
+        <span>Active SDS List</span>
+    </a>
+    <a href="/safety?tab=archived" class="side-subtab-link side-safety-tab-archived{% if active_saf == 'archived' %} active{% endif %}" onclick="if(typeof switchSafetyTab==='function'){event.preventDefault();switchSafetyTab('archived');}{{ close_call }}">
+        <span>30-Yr Archive</span>
+    </a>
+    <a href="/safety?tab=gaps" class="side-subtab-link side-safety-tab-gaps{% if active_saf == 'gaps' %} active{% endif %}" onclick="if(typeof switchSafetyTab==='function'){event.preventDefault();switchSafetyTab('gaps');}{{ close_call }}">
+        <span>Missing / Outdated</span>
+    </a>
+    <a href="/safety?tab=sops" class="side-subtab-link side-safety-tab-sops{% if active_saf == 'sops' %} active{% endif %}" onclick="if(typeof switchSafetyTab==='function'){event.preventDefault();switchSafetyTab('sops');}{{ close_call }}">
+        <span>SOP Library</span>
+    </a>
+
+{% else %}
+    {% set target_href = (mod.href ~ date_qs) if mkey in ('yellow_entry',) else mod.href %}
+    {% if as_top_level %}
+    <a href="{{ target_href }}" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none{% if is_mod_active %} active{% endif %}">
+        <span>{{ mod.label }}</span>
+        {% if mkey == 'yellow_entry' and active_page == 'yellow_entry' %}<span class="badge mono-num bg-warning text-dark" style="font-size: 0.66rem;">{{ yellow_logs_len }}</span>{% endif %}
+    </a>
+    {% else %}
+    <a href="{{ target_href }}" class="side-subtab-link{% if is_mod_active %} active{% endif %}">
+        <span>{{ mod.label }}</span>
+        {% if mkey == 'yellow_entry' and active_page == 'yellow_entry' %}<span class="badge mono-num bg-warning text-dark" style="font-size: 0.64rem;">{{ yellow_logs_len }}</span>{% endif %}
+    </a>
+    {% endif %}
+{% endif %}
+{% endmacro %}
+
+{% macro render_workbench_nav(active_page, nav_date='', is_docked=false, total_loads=0, eod_received=0, stu_view='', stu_drums_len=0, stu_pipeline_len=0, stu_mtd_tons=0.0, yellow_logs_len=0, stu_put_piles_count=0, is_admin_logged_in=false, admin_tab='') %}
+{% set close_call = '' if is_docked else ' closeNavDrawer();' %}
+{% set date_qs = ('?date=' ~ nav_date) if nav_date else '' %}
+{% set _nav_cfg = get_portal_nav_config() if get_portal_nav_config is defined else {'departments': [], 'modules': []} %}
+{% set _enabled_mods = _nav_cfg.get('modules', []) | selectattr('enabled') | list %}
+{% set _depts = _nav_cfg.get('departments', []) %}
+{% set _req_args = nav_request_args() if nav_request_args is defined else {} %}
+{% set _req_path = nav_request_path() if nav_request_path is defined else '' %}
+{% set _is_admin = is_admin_logged_in or (nav_is_admin_logged_in() if nav_is_admin_logged_in is defined else false) %}
+{% set _subview_mod_keys = ['schedule', 'stu_hub', 'approvals', 'compliance', 'reports', 'safety'] %}
+<nav class="{{ 'p-2' if is_docked else 'p-3' }} d-flex flex-column gap-1" style="font-size: {{ '0.82rem' if is_docked else '0.85rem' }};">
+
+    {# 1. Top-Level Modules (e.g. Facility Overview) #}
+    {% for mod in _enabled_mods if mod.department == 'top' %}
+        {{ _render_nav_module_entries(mod, active_page, date_qs, close_call, is_docked, total_loads, eod_received, stu_view, stu_drums_len, stu_pipeline_len, stu_mtd_tons, yellow_logs_len, stu_put_piles_count, _req_args, _req_path, show_group_label=false, as_top_level=true) }}
+    {% endfor %}
+
+    {# 2. Operational Departments (Unified Accordion — All Enabled Pages & Sub-Views Always Listed Upfront) #}
+    {% for dept in _depts if dept.key not in ('top', 'admin') %}
+        {% set dept_mods = _enabled_mods | selectattr('department', 'equalto', dept.key) | list %}
+        {% if dept_mods | length > 0 %}
+            {% set ns = namespace(is_open=false) %}
+            {% for m in dept_mods %}
+                {% if active_page in (m.active_pages or []) %}
+                    {% set ns.is_open = true %}
+                {% endif %}
+            {% endfor %}
+            {% set is_single_flat = (dept_mods | length == 1) and (dept_mods[0].key not in _subview_mod_keys) %}
+
+            {% if is_single_flat %}
+                <div class="dept-nav-group mt-1" data-dept-key="{{ dept.key }}">
+                    {{ _render_nav_module_entries(dept_mods[0], active_page, date_qs, close_call, is_docked, total_loads, eod_received, stu_view, stu_drums_len, stu_pipeline_len, stu_mtd_tons, yellow_logs_len, stu_put_piles_count, _req_args, _req_path, show_group_label=false, as_top_level=true) }}
+                </div>
+            {% else %}
+                {% set show_sub_labels = (dept_mods | length > 1) %}
+                <div class="dept-nav-group mt-1 {% if not ns.is_open %}is-collapsed{% endif %}" data-dept-key="{{ dept.key }}">
+                    <button type="button" class="dept-nav-header-btn{% if ns.is_open %} has-active-child{% endif %}" onclick="toggleNavDeptGroup(this, event)" aria-expanded="{{ 'true' if ns.is_open else 'false' }}" aria-label="Expand or collapse {{ dept.label }}">
+                        <span>{{ dept.label }}</span>
+                        <span class="dept-nav-toggle-icon" aria-hidden="true">
+                            <svg class="dept-nav-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8L6 12.5"/></svg>
+                        </span>
+                    </button>
+                    <div class="dept-nested-links ps-2 ms-2 border-start d-flex flex-column gap-1 my-1" style="border-color: #2B3240 !important;">
+                        {% for m in dept_mods %}
+                            {{ _render_nav_module_entries(m, active_page, date_qs, close_call, is_docked, total_loads, eod_received, stu_view, stu_drums_len, stu_pipeline_len, stu_mtd_tons, yellow_logs_len, stu_put_piles_count, _req_args, _req_path, show_group_label=show_sub_labels, as_top_level=false) }}
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+    {% endfor %}
+
+    {# 3. Administrator Portal (Permanently Locked ON) #}
+    {% set is_admin_page = active_page in ('admin', 'backups') %}
+    {% set active_adm_tab = (admin_tab or (_req_args.get('tab', '') if _req_args else '') or 'backups') if is_admin_page else '' %}
+    <div class="dept-nav-group mt-2 pt-2 border-top {% if _is_admin and not is_admin_page %}is-collapsed{% endif %}" style="border-color: #252A35 !important;" data-dept-key="admin">
+        {% if _is_admin %}
+        <button type="button" class="dept-nav-header-btn{% if is_admin_page %} has-active-child{% endif %}" onclick="toggleNavDeptGroup(this, event)" aria-expanded="{{ 'true' if is_admin_page else 'false' }}" aria-label="Expand or collapse Admin Portal">
+            <span class="d-flex align-items-center gap-2">
+                <span>Admin Portal</span>
+                <span class="badge mono-num" style="background-color: {{ '#DC2626' if is_admin_page else '#7F1D1D' }}; color: {{ '#FFFFFF' if is_admin_page else '#FECACA' }}; font-size: 0.62rem;">{{ 'ADMIN' if is_admin_page else 'OPEN' }}</span>
+            </span>
+            <span class="dept-nav-toggle-icon" aria-hidden="true">
+                <svg class="dept-nav-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8L6 12.5"/></svg>
+            </span>
+        </button>
+        <div class="dept-nested-links ps-2 ms-2 border-start d-flex flex-column gap-1 my-1" style="border-color: #2B3240 !important;">
+            <a href="/admin?tab=backups" class="side-subtab-link side-admin-tab{% if active_adm_tab == 'backups' %} active{% endif %}" data-admin-tab="backups" onclick="if(typeof switchAdminTab==='function'){event.preventDefault();switchAdminTab('backups');}{{ close_call }}"><span>Backups &amp; Recovery</span></a>
+            <a href="/admin?tab=safety" class="side-subtab-link side-admin-tab{% if active_adm_tab == 'safety' %} active{% endif %}" data-admin-tab="safety" onclick="if(typeof switchAdminTab==='function'){event.preventDefault();switchAdminTab('safety');}{{ close_call }}"><span>Safety Bulletins &amp; Topics</span></a>
+            <a href="/admin?tab=pad" class="side-subtab-link side-admin-tab{% if active_adm_tab == 'pad' %} active{% endif %}" data-admin-tab="pad" onclick="if(typeof switchAdminTab==='function'){event.preventDefault();switchAdminTab('pad');}{{ close_call }}"><span>Pad Conditions</span></a>
+            <a href="/admin?tab=email" class="side-subtab-link side-admin-tab{% if active_adm_tab == 'email' %} active{% endif %}" data-admin-tab="email" onclick="if(typeof switchAdminTab==='function'){event.preventDefault();switchAdminTab('email');}{{ close_call }}"><span>Email Digest &amp; Alerts</span></a>
+            <a href="/admin?tab=modules" class="side-subtab-link side-admin-tab{% if active_adm_tab == 'modules' %} active{% endif %}" data-admin-tab="modules" onclick="if(typeof switchAdminTab==='function'){event.preventDefault();switchAdminTab('modules');}{{ close_call }}"><span>Modules &amp; Navigation</span></a>
+            <a href="/admin?tab=system" class="side-subtab-link side-admin-tab{% if active_adm_tab == 'system' %} active{% endif %}" data-admin-tab="system" onclick="if(typeof switchAdminTab==='function'){event.preventDefault();switchAdminTab('system');}{{ close_call }}"><span>System Health &amp; Logs</span></a>
+            <a href="/admin?tab=security" class="side-subtab-link side-admin-tab{% if active_adm_tab == 'security' %} active{% endif %}" data-admin-tab="security" onclick="if(typeof switchAdminTab==='function'){event.preventDefault();switchAdminTab('security');}{{ close_call }}"><span>Security &amp; Audit Log</span></a>
+        </div>
+        {% else %}
+        <a href="/admin" class="nav-item-link d-flex align-items-center justify-content-between text-decoration-none{% if is_admin_page %} active{% endif %}">
+            <span>Admin Portal</span>
+            <span class="badge mono-num" style="background-color: #252A35; color: #94A3B8; font-size: 0.63rem;">LOCK</span>
+        </a>
+        {% endif %}
+    </div>
+
+</nav>
+{% endmacro %}
+
+{% macro render_workbench_sidebar_footer(is_docked=false, is_test_server=false, active_git_branch='testing') %}
+<div class="workbench-sidebar-footer {{ 'p-2' if is_docked else 'p-3' }} border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: {{ '0.75rem' if is_docked else '0.78rem' }};">
+    {% if caller is defined %}{{ caller() }}{% endif %}
+    {% if is_test_server %}
+    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: {{ '0.7rem' if is_docked else '0.72rem' }}; font-family: ui-monospace, monospace;">
+        <span class="fw-bold">TEST :5002</span>
+        <span style="color: #86EFAC;">{{ active_git_branch or 'testing' }}</span>
+    </div>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% macro render_sidebar_pin_script(offcanvas_id, docked_id) %}
+<script>
+    function closeNavDrawer() {
+        const offcanvasEl = document.getElementById('{{ offcanvas_id }}');
+        if (offcanvasEl && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+            const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+            if (inst) inst.hide();
+        }
+    }
+    function toggleNavDeptGroup(btn, evt) {
+        if (evt) { evt.preventDefault(); evt.stopPropagation(); }
+        const grp = btn ? btn.closest('.dept-nav-group') : null;
+        if (!grp) return;
+        const collapsed = grp.classList.toggle('is-collapsed');
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+    function toggleSidebarPin(shouldPin) {
+        localStorage.setItem('schedule_sidebar_pinned', shouldPin ? 'true' : 'false');
+        const docked = document.getElementById('{{ docked_id }}');
+        const btnMenu = document.getElementById('btnMenuToggle');
+        if (shouldPin) {
+            closeNavDrawer();
+            if (docked) {
+                docked.classList.remove('d-none');
+                docked.classList.add('d-flex');
+            }
+            if (btnMenu) btnMenu.classList.add('d-none');
+        } else {
+            if (docked) {
+                docked.classList.add('d-none');
+                docked.classList.remove('d-flex');
+            }
+            if (btnMenu) btnMenu.classList.remove('d-none');
+        }
+    }
+    (function initSidebarPin() {
+        const applyPin = () => {
+            if (localStorage.getItem('schedule_sidebar_pinned') === 'true') {
+                toggleSidebarPin(true);
+            }
+        };
+        applyPin();
+        document.addEventListener('DOMContentLoaded', applyPin);
+    })();
+</script>
+{% endmacro %}

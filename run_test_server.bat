@@ -96,6 +96,7 @@ echo [1/3] No live database found. Initializing blank test_database.db...
 :: 2. Configure isolation environment variables
 set "DB_PATH=%~dp0test_database.db"
 set "PORT=5002"
+set "BACKUP_DIR=%~dp0test_backups"
 
 :: Free port 5002 if an existing test server or background process is still holding it
 for /f "tokens=5" %%a in ('netstat -aon 2^>nul ^| findstr /C:":5002 " ^| findstr "LISTENING"') do (

@@ -79,7 +79,11 @@ def generate_wvi_excel(profile_number):
     
     # 1. Fetch data from profiles, profile_wvi, and waste_acceptance_log tables
     with closing(get_db_connection()) as conn:
-        p_row = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_clean,)).fetchone()
+        p_row = conn.execute(
+            'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+            'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+            (profile_clean,),
+        ).fetchone()
         w_row = conn.execute('SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?', (profile_clean,)).fetchone()
         wa_row = conn.execute('''
             SELECT id, expiration_date, status, cp1_lab_number 
@@ -139,15 +143,39 @@ def generate_wvi_excel(profile_number):
     # Check if user modified in Hub
     is_user_mod = bool(p_row and ('is_user_modified' in p_row.keys()) and p_row['is_user_modified'])
 
+    def _clean_text_opt(val):
+        s = str(val or '').strip()
+        return '' if s.upper() in ('', 'NONE', 'NULL', 'NAN', '---') else s
+
+    p_phys = _clean_text_opt(p_row['physical_appearance']) if (p_row and 'physical_appearance' in p_row.keys()) else ''
+    w_phys = _clean_text_opt(w_row['physical_description']) if (w_row and 'physical_description' in w_row.keys()) else ''
+    resolved_phys = (p_phys or w_phys) if is_user_mod else (w_phys or p_phys)
+
+    p_color = _clean_text_opt(p_row['color']) if (p_row and 'color' in p_row.keys()) else ''
+    w_color = _clean_text_opt(w_row['color']) if (w_row and 'color' in w_row.keys()) else ''
+    resolved_color = (p_color or w_color) if is_user_mod else (w_color or p_color)
+    if not resolved_color:
+        from database import extract_color_from_text
+        resolved_color = (
+            extract_color_from_text(resolved_phys)
+            or extract_color_from_text(w_row['notes_revisions'] if w_row else '')
+            or ''
+        )
+
+    p_fed = _clean_text_opt(p_row['federal_waste_code']) if (p_row and 'federal_waste_code' in p_row.keys()) else ''
+    w_fed = _clean_text_opt(w_row['federal_waste_codes']) if (w_row and 'federal_waste_codes' in w_row.keys()) else ''
+    resolved_fed = ((p_fed or w_fed) if is_user_mod else (w_fed or p_fed)) or 'NONE'
+
     # Combine data from tables (Prioritize p_row when profile was user-modified in Hub)
     combined = {
         'profile': profile_clean,
         'generator_name': (p_row['generator'] if (p_row and p_row['generator']) else (w_row['generator_name'] if w_row else '')) if is_user_mod else (w_row['generator_name'] if (w_row and w_row['generator_name']) else (p_row['generator'] if p_row else '')),
         'waste_name': (p_row['waste_description'] if (p_row and p_row['waste_description']) else (w_row['waste_name'] if w_row else '')) if is_user_mod else (w_row['waste_name'] if (w_row and w_row['waste_name']) else (p_row['waste_description'] if p_row else '')),
-        'physical_description': (p_row['physical_appearance'] if (p_row and p_row['physical_appearance']) else (w_row['physical_description'] if w_row else '')) if is_user_mod else (w_row['physical_description'] if (w_row and w_row['physical_description']) else (p_row['physical_appearance'] if p_row else '')),
+        'physical_description': resolved_phys,
+        'color': resolved_color,
         'ldr': (p_row['ldr_required'] if (p_row and p_row['ldr_required']) else (w_row['ldr'] if w_row else '')) if is_user_mod else (w_row['ldr'] if (w_row and w_row['ldr']) else (p_row['ldr_required'] if p_row else '')),
         'state_waste_codes': (p_row['state_waste_code'] if (p_row and p_row['state_waste_code']) else (w_row['state_waste_codes'] if w_row else '')) if is_user_mod else (w_row['state_waste_codes'] if (w_row and w_row['state_waste_codes']) else (p_row['state_waste_code'] if p_row else '')),
-        'federal_waste_codes': (p_row['federal_waste_code'] if (p_row and p_row['federal_waste_code']) else (w_row['federal_waste_codes'] if w_row else '')) if is_user_mod else (w_row['federal_waste_codes'] if (w_row and w_row['federal_waste_codes']) else (p_row['federal_waste_code'] if p_row else '')),
+        'federal_waste_codes': resolved_fed,
         'dot_description': (p_row['dot_description'] if (p_row and p_row['dot_description']) else (w_row['dot_description'] if w_row else '')) if is_user_mod else (w_row['dot_description'] if (w_row and w_row['dot_description']) else (p_row['dot_description'] if p_row else '')),
         'handling_instruction': (
             str(p_row['special_handling']).strip() if (p_row and 'special_handling' in p_row.keys() and p_row['special_handling'] and str(p_row['special_handling']).strip() != '')
@@ -164,7 +192,15 @@ def generate_wvi_excel(profile_number):
         ),
         'ph_min': (parse_ph_range(p_row['ph_range'])[0] if (p_row and p_row['ph_range']) else (w_row['ph_min'] if w_row else None)) if is_user_mod else (w_row['ph_min'] if (w_row and w_row['ph_min'] is not None) else None),
         'ph_max': (parse_ph_range(p_row['ph_range'])[1] if (p_row and p_row['ph_range']) else (w_row['ph_max'] if w_row else None)) if is_user_mod else (w_row['ph_max'] if (w_row and w_row['ph_max'] is not None) else None),
-        'sulfides': p_row['sulfide'] if (p_row and p_row['sulfide'] and str(p_row['sulfide']).strip() != '') else (w_row['sulfides'] if (w_row and w_row['sulfides']) else ''),
+        'sulfides': (
+            (p_row['sulfide'] if (p_row and p_row['sulfide']) else (w_row['sulfides'] if w_row else ''))
+            if is_user_mod
+            else (
+                w_row['sulfides']
+                if (w_row and w_row['sulfides'])
+                else ('' if (w_row and w_row['filename']) else (p_row['sulfide'] if (p_row and p_row['sulfide']) else ''))
+            )
+        ),
         'cyanide': (p_row['cyanide'] if (p_row and p_row['cyanide']) else (w_row['cyanide'] if w_row else '')) if is_user_mod else (w_row['cyanide'] if (w_row and w_row['cyanide']) else (p_row['cyanide'] if p_row else '')),
         'free_liquids': (p_row['free_liquids'] if (p_row and p_row['free_liquids']) else (w_row['free_liquids'] if w_row else '')) if is_user_mod else (w_row['free_liquids'] if (w_row and w_row['free_liquids']) else (p_row['free_liquids'] if p_row else '')),
         'flashpoint': (p_row['flash_point'] if (p_row and p_row['flash_point']) else (w_row['flashpoint'] if w_row else '')) if is_user_mod else (w_row['flashpoint'] if (w_row and w_row['flashpoint']) else (p_row['flash_point'] if p_row else '')),
@@ -196,7 +232,14 @@ def generate_wvi_excel(profile_number):
         ),
         'voc_ppm': (get_voc_ppm(p_row['voc_percentage']) if (p_row and p_row['voc_percentage'] is not None) else (w_row['voc_ppm'] if w_row else None)) if is_user_mod else (w_row['voc_ppm'] if (w_row and w_row['voc_ppm'] is not None) else None),
         'treatment_information': (p_row['treatment_recipe'] if (p_row and 'treatment_recipe' in p_row.keys() and p_row['treatment_recipe']) else (w_row['treatment_information'] if w_row else 'Not applicable')) if is_user_mod else (w_row['treatment_information'] if (w_row and w_row['treatment_information']) else 'Not applicable'),
-        'notes_revisions': w_row['notes_revisions'] if (w_row and w_row['notes_revisions']) else '',
+        'notes_revisions': (
+            p_row['notes_revisions']
+            if (is_user_mod and p_row and 'notes_revisions' in p_row.keys() and p_row['notes_revisions'] is not None)
+            else (
+                (p_row['notes_revisions'] if (p_row and 'notes_revisions' in p_row.keys() and p_row['notes_revisions']) else '')
+                or (w_row['notes_revisions'] if (w_row and w_row['notes_revisions']) else '')
+            )
+        ),
         'ldr_option': int(p_row['ldr_option']) if (p_row and 'ldr_option' in p_row.keys() and p_row['ldr_option'] is not None and str(p_row['ldr_option']).isdigit()) else None
     }
 
@@ -338,7 +381,8 @@ def generate_wvi_excel(profile_number):
     wb = openpyxl.Workbook()
     if "Sheet" in wb.sheetnames:
         wb.remove(wb["Sheet"])
-    ws = wb.create_sheet(title=f"WVI {combined['profile']}")
+    from domain_metrics import sanitize_excel_sheet_title
+    ws = wb.create_sheet(title=sanitize_excel_sheet_title(f"WVI {combined['profile']}", default='WVI'))
     ws.views.sheetView[0].showGridLines = False
     
     # Modern Styling Variables
@@ -416,7 +460,7 @@ def generate_wvi_excel(profile_number):
         ("Physical Description:", combined['physical_description'], "pH Range:", ph_str),
         ("Flash Point:", combined['flashpoint'], "Cyanide:", combined['cyanide']),
         ("Free Liquids:", combined['free_liquids'], "Sulfides:", combined['sulfides']),
-        ("VOC PPM:", combined['voc_ppm'], "", "")
+        ("VOC PPM:", combined['voc_ppm'], "Color:", combined['color'])
     ]
     
     row += 1
@@ -428,6 +472,8 @@ def generate_wvi_excel(profile_number):
         
         ws[f'A{row}'].font = label_font
         ws[f'C{row}'].font = label_font
+        ws[f'B{row}'].font = data_font
+        ws[f'D{row}'].font = data_font
         
         if prop[0] == "VOC PPM:":
             ws[f'B{row}'].alignment = Alignment(horizontal='left')
@@ -669,20 +715,19 @@ def build_2026voc_excel(trucks, selected_date):
         try: voc = float(t.get('measured_voc') if t.get('measured_voc') is not None else (t.get('voc_percentage') or 0.0))
         except (ValueError, TypeError): voc = 0.0
 
-        try:
-            gross = float(t.get('gross_weight') or 0)
-            tare = float(t.get('exit_weight') or 0)
-            lbs = gross - tare if gross > tare else gross
-        except (ValueError, TypeError):
-            lbs = 0.0
+        from domain_metrics import compute_ticket_tons_and_lbs
+        _, lbs = compute_ticket_tons_and_lbs(
+            t.get('net_weight'), t.get('gross_weight'), t.get('exit_weight'), t.get('test_status')
+        )
 
-        manifest = str(t.get('manifest_number', '') or '').strip()
-        profile = str(t.get('profile_number', '') or '').strip()
+        from domain_metrics import neutralize_excel_formula as _safe_xl
+        manifest = _safe_xl(str(t.get('manifest_number', '') or '').strip())
+        profile = _safe_xl(str(t.get('profile_number', '') or '').strip())
         ticket = t.get('truck_id') or t.get('load_number', '')
         try:
             ticket = int(ticket)
         except Exception:
-            pass
+            ticket = _safe_xl(str(ticket))
 
         # Sheet 1: '35'
         if wmu.startswith('35') or '35' in wmu:
@@ -774,7 +819,15 @@ def build_2026voc_excel(trucks, selected_date):
             try:
                 gross = float(t.get('gross_weight') or 0)
                 tare = float(t.get('exit_weight') or 0)
-                lbs = gross - tare if gross > tare else gross
+                nw = float(t.get('net_weight') or 0)
+                if nw > 500:
+                    lbs = nw
+                elif nw > 0:
+                    lbs = nw * 2000.0
+                elif gross > 0 and tare > 0 and gross > tare:
+                    lbs = gross - tare
+                else:
+                    lbs = 0.0
             except (ValueError, TypeError):
                 lbs = 0.0
 
@@ -834,9 +887,13 @@ def generate_daily_styled_excel(selected_date=None):
     with closing(get_db_connection()) as conn:
         # Inbound truck logs for selected date (excluding rejected and voided tickets)
         trucks_raw = conn.execute('''
-            SELECT t.*, p.generator, p.win_code, p.waste_description, p.shipping_container_type
+            SELECT t.*, p.generator, p.win_code, p.waste_description, p.shipping_container_type, p.voc_percentage
             FROM truck_logs t
-            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
+            LEFT JOIN profiles p ON p.rowid = (
+                SELECT p2.rowid FROM profiles p2
+                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(t.profile_number))
+                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC LIMIT 1
+            )
             WHERE t.date_received = ? AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
             ORDER BY t.id DESC
         ''', (selected_date,)).fetchall()
@@ -851,34 +908,27 @@ def generate_daily_styled_excel(selected_date=None):
         sched_map = {r['profile']: (r['scheduled'] or 0) for r in sched_rows if r['profile']}
 
         # Actual received loads per profile for selected date
-        rec_rows = conn.execute('''
+        from domain_metrics import sql_normalized_tons_expr
+        tons_expr_t = sql_normalized_tons_expr('t')
+        rec_rows = conn.execute(f'''
             SELECT TRIM(UPPER(t.profile_number)) as profile, p.generator, p.win_code,
                    COUNT(t.id) as received_count,
-                   SUM(
-                       CASE
-                           WHEN t.net_weight IS NOT NULL AND t.net_weight > 0 THEN
-                               (CASE WHEN t.net_weight > 500 THEN t.net_weight ELSE t.net_weight * 2000.0 END)
-                           WHEN t.gross_weight > 0 AND t.exit_weight > 0 AND t.gross_weight > t.exit_weight THEN
-                               (t.gross_weight - t.exit_weight)
-                           ELSE COALESCE(t.gross_weight, 0)
-                       END
-                   ) as total_lbs,
+                   SUM(({tons_expr_t}) * 2000.0) as total_lbs,
                    AVG(t.measured_voc) as avg_voc
             FROM truck_logs t
-            LEFT JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
+            LEFT JOIN profiles p ON p.rowid = (
+                SELECT p2.rowid FROM profiles p2
+                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(t.profile_number))
+                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC LIMIT 1
+            )
             WHERE t.date_received = ? AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
             GROUP BY TRIM(UPPER(t.profile_number))
         ''', (selected_date,)).fetchall()
         rec_map = {r['profile']: dict(r) for r in rec_rows if r['profile']}
 
-        vpi_rows = conn.execute('''
-            SELECT id, track_no, manifest, inb_prof, process_type, item_category,
-                   weight_lbs, weight_tons, voc_ppm, voc_weight_product, last_location, vpi_filename
-            FROM vpi_disposal_log
-            WHERE processed_date = ?
-            ORDER BY item_category DESC, weight_lbs DESC
-        ''', (selected_date,)).fetchall()
-        vpi_items = [dict(r) for r in vpi_rows]
+        from tonnage_services import get_authoritative_vpi_disposals_by_date, is_tonnage_report_row
+        auth_day_vpi = get_authoritative_vpi_disposals_by_date(conn, selected_date, selected_date).get(selected_date, {})
+        vpi_items = auth_day_vpi.get('rows', [])
 
     trucks = [dict(r) for r in trucks_raw]
     
@@ -946,8 +996,8 @@ def generate_daily_styled_excel(selected_date=None):
         drum_vpi = [x for x in vpi_items if x['item_category'] == 'DRUM']
         pile_vpi = [x for x in vpi_items if x['item_category'] == 'PUT_PILE']
         if drum_vpi:
-            rep_drums = [x for x in drum_vpi if x.get('inb_prof') == 'STU-DRUMS' or 'TONNAGE-REPORT' in str(x.get('batch_id', ''))]
-            ons_drums = [x for x in drum_vpi if x not in rep_drums]
+            rep_drums = [x for x in drum_vpi if is_tonnage_report_row(x.get('batch_id', ''), x.get('inb_prof', ''))]
+            ons_drums = [x for x in drum_vpi if not is_tonnage_report_row(x.get('batch_id', ''), x.get('inb_prof', ''))]
 
             if rep_drums:
                 r_lbs = sum(float(x['weight_lbs'] or 0) for x in rep_drums)
@@ -1101,21 +1151,17 @@ def generate_daily_styled_excel(selected_date=None):
         if '35' in str(t.get('cell_location', '') or '').strip().upper() 
         or (not t.get('cell_location') and '35' in str(t.get('win_code', '') or ''))
     ]
+    from domain_metrics import compute_ticket_tons_and_lbs
     u35_voc_x_tons = 0.0
     u35_total_tons = 0.0
     for t in u35_trucks:
-        voc_val = float(t.get('measured_voc') if t.get('measured_voc') is not None else (t.get('voc_percentage') or 0.0))
-        gross = float(t.get('gross_weight') or 0)
-        tare = float(t.get('exit_weight') or 0)
-        net_val = float(t.get('net_weight') or 0)
-        if net_val > 500:
-            tons = net_val / 2000.0
-        elif net_val == 0 and gross > 0:
-            tons = (gross - tare) / 2000.0
-        elif net_val > 0:
-            tons = net_val
-        else:
-            tons = gross / 2000.0 if gross > 0 else 0.0
+        try:
+            voc_val = float(t.get('measured_voc') if t.get('measured_voc') is not None else (t.get('voc_percentage') or 0.0))
+        except (ValueError, TypeError):
+            voc_val = 0.0
+        tons, _ = compute_ticket_tons_and_lbs(
+            t.get('net_weight'), t.get('gross_weight'), t.get('exit_weight'), t.get('test_status')
+        )
         
         if tons > 0:
             u35_voc_x_tons += (voc_val * tons)
@@ -1157,38 +1203,29 @@ def generate_daily_styled_excel(selected_date=None):
             row_num = 10 + idx
             ws1.row_dimensions[row_num].height = 20
             
-            gross = float(t.get('gross_weight') or 0)
-            tare = float(t.get('exit_weight') or 0)
-            net_val = float(t.get('net_weight') or 0)
-            if net_val > 500:
-                lbs = net_val
-            elif net_val > 0:
-                lbs = net_val * 2000.0
-            elif gross > 0 and tare > 0 and gross > tare:
-                lbs = gross - tare
-            elif str(t.get('test_status') or '').upper() == 'WEIGHED IN':
-                lbs = 0.0
-            else:
-                lbs = gross
+            from domain_metrics import compute_ticket_tons_and_lbs, neutralize_excel_formula as _safe_xl
+            _, lbs = compute_ticket_tons_and_lbs(
+                t.get('net_weight'), t.get('gross_weight'), t.get('exit_weight'), t.get('test_status')
+            )
             voc = t.get('measured_voc')
             voc_val = float(voc) if voc is not None else None
             
-            c_tick = ws1.cell(row=row_num, column=1, value=t.get('truck_id') or t.get('load_number') or 'N/A')
+            c_tick = ws1.cell(row=row_num, column=1, value=_safe_xl(t.get('truck_id') or t.get('load_number') or 'N/A'))
             c_tick.alignment = align_center
             c_tick.font = bold_font
             c_tick.border = cell_border
 
-            c_man = ws1.cell(row=row_num, column=2, value=t.get('manifest_number') or '---')
+            c_man = ws1.cell(row=row_num, column=2, value=_safe_xl(t.get('manifest_number') or '---'))
             c_man.alignment = align_center
             c_man.font = bold_font
             c_man.border = cell_border
 
-            c_prof = ws1.cell(row=row_num, column=3, value=t.get('profile_number') or '---')
+            c_prof = ws1.cell(row=row_num, column=3, value=_safe_xl(t.get('profile_number') or '---'))
             c_prof.alignment = align_center
             c_prof.font = bold_font
             c_prof.border = cell_border
 
-            c_gen = ws1.cell(row=row_num, column=4, value=t.get('generator') or '---')
+            c_gen = ws1.cell(row=row_num, column=4, value=_safe_xl(t.get('generator') or '---'))
             c_gen.alignment = align_left
             c_gen.font = regular_font
             c_gen.border = cell_border
@@ -1537,13 +1574,13 @@ def generate_compliance_excel(report_type='variance', start_str=None, end_str=No
     # Parameters passed directly to function
     
     if not start_str or not end_str:
-        return jsonify({'error': 'Missing dates'}), 400
+        raise ValueError('Missing start_date or end_date')
         
     try:
         start_dt = datetime.strptime(start_str, '%Y-%m-%d').date()
         end_dt = datetime.strptime(end_str, '%Y-%m-%d').date()
     except ValueError:
-        return jsonify({'error': 'Invalid date format'}), 400
+        raise ValueError('Invalid date format (expected YYYY-MM-DD)')
         
     date_list = []
     curr = start_dt
@@ -1551,11 +1588,10 @@ def generate_compliance_excel(report_type='variance', start_str=None, end_str=No
         date_list.append(curr.isoformat())
         curr += timedelta(days=1)
         
-    FACILITY_HOLIDAYS = {
-        '2026-01-01', '2026-01-02', '2026-05-25', '2026-05-26',
-        '2026-07-03', '2026-07-04', '2026-09-07', '2026-11-26',
-        '2026-11-27', '2026-12-24', '2026-12-25', '2026-12-26'
-    }
+    from domain_metrics import get_facility_holidays
+    FACILITY_HOLIDAYS = set()
+    for _yr in range(start_dt.year, end_dt.year + 1):
+        FACILITY_HOLIDAYS.update(get_facility_holidays(_yr))
 
     with closing(get_db_connection()) as conn:
         # 1. Scheduled
@@ -1823,7 +1859,7 @@ def generate_compliance_excel(report_type='variance', start_str=None, end_str=No
         c_tv.alignment = align_right
         c_tv.number_format = "+#,##0;-#,##0;0"
 
-        c_avg = ws.cell(row=tot_row, column=6, value=f"Avg: =AVERAGE(E{start_row}:E{end_row})" if rows_data else "Avg: 0")
+        c_avg = ws.cell(row=tot_row, column=6, value=f'=CONCATENATE("Avg: ", TEXT(AVERAGE(E{start_row}:E{end_row}), "+0.0;-0.0;0.0"))' if rows_data else "Avg: 0.0")
         c_avg.font = bold_font
         c_avg.alignment = align_center
 
@@ -1859,7 +1895,7 @@ def generate_profile_variance_excel(start_date=None, end_date=None, limit=20):
     from openpyxl.utils import get_column_letter
     from datetime import datetime
 
-    if not start_date: start_date = '2026-05-11'
+    if not start_date: start_date = f"{datetime.now().year}-01-01"
     if not end_date: end_date = datetime.now().strftime('%Y-%m-%d')
 
     with closing(get_db_connection()) as conn:
@@ -1891,13 +1927,32 @@ def generate_profile_variance_excel(start_date=None, end_date=None, limit=20):
             if n and n not in norm_to_official:
                 norm_to_official[n] = p
 
-        # Load VOC profile counts
+        # Load VOC profile counts (supports both {profile_counts: {...}} and per-file {filename: {mtime, counts: {...}}})
         cache_path = os.path.join(os.path.dirname(__file__), 'voc_profile_cache.json')
         raw_voc_counts = {}
         if os.path.exists(cache_path):
             try:
                 with open(cache_path, 'r', encoding='utf-8') as f:
-                    raw_voc_counts = json.load(f).get('profile_counts', {})
+                    cache_obj = json.load(f) or {}
+                if isinstance(cache_obj.get('profile_counts'), dict):
+                    raw_voc_counts = cache_obj['profile_counts']
+                elif isinstance(cache_obj, dict):
+                    from routes_reports import parse_voc_filename_date
+                    for _fname, _entry in cache_obj.items():
+                        if not isinstance(_entry, dict) or not isinstance(_entry.get('counts'), dict):
+                            continue
+                        file_iso = parse_voc_filename_date(_fname)
+                        if not file_iso:
+                            continue
+                        if start_date and file_iso < start_date:
+                            continue
+                        if end_date and file_iso > end_date:
+                            continue
+                        for _prof, _cnt in _entry['counts'].items():
+                            try:
+                                raw_voc_counts[_prof] = raw_voc_counts.get(_prof, 0) + int(_cnt or 0)
+                            except (ValueError, TypeError):
+                                pass
             except Exception:
                 pass
 
@@ -2017,12 +2072,13 @@ def generate_profile_variance_excel(start_date=None, end_date=None, limit=20):
     ws["B5"].font = font_meta_val
 
     # KPI Summary Cards
+    has_rows = len(top20) > 0
     last_row = 11 + len(top20)
     kpi_configs = [
-        ("B7", "B8", "C8", "TOTAL SCHEDULED LOADS", f"=SUM(G12:G{last_row})", CARD1_BG, CARD1_BORDER),
-        ("D7", "D8", "E8", "TOTAL ACTUAL RECEIVED", f"=SUM(H12:H{last_row})", CARD2_BG, CARD2_BORDER),
-        ("F7", "F8", "G8", "TOTAL MISSED LOADS", f"=SUM(I12:I{last_row})", CARD3_BG, CARD3_BORDER),
-        ("H7", "H8", "I8", "AVG SHOW-UP RATE", f"=AVERAGE(J12:J{last_row})", CARD4_BG, CARD4_BORDER),
+        ("B7", "B8", "C8", "TOTAL SCHEDULED LOADS", f"=SUM(G12:G{last_row})" if has_rows else 0, CARD1_BG, CARD1_BORDER),
+        ("D7", "D8", "E8", "TOTAL ACTUAL RECEIVED", f"=SUM(H12:H{last_row})" if has_rows else 0, CARD2_BG, CARD2_BORDER),
+        ("F7", "F8", "G8", "TOTAL MISSED LOADS", f"=SUM(I12:I{last_row})" if has_rows else 0, CARD3_BG, CARD3_BORDER),
+        ("H7", "H8", "I8", "AVG SHOW-UP RATE", f"=AVERAGE(J12:J{last_row})" if has_rows else 0, CARD4_BG, CARD4_BORDER),
     ]
 
     ws.row_dimensions[7].height = 18
@@ -2043,7 +2099,7 @@ def generate_profile_variance_excel(start_date=None, end_date=None, limit=20):
         cell_v.font = font_kpi_val
         cell_v.fill = PatternFill(start_color=bg_color, end_color=bg_color, fill_type="solid")
         cell_v.alignment = Alignment(horizontal="center", vertical="center")
-        cell_v.number_format = "0.0%" if "AVERAGE" in formula else "#,##0"
+        cell_v.number_format = "0.0%" if (isinstance(formula, str) and "AVERAGE" in formula) or label == "AVG SHOW-UP RATE" else "#,##0"
             
         card_side = Side(border_style="medium", color=b_color)
         for row in range(r_hdr, r_val + 1):
@@ -2079,11 +2135,12 @@ def generate_profile_variance_excel(start_date=None, end_date=None, limit=20):
         is_zebra = (idx % 2 == 0)
         row_fill = PatternFill(start_color=LIGHT_GRAY_FILL, end_color=LIGHT_GRAY_FILL, fill_type="solid") if is_zebra else None
         
+        from domain_metrics import neutralize_excel_formula as _safe_xl
         ws.cell(row=r_idx, column=1, value=idx)
-        ws.cell(row=r_idx, column=2, value=row['profile'])
-        ws.cell(row=r_idx, column=3, value=row['generator'])
-        ws.cell(row=r_idx, column=4, value=row['waste_name'])
-        ws.cell(row=r_idx, column=5, value=row['win_code'])
+        ws.cell(row=r_idx, column=2, value=_safe_xl(row['profile']))
+        ws.cell(row=r_idx, column=3, value=_safe_xl(row['generator']))
+        ws.cell(row=r_idx, column=4, value=_safe_xl(row['waste_name']))
+        ws.cell(row=r_idx, column=5, value=_safe_xl(row['win_code']))
         ws.cell(row=r_idx, column=6, value=int(row['scheduled_days']))
         ws.cell(row=r_idx, column=7, value=int(row['scheduled_loads']))
         ws.cell(row=r_idx, column=8, value=int(row['received_loads']))
@@ -2135,11 +2192,11 @@ def generate_profile_variance_excel(start_date=None, end_date=None, limit=20):
     tot_row = start_row + len(top20)
     ws.row_dimensions[tot_row].height = 24
     ws.cell(row=tot_row, column=2, value=f"TOP {len(top20)} TOTALS")
-    ws.cell(row=tot_row, column=6, value=f"=SUM(F12:F{tot_row-1})")
-    ws.cell(row=tot_row, column=7, value=f"=SUM(G12:G{tot_row-1})")
-    ws.cell(row=tot_row, column=8, value=f"=SUM(H12:H{tot_row-1})")
-    ws.cell(row=tot_row, column=9, value=f"=SUM(I12:I{tot_row-1})")
-    ws.cell(row=tot_row, column=10, value=f"=IF(G{tot_row}>0, H{tot_row}/G{tot_row}, 0)")
+    ws.cell(row=tot_row, column=6, value=f"=SUM(F12:F{tot_row-1})" if has_rows else 0)
+    ws.cell(row=tot_row, column=7, value=f"=SUM(G12:G{tot_row-1})" if has_rows else 0)
+    ws.cell(row=tot_row, column=8, value=f"=SUM(H12:H{tot_row-1})" if has_rows else 0)
+    ws.cell(row=tot_row, column=9, value=f"=SUM(I12:I{tot_row-1})" if has_rows else 0)
+    ws.cell(row=tot_row, column=10, value=f"=IF(G{tot_row}>0, H{tot_row}/G{tot_row}, 0)" if has_rows else 0)
 
     for c_idx in range(1, 12):
         t_cell = ws.cell(row=tot_row, column=c_idx)
@@ -2214,11 +2271,12 @@ def generate_profile_audit_response(profile_number, export_format='html'):
                 COALESCE(truck_id, load_number, '---') AS job_id,
                 COALESCE(date_received, time_in, '---') AS import_date,
                 CASE
+                    WHEN UPPER(COALESCE(test_status, '')) = 'WEIGHED IN' THEN 0.0
                     WHEN net_weight IS NOT NULL AND net_weight > 0 THEN
                         (CASE WHEN net_weight > 500 THEN net_weight ELSE net_weight * 2000.0 END)
                     WHEN gross_weight > 0 AND exit_weight > 0 AND gross_weight > exit_weight THEN
                         (gross_weight - exit_weight)
-                    ELSE COALESCE(gross_weight, 0)
+                    ELSE 0.0
                 END AS weight,
                 COALESCE(container_type, shipping_mode, 'Yellow Entry') AS process_type,
                 cell_location,
@@ -2301,7 +2359,7 @@ def generate_profile_audit_response(profile_number, export_format='html'):
     voc_ppm = p.get('voc_percentage') or w.get('voc_ppm') or '0'
 
     # Regulatory
-    fed_codes = p.get('federal_waste_code') or w.get('federal_waste_codes') or '---'
+    fed_codes = p.get('federal_waste_code') or w.get('federal_waste_codes') or 'NONE'
     state_codes = p.get('state_waste_code') or w.get('state_waste_codes') or '---'
     dot_desc = p.get('dot_description') or w.get('dot_description') or '---'
     ldr_req = p.get('ldr_required') or w.get('ldr') or '---'
@@ -2436,7 +2494,7 @@ def generate_profile_audit_response(profile_number, export_format='html'):
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Profile Audit Certificate - {{ profile_num }}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; color: #1e293b; }
         .audit-container { max-width: 1000px; margin: 20px auto; background: #ffffff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
@@ -2480,7 +2538,7 @@ def generate_profile_audit_response(profile_number, export_format='html'):
             </div>
             <div class="text-end">
                 <div class="fs-4 fw-bold text-dark">{{ profile_num }}</div>
-                <span class="badge badge-status {% if status == 'APPROVED' %}bg-success{% elif status == 'REJECTED' or status == 'EXPIRED' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                <span class="badge badge-status {% if status in ('APPROVED', 'ACTIVE') %}bg-success{% elif status == 'REJECTED' or status == 'EXPIRED' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
                     {{ status }}
                 </span>
             </div>
@@ -2806,10 +2864,15 @@ def generate_master_profile_excel(conn):
                w.verification_procedures AS wvi_verification_procedures, 
                w.sample_procedures AS wvi_sample_procedures, 
                w.unloading_instructions AS wvi_unloading_instructions, 
-               w.notes_revisions, 
+               w.notes_revisions AS wvi_notes_revisions, 
                w.treatment_information
         FROM profiles p
-        LEFT JOIN profile_wvi w ON TRIM(UPPER(p.profile_number)) = TRIM(UPPER(w.profile))
+        LEFT JOIN profile_wvi w ON w.rowid = (
+            SELECT w2.rowid FROM profile_wvi w2
+            WHERE TRIM(UPPER(w2.profile)) = TRIM(UPPER(p.profile_number))
+            ORDER BY w2.rowid DESC
+            LIMIT 1
+        )
         WHERE p.status != 'NOT FOUND'
         ORDER BY p.profile_number ASC
     ''').fetchall()

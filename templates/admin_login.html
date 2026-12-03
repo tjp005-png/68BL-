@@ -1,0 +1,127 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clean Harbors 68BL — Administrator Portal Login</title>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+    <style>
+        :root {
+            --ch-red: #970000;
+            --ch-red-bright: #DC2626;
+            --ch-navy: #1B202A;
+            --ch-canvas: #FFFFFF;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
+        }
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid var(--ch-border); padding: 0.65rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
+        .workbench-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.02em; color: var(--ch-text); }
+        .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-muted); }
+        .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: #7A0000; border-color: #7A0000; }
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.85rem 1.2rem; border-bottom: 2px solid #970000; }
+        .login-card { width: 100%; max-width: 460px; }
+    </style>
+</head>
+<body>
+
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="adminLoginNavOffcanvas" aria-labelledby="adminLoginNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('adminLoginNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='admin', nav_date='', is_docked=false, is_admin_logged_in=is_admin_logged_in) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
+            </div>
+        </div>
+
+        <aside id="adminLoginDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='admin', nav_date='', is_docked=true, is_admin_logged_in=is_admin_logged_in) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <main class="schedule-main p-3">
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#adminLoginNavOffcanvas" aria-controls="adminLoginNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">Administrator Portal Login</h5>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="/" class="btn btn-sm wb-btn-nav">Facility Overview</a>
+                </div>
+            </header>
+
+            <div class="flex-grow-1 d-flex align-items-center justify-content-center p-4">
+                <div class="workbench-card shadow-sm login-card">
+                    <div class="workbench-card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="mb-0 fw-bold text-dark">Administrator Portal</h5>
+                            <div class="small text-muted">Authorized Facility Administration Only</div>
+                        </div>
+                        <span class="badge bg-danger mono-num">ADMIN</span>
+                    </div>
+                    <div class="p-4 bg-white">
+                        {% with messages = get_flashed_messages(with_categories=true) %}
+                            {% if messages %}
+                                {% for category, message in messages %}
+                                    <div class="alert alert-{{ category }} alert-dismissible fade show py-2 small" role="alert">
+                                        {{ message }}
+                                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                                    </div>
+                                {% endfor %}
+                            {% endif %}
+                        {% endwith %}
+
+                        <form action="{{ url_for('admin_bp.admin_login', next=next_url) if next_url else url_for('admin_bp.admin_login') }}" method="POST">
+                            {% if next_url %}
+                                <input type="hidden" name="next" value="{{ next_url }}">
+                            {% endif %}
+                            <div class="mb-4">
+                                <label for="password" class="form-label fw-bold text-secondary small text-uppercase">Admin Password</label>
+                                <input type="password" class="form-control form-control-lg border-secondary" id="password" name="password" placeholder="Enter administrator password" required autofocus>
+                            </div>
+
+                            <div class="d-grid gap-2">
+                                <button type="submit" class="btn btn-crimson btn-lg py-2">Sign In to Admin Portal</button>
+                                <a href="/" class="btn btn-outline-secondary py-2 fw-semibold">Return to Facility Overview</a>
+                            </div>
+                        </form>
+
+                        <div class="mt-4 pt-3 border-top text-muted" style="font-size: 0.75rem;">
+                            <div class="fw-bold text-uppercase mb-1" style="letter-spacing: 0.04em;">Protected Controls Included:</div>
+                            <div>&bull; Database Backups, Network Sync &amp; Disaster Restore</div>
+                            <div>&bull; Safety Bulletins &amp; Daily Tailgate Safety Focus Topics</div>
+                            <div>&bull; Pad Conditions Override &amp; Per-Zone Site Status</div>
+                            <div>&bull; EOD/LAS Email Digest, System Health, Security &amp; Audit Log</div>
+                        </div>
+                    </div>
+                    <div class="px-4 py-2 bg-light border-top text-center text-muted small fw-semibold">
+                        Clean Harbors &bull; Site 68BL Buttonwillow
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('adminLoginNavOffcanvas', 'adminLoginDockedSidebar') | indent(4) }}
+</body>
+</html>

@@ -96,9 +96,9 @@ class TestDatabaseBackups(unittest.TestCase):
         return self.client.post('/backups/login', data={'password': 'TestAdminPass123!'}, follow_redirects=True)
 
     def test_auth_redirect(self):
-        # Accessing dashboard when unauthenticated should redirect to login
+        # Accessing /backups redirects to /admin?tab=backups, which redirects unauthenticated users to /admin/login
         response = self.client.get('/backups', follow_redirects=True)
-        self.assertIn(b'Backup Manager Login', response.data)
+        self.assertIn(b'Administrator Portal', response.data)
         self.assertIn(b'Admin Password', response.data)
 
     def test_login_failure(self):
@@ -107,10 +107,10 @@ class TestDatabaseBackups(unittest.TestCase):
         self.assertIn(b'Incorrect admin password', response.data)
 
     def test_login_success(self):
-        # Post good password
+        # Post good password -> redirects into Admin Portal Backups tab
         response = self.login()
-        self.assertIn(b'Database Backups Manager', response.data)
-        self.assertIn(b'Recent Backups', response.data)
+        self.assertIn(b'Database Backups', response.data)
+        self.assertIn(b'Disaster Recovery', response.data)
 
     def test_backup_creation_logic(self):
         # Perform backup
@@ -159,9 +159,13 @@ class TestDatabaseBackups(unittest.TestCase):
         routes_backups.run_backup_logic()
         
         self.login()
-        response = self.client.get('/backups')
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b'database_backup_', response.data)
+        response = self.client.get('/backups', follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/admin?tab=backups', response.headers['Location'])
+
+        admin_res = self.client.get('/backups', follow_redirects=True)
+        self.assertEqual(admin_res.status_code, 200)
+        self.assertIn(b'database_backup_', admin_res.data)
 
     def test_download_backup(self):
         # Create backup

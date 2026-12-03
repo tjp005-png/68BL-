@@ -1,59 +1,114 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clean Harbors - Backup Manager Login</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
-        .ch-red-bg { background-color: #970000 !important; color: white; }
-        .ch-dark-red-border { border-top: 5px solid #5a0000 !important; }
-        .btn-ch-red { background-color: #970000; color: white; font-weight: bold; border: none; }
-        .btn-ch-red:hover { background-color: #5a0000; color: white; }
-        body { background-color: #f4f6f9; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
-        .login-card { width: 100%; max-width: 420px; border-radius: 12px; overflow: hidden; border: none; }
+        :root {
+            --ch-red: #970000;
+            --ch-red-dark: #7A0000;
+            --ch-navy: #1B202A;
+            --ch-canvas: #F5F6F8;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
+        }
+        body { font-family: var(--font-sans); background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        .workbench-title { font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
+        .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red-dark); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: var(--ch-red-dark); border-color: var(--ch-red-dark); }
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.85rem 1.15rem; border-bottom: 2px solid #970000; }
+        .login-card { width: 100%; max-width: 440px; }
     </style>
 </head>
 <body>
 
-    <div class="container">
-        <div class="card shadow login-card ch-dark-red-border mx-auto">
-            <div class="card-body ch-red-bg text-center p-4">
-                <h4 class="mb-0 fw-bold">⚙️ Backups Manager</h4>
-                <p class="mb-0 small opacity-75 mt-1">Authorized Access Only</p>
-            </div>
-            
-            <div class="card-body p-4 bg-white">
-                {% with messages = get_flashed_messages(with_categories=true) %}
-                    {% if messages %}
-                        {% for category, message in messages %}
-                            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
-                                {{ message }}
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                            </div>
-                        {% endfor %}
-                    {% endif %}
-                {% endwith %}
-                
-                <form action="" method="POST">
-                    <div class="mb-4">
-                        <label for="password" class="form-label fw-bold text-secondary">Admin Password</label>
-                        <input type="password" class="form-control form-control-lg border-2" id="password" name="password" placeholder="••••••••" required autofocus>
-                    </div>
-                    
-                    <div class="d-grid gap-2">
-                        <button type="submit" class="btn btn-ch-red btn-lg py-2">Sign In</button>
-                        <a href="/" class="btn btn-outline-secondary py-2">Cancel</a>
-                    </div>
-                </form>
-            </div>
-            
-            <div class="card-footer bg-light text-center py-3 text-muted small">
-                Clean Harbors Buttonwillow
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="backupsLoginNavOffcanvas" aria-labelledby="backupsLoginNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('backupsLoginNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='backups', nav_date='', is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
             </div>
         </div>
+
+        <aside id="backupsLoginDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='backups', nav_date='', is_docked=true) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <main class="schedule-main p-3">
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#backupsLoginNavOffcanvas" aria-controls="backupsLoginNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">Backup Manager Login</h5>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="/" class="btn btn-sm wb-btn-nav">Facility Overview</a>
+                </div>
+            </header>
+
+            <div class="flex-grow-1 d-flex align-items-center justify-content-center p-4">
+                <div class="workbench-card shadow-sm login-card">
+                    <div class="workbench-card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="mb-0 fw-bold text-dark">Backups Manager</h5>
+                            <div class="small text-muted">Authorized Access Only</div>
+                        </div>
+                        <span class="badge bg-danger mono-num">ADMIN</span>
+                    </div>
+                    <div class="p-4 bg-white">
+                        {% with messages = get_flashed_messages(with_categories=true) %}
+                            {% if messages %}
+                                {% for category, message in messages %}
+                                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                                        {{ message }}
+                                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                                    </div>
+                                {% endfor %}
+                            {% endif %}
+                        {% endwith %}
+
+                        <form action="" method="POST">
+                            <div class="mb-4">
+                                <label for="password" class="form-label fw-bold text-secondary small text-uppercase">Admin Password</label>
+                                <input type="password" class="form-control form-control-lg border-secondary" id="password" name="password" placeholder="••••••••" required autofocus>
+                            </div>
+
+                            <div class="d-grid gap-2">
+                                <button type="submit" class="btn btn-crimson btn-lg py-2">Sign In</button>
+                                <a href="/" class="btn btn-outline-secondary py-2 fw-semibold">Cancel</a>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="px-4 py-2 bg-light border-top text-center text-muted small">
+                        Clean Harbors Buttonwillow
+                    </div>
+                </div>
+            </div>
+        </main>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('backupsLoginNavOffcanvas', 'backupsLoginDockedSidebar') | indent(4) }}
 </body>
 </html>

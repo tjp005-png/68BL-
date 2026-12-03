@@ -97,11 +97,19 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('renderForecastGrid', html)
         self.assertIn('weatherCodeToIcon', html)
 
+        # Facility Conditions 4-zone strip
+        self.assertIn('id="homePadZonesStrip"', html)
+        self.assertIn('FACILITY CONDITIONS &bull; SITE ZONES', html)
+        self.assertIn('Admin Facility Controls', html)
+        self.assertIn('NORMAL FACILITY CONDITIONS', html)
+        self.assertNotIn('PAD CONDITIONS', html)
+        self.assertNotIn('Admin Pad Controls', html)
+
         # Safety panel
         self.assertIn('DAILY TAILGATE SAFETY FOCUS', html)
         self.assertIn('id="safetyTitle"', html)
         self.assertIn('nextSafetyTip()', html)
-        self.assertIn('openShiftNoteEditor()', html)
+        self.assertIn('/admin?tab=safety', html)
         self.assertIn('id="shiftBulletinText"', html)
 
     def test_03_at_a_glance_schedule_and_tonnage_progress(self):
@@ -118,15 +126,37 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('Remaining Expected', html)
         self.assertIn('LAS / Flagged Streams', html)
         self.assertIn('filterHomeSchedule(', html)
+        self.assertIn('openHomeScheduleRow(event,', html)
+        self.assertIn('id="homeScheduleFilterEmptyRow"', html)
         self.assertIn('id="homeScheduleTable"', html)
+        # Filter toggle JS must match light subcard header (never white-on-white btn-outline-light)
+        sched_fn = html[html.index('function filterHomeSchedule'):]
+        self.assertNotIn('btn-outline-light', sched_fn)
+        self.assertIn("'btn btn-xs btn-dark fw-bold'", sched_fn)
+        self.assertIn("'btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold'", sched_fn)
+        self.assertIn('homeScheduleFilterEmptyRow', sched_fn)
 
         # Quick Profile & WVI Inspector card is removed
         self.assertNotIn('id="homeProfileInspector"', html)
         self.assertNotIn('Quick Profile &amp; WVI Inspector', html)
 
     def test_04_safety_bulletin_api_save(self):
-        """Verifies that POST /api/home/safety-bulletin persists the shift bulletin."""
+        """Verifies POST /api/home/safety-bulletin requires Admin auth and persists when signed in."""
         test_note = "High wind precautions active - watch Cell 35 dust suppression."
+
+        # Unauthenticated request must be rejected with 401
+        res_unauth = self.client.post('/api/home/safety-bulletin', json={'bulletin': test_note})
+        self.assertEqual(res_unauth.status_code, 401)
+
+        # Authenticate as Admin via /admin/login
+        with self.client.session_transaction() as sess:
+            sess['admin_logged_in'] = True
+            sess['backups_logged_in'] = True
+
+        # Home page now shows inline Edit Shift Note button for signed-in Admin
+        res_admin_home = self.client.get('/')
+        self.assertIn('openShiftNoteEditor()', res_admin_home.get_data(as_text=True))
+
         res = self.client.post('/api/home/safety-bulletin', json={'bulletin': test_note})
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
@@ -141,6 +171,9 @@ class TestHomeLandingDesign(unittest.TestCase):
         # Empty bulletin validation
         res_empty = self.client.post('/api/home/safety-bulletin', json={'bulletin': '   '})
         self.assertEqual(res_empty.status_code, 400)
+
+        # Sign out so subsequent tests start unauthenticated
+        self.client.post('/admin/logout')
 
     def test_05_menu_button_and_no_dead_links(self):
         """Verifies the Menu button is visible, the drawer is not permanently out, and all links resolve (no 404s)."""

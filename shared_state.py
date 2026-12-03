@@ -16,6 +16,19 @@ APP_DIR = get_app_dir()
 # Default database to APP_DIR (e.g., C:\Users\Public\Truck_Log_App) so all workstation users share the same DB
 DB_PATH = os.environ.get('DB_PATH', os.path.join(APP_DIR, 'database.db'))
 
+
+def is_test_sandbox_mode() -> bool:
+    """Return True when running in the isolated Port 5002 / test_database sandbox."""
+    port_env = os.environ.get('PORT', '').strip()
+    db_env = os.environ.get('DB_PATH', '').strip().lower()
+    return (
+        port_env == '5002'
+        or 'test_database' in os.path.basename(db_env)
+        or 'truck_log_app_dev' in os.getcwd().lower()
+        or os.environ.get('FLASK_ENV', '').strip().lower() == 'development'
+    )
+
+
 # Migration fallback: If DB does not exist in APP_DIR, check legacy AppData location
 if not os.path.exists(DB_PATH):
     local_app_data_path = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Truck_Log_App', 'database.db')
@@ -29,7 +42,9 @@ if not os.path.exists(DB_PATH):
 i_drive_uploads = os.environ.get("I_DRIVE_UPLOADS_DIR", r"I:\Buttonwillow\LAB\Operations App\uploads")
 drive_letter = os.path.splitdrive(i_drive_uploads)[0] + "\\"
 
-if os.path.exists(drive_letter):
+if is_test_sandbox_mode() and "I_DRIVE_UPLOADS_DIR" not in os.environ:
+    UPLOADS_DIR = os.path.join(APP_DIR, 'test_uploads', 'profiles')
+elif os.path.exists(drive_letter):
     UPLOADS_DIR = i_drive_uploads
 else:
     UPLOADS_DIR = os.path.join(APP_DIR, 'uploads', 'profiles')
@@ -176,11 +191,20 @@ def resolve_master_excel_path():
     print(f"[MASTER PROFILE] Defaulting to local app directory copy: {local_excel}")
     return local_excel
 
+_MASTER_PATH_LAST_CHECK = 0.0
+_MASTER_PATH_TTL_SECONDS = 60.0
+
 def get_master_excel_path():
-    global MASTER_EXCEL_PATH
+    global MASTER_EXCEL_PATH, _MASTER_PATH_LAST_CHECK
     local_excel = os.path.join(APP_DIR, 'MASTERPROFILE.xlsx')
-    # If currently uninitialized, pointing to local fallback, or pointing to a non-existent file, re-check live paths
-    if not MASTER_EXCEL_PATH or MASTER_EXCEL_PATH == local_excel or not os.path.exists(MASTER_EXCEL_PATH):
+    now_mono = time.monotonic()
+    # If currently uninitialized, pointing to local fallback, or pointing to a non-existent file,
+    # re-check live OneDrive paths at most once every 60s to avoid stalling every profile lookup.
+    needs_probe = (not MASTER_EXCEL_PATH) or (not os.path.exists(MASTER_EXCEL_PATH))
+    if not needs_probe and MASTER_EXCEL_PATH == local_excel:
+        needs_probe = (now_mono - _MASTER_PATH_LAST_CHECK) >= _MASTER_PATH_TTL_SECONDS
+    if needs_probe:
+        _MASTER_PATH_LAST_CHECK = now_mono
         resolved = resolve_master_excel_path()
         if resolved and os.path.exists(resolved):
             MASTER_EXCEL_PATH = resolved

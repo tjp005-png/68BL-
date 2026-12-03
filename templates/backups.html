@@ -1,97 +1,124 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clean Harbors - Database Backup Manager</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
-        .ch-red-bg { background-color: #970000 !important; color: white; }
-        .ch-dark-red-border { border-top: 5px solid #5a0000 !important; }
-        .btn-ch-red { background-color: #970000; color: white; font-weight: bold; border: none; }
-        .btn-ch-red:hover { background-color: #5a0000; color: white; }
-        body { background-color: #f4f6f9; }
-        .stat-card { border: none; border-radius: 8px; }
-        .table-card { border: none; border-radius: 10px; }
+        :root {
+            --ch-red: #970000;
+            --ch-red-dark: #7A0000;
+            --ch-navy: #1B202A;
+            --ch-canvas: #F5F6F8;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
+        }
+        body { font-family: var(--font-sans); background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        .workbench-title { font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
+        .btn-crimson, .btn-ch-red { background-color: var(--ch-red); border-color: var(--ch-red-dark); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover, .btn-ch-red:hover { background-color: var(--ch-red-dark); border-color: var(--ch-red-dark); }
+        .kpi-strip-panel { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; }
+        @media (max-width: 991.98px) { .kpi-strip-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .kpi-cell { padding: 0.75rem 1rem; border-right: 1px solid #E2E8F0; min-width: 0; }
+        .kpi-cell:last-child { border-right: none; }
+        .kpi-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 0.15rem; }
+        .kpi-val { font-size: 1.35rem; font-weight: 800; line-height: 1.15; color: var(--ch-text); }
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid #CBD5E1; }
+        .workbench-card-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; margin: 0; }
     </style>
 </head>
 <body>
 
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
-        <div class="container">
-            <a class="navbar-brand d-flex align-items-center" href="/">
-                <span class="fs-4 fw-bold">Clean Harbors Operations</span>
-            </a>
-            <div class="ms-auto d-flex align-items-center gap-2">
-                <a href="/" class="btn btn-outline-light btn-sm fw-bold">🏠 Back to Hub</a>
-                <form action="{{ url_for('backups_bp.logout') }}" method="POST" class="m-0">
-                    <button type="submit" class="btn btn-danger btn-sm fw-bold">🚪 Sign Out</button>
-                </form>
+    <div class="schedule-app-container">
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="backupsNavOffcanvas" aria-labelledby="backupsNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('backupsNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='backups', nav_date='', is_docked=false) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
             </div>
         </div>
-    </nav>
 
-    <div class="container">
-        
-        <div class="row align-items-center mb-4">
-            <div class="col-md-8">
-                <h1 class="fw-bold mb-0">📁 Database Backups Manager</h1>
-                <p class="text-muted">Manage automated and manual SQLite database backups for disaster recovery.</p>
+        <aside id="backupsDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='backups', nav_date='', is_docked=true) }}
             </div>
-            <div class="col-md-4 text-md-end">
-                <form action="{{ url_for('backups_bp.create_backup') }}" method="POST" id="createBackupForm">
-                    <button type="submit" class="btn btn-ch-red btn-lg py-2 px-4 shadow-sm" id="btnBackupNow">
-                        <span id="spinnerBackup" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
-                        📥 Backup Database Now
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <main class="schedule-main p-3">
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#backupsNavOffcanvas" aria-controls="backupsNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
                     </button>
-                </form>
-            </div>
-        </div>
-
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                    <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
-                        {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">Database Backups Manager</h5>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
                     </div>
-                {% endfor %}
-            {% endif %}
-        {% endwith %}
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <a href="/admin" class="btn btn-sm wb-btn-nav">Open Admin Portal</a>
+                    <form action="{{ url_for('backups_bp.logout') }}" method="POST" class="m-0">
+                        <button type="submit" class="btn btn-sm wb-btn-nav">Sign Out</button>
+                    </form>
+                    <form action="{{ url_for('backups_bp.create_backup') }}" method="POST" id="createBackupForm" class="m-0">
+                        <button type="submit" class="btn btn-crimson btn-sm px-3" style="font-size: 0.76rem;" id="btnBackupNow">
+                            <span id="spinnerBackup" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                            Backup Database Now
+                        </button>
+                    </form>
+                </div>
+            </header>
 
-        <div class="row g-3 mb-4">
-            <div class="col-md-6 col-lg-3">
-                <div class="card shadow-sm stat-card p-3 h-100">
-                    <div class="text-muted small fw-bold text-uppercase">Backups Folder</div>
-                    <div class="fs-6 fw-bold mt-1 text-truncate" title="{{ backup_dir }}">{{ backup_dir }}</div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card shadow-sm stat-card p-3 h-100">
-                    <div class="text-muted small fw-bold text-uppercase">Last Backup</div>
-                    <div class="fs-4 fw-bold mt-1 text-primary">{{ last_backup_time }}</div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card shadow-sm stat-card p-3 h-100">
-                    <div class="text-muted small fw-bold text-uppercase">Backup Files Count</div>
-                    <div class="fs-4 fw-bold mt-1 text-success">{{ total_backups }} <span class="fs-6 text-muted">/ 10 max</span></div>
-                </div>
-            </div>
-            <div class="col-md-6 col-lg-3">
-                <div class="card shadow-sm stat-card p-3 h-100">
-                    <div class="text-muted small fw-bold text-uppercase">Total Disk Usage</div>
-                    <div class="fs-4 fw-bold mt-1 text-warning">{{ total_size }}</div>
-                </div>
-            </div>
-        </div>
+            <div class="container-fluid px-0">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
 
-        <div class="card shadow-sm table-card border-0">
-            <div class="card-header bg-white py-3">
-                <h5 class="mb-0 fw-bold">Recent Backups</h5>
-            </div>
-            <div class="card-body p-0">
-                {% if backups %}
+                <div class="kpi-strip-panel shadow-sm mb-3">
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Backups Folder</div>
+                        <div class="kpi-val text-truncate mono-num" style="font-size: 0.9rem;" title="{{ backup_dir }}">{{ backup_dir }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Last Backup</div>
+                        <div class="kpi-val mono-num text-primary" style="font-size: 1.05rem;">{{ last_backup_time }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Backup Files Count</div>
+                        <div class="kpi-val mono-num text-success">{{ total_backups }} <span class="fs-6 text-muted fw-normal">/ 10 max</span></div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Total Disk Usage</div>
+                        <div class="kpi-val mono-num">{{ total_size }}</div>
+                    </div>
+                </div>
+
+                <div class="workbench-card shadow-sm">
+                    <div class="workbench-card-header">
+                        <h6 class="workbench-card-title">Recent Backups</h6>
+                        <span class="badge bg-secondary mono-num">{{ backups|length if backups else 0 }} Snapshots</span>
+                    </div>
+                    <div class="p-0">
+                        {% if backups %}
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0">
                             <thead class="table-light">
@@ -137,9 +164,11 @@
             </div>
         </div>
 
-        <div class="text-center mt-5 text-muted small fw-bold">
+        <div class="text-center mt-4 text-muted small fw-bold">
             Clean Harbors Buttonwillow Operations Management Portal
         </div>
+            </div>
+        </main>
     </div>
 
     <!-- Restore Confirmation Modal -->
@@ -171,7 +200,9 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('backupsNavOffcanvas', 'backupsDockedSidebar') | indent(4) }}
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const restoreModalElement = document.getElementById('restoreModal');

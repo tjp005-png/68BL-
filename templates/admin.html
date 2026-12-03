@@ -1,0 +1,1654 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clean Harbors 68BL — Administrator Portal</title>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+    <style>
+        :root {
+            --ch-red: #970000;
+            --ch-red-bright: #DC2626;
+            --ch-navy: #1B202A;
+            --ch-canvas: #FFFFFF;
+            --ch-border: #CBD5E1;
+            --ch-text: #0F172A;
+            --ch-muted: #64748B;
+        }
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
+        {{ render_workbench_sidebar_styles() }}
+        .mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
+        .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid var(--ch-border); padding: 0.65rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
+        .workbench-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.02em; color: var(--ch-text); }
+        .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-muted); }
+        .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red); color: #FFFFFF !important; font-weight: 600; }
+        .btn-crimson:hover { background-color: #7A0000; border-color: #7A0000; }
+
+        .kpi-strip-panel { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; }
+        @media (max-width: 991.98px) { .kpi-strip-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .kpi-cell { padding: 0.72rem 1rem; border-right: 1px solid #E2E8F0; min-width: 0; }
+        .kpi-cell:last-child { border-right: none; }
+        .kpi-label { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 0.15rem; }
+        .kpi-val { font-family: 'Space Grotesk', sans-serif; font-size: 1.12rem; font-weight: 700; line-height: 1.2; color: var(--ch-text); }
+
+        .admin-tab-bar { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; padding: 0.35rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+        .admin-tab-btn { border: 1px solid transparent; background: transparent; color: #334155; font-weight: 600; font-size: 0.8rem; padding: 0.45rem 0.85rem; border-radius: 5px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; transition: all 0.14s ease; }
+        .admin-tab-btn:hover { background: #F1F5F9; color: #0F172A; }
+        .admin-tab-btn.active { background: #1B202A; color: #FFFFFF; border-color: #1B202A; }
+        .admin-tab-btn .tab-count { font-size: 0.68rem; padding: 1px 6px; border-radius: 999px; background: rgba(100,116,139,0.16); color: inherit; }
+        .admin-tab-btn.active .tab-count { background: rgba(220,38,38,0.85); color: #FFFFFF; }
+
+        .workbench-card { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; overflow: hidden; }
+        .workbench-card-header { background: #F8FAFC; color: #0F172A; padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid #CBD5E1; }
+        .workbench-card-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; margin: 0; }
+
+        .zone-edit-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 0.85rem; }
+        .log-terminal { background: #0F172A; color: #E2E8F0; font-family: 'JetBrains Mono', monospace; font-size: 0.73rem; line-height: 1.45; border-radius: 6px; padding: 0.85rem 1rem; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+        .bulletin-card { border: 1px solid #CBD5E1; border-left-width: 5px; border-radius: 6px; padding: 0.75rem 0.9rem; background: #FFFFFF; }
+        .bulletin-card.sev-INFO { border-left-color: #0284C7; }
+        .bulletin-card.sev-CAUTION { border-left-color: #D97706; }
+        .bulletin-card.sev-CRITICAL { border-left-color: #DC2626; background: #FEF2F2; }
+    </style>
+</head>
+<body>
+
+    <div class="schedule-app-container">
+        <!-- Slide-Out Offcanvas Drawer -->
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white d-print-none" tabindex="-1" id="adminNavOffcanvas" aria-labelledby="adminNavLabel" data-bs-backdrop="false" data-bs-scroll="true" style="width: 268px; background-color: #14171D;">
+            {{ render_offcanvas_drawer_header('adminNavLabel') | indent(12) }}
+            <div class="offcanvas-body d-flex flex-column justify-content-between p-0" style="background-color: #14171D; overflow-y: auto;">
+                {{ render_workbench_nav(active_page='admin', nav_date=today_str, is_docked=false, is_admin_logged_in=is_admin_logged_in, admin_tab=active_tab) }}
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(16) }}
+            </div>
+        </div>
+
+        <!-- Pinned Docked Sidebar -->
+        <aside id="adminDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page='admin', nav_date=today_str, is_docked=true, is_admin_logged_in=is_admin_logged_in, admin_tab=active_tab) }}
+            </div>
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) | indent(12) }}
+        </aside>
+
+        <main class="schedule-main p-3">
+            <!-- Top Command Bar -->
+            <header id="topWorkbenchHeader" class="wb-header-card mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+                <div class="d-flex align-items-center gap-2">
+                    <button id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#adminNavOffcanvas" aria-controls="adminNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                        <span class="fs-6 lh-1">☰</span>
+                        <span class="d-none d-sm-inline">Menu</span>
+                    </button>
+                    <div class="d-flex align-items-center gap-2">
+                        <h5 class="workbench-title mb-0" style="font-size: 0.95rem;">Administrator Portal</h5>
+                        <span class="badge bg-danger mono-num" style="font-size: 0.66rem;">ADMIN</span>
+                        <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <a href="/" class="btn btn-sm wb-btn-nav">Facility Overview</a>
+                    <form action="{{ url_for('admin_bp.admin_logout') }}" method="POST" class="m-0">
+                        <button type="submit" class="btn btn-sm wb-btn-nav">Sign Out</button>
+                    </form>
+                    <form action="{{ url_for('backups_bp.create_backup') }}" method="POST" id="topQuickBackupForm" class="m-0">
+                        <input type="hidden" name="redirect_to" value="admin">
+                        <button type="submit" class="btn btn-crimson btn-sm px-3" style="font-size: 0.76rem;" id="btnTopBackupNow">
+                            <span id="spinnerTopBackup" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                            Backup Database Now
+                        </button>
+                    </form>
+                </div>
+            </header>
+
+            <div class="container-fluid px-0">
+                <!-- Server Flash Alerts -->
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm py-2 small" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+
+                <!-- Live JS Feedback Toast Banner -->
+                <div id="adminFeedbackBanner" class="alert d-none shadow-sm py-2 small mb-3" role="alert"></div>
+
+                <!-- Summary KPI Strip -->
+                <div class="kpi-strip-panel shadow-sm mb-3">
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Latest DB Snapshot</div>
+                        <div class="kpi-val mono-num text-primary" style="font-size: 0.98rem;">{{ backup_summary.last_backup_time }}</div>
+                        <div class="small text-muted mono-num" style="font-size: 0.72rem;">{{ backup_summary.total_backups }}/10 files &bull; {{ backup_summary.total_size }}</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Active Safety Bulletins</div>
+                        <div class="kpi-val mono-num" id="kpiActiveBulletins">{{ active_bulletins_count }}</div>
+                        <div class="small text-muted" style="font-size: 0.72rem;"><span id="kpiTailgateCount">{{ tailgate_topics|length }}</span> Tailgate Topics Configured</div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">Site Pad Status</div>
+                        <div class="kpi-val" style="font-size: 0.92rem;">
+                            <span id="kpiPadStatusBadge" class="badge {{ pad_conditions.overall_badge_class if pad_conditions.effective_mode == 'MANUAL' else 'bg-info-subtle text-info-emphasis border border-info-subtle' }}">
+                                {{ pad_conditions.overall_label if pad_conditions.effective_mode == 'MANUAL' else 'AUTO (LIVE WEATHER)' }}
+                            </span>
+                        </div>
+                        <div class="small text-muted mt-1" id="kpiPadModeMeta" style="font-size: 0.72rem;">
+                            {{ 'Manual Override Active' if pad_conditions.effective_mode == 'MANUAL' else 'Following Open-Meteo Weather' }}
+                        </div>
+                    </div>
+                    <div class="kpi-cell">
+                        <div class="kpi-label">4:45 PM Weekday Digest</div>
+                        <div class="kpi-val" style="font-size: 0.95rem;">
+                            <span id="kpiDigestStatusBadge" class="badge {{ 'bg-success-subtle text-success border border-success-subtle' if email_settings.enabled else 'bg-secondary-subtle text-secondary border' }}">
+                                {{ 'ENABLED (MON–FRI)' if email_settings.enabled else 'PAUSED' }}
+                            </span>
+                        </div>
+                        <div class="small text-muted mt-1 mono-num" style="font-size: 0.72rem;"><span id="kpiDigestCount">{{ email_settings.recipients_list|length }}</span> Recipient(s)</div>
+                    </div>
+                </div>
+
+                <!-- 6-Module Navigation Tabs -->
+                <div class="admin-tab-bar shadow-xs mb-3" role="tablist">
+                    <button type="button" class="admin-tab-btn {% if active_tab == 'backups' %}active{% endif %}" data-admin-tab="backups" onclick="switchAdminTab('backups')">
+                        <span>Backups &amp; Recovery</span>
+                        <span class="tab-count mono-num">{{ backup_summary.total_backups }}</span>
+                    </button>
+                    <button type="button" class="admin-tab-btn {% if active_tab == 'safety' %}active{% endif %}" data-admin-tab="safety" onclick="switchAdminTab('safety')">
+                        <span>Safety Bulletins &amp; Topics</span>
+                        <span class="tab-count mono-num" id="tabBadgeSafety">{{ active_bulletins_count }}</span>
+                    </button>
+                    <button type="button" class="admin-tab-btn {% if active_tab == 'pad' %}active{% endif %}" data-admin-tab="pad" onclick="switchAdminTab('pad')">
+                        <span>Pad Conditions</span>
+                        <span class="tab-count mono-num" id="tabBadgePad">{{ 'OVR' if pad_conditions.effective_mode == 'MANUAL' else 'AUTO' }}</span>
+                    </button>
+                    <button type="button" class="admin-tab-btn {% if active_tab == 'email' %}active{% endif %}" data-admin-tab="email" onclick="switchAdminTab('email')">
+                        <span>Email Digest &amp; Alerts</span>
+                    </button>
+                    <button type="button" class="admin-tab-btn {% if active_tab == 'modules' %}active{% endif %}" data-admin-tab="modules" onclick="switchAdminTab('modules')">
+                        <span>Modules &amp; Navigation</span>
+                        <span class="tab-count mono-num" id="tabBadgeModules">{{ (nav_config.modules | selectattr('enabled') | list | length) if nav_config else 0 }}/{{ (nav_config.modules | length) if nav_config else 0 }}</span>
+                    </button>
+                    <button type="button" class="admin-tab-btn {% if active_tab == 'system' %}active{% endif %}" data-admin-tab="system" onclick="switchAdminTab('system')">
+                        <span>System Health &amp; Logs</span>
+                    </button>
+                    <button type="button" class="admin-tab-btn {% if active_tab == 'security' %}active{% endif %}" data-admin-tab="security" onclick="switchAdminTab('security')">
+                        <span>Security &amp; Audit Log</span>
+                        <span class="tab-count mono-num">{{ audit_logs|length }}</span>
+                    </button>
+                </div>
+
+                <!-- ========================================================= -->
+                <!-- TAB 1: BACKUPS & DISASTER RECOVERY                        -->
+                <!-- ========================================================= -->
+                <section id="adminPanel-backups" class="admin-tab-panel {% if active_tab != 'backups' %}d-none{% endif %}">
+                    <div class="workbench-card shadow-sm mb-3">
+                        <div class="workbench-card-header flex-wrap">
+                            <div>
+                                <h6 class="workbench-card-title">Database Backups &amp; Disaster Recovery</h6>
+                                <div class="small text-muted mono-num" style="font-size: 0.72rem;">Primary Dir: {{ backup_summary.backup_dir }}</div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-secondary mono-num">{{ backup_summary.total_backups }} / 10 Snapshots</span>
+                                <form action="{{ url_for('backups_bp.create_backup') }}" method="POST" class="m-0">
+                                    <input type="hidden" name="redirect_to" value="admin">
+                                    <button type="submit" class="btn btn-crimson btn-sm">Run Hot Backup</button>
+                                </form>
+                            </div>
+                        </div>
+                        <div class="p-0">
+                            {% if backup_summary.backups %}
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0" style="font-size: 0.84rem;">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th class="ps-3">Snapshot Filename</th>
+                                            <th>Created Timestamp</th>
+                                            <th>Size</th>
+                                            <th class="text-end pe-3">Recovery Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for b in backup_summary.backups %}
+                                        <tr>
+                                            <td class="ps-3 fw-semibold mono-num">{{ b.filename }}</td>
+                                            <td class="mono-num text-secondary">{{ b.date }}</td>
+                                            <td><span class="badge bg-light text-dark border mono-num">{{ b.size }}</span></td>
+                                            <td class="text-end pe-3">
+                                                <div class="d-inline-flex gap-2">
+                                                    <a href="{{ url_for('backups_bp.download_backup', filename=b.filename) }}" class="btn btn-outline-primary btn-sm fw-semibold">Download</a>
+                                                    <button type="button" class="btn btn-outline-warning btn-sm fw-semibold btn-restore" data-filename="{{ b.filename }}">Restore</button>
+                                                    <form action="{{ url_for('backups_bp.delete_backup', filename=b.filename) }}" method="POST" class="m-0 d-inline" onsubmit="return confirm('Permanently delete backup {{ b.filename }}?');">
+                                                        <input type="hidden" name="redirect_to" value="admin">
+                                                        <button type="submit" class="btn btn-outline-danger btn-sm fw-semibold">Delete</button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="text-center py-5 text-muted">
+                                <p class="mb-2 fw-semibold">No backup snapshots found in {{ backup_summary.backup_dir }}</p>
+                                <p class="small mb-0">Click <strong>Run Hot Backup</strong> to create your first online SQLite snapshot.</p>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================================= -->
+                <!-- TAB 2: SAFETY BULLETINS & DAILY TAILGATE TOPICS           -->
+                <!-- ========================================================= -->
+                <section id="adminPanel-safety" class="admin-tab-panel {% if active_tab != 'safety' %}d-none{% endif %}">
+                    <div class="row g-3">
+                        <!-- Left: Shift Safety Bulletins -->
+                        <div class="col-12 col-xl-6">
+                            <div class="workbench-card shadow-sm h-100">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Active &amp; Archived Shift Safety Bulletins</h6>
+                                    <button type="button" class="btn btn-crimson btn-sm" onclick="openBulletinForm()">+ New Bulletin</button>
+                                </div>
+                                <div class="p-3">
+                                    <!-- Bulletin Editor Form -->
+                                    <form id="bulletinForm" class="p-3 mb-3 rounded border bg-light" onsubmit="saveBulletin(event)">
+                                        <input type="hidden" id="bulletinId" value="">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <strong class="small text-uppercase text-dark" id="bulletinFormHeading">Create Shift Safety Bulletin</strong>
+                                            <button type="button" class="btn btn-link btn-sm text-muted p-0 text-decoration-none" onclick="resetBulletinForm()">Clear / Reset</button>
+                                        </div>
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-md-7">
+                                                <label class="form-label small fw-bold mb-1">Short Heading (Optional)</label>
+                                                <input type="text" class="form-control form-control-sm" id="bulletinTitle" maxlength="120" placeholder="e.g., Scale 2 Contractors / Wind Advisory">
+                                            </div>
+                                            <div class="col-md-5">
+                                                <label class="form-label small fw-bold mb-1">Severity Level</label>
+                                                <select class="form-select form-select-sm fw-semibold" id="bulletinSeverity">
+                                                    <option value="INFO">INFO (Blue)</option>
+                                                    <option value="CAUTION">CAUTION (Amber)</option>
+                                                    <option value="CRITICAL">CRITICAL (Red Alert)</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="mb-2">
+                                            <label class="form-label small fw-bold mb-1">Bulletin Message <span class="text-danger">*</span></label>
+                                            <textarea class="form-control form-control-sm" id="bulletinMessage" rows="2" maxlength="500" required placeholder="Announcement shown prominently on the Facility Overview across all workstations..."></textarea>
+                                        </div>
+                                        <div class="row g-2 align-items-center mb-2">
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-bold mb-1">Auto-Expire At (Optional)</label>
+                                                <input type="datetime-local" class="form-control form-control-sm" id="bulletinExpiresAt">
+                                            </div>
+                                            <div class="col-md-6 pt-md-4 d-flex gap-3">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" id="bulletinPinned">
+                                                    <label class="form-check-label small fw-semibold" for="bulletinPinned">Pin to Top</label>
+                                                </div>
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" id="bulletinActive" checked>
+                                                    <label class="form-check-label small fw-semibold" for="bulletinActive">Active</label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="d-flex justify-content-end gap-2">
+                                            <button type="submit" class="btn btn-dark btn-sm fw-bold px-3" id="btnSaveBulletin">Save Bulletin</button>
+                                        </div>
+                                    </form>
+
+                                    <div id="bulletinsListContainer" class="d-flex flex-column gap-2">
+                                        <!-- Rendered dynamically via JS -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right: Daily Tailgate Safety Focus Topics & PPE Chips -->
+                        <div class="col-12 col-xl-6">
+                            <div class="workbench-card shadow-sm mb-3">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Daily Tailgate Safety Focus Topics</h6>
+                                    <button type="button" class="btn btn-crimson btn-sm" onclick="openTopicForm()">+ New Topic</button>
+                                </div>
+                                <div class="p-3">
+                                    <form id="topicForm" class="p-3 mb-3 rounded border bg-light" onsubmit="saveTailgateTopic(event)">
+                                        <input type="hidden" id="topicId" value="">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <strong class="small text-uppercase text-dark" id="topicFormHeading">Add Tailgate Safety Topic</strong>
+                                            <button type="button" class="btn btn-link btn-sm text-muted p-0 text-decoration-none" onclick="resetTopicForm()">Clear / Reset</button>
+                                        </div>
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-md-8">
+                                                <label class="form-label small fw-bold mb-1">Topic Title <span class="text-danger">*</span></label>
+                                                <input type="text" class="form-control form-control-sm" id="topicTitle" maxlength="200" required placeholder="e.g., Confined Space Air Monitoring Protocol">
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-bold mb-1">Category</label>
+                                                <input type="text" class="form-control form-control-sm" id="topicCategory" maxlength="60" value="General" placeholder="STU / Heat / Lab">
+                                            </div>
+                                        </div>
+                                        <div class="mb-2">
+                                            <label class="form-label small fw-bold mb-1">Safety Guidance Body <span class="text-danger">*</span></label>
+                                            <textarea class="form-control form-control-sm" id="topicBody" rows="3" maxlength="1200" required placeholder="Actionable safety guidance shown in the Daily Tailgate panel..."></textarea>
+                                        </div>
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                            <div class="d-flex gap-3">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" id="topicActive" checked>
+                                                    <label class="form-check-label small fw-semibold" for="topicActive">Active in Rotation</label>
+                                                </div>
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" id="topicFeatured">
+                                                    <label class="form-check-label small fw-semibold" for="topicFeatured">Pin as Today's Topic</label>
+                                                </div>
+                                            </div>
+                                            <button type="submit" class="btn btn-dark btn-sm fw-bold px-3" id="btnSaveTopic">Save Topic</button>
+                                        </div>
+                                    </form>
+
+                                    <div id="topicsListContainer" class="d-flex flex-column gap-2" style="max-height: 360px; overflow-y: auto;">
+                                        <!-- Rendered dynamically via JS -->
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Editable PPE / Safety Chips -->
+                            <div class="workbench-card shadow-sm">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Home Page Safety Reminder Badges (PPE Chips)</h6>
+                                </div>
+                                <div class="p-3">
+                                    <label for="ppeChipsInput" class="form-label small fw-bold text-muted mb-1">One badge per line (up to 8 badges shown below Daily Tailgate Safety Focus):</label>
+                                    <textarea id="ppeChipsInput" class="form-control form-control-sm mono-num mb-2" rows="3">{{ ppe_chips|join('\n') }}</textarea>
+                                    <div class="d-flex justify-content-end">
+                                        <button type="button" class="btn btn-dark btn-sm fw-bold" onclick="savePpeChips()">Save Safety Badges</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================================= -->
+                <!-- TAB 3: PAD CONDITIONS & PER-ZONE SITE ADVISORIES          -->
+                <!-- ========================================================= -->
+                <section id="adminPanel-pad" class="admin-tab-panel {% if active_tab != 'pad' %}d-none{% endif %}">
+                    <div class="row g-3">
+                        <div class="col-12 col-xl-8">
+                            <div class="workbench-card shadow-sm">
+                                <div class="workbench-card-header flex-wrap">
+                                    <h6 class="workbench-card-title">Pad Conditions &amp; Operational Status Control</h6>
+                                    <button type="button" class="btn wb-btn-nav btn-sm fw-semibold" onclick="resetPadConditions()">Reset to Auto-Weather &amp; All Open</button>
+                                </div>
+                                <div class="p-3">
+                                    <form id="padConditionsForm" onsubmit="savePadConditions(event)">
+                                        <div class="p-3 rounded border bg-light mb-3">
+                                            <div class="row g-3">
+                                                <div class="col-md-5">
+                                                    <label class="form-label small fw-bold text-uppercase mb-1">Overall Pad Mode</label>
+                                                    <select id="padMode" class="form-select form-select-sm fw-bold" onchange="togglePadOverrideFields()">
+                                                        <option value="AUTO" {% if pad_conditions.mode == 'AUTO' %}selected{% endif %}>AUTO — Follow Live Open-Meteo Weather</option>
+                                                        <option value="MANUAL" {% if pad_conditions.mode == 'MANUAL' %}selected{% endif %}>MANUAL OVERRIDE — Admin Controlled Status</option>
+                                                    </select>
+                                                    <div class="form-text" style="font-size: 0.72rem;">Auto mode shows Normal / Heat / High Wind from live Buttonwillow weather.</div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="form-label small fw-bold text-uppercase mb-1">Manual Pad Status</label>
+                                                    <select id="padOverallStatus" class="form-select form-select-sm fw-semibold">
+                                                        {% for st in pad_status_options %}
+                                                        <option value="{{ st }}" {% if pad_conditions.overall_status == st %}selected{% endif %}>{{ pad_status_meta[st].label }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label small fw-bold text-uppercase mb-1">Override Auto-Expires</label>
+                                                    <input type="datetime-local" id="padExpiresAt" class="form-control form-control-sm" value="{{ pad_conditions.expires_at|replace(' ', 'T') if pad_conditions.expires_at else '' }}">
+                                                </div>
+                                                <div class="col-12">
+                                                    <label class="form-label small fw-bold text-uppercase mb-1">Site-Wide Pad Advisory Note (Shown on Home Page Weather/Pad Panel)</label>
+                                                    <input type="text" id="padAdvisoryNote" class="form-control form-control-sm" maxlength="300" value="{{ pad_conditions.advisory_note }}" placeholder="e.g., Wet haul roads on Cell 35 ramp — 10 mph speed limit & escort trucks required.">
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="d-flex align-items-center justify-content-between mb-2">
+                                            <span class="fw-bold small text-uppercase text-secondary" style="letter-spacing: 0.05em;">Per-Zone Operational Status (4 Facility Zones)</span>
+                                            <span class="small text-muted">Always visible on the Facility Overview status strip</span>
+                                        </div>
+
+                                        <div class="row g-2 mb-3">
+                                            {% for z in pad_conditions.zone_list %}
+                                            <div class="col-12 col-md-6">
+                                                <div class="zone-edit-card">
+                                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                                        <strong class="small text-dark">{{ z.label }}</strong>
+                                                        <select class="form-select form-select-sm fw-bold pad-zone-status" data-zone-key="{{ z.key }}" style="width: 140px;" onchange="updatePadLivePreview()">
+                                                            {% for zst in zone_status_options %}
+                                                            <option value="{{ zst }}" {% if z.status == zst %}selected{% endif %}>{{ zst }}</option>
+                                                            {% endfor %}
+                                                        </select>
+                                                    </div>
+                                                    <input type="text" class="form-control form-control-sm pad-zone-note" data-zone-key="{{ z.key }}" maxlength="140" value="{{ z.note }}" placeholder="Optional zone note (e.g., Ramp grading until 13:00)" oninput="updatePadLivePreview()">
+                                                </div>
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+
+                                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                                            <span class="small text-muted mono-num" id="padLastUpdatedText">
+                                                {% if pad_conditions.updated_at %}Last saved: {{ pad_conditions.updated_at }}{% else %}Using default configuration{% endif %}
+                                            </span>
+                                            <button type="submit" class="btn btn-crimson btn-sm px-4" id="btnSavePad">Save Pad Conditions</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Live Home Page Preview Card -->
+                        <div class="col-12 col-xl-4">
+                            <div class="workbench-card shadow-sm h-100">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Live Home Page Preview</h6>
+                                    <a href="/" class="btn wb-btn-nav btn-sm py-0 px-2" style="font-size: 0.72rem;">Open Home &rarr;</a>
+                                </div>
+                                <div class="p-3">
+                                    <div class="small text-muted fw-bold text-uppercase mb-2" style="font-size: 0.68rem;">Header Status Pill</div>
+                                    <div class="mb-3">
+                                        <span id="previewPadBadge" class="badge fw-bold" style="font-size: 0.78rem; padding: 5px 10px;">AUTO (LIVE WEATHER)</span>
+                                    </div>
+                                    <div id="previewPadAdvisory" class="alert alert-warning py-2 px-3 small fw-semibold mb-3 d-none"></div>
+                                    <div class="small text-muted fw-bold text-uppercase mb-2" style="font-size: 0.68rem;">4-Zone Facility Status Strip</div>
+                                    <div id="previewZonesGrid" class="d-flex flex-column gap-2"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================================= -->
+                <!-- TAB 4: EMAIL DIGEST & ALERT RECIPIENTS                    -->
+                <!-- ========================================================= -->
+                <section id="adminPanel-email" class="admin-tab-panel {% if active_tab != 'email' %}d-none{% endif %}">
+                    <div class="row g-3">
+                        <div class="col-12 col-xl-6">
+                            <div class="workbench-card shadow-sm mb-3">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Automated 4:45 PM Weekday EOD / LAS Digest Settings</h6>
+                                </div>
+                                <div class="p-3">
+                                    <form id="emailSettingsForm" onsubmit="saveEmailSettings(event)">
+                                        <div class="mb-3">
+                                            <label for="emailRecipientsInput" class="form-label small fw-bold">Digest Recipients (comma or newline separated)</label>
+                                            <textarea id="emailRecipientsInput" class="form-control form-control-sm mono-num" rows="3" required>{{ email_settings.recipients }}</textarea>
+                                            <div class="form-text" style="font-size: 0.74rem;">Used by the 4:45 PM Mon–Fri automated scheduler and default recipient list in Daily Reports &amp; Yellow Entry.</div>
+                                        </div>
+                                        <div class="form-check form-switch mb-3">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="emailDigestEnabled" {% if email_settings.enabled %}checked{% endif %}>
+                                            <label class="form-check-label small fw-bold" for="emailDigestEnabled">Enable Automated 4:45 PM Mon–Fri Email Dispatch</label>
+                                        </div>
+                                        <div class="d-flex justify-content-end">
+                                            <button type="submit" class="btn btn-dark btn-sm fw-bold px-3">Save Email Settings</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+
+                            <div class="workbench-card shadow-sm">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Manual Digest Dispatch &amp; Preview</h6>
+                                </div>
+                                <div class="p-3">
+                                    <div class="row g-2 align-items-end mb-2">
+                                        <div class="col-md-5">
+                                            <label for="manualDigestDate" class="form-label small fw-bold mb-1">Report Date</label>
+                                            <input type="date" id="manualDigestDate" class="form-control form-control-sm" value="{{ today_str }}">
+                                        </div>
+                                        <div class="col-md-7">
+                                            <label for="manualDigestRecipient" class="form-label small fw-bold mb-1">Override Recipient (Optional)</label>
+                                            <input type="text" id="manualDigestRecipient" class="form-control form-control-sm mono-num" placeholder="Leave blank to use saved recipients">
+                                        </div>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2 mt-3">
+                                        <button type="button" class="btn btn-crimson btn-sm px-3" id="btnSendDigestNow" onclick="sendDigestNow()">Send EOD/LAS Digest Now</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="previewDigestInModal()">Preview HTML Digest</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-xl-6">
+                            <div class="workbench-card shadow-sm h-100">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Email Fallback &amp; Alert Log (email_alerts.log)</h6>
+                                    <button type="button" class="btn wb-btn-nav btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="refreshLogViewer('email')">Refresh</button>
+                                </div>
+                                <div class="p-3">
+                                    <div class="small text-muted mono-num mb-2" id="emailLogMeta">
+                                        {% if email_log.exists %}{{ email_log.size_kb }} KB &bull; Updated {{ email_log.modified_at }}{% else %}No fallback log entries yet{% endif %}
+                                    </div>
+                                    <div class="log-terminal" id="emailLogTerminal">{% if email_log.lines %}{{ email_log.lines|join('\n') }}{% else %}(email_alerts.log is empty or not created yet){% endif %}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================================= -->
+                <!-- TAB 5: MODULES & NAVIGATION MANAGER                       -->
+                <!-- ========================================================= -->
+                <section id="adminPanel-modules" class="admin-tab-panel {% if active_tab != 'modules' %}d-none{% endif %}">
+                    <div class="workbench-card shadow-sm mb-3">
+                        <div class="workbench-card-header flex-wrap gap-2">
+                            <div>
+                                <h6 class="workbench-card-title">Portal Modules &amp; Sidebar Navigation Manager</h6>
+                                <div class="small text-muted" style="font-size: 0.72rem;">Enable or hide landing pages, reassign sidebar departments, and set the default home fallback.</div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <button type="button" class="btn wb-btn-nav btn-sm fw-semibold" id="btnPresetPhased" onclick="applyNavPreset('phased')" title="Enable core daily pages and hide newer/unused modules">Phased Rollout</button>
+                                <button type="button" class="btn wb-btn-nav btn-sm fw-semibold" id="btnPresetAll" onclick="applyNavPreset('all')" title="Enable every portal module">Enable All</button>
+                                <button type="button" class="btn wb-btn-nav btn-sm fw-semibold" id="btnResetNavigation" onclick="resetNavigationLayout()">Reset Defaults</button>
+                                <button type="button" class="btn btn-crimson btn-sm fw-semibold" id="btnSaveNavigation" onclick="saveNavigationLayout()">Save Navigation Layout</button>
+                            </div>
+                        </div>
+
+                        <!-- Hairline Summary & Default Home Strip -->
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 px-3 py-2 border-bottom" style="background: #F8F9FA; font-size: 0.78rem;">
+                            <div class="d-flex flex-wrap align-items-center gap-3">
+                                <div>
+                                    <span class="text-muted text-uppercase fw-bold" style="font-size: 0.66rem; letter-spacing: 0.04em;">Total</span>
+                                    <span class="mono-num fw-bold text-dark ms-1" id="navStatTotal">0</span>
+                                </div>
+                                <div class="border-start ps-3">
+                                    <span class="text-muted text-uppercase fw-bold" style="font-size: 0.66rem; letter-spacing: 0.04em;">Enabled</span>
+                                    <span class="mono-num fw-bold text-success ms-1" id="navStatEnabled">0</span>
+                                </div>
+                                <div class="border-start ps-3">
+                                    <span class="text-muted text-uppercase fw-bold" style="font-size: 0.66rem; letter-spacing: 0.04em;">Hidden</span>
+                                    <span class="mono-num fw-bold text-warning-emphasis ms-1" id="navStatHidden">0</span>
+                                </div>
+                                <div class="border-start ps-3 text-muted mono-num" id="navLastUpdatedText" style="font-size: 0.72rem;">
+                                    {% if nav_config and nav_config.updated_at %}Saved {{ nav_config.updated_at }}{% else %}Using default layout{% endif %}
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <label for="navDefaultHomeSelect" class="small fw-bold text-muted text-uppercase mb-0 text-nowrap" style="font-size: 0.68rem;">Default Home Fallback:</label>
+                                <select id="navDefaultHomeSelect" class="form-select form-select-sm" style="width: 210px; font-size: 0.78rem;" onchange="onDefaultHomeChange(this.value)"></select>
+                            </div>
+                        </div>
+
+                        <!-- Behavior Note -->
+                        <div class="px-3 py-2 border-bottom" style="background: #FFFDF7; font-size: 0.75rem; color: #52525B;">
+                            <strong>Hidden Module Behavior:</strong> Toggling a page <strong>OFF</strong> removes it from every sidebar, hub card, and menu dropdown. Standard visitors opening a hidden URL are redirected to the active Default Home Page; signed-in Admins can still open hidden URLs directly with a <code style="color: #92400E;">HIDDEN MODULE — ADMIN PREVIEW</code> bar. <code>/admin</code> stays locked ON to prevent lockout.
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0" id="navModulesTable" style="font-size: 0.82rem;">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="ps-3" style="width: 78px;">Order</th>
+                                        <th style="min-width: 210px;">Page / Module</th>
+                                        <th style="width: 170px;">Route</th>
+                                        <th style="width: 195px;">Sidebar Department</th>
+                                        <th style="width: 130px;">Visibility</th>
+                                        <th class="pe-3">Live Routing &amp; Menu Behavior</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="navModulesTableBody">
+                                    <tr><td colspan="6" class="text-center py-4 text-muted">Loading portal modules...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================================= -->
+                <!-- TAB 6: SYSTEM HEALTH & MAINTENANCE TOOLS                  -->
+                <!-- ========================================================= -->
+                <section id="adminPanel-system" class="admin-tab-panel {% if active_tab != 'system' %}d-none{% endif %}">
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-lg-4">
+                            <div class="workbench-card shadow-sm h-100">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">SQLite Database Health</h6>
+                                    <span class="badge bg-success mono-num">{{ system_health.database.journal_mode }}</span>
+                                </div>
+                                <div class="p-3 small">
+                                    <div class="mb-2"><span class="text-muted fw-bold d-block" style="font-size: 0.68rem;">ACTIVE DATABASE PATH</span><span class="mono-num text-break">{{ system_health.database.path }}</span></div>
+                                    <div class="d-flex justify-content-between py-1 border-top"><span>File Size:</span><strong class="mono-num">{{ system_health.database.size_mb }} MB</strong></div>
+                                    <div class="d-flex justify-content-between py-1 border-top"><span>Last Modified:</span><strong class="mono-num">{{ system_health.database.modified_at }}</strong></div>
+                                    <hr class="my-2">
+                                    <div class="fw-bold text-uppercase text-muted mb-1" style="font-size: 0.68rem;">Table Record Counts</div>
+                                    {% for tbl in system_health.tables %}
+                                    <div class="d-flex justify-content-between py-1 border-bottom" style="font-size: 0.78rem;">
+                                        <span>{{ tbl.label }}</span>
+                                        <span class="mono-num fw-bold">{{ tbl.count if tbl.count is not none else '—' }}</span>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-8">
+                            <div class="workbench-card shadow-sm mb-3">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">External Sync &amp; Storage Maintenance</h6>
+                                    <span class="small text-muted mono-num">Checked: {{ system_health.checked_at }}</span>
+                                </div>
+                                <div class="p-3">
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <div class="p-3 rounded border bg-light h-100 d-flex flex-column justify-content-between">
+                                                <div>
+                                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                                        <strong class="small text-uppercase">Master Profile Excel</strong>
+                                                        <span class="badge {{ 'bg-success' if system_health.master_profile.connected else 'bg-danger' }}">{{ 'CONNECTED' if system_health.master_profile.connected else 'OFFLINE' }}</span>
+                                                    </div>
+                                                    <div class="small mono-num text-muted text-break mb-1" style="font-size: 0.72rem;">{{ system_health.master_profile.path }}</div>
+                                                    <div class="small text-muted mono-num mb-2" style="font-size: 0.72rem;">{{ system_health.master_profile.size_kb }} KB &bull; {{ system_health.master_profile.modified_at }}</div>
+                                                </div>
+                                                <button type="button" class="btn btn-dark btn-sm fw-bold w-100" onclick="runSystemAction('/api/admin/system/sync-master-profile', this, 'Reloading Master Profile...')">Force Reload &amp; Sync Profiles</button>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="p-3 rounded border bg-light h-100 d-flex flex-column justify-content-between">
+                                                <div>
+                                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                                        <strong class="small text-uppercase">Network &amp; Uploads Storage</strong>
+                                                        <span class="badge {{ 'bg-success' if system_health.storage.i_drive_mounted else 'bg-warning text-dark' }}">I: {{ 'MOUNTED' if system_health.storage.i_drive_mounted else 'UNAVAILABLE' }}</span>
+                                                    </div>
+                                                    <div class="small text-muted mono-num mb-1" style="font-size: 0.72rem;">F: Thumbdrive: <strong>{{ 'MOUNTED' if system_health.storage.f_drive_mounted else 'Not Detected' }}</strong></div>
+                                                    <div class="small text-muted mono-num mb-2" style="font-size: 0.72rem;">Uploads Storage: <strong>{% if system_health.storage.uploads_is_network %}I: Network Share ({{ 'Online' if system_health.storage.uploads_exists else 'Offline' }}){% elif system_health.storage.uploads_count is not none %}{{ system_health.storage.uploads_count }} local file(s){% else %}Offline{% endif %}</strong></div>
+                                                </div>
+                                                <div class="d-flex gap-2">
+                                                    <button type="button" class="btn btn-outline-dark btn-sm fw-bold flex-fill" onclick="runSystemAction('/api/admin/system/sync-uploads', this, 'Syncing Uploads...')">Sync Uploads (I:)</button>
+                                                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold flex-fill" onclick="runSystemAction('/api/admin/system/sync-sds-lab', this, 'Syncing SDS...')">Sync Lab &rarr; SDS</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="workbench-card shadow-sm">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Application Server Log (logs/app.log)</h6>
+                                    <button type="button" class="btn wb-btn-nav btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="refreshLogViewer('app')">Refresh Tail</button>
+                                </div>
+                                <div class="p-3">
+                                    <div class="small text-muted mono-num mb-2" id="appLogMeta">
+                                        {% if app_log.exists %}{{ app_log.size_kb }} KB &bull; Updated {{ app_log.modified_at }}{% else %}Log file not created yet{% endif %}
+                                    </div>
+                                    <div class="log-terminal" id="appLogTerminal">{% if app_log.lines %}{{ app_log.lines|join('\n') }}{% else %}(logs/app.log is empty or not created yet){% endif %}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================================= -->
+                <!-- TAB 6: SECURITY & AUDIT LOG                               -->
+                <!-- ========================================================= -->
+                <section id="adminPanel-security" class="admin-tab-panel {% if active_tab != 'security' %}d-none{% endif %}">
+                    <div class="row g-3">
+                        <div class="col-12 col-xl-4">
+                            <div class="workbench-card shadow-sm">
+                                <div class="workbench-card-header">
+                                    <h6 class="workbench-card-title">Admin Password Security</h6>
+                                    <span class="badge bg-danger mono-num">SHARED</span>
+                                </div>
+                                <div class="p-3">
+                                    <div class="alert {{ 'alert-warning' if password_info.is_default or password_info.is_env_override else 'alert-success' }} py-2 px-3 small mb-3" id="passwordSourceAlert">
+                                        <div class="fw-bold text-uppercase" style="font-size: 0.68rem;">Active Password Source</div>
+                                        <div id="passwordSourceLabel">{{ password_info.label }}</div>
+                                    </div>
+
+                                    <form id="changePasswordForm" onsubmit="submitPasswordChange(event)">
+                                        <div class="mb-2">
+                                            <label class="form-label small fw-bold mb-1">Current Admin Password</label>
+                                            <input type="password" id="currentPassword" class="form-control form-control-sm" required {% if password_info.is_env_override %}disabled{% endif %}>
+                                        </div>
+                                        <div class="mb-2">
+                                            <label class="form-label small fw-bold mb-1">New Admin Password (min 8 chars)</label>
+                                            <input type="password" id="newPassword" class="form-control form-control-sm" minlength="8" required {% if password_info.is_env_override %}disabled{% endif %}>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label small fw-bold mb-1">Confirm New Password</label>
+                                            <input type="password" id="confirmPassword" class="form-control form-control-sm" minlength="8" required {% if password_info.is_env_override %}disabled{% endif %}>
+                                        </div>
+                                        <button type="submit" class="btn btn-crimson btn-sm w-100" id="btnChangePassword" {% if password_info.is_env_override %}disabled{% endif %}>Update Admin Password</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-xl-8">
+                            <div class="workbench-card shadow-sm">
+                                <div class="workbench-card-header flex-wrap">
+                                    <h6 class="workbench-card-title">Administrator Audit Log</h6>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <select id="auditModuleFilter" class="form-select form-select-sm bg-dark text-white border-secondary" style="width: 150px;" onchange="refreshAuditLog()">
+                                            <option value="ALL">All Modules</option>
+                                            <option value="AUTH">Auth / Logins</option>
+                                            <option value="BACKUPS">Backups</option>
+                                            <option value="SAFETY">Safety</option>
+                                            <option value="PAD">Pad Conditions</option>
+                                            <option value="COMPLIANCE">Compliance / DTSC</option>
+                                            <option value="EMAIL">Email Digest</option>
+                                            <option value="NAVIGATION">Modules &amp; Navigation</option>
+                                            <option value="SYSTEM">System</option>
+                                            <option value="SECURITY">Security</option>
+                                        </select>
+                                        <button type="button" class="btn wb-btn-nav btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="refreshAuditLog()">Refresh</button>
+                                    </div>
+                                </div>
+                                <div class="table-responsive" style="max-height: 460px; overflow-y: auto;">
+                                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.78rem;">
+                                        <thead class="table-light sticky-top">
+                                            <tr>
+                                                <th class="ps-3">Timestamp</th>
+                                                <th>Module</th>
+                                                <th>Action</th>
+                                                <th>Summary</th>
+                                                <th class="pe-3">IP</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="auditLogTableBody">
+                                            {% for entry in audit_logs %}
+                                            <tr>
+                                                <td class="ps-3 mono-num text-nowrap text-muted">{{ entry.created_at }}</td>
+                                                <td><span class="badge bg-secondary-subtle text-dark border mono-num">{{ entry.module }}</span></td>
+                                                <td class="mono-num fw-semibold text-nowrap">{{ entry.action }}</td>
+                                                <td>
+                                                    <div class="fw-semibold text-dark">{{ entry.summary }}</div>
+                                                    {% if entry.details %}<div class="text-muted small">{{ entry.details }}</div>{% endif %}
+                                                </td>
+                                                <td class="pe-3 mono-num text-muted">{{ entry.ip_address or '—' }}</td>
+                                            </tr>
+                                            {% else %}
+                                            <tr><td colspan="5" class="text-center py-4 text-muted">No admin actions recorded yet.</td></tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Restore Backup Confirmation Modal -->
+    <div class="modal fade" id="restoreModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-warning text-dark py-2 px-3">
+                    <h6 class="modal-title fw-bold">Confirm Database Restoration</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 text-center">
+                    <p class="mb-2">Restore active database from snapshot:</p>
+                    <div class="alert alert-secondary py-2 fw-bold mono-num" id="restoreFilenameDisplay">filename.db</div>
+                    <div class="alert alert-danger mb-0 text-start small">
+                        <strong>Warning:</strong> This will overwrite the active database with the selected snapshot. A pre-restore safety backup will be saved automatically first.
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <form action="" method="POST" id="restoreForm" class="m-0">
+                        <input type="hidden" name="redirect_to" value="admin">
+                        <button type="submit" class="btn btn-danger btn-sm fw-bold px-3" id="btnConfirmRestore">Yes, Overwrite &amp; Restore</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Digest Preview Modal -->
+    <div class="modal fade" id="digestPreviewModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2 px-3" style="background: #1B202A; color: #FFFFFF;">
+                    <h6 class="modal-title fw-bold" id="digestPreviewTitle">EOD / LAS Digest Preview</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3" id="digestPreviewBody">Loading preview...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('adminNavOffcanvas', 'adminDockedSidebar') | indent(4) }}
+    <script>
+        const PAD_STATUS_META = {{ pad_status_meta|tojson }};
+        let stateBulletins = {{ bulletins|tojson }};
+        let stateTopics = {{ tailgate_topics|tojson }};
+        let stateNavConfig = {{ nav_config|tojson }};
+
+        function escHtml(s) {
+            return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function showAdminFeedback(message, type = 'success') {
+            const el = document.getElementById('adminFeedbackBanner');
+            if (!el) return;
+            el.className = `alert alert-${type} shadow-sm py-2 small mb-3`;
+            el.textContent = message;
+            el.classList.remove('d-none');
+            clearTimeout(window._adminFbTimer);
+            window._adminFbTimer = setTimeout(() => el.classList.add('d-none'), 6000);
+        }
+
+        function switchAdminTab(tabName) {
+            document.querySelectorAll('.admin-tab-panel').forEach(p => p.classList.add('d-none'));
+            const panel = document.getElementById('adminPanel-' + tabName);
+            if (panel) panel.classList.remove('d-none');
+            document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-admin-tab') === tabName);
+            });
+            document.querySelectorAll('.side-admin-tab').forEach(link => {
+                link.classList.toggle('active', link.getAttribute('data-admin-tab') === tabName);
+            });
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', tabName);
+            window.history.replaceState({}, '', url.toString());
+            if (tabName === 'security') refreshAuditLog();
+        }
+
+        // -------------------------------------------------------------
+        // SAFETY BULLETINS CRUD
+        // -------------------------------------------------------------
+        function renderBulletinsList() {
+            const container = document.getElementById('bulletinsListContainer');
+            if (!container) return;
+            if (!stateBulletins.length) {
+                container.innerHTML = '<div class="text-center text-muted small py-3 border rounded bg-light">No bulletins created yet.</div>';
+                return;
+            }
+            const sevBadge = {
+                INFO: 'bg-info-subtle text-info-emphasis border border-info-subtle',
+                CAUTION: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
+                CRITICAL: 'bg-danger text-white',
+            };
+            container.innerHTML = stateBulletins.map(b => {
+                const statusTag = b.is_expired
+                    ? '<span class="badge bg-secondary">EXPIRED</span>'
+                    : (b.is_active ? '<span class="badge bg-success-subtle text-success border border-success-subtle">ACTIVE</span>' : '<span class="badge bg-light text-muted border">INACTIVE</span>');
+                const pinTag = b.is_pinned ? '<span class="badge bg-dark">PINNED</span>' : '';
+                return `
+                    <div class="bulletin-card sev-${escHtml(b.severity)}">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                <span class="badge ${sevBadge[b.severity] || sevBadge.INFO} mono-num" style="font-size: 0.68rem;">${escHtml(b.severity)}</span>
+                                ${pinTag}
+                                ${statusTag}
+                                ${b.title ? `<strong class="small text-dark ms-1">${escHtml(b.title)}</strong>` : ''}
+                            </div>
+                            <div class="d-flex gap-1 flex-shrink-0">
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="editBulletin(${b.id})">Edit</button>
+                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="deleteBulletin(${b.id})">Delete</button>
+                            </div>
+                        </div>
+                        <div class="small text-dark mb-1">${escHtml(b.message)}</div>
+                        <div class="d-flex justify-content-between text-muted mono-num" style="font-size: 0.68rem;">
+                            <span>Updated: ${escHtml(b.updated_at || '')}</span>
+                            <span>${b.expires_at ? 'Expires: ' + escHtml(b.expires_at) : 'No Expiration'}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function resetBulletinForm() {
+            document.getElementById('bulletinId').value = '';
+            document.getElementById('bulletinTitle').value = '';
+            document.getElementById('bulletinMessage').value = '';
+            document.getElementById('bulletinSeverity').value = 'INFO';
+            document.getElementById('bulletinExpiresAt').value = '';
+            document.getElementById('bulletinPinned').checked = false;
+            document.getElementById('bulletinActive').checked = true;
+            document.getElementById('bulletinFormHeading').textContent = 'Create Shift Safety Bulletin';
+            document.getElementById('btnSaveBulletin').textContent = 'Save Bulletin';
+        }
+
+        function openBulletinForm() {
+            resetBulletinForm();
+            document.getElementById('bulletinMessage').focus();
+        }
+
+        function editBulletin(id) {
+            const b = stateBulletins.find(x => x.id === id);
+            if (!b) return;
+            document.getElementById('bulletinId').value = b.id;
+            document.getElementById('bulletinTitle').value = b.title || '';
+            document.getElementById('bulletinMessage').value = b.message || '';
+            document.getElementById('bulletinSeverity').value = b.severity || 'INFO';
+            document.getElementById('bulletinExpiresAt').value = (b.expires_at || '').replace(' ', 'T').slice(0, 16);
+            document.getElementById('bulletinPinned').checked = Boolean(b.is_pinned);
+            document.getElementById('bulletinActive').checked = Boolean(b.is_active);
+            document.getElementById('bulletinFormHeading').textContent = 'Edit Bulletin #' + b.id;
+            document.getElementById('btnSaveBulletin').textContent = 'Update Bulletin';
+            document.getElementById('bulletinMessage').focus();
+        }
+
+        function saveBulletin(e) {
+            e.preventDefault();
+            const payload = {
+                id: document.getElementById('bulletinId').value || null,
+                title: document.getElementById('bulletinTitle').value.trim(),
+                message: document.getElementById('bulletinMessage').value.trim(),
+                severity: document.getElementById('bulletinSeverity').value,
+                expires_at: document.getElementById('bulletinExpiresAt').value.replace('T', ' '),
+                is_pinned: document.getElementById('bulletinPinned').checked,
+                is_active: document.getElementById('bulletinActive').checked,
+            };
+            fetch('/api/admin/bulletins', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Save failed');
+                stateBulletins = d.bulletins || [];
+                renderBulletinsList();
+                document.getElementById('kpiActiveBulletins').textContent = d.active_count;
+                document.getElementById('tabBadgeSafety').textContent = d.active_count;
+                resetBulletinForm();
+                showAdminFeedback('Shift Safety Bulletin saved and published to Facility Overview.');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        function deleteBulletin(id) {
+            if (!confirm('Delete this safety bulletin?')) return;
+            fetch(`/api/admin/bulletins/${id}/delete`, { method: 'POST' })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Delete failed');
+                stateBulletins = d.bulletins || [];
+                renderBulletinsList();
+                document.getElementById('kpiActiveBulletins').textContent = d.active_count;
+                document.getElementById('tabBadgeSafety').textContent = d.active_count;
+                showAdminFeedback('Safety bulletin deleted.', 'info');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        // -------------------------------------------------------------
+        // DAILY TAILGATE TOPICS & PPE CHIPS
+        // -------------------------------------------------------------
+        function renderTopicsList() {
+            const container = document.getElementById('topicsListContainer');
+            if (!container) return;
+            if (!stateTopics.length) {
+                container.innerHTML = '<div class="text-center text-muted small py-3 border rounded bg-light">No tailgate topics configured.</div>';
+                return;
+            }
+            container.innerHTML = stateTopics.map(t => {
+                const featBadge = t.is_featured ? '<span class="badge bg-danger">PINNED TODAY</span>' : '';
+                const actBadge = t.is_active ? '<span class="badge bg-success-subtle text-success border border-success-subtle">ACTIVE</span>' : '<span class="badge bg-light text-muted border">DISABLED</span>';
+                return `
+                    <div class="p-2 rounded border ${t.is_featured ? 'border-danger bg-danger-subtle bg-opacity-10' : 'bg-white'}">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div>
+                                <div class="d-flex flex-wrap gap-1 mb-1">
+                                    <span class="badge bg-light text-dark border mono-num" style="font-size: 0.66rem;">${escHtml(t.category || 'General')}</span>
+                                    ${featBadge}
+                                    ${actBadge}
+                                </div>
+                                <div class="fw-bold small text-dark">${escHtml(t.title)}</div>
+                            </div>
+                            <div class="d-flex gap-1 flex-shrink-0">
+                                <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2" style="font-size: 0.7rem;" onclick="toggleFeatureTopic(${t.id}, ${t.is_featured ? 'false' : 'true'})">${t.is_featured ? 'Unpin' : 'Pin Today'}</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.7rem;" onclick="editTopic(${t.id})">Edit</button>
+                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 0.7rem;" onclick="deleteTopic(${t.id})">Delete</button>
+                            </div>
+                        </div>
+                        <div class="small text-secondary">${escHtml(t.body)}</div>
+                    </div>
+                `;
+            }).join('');
+            document.getElementById('kpiTailgateCount').textContent = stateTopics.length;
+        }
+
+        function resetTopicForm() {
+            document.getElementById('topicId').value = '';
+            document.getElementById('topicTitle').value = '';
+            document.getElementById('topicCategory').value = 'General';
+            document.getElementById('topicBody').value = '';
+            document.getElementById('topicActive').checked = true;
+            document.getElementById('topicFeatured').checked = false;
+            document.getElementById('topicFormHeading').textContent = 'Add Tailgate Safety Topic';
+            document.getElementById('btnSaveTopic').textContent = 'Save Topic';
+        }
+
+        function openTopicForm() {
+            resetTopicForm();
+            document.getElementById('topicTitle').focus();
+        }
+
+        function editTopic(id) {
+            const t = stateTopics.find(x => x.id === id);
+            if (!t) return;
+            document.getElementById('topicId').value = t.id;
+            document.getElementById('topicTitle').value = t.title || '';
+            document.getElementById('topicCategory').value = t.category || 'General';
+            document.getElementById('topicBody').value = t.body || '';
+            document.getElementById('topicActive').checked = Boolean(t.is_active);
+            document.getElementById('topicFeatured').checked = Boolean(t.is_featured);
+            document.getElementById('topicFormHeading').textContent = 'Edit Topic #' + t.id;
+            document.getElementById('btnSaveTopic').textContent = 'Update Topic';
+            document.getElementById('topicTitle').focus();
+        }
+
+        function saveTailgateTopic(e) {
+            e.preventDefault();
+            const payload = {
+                id: document.getElementById('topicId').value || null,
+                title: document.getElementById('topicTitle').value.trim(),
+                category: document.getElementById('topicCategory').value.trim(),
+                body: document.getElementById('topicBody').value.trim(),
+                is_active: document.getElementById('topicActive').checked,
+                is_featured: document.getElementById('topicFeatured').checked,
+            };
+            fetch('/api/admin/tailgate-topics', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Save failed');
+                stateTopics = d.topics || [];
+                renderTopicsList();
+                resetTopicForm();
+                showAdminFeedback('Daily Tailgate Safety Topic saved.');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        function toggleFeatureTopic(id, featured) {
+            fetch(`/api/admin/tailgate-topics/${id}/feature`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ featured }),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Update failed');
+                stateTopics = d.topics || [];
+                renderTopicsList();
+                showAdminFeedback(featured ? "Pinned as today's featured tailgate topic." : 'Unpinned featured topic (back to daily rotation).');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        function deleteTopic(id) {
+            if (!confirm('Delete this daily tailgate safety topic?')) return;
+            fetch(`/api/admin/tailgate-topics/${id}/delete`, { method: 'POST' })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Delete failed');
+                stateTopics = d.topics || [];
+                renderTopicsList();
+                showAdminFeedback('Tailgate safety topic deleted.', 'info');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        function savePpeChips() {
+            const raw = document.getElementById('ppeChipsInput').value;
+            fetch('/api/admin/safety-chips', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chips: raw }),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Save failed');
+                document.getElementById('ppeChipsInput').value = (d.chips || []).join('\n');
+                showAdminFeedback('Safety PPE reminder badges updated.');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        // -------------------------------------------------------------
+        // PAD CONDITIONS & PER-ZONE STATUS
+        // -------------------------------------------------------------
+        function togglePadOverrideFields() {
+            const isManual = document.getElementById('padMode').value === 'MANUAL';
+            document.getElementById('padOverallStatus').disabled = !isManual;
+            document.getElementById('padExpiresAt').disabled = !isManual;
+            updatePadLivePreview();
+        }
+
+        function updatePadLivePreview() {
+            const mode = document.getElementById('padMode').value;
+            const st = document.getElementById('padOverallStatus').value;
+            const note = document.getElementById('padAdvisoryNote').value.trim();
+            const badge = document.getElementById('previewPadBadge');
+            const adv = document.getElementById('previewPadAdvisory');
+            if (mode === 'MANUAL' && PAD_STATUS_META[st]) {
+                badge.className = 'badge fw-bold ' + PAD_STATUS_META[st].badge_class;
+                badge.textContent = PAD_STATUS_META[st].label + ' (ADMIN)';
+            } else {
+                badge.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle fw-bold';
+                badge.textContent = 'AUTO (LIVE OPEN-METEO WEATHER)';
+            }
+            if (note) {
+                adv.textContent = 'FACILITY ADVISORY: ' + note;
+                adv.classList.remove('d-none');
+            } else {
+                adv.classList.add('d-none');
+            }
+
+            const zoneClasses = {
+                OPEN: 'bg-success-subtle text-success border border-success-subtle',
+                CAUTION: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
+                RESTRICTED: 'bg-danger-subtle text-danger border border-danger-subtle',
+                CLOSED: 'bg-danger text-white',
+            };
+            const zoneLabels = {
+                receiving_pad: 'Receiving / Scale Pad',
+                unit35_landfill: 'Unit 35 Landfill',
+                stu_pad: 'STU Pad',
+                unit31_ponds: 'Unit 31 Ponds',
+            };
+            let html = '';
+            document.querySelectorAll('.pad-zone-status').forEach(sel => {
+                const key = sel.getAttribute('data-zone-key');
+                const zSt = sel.value;
+                const noteEl = document.querySelector(`.pad-zone-note[data-zone-key="${key}"]`);
+                const zNote = noteEl ? noteEl.value.trim() : '';
+                html += `
+                    <div class="d-flex justify-content-between align-items-start p-2 rounded border bg-light" style="font-size: 0.76rem;">
+                        <div>
+                            <div class="fw-bold text-dark">${escHtml(zoneLabels[key] || key)}</div>
+                            ${zNote ? `<div class="text-muted">${escHtml(zNote)}</div>` : ''}
+                        </div>
+                        <span class="badge mono-num ${zoneClasses[zSt] || zoneClasses.OPEN}">${escHtml(zSt)}</span>
+                    </div>
+                `;
+            });
+            document.getElementById('previewZonesGrid').innerHTML = html;
+        }
+
+        function savePadConditions(e) {
+            e.preventDefault();
+            const zones = {};
+            document.querySelectorAll('.pad-zone-status').forEach(sel => {
+                const key = sel.getAttribute('data-zone-key');
+                const noteEl = document.querySelector(`.pad-zone-note[data-zone-key="${key}"]`);
+                zones[key] = { status: sel.value, note: noteEl ? noteEl.value.trim() : '' };
+            });
+            const payload = {
+                mode: document.getElementById('padMode').value,
+                overall_status: document.getElementById('padOverallStatus').value,
+                advisory_note: document.getElementById('padAdvisoryNote').value.trim(),
+                expires_at: document.getElementById('padExpiresAt').value.replace('T', ' '),
+                zones,
+            };
+            fetch('/api/admin/pad-conditions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Save failed');
+                const pc = d.pad_conditions;
+                const kpiBadge = document.getElementById('kpiPadStatusBadge');
+                const kpiMeta = document.getElementById('kpiPadModeMeta');
+                const tabBadge = document.getElementById('tabBadgePad');
+                if (pc.effective_mode === 'MANUAL') {
+                    kpiBadge.className = 'badge ' + pc.overall_badge_class;
+                    kpiBadge.textContent = pc.overall_label;
+                    kpiMeta.textContent = 'Manual Override Active';
+                    tabBadge.textContent = 'OVR';
+                } else {
+                    kpiBadge.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
+                    kpiBadge.textContent = 'AUTO (LIVE WEATHER)';
+                    kpiMeta.textContent = 'Following Open-Meteo Weather';
+                    tabBadge.textContent = 'AUTO';
+                }
+                document.getElementById('padLastUpdatedText').textContent = 'Last saved: ' + (pc.updated_at || 'Just now');
+                updatePadLivePreview();
+                showAdminFeedback('Pad Conditions saved and published to Facility Overview.');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        function resetPadConditions() {
+            if (!confirm('Reset Pad Conditions to Auto-Weather and set all 4 zones to OPEN?')) return;
+            fetch('/api/admin/pad-conditions/reset', { method: 'POST' })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Reset failed');
+                document.getElementById('padMode').value = 'AUTO';
+                document.getElementById('padOverallStatus').value = 'NORMAL';
+                document.getElementById('padAdvisoryNote').value = '';
+                document.getElementById('padExpiresAt').value = '';
+                document.querySelectorAll('.pad-zone-status').forEach(s => s.value = 'OPEN');
+                document.querySelectorAll('.pad-zone-note').forEach(i => i.value = '');
+                togglePadOverrideFields();
+                document.getElementById('kpiPadStatusBadge').className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
+                document.getElementById('kpiPadStatusBadge').textContent = 'AUTO (LIVE WEATHER)';
+                document.getElementById('kpiPadModeMeta').textContent = 'Following Open-Meteo Weather';
+                document.getElementById('tabBadgePad').textContent = 'AUTO';
+                showAdminFeedback('Pad Conditions reset to Auto-Weather (all zones OPEN).', 'info');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        // -------------------------------------------------------------
+        // EMAIL DIGEST & LOGS
+        // -------------------------------------------------------------
+        function saveEmailSettings(e) {
+            e.preventDefault();
+            const payload = {
+                recipients: document.getElementById('emailRecipientsInput').value,
+                enabled: document.getElementById('emailDigestEnabled').checked,
+            };
+            fetch('/api/admin/email-settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Save failed');
+                const es = d.email_settings;
+                document.getElementById('emailRecipientsInput').value = es.recipients;
+                document.getElementById('kpiDigestCount').textContent = es.recipients_list.length;
+                const badge = document.getElementById('kpiDigestStatusBadge');
+                badge.className = 'badge ' + (es.enabled ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border');
+                badge.textContent = es.enabled ? 'ENABLED (MON–FRI)' : 'PAUSED';
+                showAdminFeedback('Email digest recipients & schedule saved.');
+            })
+            .catch(err => showAdminFeedback(err.message, 'danger'));
+        }
+
+        function sendDigestNow() {
+            const btn = document.getElementById('btnSendDigestNow');
+            btn.disabled = true;
+            btn.textContent = 'Dispatching...';
+            fetch('/api/admin/email-digest/send-now', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    date: document.getElementById('manualDigestDate').value,
+                    recipient: document.getElementById('manualDigestRecipient').value.trim(),
+                }),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                btn.disabled = false;
+                btn.textContent = 'Send EOD/LAS Digest Now';
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Send failed');
+                showAdminFeedback(d.message, d.sent ? 'success' : 'info');
+                refreshLogViewer('email');
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.textContent = 'Send EOD/LAS Digest Now';
+                showAdminFeedback(err.message, 'danger');
+            });
+        }
+
+        function previewDigestInModal() {
+            const dt = document.getElementById('manualDigestDate').value;
+            const modal = new bootstrap.Modal(document.getElementById('digestPreviewModal'));
+            document.getElementById('digestPreviewBody').innerHTML = '<div class="text-center py-4 text-muted">Generating digest preview...</div>';
+            modal.show();
+            fetch(`/api/eod_digest/preview?date=${encodeURIComponent(dt)}`)
+            .then(r => r.json())
+            .then(d => {
+                document.getElementById('digestPreviewTitle').textContent = d.subject || 'EOD / LAS Digest Preview';
+                document.getElementById('digestPreviewBody').innerHTML = d.html || '<div class="text-muted">No preview available.</div>';
+            })
+            .catch(err => {
+                document.getElementById('digestPreviewBody').innerHTML = `<div class="alert alert-danger">${escHtml(err.message)}</div>`;
+            });
+        }
+
+        function refreshLogViewer(kind) {
+            fetch(`/api/admin/logs/${kind}?lines=120`)
+            .then(r => r.json())
+            .then(d => {
+                if (d.status !== 'success' || !d.log) return;
+                const l = d.log;
+                const term = document.getElementById(kind === 'email' ? 'emailLogTerminal' : 'appLogTerminal');
+                const meta = document.getElementById(kind === 'email' ? 'emailLogMeta' : 'appLogMeta');
+                if (meta) meta.textContent = l.exists ? `${l.size_kb} KB • Updated ${l.modified_at}` : 'Log file not created yet';
+                if (term) term.textContent = (l.lines && l.lines.length) ? l.lines.join('\n') : `(${l.label} is empty)`;
+            })
+            .catch(() => {});
+        }
+
+        // -------------------------------------------------------------
+        // SYSTEM MAINTENANCE ACTIONS
+        // -------------------------------------------------------------
+        function runSystemAction(endpoint, btnEl, busyLabel) {
+            const origText = btnEl.textContent;
+            btnEl.disabled = true;
+            btnEl.textContent = busyLabel;
+            fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                btnEl.disabled = false;
+                btnEl.textContent = origText;
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Maintenance action failed');
+                showAdminFeedback(d.message, 'success');
+            })
+            .catch(err => {
+                btnEl.disabled = false;
+                btnEl.textContent = origText;
+                showAdminFeedback(err.message, 'danger');
+            });
+        }
+
+        // -------------------------------------------------------------
+        // SECURITY & AUDIT LOG
+        // -------------------------------------------------------------
+        function submitPasswordChange(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnChangePassword');
+            btn.disabled = true;
+            fetch('/api/admin/security/change-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    current_password: document.getElementById('currentPassword').value,
+                    new_password: document.getElementById('newPassword').value,
+                    confirm_password: document.getElementById('confirmPassword').value,
+                }),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                btn.disabled = false;
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Password update failed');
+                document.getElementById('changePasswordForm').reset();
+                if (d.password_info) {
+                    document.getElementById('passwordSourceLabel').textContent = d.password_info.label;
+                    document.getElementById('passwordSourceAlert').className = 'alert alert-success py-2 px-3 small mb-3';
+                }
+                showAdminFeedback('Admin password updated successfully.');
+                refreshAuditLog();
+            })
+            .catch(err => {
+                btn.disabled = false;
+                showAdminFeedback(err.message, 'danger');
+            });
+        }
+
+        function refreshAuditLog() {
+            const mod = document.getElementById('auditModuleFilter')?.value || 'ALL';
+            fetch(`/api/admin/audit-log?module=${encodeURIComponent(mod)}&limit=120`)
+            .then(r => r.json())
+            .then(d => {
+                if (d.status !== 'success') return;
+                const tbody = document.getElementById('auditLogTableBody');
+                const logs = d.logs || [];
+                if (!logs.length) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No matching audit entries.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = logs.map(entry => `
+                    <tr>
+                        <td class="ps-3 mono-num text-nowrap text-muted">${escHtml(entry.created_at)}</td>
+                        <td><span class="badge bg-secondary-subtle text-dark border mono-num">${escHtml(entry.module)}</span></td>
+                        <td class="mono-num fw-semibold text-nowrap">${escHtml(entry.action)}</td>
+                        <td>
+                            <div class="fw-semibold text-dark">${escHtml(entry.summary)}</div>
+                            ${entry.details ? `<div class="text-muted small">${escHtml(entry.details)}</div>` : ''}
+                        </td>
+                        <td class="pe-3 mono-num text-muted">${escHtml(entry.ip_address || '—')}</td>
+                    </tr>
+                `).join('');
+            })
+            .catch(() => {});
+        }
+
+        // -------------------------------------------------------------
+        // PORTAL MODULES & NAVIGATION MANAGER
+        // -------------------------------------------------------------
+        function renderNavModulesTable() {
+            const tbody = document.getElementById('navModulesTableBody');
+            const homeSel = document.getElementById('navDefaultHomeSelect');
+            if (!tbody || !stateNavConfig) return;
+
+            const mods = stateNavConfig.modules || [];
+            const depts = (stateNavConfig.departments || []).filter(d => d.key !== 'admin');
+            const enabledCount = mods.filter(m => m.enabled).length;
+            const hiddenCount = mods.length - enabledCount;
+
+            const elTotal = document.getElementById('navStatTotal');
+            const elEn = document.getElementById('navStatEnabled');
+            const elHid = document.getElementById('navStatHidden');
+            const elTabBadge = document.getElementById('tabBadgeModules');
+            if (elTotal) elTotal.textContent = mods.length;
+            if (elEn) elEn.textContent = enabledCount;
+            if (elHid) elHid.textContent = hiddenCount;
+            if (elTabBadge) elTabBadge.textContent = `${enabledCount}/${mods.length}`;
+
+            if (homeSel) {
+                const candidates = mods.filter(m => !m.locked_enabled && m.enabled);
+                const curHome = stateNavConfig.default_home || '/';
+                homeSel.innerHTML = candidates.map(m =>
+                    `<option value="${escHtml(m.href)}" ${m.href === curHome ? 'selected' : ''}>${escHtml(m.label)} (${escHtml(m.href)})</option>`
+                ).join('') || '<option value="/admin">/admin (Fallback)</option>';
+                if (!candidates.some(m => m.href === curHome) && candidates.length) {
+                    stateNavConfig.default_home = candidates[0].href;
+                    homeSel.value = stateNavConfig.default_home;
+                }
+            }
+
+            const nonAdminCount = mods.filter(m => !m.locked_enabled).length;
+            tbody.innerHTML = mods.map((m, idx) => {
+                const isLocked = Boolean(m.locked_enabled);
+                const isEnabled = isLocked ? true : Boolean(m.enabled);
+                const rowStyle = isEnabled ? '' : 'background-color: #FFFBEB;';
+                const deptOptions = isLocked
+                    ? '<option value="admin" selected>Admin (Fixed)</option>'
+                    : depts.map(d => `<option value="${escHtml(d.key)}" ${m.department === d.key ? 'selected' : ''}>${escHtml(d.label)}</option>`).join('');
+
+                const orderBtns = isLocked
+                    ? '<span class="text-muted mono-num" style="font-size: 0.72rem;">Fixed</span>'
+                    : `<div class="d-inline-flex gap-1">
+                           <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="font-size: 0.72rem; line-height: 1.25;" onclick="moveNavModule(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Move up">&uarr;</button>
+                           <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="font-size: 0.72rem; line-height: 1.25;" onclick="moveNavModule(${idx}, 1)" ${idx >= nonAdminCount - 1 ? 'disabled' : ''} title="Move down">&darr;</button>
+                       </div>`;
+
+                const visControl = isLocked
+                    ? '<span class="mono-num fw-bold text-dark" style="font-size: 0.75rem;">Locked ON</span>'
+                    : `<div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                           <input class="form-check-input nav-mod-toggle" type="checkbox" role="switch" id="navToggle_${escHtml(m.key)}" ${isEnabled ? 'checked' : ''} onchange="toggleNavModule('${escHtml(m.key)}', this.checked)" style="cursor: pointer;">
+                           <label class="form-check-label small fw-semibold ${isEnabled ? 'text-success' : 'text-warning-emphasis'}" for="navToggle_${escHtml(m.key)}" style="cursor: pointer; font-size: 0.76rem;">${isEnabled ? 'Enabled' : 'Hidden'}</label>
+                       </div>`;
+
+                let behaviorHtml = '<span class="text-secondary" style="font-size: 0.76rem;">Visible in sidebar &amp; menus</span>';
+                if (isLocked) {
+                    behaviorHtml = '<span class="text-muted" style="font-size: 0.76rem;">Permanently enabled (prevents admin lockout)</span>';
+                } else if (!isEnabled) {
+                    behaviorHtml = `<span class="text-warning-emphasis fw-semibold" style="font-size: 0.76rem;">Hidden from nav &middot; Redirects visitors (<a href="${escHtml(m.href)}" class="text-decoration-underline" style="color:#970000;">Admin preview</a>)</span>`;
+                }
+
+                return `
+                    <tr style="${rowStyle}" data-module-key="${escHtml(m.key)}">
+                        <td class="ps-3">${orderBtns}</td>
+                        <td>
+                            <div class="fw-semibold text-dark">${escHtml(m.label)}</div>
+                            ${m.description ? `<div class="text-muted" style="font-size: 0.71rem;">${escHtml(m.description)}</div>` : ''}
+                        </td>
+                        <td><a href="${escHtml(m.href)}" class="mono-num text-decoration-none" style="color: #374151; font-size: 0.78rem;">${escHtml(m.href)}</a></td>
+                        <td>
+                            <select class="form-select form-select-sm nav-mod-dept" style="font-size: 0.78rem;" ${isLocked ? 'disabled' : ''} onchange="changeNavModuleDept('${escHtml(m.key)}', this.value)">
+                                ${deptOptions}
+                            </select>
+                        </td>
+                        <td>${visControl}</td>
+                        <td class="pe-3">${behaviorHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function moveNavModule(index, delta) {
+            const mods = stateNavConfig.modules || [];
+            const target = index + delta;
+            if (target < 0 || target >= mods.length) return;
+            if (mods[index].locked_enabled || mods[target].locked_enabled) return;
+            const tmp = mods[index];
+            mods[index] = mods[target];
+            mods[target] = tmp;
+            mods.forEach((m, i) => { m.order = (i + 1) * 10; });
+            renderNavModulesTable();
+        }
+
+        function toggleNavModule(key, isEnabled) {
+            const m = (stateNavConfig.modules || []).find(x => x.key === key);
+            if (!m || m.locked_enabled) return;
+            m.enabled = Boolean(isEnabled);
+            renderNavModulesTable();
+        }
+
+        function changeNavModuleDept(key, deptKey) {
+            const m = (stateNavConfig.modules || []).find(x => x.key === key);
+            if (!m || m.locked_enabled) return;
+            m.department = deptKey;
+        }
+
+        function onDefaultHomeChange(hrefVal) {
+            if (stateNavConfig) stateNavConfig.default_home = hrefVal || '/';
+        }
+
+        const PHASED_ROLLOUT_HIDDEN_KEYS = new Set([
+            'dept_receiving',
+            'receiving_log',
+            'lab_inventory',
+            'compliance',
+            'safety',
+            'tonnage'
+        ]);
+
+        function applyNavPreset(presetName) {
+            if (!stateNavConfig || !Array.isArray(stateNavConfig.modules)) return;
+            stateNavConfig.modules.forEach(m => {
+                if (m.locked_enabled) {
+                    m.enabled = true;
+                } else if (presetName === 'phased') {
+                    m.enabled = !PHASED_ROLLOUT_HIDDEN_KEYS.has(m.key);
+                } else if (presetName === 'all') {
+                    m.enabled = true;
+                }
+            });
+            renderNavModulesTable();
+        }
+
+        function saveNavigationLayout() {
+            const btn = document.getElementById('btnSaveNavigation');
+            if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+            const payload = {
+                default_home: stateNavConfig.default_home || '/',
+                modules: (stateNavConfig.modules || []).map((m, idx) => ({
+                    key: m.key,
+                    department: m.department,
+                    enabled: Boolean(m.enabled),
+                    order: (idx + 1) * 10,
+                })),
+            };
+            fetch('/api/admin/navigation', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (btn) { btn.disabled = false; btn.textContent = 'Save Navigation Layout'; }
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Save failed');
+                stateNavConfig = d.navigation;
+                sessionStorage.setItem('admin_flash_msg', 'Navigation layout & module visibility saved across all portals.');
+                sessionStorage.setItem('admin_flash_type', 'success');
+                window.location.href = '/admin?tab=modules';
+            })
+            .catch(err => {
+                if (btn) { btn.disabled = false; btn.textContent = 'Save Navigation Layout'; }
+                showAdminFeedback(err.message, 'danger');
+            });
+        }
+
+        function resetNavigationLayout() {
+            if (!confirm('Reset all portal modules, visibility switches, and sidebar departments back to defaults?')) return;
+            const btn = document.getElementById('btnResetNavigation');
+            if (btn) { btn.disabled = true; btn.textContent = 'Resetting...'; }
+            fetch('/api/admin/navigation/reset', { method: 'POST' })
+            .then(r => r.json().then(d => ({ ok: r.ok, d })))
+            .then(({ ok, d }) => {
+                if (btn) { btn.disabled = false; btn.textContent = 'Reset Defaults'; }
+                if (!ok || d.status !== 'success') throw new Error(d.message || 'Reset failed');
+                stateNavConfig = d.navigation;
+                sessionStorage.setItem('admin_flash_msg', 'Portal modules & sidebar navigation restored to defaults.');
+                sessionStorage.setItem('admin_flash_type', 'info');
+                window.location.href = '/admin?tab=modules';
+            })
+            .catch(err => {
+                if (btn) { btn.disabled = false; btn.textContent = 'Reset Defaults'; }
+                showAdminFeedback(err.message, 'danger');
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const pendingFlash = sessionStorage.getItem('admin_flash_msg');
+            if (pendingFlash) {
+                const pendingType = sessionStorage.getItem('admin_flash_type') || 'success';
+                sessionStorage.removeItem('admin_flash_msg');
+                sessionStorage.removeItem('admin_flash_type');
+                showAdminFeedback(pendingFlash, pendingType);
+            }
+            renderBulletinsList();
+            renderTopicsList();
+            renderNavModulesTable();
+            togglePadOverrideFields();
+            document.getElementById('padOverallStatus')?.addEventListener('change', updatePadLivePreview);
+            document.getElementById('padAdvisoryNote')?.addEventListener('input', updatePadLivePreview);
+
+            // Restore modal wiring
+            const restoreModalEl = document.getElementById('restoreModal');
+            if (restoreModalEl) {
+                const restoreModal = new bootstrap.Modal(restoreModalEl);
+                const restoreForm = document.getElementById('restoreForm');
+                const restoreDisp = document.getElementById('restoreFilenameDisplay');
+                document.querySelectorAll('.btn-restore').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const fn = btn.getAttribute('data-filename');
+                        restoreDisp.textContent = fn;
+                        restoreForm.action = `/backups/restore/${encodeURIComponent(fn)}`;
+                        restoreModal.show();
+                    });
+                });
+            }
+
+            const topBackupForm = document.getElementById('topQuickBackupForm');
+            if (topBackupForm) {
+                topBackupForm.addEventListener('submit', () => {
+                    const b = document.getElementById('btnTopBackupNow');
+                    const s = document.getElementById('spinnerTopBackup');
+                    if (b) b.disabled = true;
+                    if (s) s.classList.remove('d-none');
+                });
+            }
+        });
+    </script>
+</body>
+</html>

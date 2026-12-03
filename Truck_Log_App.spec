@@ -5,10 +5,13 @@ datas_list = [
     ('templates', 'templates'),
     ('static', 'static'),
     ('ldr_options.json', '.'),
-    ('voc_cache.json', '.'),
 ]
+if os.path.exists('voc_cache.json'):
+    datas_list.append(('voc_cache.json', '.'))
 if os.path.exists('voc_profile_cache.json'):
     datas_list.append(('voc_profile_cache.json', '.'))
+if os.path.exists(os.path.join('scripts', 'safety_sds_manifest.json')):
+    datas_list.append((os.path.join('scripts', 'safety_sds_manifest.json'), 'scripts'))
 
 a = Analysis(
     ['app.py'],
@@ -23,11 +26,20 @@ a = Analysis(
         'pdfplumber',
         'reportlab',
         'PIL',
+        'domain_metrics',
         'profile_services',
         'excel_exports',
         'stu_services',
         'tonnage_services',
+        'compliance_services',
+        'dtsc_inspection_services',
+        'safety_services',
+        'admin_services',
+        'deleted_bin_services',
+        'lab_inventory_services',
         'drum_tagging_rules',
+        'drum_wvi_templates',
+        'receiving_report_pdf',
         'schedule_utils',
         'email_utils',
         'database',
@@ -36,10 +48,13 @@ a = Analysis(
         'routes_stu',
         'routes_reports',
         'routes_schedule',
-        'routes_yellow',
         'routes_chemist',
         'routes_receiving',
         'routes_lab_inventory',
+        'routes_departments',
+        'routes_safety',
+        'routes_admin',
+        'routes_backups',
         'migrations',
         'parsing_utils',
         'simple_websocket',

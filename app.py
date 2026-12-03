@@ -5,7 +5,7 @@ import sys
 import sqlite3
 from datetime import date
 from contextlib import closing
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, g, jsonify, redirect, render_template, request
 print("[DEBUG] 2. Python standard/Flask modules imported.")
 
 # Import Blueprints
@@ -30,6 +30,12 @@ print("[DEBUG] 2.8 Importing routes_backups...")
 from routes_backups import backups_bp, start_backup_scheduler
 print("[DEBUG] 2.85 Importing routes_lab_inventory...")
 from routes_lab_inventory import lab_inventory_bp
+print("[DEBUG] 2.86 Importing routes_departments...")
+from routes_departments import departments_bp
+print("[DEBUG] 2.87 Importing routes_safety...")
+from routes_safety import safety_bp
+print("[DEBUG] 2.88 Importing routes_admin...")
+from routes_admin import admin_bp, is_admin_authenticated
 print("[DEBUG] 2.9 All imports complete.")
 
 if getattr(sys, 'frozen', False):
@@ -76,10 +82,22 @@ def _get_or_create_secret_key():
             f.write(new_k)
         return new_k
     except Exception:
-        return 'clh-secret-session-key-2026'
+        import secrets
+        return secrets.token_hex(32).encode('utf-8')
 
 app.secret_key = _get_or_create_secret_key()
-app.config['TEMPLATES_AUTO_RELOAD'] = True
+app.config['MAX_CONTENT_LENGTH'] = 32 * 1024 * 1024  # 32 MB upload safety cap
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['TEMPLATES_AUTO_RELOAD'] = (os.environ.get('FLASK_DEBUG', '0') == '1')
+
+
+@app.after_request
+def _set_security_headers(response):
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    return response
+
+
 socketio.init_app(app)
 
 import html
@@ -110,12 +128,87 @@ def get_active_git_branch():
         pass
     return os.environ.get('GIT_BRANCH', 'unknown')
 
+def _get_request_nav_config():
+    cached = getattr(g, '_nav_config', None)
+    if cached is not None:
+        return cached
+    try:
+        from admin_services import get_navigation_config
+        cfg = get_navigation_config()
+    except Exception:
+        from admin_services import _clone_default_navigation_config
+        cfg = _clone_default_navigation_config()
+    g._nav_config = cfg
+    return cfg
+
+
+def _get_nav_request_args():
+    try:
+        return request.args
+    except RuntimeError:
+        return {}
+
+
+def _get_nav_request_path():
+    try:
+        return request.path or ''
+    except RuntimeError:
+        return ''
+
+
+def _get_nav_is_admin():
+    try:
+        return bool(is_admin_authenticated())
+    except RuntimeError:
+        return False
+
+
+app.jinja_env.globals['get_portal_nav_config'] = _get_request_nav_config
+app.jinja_env.globals['nav_request_args'] = _get_nav_request_args
+app.jinja_env.globals['nav_request_path'] = _get_nav_request_path
+app.jinja_env.globals['nav_is_admin_logged_in'] = _get_nav_is_admin
+
+
+@app.before_request
+def enforce_module_visibility():
+    from admin_services import get_effective_home_url, resolve_module_key_for_path
+    mod_key = resolve_module_key_for_path(request.path, request.method)
+    if not mod_key:
+        return None
+    nav_cfg = _get_request_nav_config()
+    mod = next((m for m in nav_cfg.get('modules', []) if m.get('key') == mod_key), None)
+    if not mod or mod.get('enabled', True) or mod.get('locked_enabled', False):
+        return None
+    if is_admin_authenticated():
+        g.hidden_module_preview = True
+        g.hidden_module_label = mod.get('label') or mod_key
+        g.hidden_module_key = mod_key
+        return None
+    if request.path.lower().startswith('/api/'):
+        return jsonify({
+            'status': 'error',
+            'message': f"Module '{mod.get('label', mod_key)}' is currently disabled by administrator.",
+        }), 403
+    target_home = get_effective_home_url(nav_cfg)
+    if target_home and target_home.rstrip('/') != request.path.rstrip('/'):
+        return redirect(target_home, code=302)
+    return redirect('/admin/login', code=302)
+
+
 @app.context_processor
 def inject_server_mode():
     is_test = is_running_test_server()
+    nav_cfg = _get_request_nav_config()
+    enabled_map = {m['key']: bool(m.get('enabled', True)) for m in nav_cfg.get('modules', [])}
+    from admin_services import get_effective_home_url
     return {
         'is_test_server': is_test,
         'active_git_branch': get_active_git_branch() if is_test else None,
+        'is_admin_logged_in': is_admin_authenticated(),
+        'nav_config': nav_cfg,
+        'enabled_modules': enabled_map,
+        'effective_home_url': get_effective_home_url(nav_cfg),
+        'hidden_module_preview': bool(getattr(g, 'hidden_module_preview', False)),
     }
 
 @app.url_defaults
@@ -144,64 +237,99 @@ def add_header(response):
         response.headers['Pragma'] = 'no-cache'
         response.headers['Expires'] = '-1'
 
-    if is_running_test_server() and response.status_code == 200 and 'text/html' in response.headers.get('Content-Type', ''):
+    show_test_banner = is_running_test_server()
+    show_hidden_banner = bool(getattr(g, 'hidden_module_preview', False))
+    if (show_test_banner or show_hidden_banner) and response.status_code == 200 and 'text/html' in response.headers.get('Content-Type', ''):
         try:
             content = response.get_data(as_text=True)
             if '<body' in content:
-                branch_name = get_active_git_branch()
-                branch_safe = html.escape(branch_name)
-                if branch_name.lower() == 'testing':
-                    branch_badge = (
-                        f'<span title="Active Git branch checked out in workspace" '
-                        f'style="background: #dcfce7; color: #14532d; border: 1px solid #16a34a; '
-                        f'font-weight: 900; font-size: 11px; padding: 2px 10px; border-radius: 4px; letter-spacing: 0.5px;">'
-                        f'🌿 Branch: {branch_safe}</span>'
+                injected_html = ''
+                if show_test_banner:
+                    branch_name = get_active_git_branch()
+                    branch_safe = html.escape(branch_name)
+                    if branch_name.lower() == 'testing':
+                        branch_badge = (
+                            f'<span title="Active Git branch checked out in workspace" '
+                            f'style="background: rgba(34, 197, 94, 0.16); color: #86EFAC; border: 1px solid rgba(34, 197, 94, 0.35); '
+                            f'font-weight: 700; font-size: 10.5px; padding: 1px 7px; border-radius: 4px; font-family: ui-monospace, monospace;">'
+                            f'branch: {branch_safe}</span>'
+                        )
+                    else:
+                        branch_badge = (
+                            f'<span title="Workspace is NOT on testing branch! Run run_test_server.bat to switch to testing." '
+                            f'style="background: rgba(239, 68, 68, 0.22); color: #FCA5A5; border: 1px solid rgba(239, 68, 68, 0.45); '
+                            f'font-weight: 700; font-size: 10.5px; padding: 1px 7px; border-radius: 4px; font-family: ui-monospace, monospace;">'
+                            f'branch: {branch_safe} (NOT testing)</span>'
+                        )
+                    remote_ip = (request.remote_addr or '').strip()
+                    can_pull_live_db = (remote_ip in ('127.0.0.1', '::1', 'localhost', '')) or is_admin_authenticated()
+                    pull_btn_html = (
+                        '<button type="button" id="btnPullLiveDb" onclick="pullLiveTestDb()" style="background: rgba(147, 197, 253, 0.14); color: #93C5FD; border: 1px solid rgba(147, 197, 253, 0.35); font-size: 10.5px; font-weight: 700; border-radius: 4px; padding: 1px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: background 0.15s;" onmouseover="this.style.background=\'rgba(147, 197, 253, 0.25)\'" onmouseout="this.style.background=\'rgba(147, 197, 253, 0.14)\'">'
+                        'Pull Live DB Data</button>'
+                        if can_pull_live_db else ''
                     )
-                else:
-                    branch_badge = (
-                        f'<span title="Workspace is NOT on testing branch! Run run_test_server.bat to switch to testing." '
-                        f'style="background: #fee2e2; color: #991b1b; border: 1px solid #dc2626; '
-                        f'font-weight: 900; font-size: 11px; padding: 2px 10px; border-radius: 4px; letter-spacing: 0.5px;">'
-                        f'⚠️ Branch: {branch_safe} (NOT testing)</span>'
+                    pull_script_html = (
+                        '<script>'
+                        'window.pullLiveTestDb = function() {'
+                        '  var confirmMsg = "Pull a fresh snapshot of the live production database into test_database.db? This will update test profiles, schedule, truck logs, and drums with live data. Production is completely untouched.";'
+                        '  if (!window.confirm(confirmMsg)) return;'
+                        '  var btn = document.getElementById("btnPullLiveDb");'
+                        '  if (btn) { btn.innerText = "⏳ Pulling Live Data..."; btn.disabled = true; btn.style.opacity = "0.7"; }'
+                        '  fetch("/api/test/pull_live_db", { method: "POST", headers: { "Content-Type": "application/json" } })'
+                        '    .then(function(r) { return r.json(); })'
+                        '    .then(function(data) {'
+                        '      if (data.status === "success") {'
+                        '        if (btn) btn.innerText = "✅ DB Pulled! Reloading...";'
+                        '        alert("✅ " + data.message);'
+                        '        window.location.reload();'
+                        '      } else {'
+                        '        alert("❌ Error: " + (data.message || "Unknown error"));'
+                        '        if (btn) { btn.innerText = "🔄 Pull Live DB Data"; btn.disabled = false; btn.style.opacity = "1"; }'
+                        '      }'
+                        '    })'
+                        '    .catch(function(err) {'
+                        '      alert("❌ Request failed: " + err);'
+                        '      if (btn) { btn.innerText = "🔄 Pull Live DB Data"; btn.disabled = false; btn.style.opacity = "1"; }'
+                        '    });'
+                        '};'
+                        '</script>'
+                        if can_pull_live_db else ''
                     )
-                banner_html = (
-                    '<div class="d-print-none" style="background: repeating-linear-gradient(45deg, #b45309, #b45309 12px, #92400e 12px, #92400e 24px); '
-                    'color: #ffffff; text-align: center; font-weight: 700; font-size: 13px; padding: 7px 16px; '
-                    'position: sticky; top: 0; z-index: 999999; box-shadow: 0 3px 10px rgba(0,0,0,0.35); '
-                    'display: flex; align-items: center; justify-content: center; gap: 10px; border-bottom: 2px solid #78350f; flex-wrap: wrap;">'
-                    '<span style="background: #fef3c7; color: #92400e; font-weight: 900; font-size: 11px; padding: 2px 10px; border-radius: 4px; letter-spacing: 1px;">TEST SERVER</span>'
-                    + branch_badge +
-                    '<span>⚠️ Running on <b>Port 5002</b> &bull; Sandbox Database: <code>test_database.db</code> &bull; Changes will <b>NOT</b> affect Production</span>'
-                    '<button type="button" id="btnPullLiveDb" onclick="pullLiveTestDb()" style="background: #fef3c7; color: #78350f; border: 1px solid #d97706; font-size: 11px; font-weight: 800; border-radius: 4px; padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: all 0.2s;" onmouseover="this.style.background=\'#fde68a\'" onmouseout="this.style.background=\'#fef3c7\'">'
-                    '🔄 Pull Live DB Data</button>'
-                    '</div>'
-                    '<script>'
-                    'window.pullLiveTestDb = function() {'
-                    '  var confirmMsg = "Pull a fresh snapshot of the live production database into test_database.db? This will update test profiles, schedule, truck logs, and drums with live data. Production is completely untouched.";'
-                    '  if (!window.confirm(confirmMsg)) return;'
-                    '  var btn = document.getElementById("btnPullLiveDb");'
-                    '  if (btn) { btn.innerText = "⏳ Pulling Live Data..."; btn.disabled = true; btn.style.opacity = "0.7"; }'
-                    '  fetch("/api/test/pull_live_db", { method: "POST", headers: { "Content-Type": "application/json" } })'
-                    '    .then(function(r) { return r.json(); })'
-                    '    .then(function(data) {'
-                    '      if (data.status === "success") {'
-                    '        if (btn) btn.innerText = "✅ DB Pulled! Reloading...";'
-                    '        alert("✅ " + data.message);'
-                    '        window.location.reload();'
-                    '      } else {'
-                    '        alert("❌ Error: " + (data.message || "Unknown error"));'
-                    '        if (btn) { btn.innerText = "🔄 Pull Live DB Data"; btn.disabled = false; btn.style.opacity = "1"; }'
-                    '      }'
-                    '    })'
-                    '    .catch(function(err) {'
-                    '      alert("❌ Request failed: " + err);'
-                    '      if (btn) { btn.innerText = "🔄 Pull Live DB Data"; btn.disabled = false; btn.style.opacity = "1"; }'
-                    '    });'
-                    '};'
-                    '</script>'
-                )
-                content = re.sub(r'(<body[^>]*>)', lambda m: m.group(1) + banner_html, content, count=1, flags=re.IGNORECASE)
-                content = re.sub(r'<title>', f'<title>[TEST SERVER - {branch_safe}] ', content, count=1, flags=re.IGNORECASE)
+                    injected_html += (
+                        '<div class="d-print-none" style="background: #1E293B; color: #E2E8F0; '
+                        'font-weight: 600; font-size: 11px; padding: 3px 14px; min-height: 26px; '
+                        'position: sticky; top: 0; z-index: 1025; border-bottom: 2px solid #F59E0B; '
+                        'display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">'
+                        '<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">'
+                        '<span style="background: rgba(245, 158, 11, 0.16); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.35); '
+                        'font-weight: 800; font-size: 10px; padding: 1px 6px; border-radius: 4px; letter-spacing: 0.04em;">TEST SANDBOX</span>'
+                        + branch_badge +
+                        '<span style="white-space: nowrap; color: #CBD5E1; font-family: ui-monospace, monospace;">Port <b>5002</b> &bull; DB: test_database.db</span>'
+                        '</div>'
+                        '<div style="display: flex; align-items: center; gap: 10px;">'
+                        '<span style="white-space: nowrap; color: #94A3B8;" class="d-none d-md-inline">Production (Port 5000) isolated</span>'
+                        + pull_btn_html +
+                        '</div>'
+                        '</div>'
+                        + pull_script_html
+                    )
+                    content = re.sub(r'<title>', f'<title>[TEST SERVER - {branch_safe}] ', content, count=1, flags=re.IGNORECASE)
+                if show_hidden_banner:
+                    mod_label_safe = html.escape(str(getattr(g, 'hidden_module_label', 'Hidden Module')))
+                    injected_html += (
+                        '<div id="hiddenModuleAdminBanner" class="d-print-none" style="background: #FFFBEB; color: #78350F; '
+                        'font-size: 11.5px; font-weight: 600; padding: 4px 14px; border-bottom: 1px solid #F59E0B; '
+                        'display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">'
+                        '<div style="display: flex; align-items: center; gap: 8px;">'
+                        '<span style="background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; font-size: 10px; font-weight: 800; '
+                        'padding: 1px 6px; letter-spacing: 0.04em;">HIDDEN MODULE — ADMIN PREVIEW</span>'
+                        f'<span><b>{mod_label_safe}</b> is hidden from standard users and redirects them to the home page.</span>'
+                        '</div>'
+                        '<a href="/admin?tab=modules" style="color: #970000; font-weight: 700; text-decoration: none; white-space: nowrap;">'
+                        'Manage in Admin &rarr;</a>'
+                        '</div>'
+                    )
+                content = re.sub(r'(<body[^>]*>)', lambda m: m.group(1) + injected_html, content, count=1, flags=re.IGNORECASE)
                 response.set_data(content)
         except Exception:
             pass
@@ -212,6 +340,12 @@ def add_header(response):
 def api_pull_live_db():
     if not is_running_test_server():
         return jsonify({'status': 'error', 'message': 'Operation forbidden: Endpoint restricted to test server instances.'}), 403
+    remote_ip = (request.remote_addr or '').strip()
+    is_local = remote_ip in ('127.0.0.1', '::1', 'localhost', '')
+    if not is_local:
+        from routes_admin import is_admin_authenticated
+        if not is_admin_authenticated():
+            return jsonify({'status': 'error', 'message': 'Admin authentication required for remote DB pull.'}), 401
     try:
         from database import pull_live_database_snapshot
         import shared_state
@@ -234,6 +368,9 @@ app.register_blueprint(stu_bp)
 app.register_blueprint(approvals_bp)
 app.register_blueprint(backups_bp)
 app.register_blueprint(lab_inventory_bp)
+app.register_blueprint(departments_bp)
+app.register_blueprint(safety_bp)
+app.register_blueprint(admin_bp)
 
 
 # ==========================================
@@ -244,8 +381,13 @@ PERMITTED_CODES = {'CBP', 'CNO', 'CBPS', 'CNOS', 'CNIA', 'CCS', 'CCSS', 'D23', '
 
 from shared_state import socketio, DB_PATH
 from database import get_db_connection
+from domain_metrics import compute_ticket_tons_and_lbs, sql_normalized_tons_expr
 
 from migrations import upgrade_db, column_exists
+
+# Capture pre-upgrade existence & mtime so fresh installs can still detect a newer I: drive DB in __main__
+_LOCAL_DB_EXISTED_AT_IMPORT = os.path.exists(DB_PATH)
+_LOCAL_DB_MTIME_AT_IMPORT = os.path.getmtime(DB_PATH) if _LOCAL_DB_EXISTED_AT_IMPORT else 0
 
 print("[DEBUG] 3. Running upgrade_db()...")
 upgrade_db()
@@ -263,19 +405,15 @@ def _build_home_schedule_snapshot(conn, today_str):
         classify_schedule_load,
         get_profile_historical_tonnage_map,
     )
+    from profile_services import (
+        EFFECTIVE_EXPIRATION_DATE_SQL,
+        EFFECTIVE_PROFILE_STATUS_SQL,
+    )
 
-    daily_loads_raw = conn.execute('''
+    daily_loads_raw = conn.execute(f'''
         SELECT ds.*,
-               COALESCE(NULLIF(TRIM(w.expiration_date), ''), p.expiration_date) AS expiration_date,
-               CASE
-                   WHEN p.is_user_modified = 1 AND p.status IN ('S', 'PENDING', 'NOT APPROVED') THEN p.status
-                   WHEN p.is_user_modified = 1 AND p.status = 'EXPIRED' THEN 'INACTIVE'
-                   WHEN w.status IN ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS') THEN 'S'
-                   WHEN w.status IN ('Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
-                   WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
-                   WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
-                   ELSE COALESCE(p.status, 'ACTIVE')
-               END AS profile_status,
+               {EFFECTIVE_EXPIRATION_DATE_SQL} AS expiration_date,
+               {EFFECTIVE_PROFILE_STATUS_SQL} AS profile_status,
                p.generator AS p_generator,
                p.waste_description AS p_waste_description,
                p.win_code AS p_win_code,
@@ -290,35 +428,34 @@ def _build_home_schedule_snapshot(conn, today_str):
                p.treatment_recipe AS p_treatment_recipe,
                p.shipping_container_type AS p_container_type,
                p.est_tons_per_load AS profile_est_tons_per_load,
+               p.is_user_modified AS p_is_user_modified,
                pw.unloading_instructions AS wvi_unloading_instructions,
                pw.notes_revisions AS wvi_notes_revisions,
-               pw.treatment_information AS wvi_treatment_information
+               pw.treatment_information AS wvi_treatment_information,
+               pw.sulfides AS wvi_sulfides,
+               pw.cyanide AS wvi_cyanide,
+               pw.free_liquids AS wvi_free_liquids,
+               pw.filename AS wvi_filename
         FROM daily_schedule ds
-        LEFT JOIN (
-            SELECT TRIM(UPPER(profile_number)) AS norm_prof,
-                   generator, waste_description, win_code, expiration_date, status,
-                   ph_range, flash_point, voc_percentage, sulfide, cyanide, free_liquids,
-                   physical_appearance, special_handling, treatment_recipe,
-                   shipping_container_type, is_user_modified, est_tons_per_load
-            FROM profiles
-            WHERE rowid IN (SELECT MAX(rowid) FROM profiles GROUP BY TRIM(UPPER(profile_number)))
-        ) p ON TRIM(UPPER(ds.profile_number)) = p.norm_prof
-        LEFT JOIN (
-            SELECT TRIM(UPPER(profile_number)) AS norm_prof, expiration_date, status
-            FROM waste_acceptance_log
-            WHERE COALESCE(is_archived, 0) = 0
-              AND id IN (
-                  SELECT MAX(id) FROM waste_acceptance_log
-                  WHERE COALESCE(is_archived, 0) = 0
-                  GROUP BY TRIM(UPPER(profile_number))
-              )
-        ) w ON TRIM(UPPER(ds.profile_number)) = w.norm_prof
-        LEFT JOIN (
-            SELECT TRIM(UPPER(profile)) AS norm_prof,
-                   unloading_instructions, notes_revisions, treatment_information
-            FROM profile_wvi
-            WHERE rowid IN (SELECT MAX(rowid) FROM profile_wvi GROUP BY TRIM(UPPER(profile)))
-        ) pw ON TRIM(UPPER(ds.profile_number)) = pw.norm_prof
+        LEFT JOIN profiles p ON p.rowid = (
+            SELECT p2.rowid FROM profiles p2
+            WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(ds.profile_number))
+            ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+            LIMIT 1
+        )
+        LEFT JOIN waste_acceptance_log w ON w.id = (
+            SELECT w2.id FROM waste_acceptance_log w2
+            WHERE COALESCE(w2.is_archived, 0) = 0
+              AND TRIM(UPPER(w2.profile_number)) = TRIM(UPPER(ds.profile_number))
+            ORDER BY w2.id DESC
+            LIMIT 1
+        )
+        LEFT JOIN profile_wvi pw ON pw.rowid = (
+            SELECT pw2.rowid FROM profile_wvi pw2
+            WHERE TRIM(UPPER(pw2.profile)) = TRIM(UPPER(ds.profile_number))
+            ORDER BY pw2.rowid DESC
+            LIMIT 1
+        )
         WHERE ds.schedule_date = ?
         ORDER BY ds.order_index ASC, ds.id ASC
     ''', (today_str,)).fetchall()
@@ -356,14 +493,7 @@ def _build_home_schedule_snapshot(conn, today_str):
         except (ValueError, TypeError):
             exit_val = 0.0
 
-        if net_val > 500:
-            tons = net_val / 2000.0
-        elif net_val > 0:
-            tons = net_val
-        elif exit_val > 0 and gross_val > exit_val:
-            tons = (gross_val - exit_val) / 2000.0
-        else:
-            tons = 0.0
+        tons, _ = compute_ticket_tons_and_lbs(net_val, gross_val, exit_val, r['test_status'])
 
         status_upper = str(r['test_status'] or '').strip().upper()
         if status_upper == 'WEIGHED IN' or (tons <= 0 and gross_val > 0 and exit_val <= 0 and status_upper != 'COMPLETED'):
@@ -411,7 +541,8 @@ def _build_home_schedule_snapshot(conn, today_str):
         load_bucket = classify_schedule_load(load)
 
         # Resolve VOC level
-        voc_val = str(load.get('voc_level') or '').strip().upper()
+        raw_sched_voc = load.get('voc_level')
+        voc_val = str(raw_sched_voc).strip().upper() if raw_sched_voc is not None else ''
         p_voc = load.get('profile_voc_percentage')
         p_voc_str = str(p_voc).strip().upper() if p_voc is not None else ''
         win_str = str(load.get('routing_code') or load.get('p_win_code') or '').strip().upper()
@@ -428,7 +559,7 @@ def _build_home_schedule_snapshot(conn, today_str):
         else:
             load['voc_level'] = voc_val
 
-        las_tags = calculate_las_tags(load)
+        las_tags = calculate_las_tags(load, reference_date=today_str)
         is_las = len(las_tags) > 0
         if is_las or str(load.get('profile_status') or 'ACTIVE').upper() != 'ACTIVE':
             las_flagged_count += 1
@@ -497,9 +628,12 @@ def _build_home_schedule_snapshot(conn, today_str):
             'ph_range': (load.get('p_ph_range') or 'N/A'),
             'flash_point': (load.get('p_flash_point') or 'N/A'),
             'voc_percentage': load.get('profile_voc_percentage') if load.get('profile_voc_percentage') is not None else load.get('voc_level', 'N/A'),
-            'sulfide': (load.get('p_sulfide') or 'No'),
-            'cyanide': (load.get('p_cyanide') or 'No'),
-            'free_liquids': (load.get('p_free_liquids') or 'No'),
+            'sulfide': (
+                load.get('wvi_sulfides')
+                or ('Not Specified' if (load.get('wvi_filename') and not load.get('p_is_user_modified')) else (load.get('p_sulfide') or 'No'))
+            ),
+            'cyanide': (load.get('wvi_cyanide') or load.get('p_cyanide') or 'No'),
+            'free_liquids': (load.get('wvi_free_liquids') or load.get('p_free_liquids') or 'No'),
             'physical_appearance': (load.get('p_physical_appearance') or 'Standard solid / debris stream'),
             'special_handling': (load.get('special_handling') or clean_notes or 'Standard PPE (Hard Hat, Safety Glasses, Steel Toes)'),
             'treatment_recipe': (load.get('wvi_treatment_information') or load.get('p_treatment_recipe') or 'None required'),
@@ -598,11 +732,26 @@ def portal_hub():
     today_str = date.today().isoformat()
     today_display = date.today().strftime('%a, %b %d, %Y').upper()
 
+    from admin_services import (
+        get_active_safety_bulletins,
+        get_active_tailgate_topics,
+        get_pad_conditions,
+        get_safety_ppe_chips,
+    )
+
     with closing(get_db_connection()) as conn:
-        # Shift Safety Bulletin
-        bulletin_row = conn.execute("SELECT value, updated_at FROM app_settings WHERE key = 'shift_safety_bulletin'").fetchone()
-        shift_safety_bulletin = bulletin_row['value'] if bulletin_row and bulletin_row['value'] else "Contractors working near Scale 2 until 14:00 — use spotters when backing roll-offs."
-        shift_safety_updated = bulletin_row['updated_at'] if bulletin_row and bulletin_row['updated_at'] else "Today"
+        active_bulletins = get_active_safety_bulletins(conn)
+        tailgate_topics = get_active_tailgate_topics(conn)
+        safety_ppe_chips = get_safety_ppe_chips(conn)
+        pad_conditions = get_pad_conditions(conn)
+
+        if active_bulletins:
+            shift_safety_bulletin = active_bulletins[0]['message']
+            shift_safety_updated = active_bulletins[0].get('updated_at') or 'Today'
+        else:
+            bulletin_row = conn.execute("SELECT value, updated_at FROM app_settings WHERE key = 'shift_safety_bulletin'").fetchone()
+            shift_safety_bulletin = bulletin_row['value'] if bulletin_row and bulletin_row['value'] else "No active shift safety advisories."
+            shift_safety_updated = bulletin_row['updated_at'] if bulletin_row and bulletin_row['updated_at'] else "Today"
 
         schedule_rows, schedule_summary, profile_specs_map, initial_profile = _build_home_schedule_snapshot(conn, today_str)
 
@@ -611,6 +760,10 @@ def portal_hub():
                            today_display=today_display,
                            shift_safety_bulletin=shift_safety_bulletin,
                            shift_safety_updated=shift_safety_updated,
+                           active_bulletins=active_bulletins,
+                           tailgate_topics=tailgate_topics,
+                           safety_ppe_chips=safety_ppe_chips,
+                           pad_conditions=pad_conditions,
                            schedule_rows=schedule_rows,
                            schedule_summary=schedule_summary,
                            profile_specs_map=profile_specs_map,
@@ -618,17 +771,85 @@ def portal_hub():
 
 @app.route('/api/home/safety-bulletin', methods=['POST'])
 def save_safety_bulletin():
+    if not is_admin_authenticated():
+        return jsonify({'status': 'error', 'message': 'Admin authentication required.'}), 401
     data = request.get_json(silent=True) or request.form
     bulletin_text = (data.get('bulletin') or '').strip()
     if not bulletin_text:
         return jsonify({'status': 'error', 'message': 'Bulletin text cannot be empty'}), 400
+    from admin_services import update_primary_shift_bulletin
     with closing(get_db_connection()) as conn:
-        conn.execute('''
-            INSERT OR REPLACE INTO app_settings (key, value, updated_at)
-            VALUES ('shift_safety_bulletin', ?, datetime('now', 'localtime'))
-        ''', (bulletin_text,))
-        conn.commit()
-    return jsonify({'status': 'success', 'bulletin': bulletin_text})
+        try:
+            saved = update_primary_shift_bulletin(conn, bulletin_text, ip_address=request.remote_addr or '')
+        except ValueError as exc:
+            return jsonify({'status': 'error', 'message': str(exc)}), 400
+    return jsonify({'status': 'success', 'bulletin': saved['bulletin'], 'updated_at': saved['updated_at']})
+
+
+import threading as _weather_threading
+import time as _weather_time
+_WEATHER_CACHE_LOCK = _weather_threading.Lock()
+_WEATHER_CACHE = {'ts': 0.0, 'fail_ts': 0.0, 'payload': None}
+_WEATHER_CACHE_TTL_SECONDS = 300.0
+_WEATHER_OFFLINE_BACKOFF_SECONDS = 60.0
+_OPEN_METEO_BUTTONWILLOW_URL = (
+    'https://api.open-meteo.com/v1/forecast'
+    '?latitude=35.4005&longitude=-119.4696'
+    '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m'
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max'
+    '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles'
+)
+
+
+def _fetch_open_meteo_buttonwillow(timeout=4.5):
+    import json as _json
+    import urllib.request
+    req = urllib.request.Request(
+        _OPEN_METEO_BUTTONWILLOW_URL,
+        headers={'User-Agent': 'CleanHarbors-68BL-OpsPortal/1.0'},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return _json.loads(resp.read().decode('utf-8'))
+
+
+@app.route('/api/weather/buttonwillow')
+def api_weather_buttonwillow():
+    """Server-side 5-minute cached Buttonwillow weather feed (never fabricates fake readings)."""
+    now_ts = _weather_time.time()
+    force = str(request.args.get('refresh', '')).strip().lower() in ('1', 'true', 'yes')
+    with _WEATHER_CACHE_LOCK:
+        cached_payload = _WEATHER_CACHE.get('payload')
+        cached_ts = _WEATHER_CACHE.get('ts', 0.0)
+        fail_ts = _WEATHER_CACHE.get('fail_ts', 0.0)
+        if not force and cached_payload and (now_ts - cached_ts) < _WEATHER_CACHE_TTL_SECONDS:
+            return jsonify({'ok': True, 'offline': False, 'cached': True, 'data': cached_payload})
+        if not force and fail_ts and (now_ts - fail_ts) < _WEATHER_OFFLINE_BACKOFF_SECONDS:
+            return jsonify({
+                'ok': False,
+                'offline': True,
+                'cached': True,
+                'error': 'Live weather service unreachable. Verify local thermometer and anemometer.',
+            }), 200
+
+    try:
+        data = _fetch_open_meteo_buttonwillow(timeout=4.5)
+        if not isinstance(data, dict) or not data.get('current'):
+            raise ValueError('Weather API returned incomplete payload')
+        with _WEATHER_CACHE_LOCK:
+            _WEATHER_CACHE['payload'] = data
+            _WEATHER_CACHE['ts'] = _weather_time.time()
+            _WEATHER_CACHE['fail_ts'] = 0.0
+        return jsonify({'ok': True, 'offline': False, 'cached': False, 'data': data})
+    except Exception as exc:
+        app.logger.warning(f"Buttonwillow weather fetch failed (offline fallback): {exc}")
+        with _WEATHER_CACHE_LOCK:
+            _WEATHER_CACHE['fail_ts'] = _weather_time.time()
+        return jsonify({
+            'ok': False,
+            'offline': True,
+            'error': 'Live weather service unreachable. Verify local thermometer and anemometer.',
+        }), 200
+
 
 @app.route('/tonnage')
 def tonnage_dashboard():
@@ -655,34 +876,32 @@ def tonnage_schedule_impact():
             'monthly': []
         })
 
+    tons_sql = sql_normalized_tons_expr()
     with closing(get_db_connection()) as conn:
-        facility_average_row = conn.execute('''
-            SELECT AVG(net_weight) AS avg_tons
+        grouped_rows = conn.execute(f'''
+            SELECT
+                TRIM(UPPER(profile_number)) AS profile_number,
+                SUM({tons_sql}) AS sum_tons,
+                COUNT(*) AS sample_size
             FROM truck_logs
             WHERE exit_weight IS NOT NULL
-              AND net_weight > 0
+              AND ({tons_sql}) > 0
               AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
               AND COALESCE(cell_location, '') NOT LIKE '31%'
-        ''').fetchone()
-        facility_average = float(facility_average_row['avg_tons'] or 20.0)
+            GROUP BY TRIM(UPPER(profile_number))
+        ''').fetchall()
+
+        total_tons_all = sum(float(r['sum_tons'] or 0.0) for r in grouped_rows)
+        total_samples_all = sum(int(r['sample_size'] or 0) for r in grouped_rows)
+        facility_average = (total_tons_all / total_samples_all) if total_samples_all > 0 else 20.0
 
         profile_averages = {
             str(row['profile_number'] or '').strip().upper(): {
-                'avg_tons': float(row['avg_tons']),
+                'avg_tons': float(row['sum_tons']) / int(row['sample_size']),
                 'sample_size': int(row['sample_size'])
             }
-            for row in conn.execute('''
-                SELECT
-                    TRIM(UPPER(profile_number)) AS profile_number,
-                    AVG(net_weight) AS avg_tons,
-                    COUNT(*) AS sample_size
-                FROM truck_logs
-                WHERE exit_weight IS NOT NULL
-                  AND net_weight > 0
-                  AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
-                  AND COALESCE(cell_location, '') NOT LIKE '31%'
-                GROUP BY TRIM(UPPER(profile_number))
-            ''').fetchall()
+            for row in grouped_rows
+            if int(row['sample_size'] or 0) > 0
         }
 
         schedule_rows = conn.execute('''
@@ -791,8 +1010,8 @@ if __name__ == '__main__':
         elif os.path.exists(drive_letter) and os.path.exists(i_db_path):
             if os.path.abspath(DB_PATH) != os.path.abspath(i_db_path):
                 network_mtime = os.path.getmtime(i_db_path)
-                local_exists = os.path.exists(DB_PATH)
-                local_mtime = os.path.getmtime(DB_PATH) if local_exists else 0
+                local_exists = _LOCAL_DB_EXISTED_AT_IMPORT
+                local_mtime = _LOCAL_DB_MTIME_AT_IMPORT
                 
                 if network_mtime > local_mtime:
                     print("\n" + "="*70)
@@ -842,6 +1061,8 @@ if __name__ == '__main__':
     
     # Launch network compliance uploads sync asynchronously in background to keep server startup instant
     def _async_startup_upload_sync():
+        if is_running_test_server():
+            return
         try:
             from routes_backups import sync_uploads_with_network
             s_count, r_count = sync_uploads_with_network()

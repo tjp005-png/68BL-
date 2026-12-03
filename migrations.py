@@ -9,9 +9,17 @@ def column_exists(cursor, table_name, column_name):
     columns = [row['name'] for row in cursor.fetchall()]
     return column_name in columns
 
-def upgrade_db():
+SCHEMA_VERSION = 29
+
+def upgrade_db(force=False):
     with closing(get_db_connection()) as conn:
         cursor = conn.cursor()
+        try:
+            cur_ver = int(cursor.execute("PRAGMA user_version").fetchone()[0] or 0)
+        except Exception:
+            cur_ver = 0
+        if not force and cur_ver >= SCHEMA_VERSION:
+            return
         
         # 1. TRUCK LOGS
         cursor.execute('''
@@ -113,8 +121,16 @@ def upgrade_db():
             cursor.execute('ALTER TABLE profiles ADD COLUMN is_user_modified INTEGER DEFAULT 0')
         if not column_exists(cursor, 'profiles', 'last_modified_date'):
             cursor.execute('ALTER TABLE profiles ADD COLUMN last_modified_date DATETIME')
+        if not column_exists(cursor, 'profiles', 'last_modified_epoch'):
+            cursor.execute('ALTER TABLE profiles ADD COLUMN last_modified_epoch REAL')
+        if not column_exists(cursor, 'profiles', 'last_excel_status'):
+            cursor.execute('ALTER TABLE profiles ADD COLUMN last_excel_status TEXT')
+        if not column_exists(cursor, 'profiles', 'last_excel_exp_date'):
+            cursor.execute('ALTER TABLE profiles ADD COLUMN last_excel_exp_date TEXT')
         if not column_exists(cursor, 'profiles', 'est_tons_per_load'):
             cursor.execute('ALTER TABLE profiles ADD COLUMN est_tons_per_load REAL')
+        if not column_exists(cursor, 'profiles', 'notes_revisions'):
+            cursor.execute('ALTER TABLE profiles ADD COLUMN notes_revisions TEXT')
 
         # 3. DAILY SCHEDULE 
         cursor.execute('''
@@ -253,13 +269,16 @@ def upgrade_db():
                 voc_ppm REAL,
                 treatment_information TEXT,
                 notes_revisions TEXT,
-                is_synced INTEGER DEFAULT 0
+                is_synced INTEGER DEFAULT 0,
+                file_mtime REAL
             )
         ''')
         if not column_exists(cursor, 'profile_wvi', 'is_synced'):
             cursor.execute('ALTER TABLE profile_wvi ADD COLUMN is_synced INTEGER DEFAULT 0')
         if not column_exists(cursor, 'profile_wvi', 'color'):
             cursor.execute('ALTER TABLE profile_wvi ADD COLUMN color TEXT')
+        if not column_exists(cursor, 'profile_wvi', 'file_mtime'):
+            cursor.execute('ALTER TABLE profile_wvi ADD COLUMN file_mtime REAL')
             
         # 8. WASTE ACCEPTANCE ACTIVE REVIEWS LOG
         cursor.execute('''
@@ -284,6 +303,11 @@ def upgrade_db():
             cursor.execute('ALTER TABLE waste_acceptance_log ADD COLUMN expiration_date TEXT')
         if not column_exists(cursor, 'waste_acceptance_log', 'cp1_lab_number'):
             cursor.execute('ALTER TABLE waste_acceptance_log ADD COLUMN cp1_lab_number TEXT')
+        if not column_exists(cursor, 'waste_acceptance_log', 'status_updated_at'):
+            cursor.execute('ALTER TABLE waste_acceptance_log ADD COLUMN status_updated_at DATETIME')
+            cursor.execute('UPDATE waste_acceptance_log SET status_updated_at = COALESCE(last_updated, date_added) WHERE status_updated_at IS NULL')
+        if not column_exists(cursor, 'waste_acceptance_log', 'status_updated_epoch'):
+            cursor.execute('ALTER TABLE waste_acceptance_log ADD COLUMN status_updated_epoch REAL')
         
         # 9. PROFILE ATTACHMENTS TABLE
         cursor.execute('''
@@ -493,6 +517,13 @@ def upgrade_db():
         except Exception as lie:
             print(f"Warning initializing lab inventory tables: {lie}")
 
+        # 16. Safety Portal: HazCom Chemical Inventory & 30-Yr SDS Archive Tables
+        try:
+            from safety_services import init_safety_sds_tables
+            init_safety_sds_tables(conn)
+        except Exception as sse:
+            print(f"Warning initializing safety SDS tables: {sse}")
+
         # 16. VPI Disposal & Landfill Estimation Log (Drums & Put Piles removed from VPI)
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS vpi_disposal_log (
@@ -573,5 +604,491 @@ def upgrade_db():
             VALUES ('shift_safety_bulletin', ?, datetime('now', 'localtime'))
         ''', (default_bulletin,))
 
+        # 17. STU PUT PILE MAP, LAB RELEASE & GREEN MAP TRACKING TABLES
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS stu_put_piles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pad_name TEXT DEFAULT 'UNIT_34_NORTH_MAP_1',
+                slot_code TEXT,
+                grid_location TEXT,
+                batch_number TEXT NOT NULL,
+                pile_seq INTEGER DEFAULT 1,
+                skip_range TEXT,
+                batch_label TEXT,
+                operator_initials TEXT,
+                track_no TEXT,
+                weight_tons REAL DEFAULT 0.0,
+                weight_lbs REAL DEFAULT 0.0,
+                source_type TEXT DEFAULT 'BULK',
+                manifests_json TEXT,
+                waste_codes TEXT,
+                generator_summary TEXT,
+                status TEXT DEFAULT 'PENDING_LAB',
+                is_active_on_pad INTEGER DEFAULT 1,
+                retreat_count INTEGER DEFAULT 0,
+                parent_pile_id INTEGER,
+                released_to_stu_date TEXT,
+                landfill_release_id INTEGER,
+                landfill_release_date TEXT,
+                landfill_grid TEXT,
+                notes TEXT,
+                created_at TEXT,
+                updated_at TEXT
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS stu_put_pile_lab_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pile_id INTEGER NOT NULL,
+                attempt_num INTEGER DEFAULT 1,
+                sample_date TEXT,
+                sample_time TEXT,
+                sampled_by TEXT DEFAULT 'SA',
+                lab_name TEXT DEFAULT 'WCL',
+                sdg_number TEXT,
+                lab_sample_id TEXT,
+                client_sample_id TEXT,
+                requested_tests TEXT,
+                tclp_ph REAL,
+                analytes_json TEXT,
+                overall_result TEXT DEFAULT 'PENDING',
+                failed_constituents TEXT,
+                reviewer_1 TEXT,
+                reviewer_1_date TEXT,
+                reviewer_2 TEXT,
+                reviewer_2_date TEXT,
+                pdf_filename TEXT,
+                pdf_stored_path TEXT,
+                notes TEXT,
+                created_at TEXT
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS stu_put_pile_map_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                map_type TEXT NOT NULL,
+                map_date TEXT NOT NULL,
+                covered_time TEXT,
+                final_map_by TEXT,
+                released_to_landfill_date TEXT,
+                landfill_grid TEXT,
+                released_to_stu_date TEXT,
+                total_tonnage_moved REAL DEFAULT 0.0,
+                pile_count INTEGER DEFAULT 0,
+                notes TEXT,
+                snapshot_json TEXT,
+                created_at TEXT
+            )
+        ''')
+        for col, col_def in [
+            ('pile_id', 'INTEGER'),
+            ('batch_label', 'TEXT'),
+            ('failed_constituents', 'TEXT'),
+            ('retreat_cycle', 'INTEGER DEFAULT 1'),
+            ('released_to_stu_date', 'TEXT'),
+            ('action_type', "TEXT DEFAULT 'RETREAT'"),
+        ]:
+            if not column_exists(cursor, 'put_pile_retreats', col):
+                cursor.execute(f"ALTER TABLE put_pile_retreats ADD COLUMN {col} {col_def}")
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stu_put_piles_active ON stu_put_piles (is_active_on_pad, slot_code)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stu_put_piles_track ON stu_put_piles (TRIM(UPPER(track_no)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stu_put_piles_status ON stu_put_piles (status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stu_pile_labs_pile ON stu_put_pile_lab_samples (pile_id, attempt_num)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stu_pile_maps_date ON stu_put_pile_map_snapshots (map_date, map_type)")
+
+        # 18. ADMINISTRATOR PORTAL: SAFETY BULLETINS, DAILY TAILGATE TOPICS, PAD CONDITIONS & AUDIT LOG
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS safety_bulletins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT DEFAULT '',
+                message TEXT NOT NULL,
+                severity TEXT DEFAULT 'INFO',
+                is_pinned INTEGER DEFAULT 0,
+                is_active INTEGER DEFAULT 1,
+                expires_at TEXT DEFAULT '',
+                created_at TEXT,
+                updated_at TEXT
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS safety_tailgate_topics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                category TEXT DEFAULT 'General',
+                is_active INTEGER DEFAULT 1,
+                is_featured INTEGER DEFAULT 0,
+                sort_order INTEGER DEFAULT 0,
+                created_at TEXT,
+                updated_at TEXT
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS admin_audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                actor TEXT DEFAULT 'Admin',
+                module TEXT NOT NULL,
+                action TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                details TEXT DEFAULT '',
+                ip_address TEXT DEFAULT ''
+            )
+        ''')
+
+        # Seed safety_bulletins from existing shift_safety_bulletin if table is empty
+        b_cnt = cursor.execute("SELECT COUNT(*) FROM safety_bulletins").fetchone()[0]
+        if b_cnt == 0:
+            existing_b = cursor.execute(
+                "SELECT value, updated_at FROM app_settings WHERE key = 'shift_safety_bulletin'"
+            ).fetchone()
+            seed_msg = (
+                existing_b[0]
+                if (existing_b and existing_b[0])
+                else default_bulletin
+            )
+            seed_ts = existing_b[1] if (existing_b and existing_b[1]) else None
+            if seed_ts:
+                cursor.execute('''
+                    INSERT INTO safety_bulletins (title, message, severity, is_pinned, is_active, expires_at, created_at, updated_at)
+                    VALUES ('Shift Bulletin', ?, 'INFO', 1, 1, '', ?, ?)
+                ''', (seed_msg, seed_ts, seed_ts))
+            else:
+                cursor.execute('''
+                    INSERT INTO safety_bulletins (title, message, severity, is_pinned, is_active, expires_at, created_at, updated_at)
+                    VALUES ('Shift Bulletin', ?, 'INFO', 1, 1, '', datetime('now', 'localtime'), datetime('now', 'localtime'))
+                ''', (seed_msg,))
+
+        # Seed safety_tailgate_topics with default 68BL topics if table is empty
+        t_cnt = cursor.execute("SELECT COUNT(*) FROM safety_tailgate_topics").fetchone()[0]
+        if t_cnt == 0:
+            default_topics = [
+                (
+                    '4-Gas / H2S & VOC Personal Monitor Bump Check Before Entering STU & Unloading Bays',
+                    'Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays. Report any low-alarm readings immediately to the Shift Supervisor.',
+                    'STU / Gas',
+                    1,
+                ),
+                (
+                    'Cal/OSHA Heat Illness Prevention — Water, Rest & Shade Protocol',
+                    'In Buttonwillow high-heat conditions (>=80°F shade trigger / >=95°F high-heat trigger), drink water frequently (at least 1 quart per hour), utilize recovery shade areas, and maintain buddy-system checks.',
+                    'Heat Safety',
+                    2,
+                ),
+                (
+                    'Cell 35 & STU High-Wind Dust / Vapor Control (>=20 mph)',
+                    'Check wind direction before dumping dusty bulk loads or opening Stab 11 / Stab 14 special handling drums. Always position upwind during sampling and coordinate water-truck suppression.',
+                    'Wind / Dust',
+                    3,
+                ),
+                (
+                    'Scale House & Receiving Pad Traffic — 3-Point Contact & Spotter Rules',
+                    'Maintain 3 points of contact on sampling racks and roll-off ladders. High-visibility vests, hard hats, and side-shield safety glasses are required in all active truck lanes.',
+                    'Traffic / Pad',
+                    4,
+                ),
+                (
+                    'Special Handling Drums (Stab 11 & Stab 14) PPE & Bonding/Grounding Verification',
+                    'Ensure chemical-resistant aprons and face shields are worn when sampling or opening Stab 11 / Stab 14 drums. Confirm bonding wires and ground clamps are secure before liquid transfers.',
+                    'Drum / PPE',
+                    5,
+                ),
+                (
+                    'Laboratory Acid/Base Fume Hood Sash Height & Eyewash Weekly Verification',
+                    'Keep fume hood sashes at or below certified arrows during composite preparation. Ensure emergency eye wash stations and safety showers have clean paths and current inspection tags.',
+                    'Lab Safety',
+                    6,
+                ),
+            ]
+            for title, body, category, sort_order in default_topics:
+                cursor.execute('''
+                    INSERT INTO safety_tailgate_topics (
+                        title, body, category, is_active, is_featured, sort_order, created_at, updated_at
+                    ) VALUES (?, ?, ?, 1, 0, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
+                ''', (title, body, category, sort_order))
+
+        # Seed default Pad Conditions, Safety PPE Chips, and EOD Digest settings in app_settings
+        import json as _json
+        import os as _os
+        default_pad_cfg = _json.dumps({
+            'mode': 'AUTO',
+            'overall_status': 'NORMAL',
+            'advisory_note': '',
+            'expires_at': '',
+            'zones': {
+                'receiving_pad': {'label': 'Receiving / Scale Pad', 'status': 'OPEN', 'note': ''},
+                'unit35_landfill': {'label': 'Unit 35 Landfill', 'status': 'OPEN', 'note': ''},
+                'stu_pad': {'label': 'STU Pad', 'status': 'OPEN', 'note': ''},
+                'unit31_ponds': {'label': 'Unit 31 Ponds', 'status': 'OPEN', 'note': ''},
+            },
+            'updated_at': '',
+        })
+        default_ppe_chips = _json.dumps([
+            'PPE: Hard Hat • Glasses • Steel Toes',
+            'Multi-Gas Bump Tested',
+            'Hydration Station Ready',
+        ])
+        default_digest_recip = _os.environ.get(
+            'DEFAULT_ALERT_RECIPIENT',
+            'pereira.taylor@cleanharbors.com, pruett.jacob@cleanharbors.com',
+        )
+        for s_key, s_val in (
+            ('pad_conditions_config', default_pad_cfg),
+            ('safety_ppe_chips', default_ppe_chips),
+            ('eod_digest_recipients', default_digest_recip),
+            ('eod_digest_enabled', '1'),
+        ):
+            cursor.execute('''
+                INSERT OR IGNORE INTO app_settings (key, value, updated_at)
+                VALUES (?, ?, datetime('now', 'localtime'))
+            ''', (s_key, s_val))
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_safety_bulletins_active ON safety_bulletins (is_active, is_pinned, id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_safety_topics_active ON safety_tailgate_topics (is_active, is_featured, sort_order)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log (id DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_admin_audit_module ON admin_audit_log (module, id DESC)")
+
+        # High-value operational & compliance query indexes
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_truck_logs_manifest_upper ON truck_logs (TRIM(UPPER(manifest_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_truck_logs_status_date ON truck_logs (test_status, date_received)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_inv_manifest_date ON drum_inventory (manifest, import_date, status)")
+        if cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drum_lab_queue'").fetchone():
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_queue_status_drum ON drum_lab_queue (status, drum_id, manifest)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_cp1_stamps_manifest ON cp1_lab_stamps (manifest_number)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_log_drum_id ON audit_log (drum_id)")
+        if cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='tonnage_cell_overrides'").fetchone():
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tonnage_overrides_date ON tonnage_cell_overrides (date_str)")
+
+        # 19. COMPLIANCE PORTAL: DTSC GENERAL INSPECTION READINESS CHECKLIST & DOCUMENT VAULT (21 non-PII items)
+        from dtsc_inspection_services import ensure_dtsc_schema_and_seed
+        ensure_dtsc_schema_and_seed(conn, commit=False)
+
+        # 20. SUBPART CC WATCHLIST HYGIENE: Reset stale non-VOC (<=50 ppmw) and CNIA/D80L visual-only counters
+        cursor.execute('''
+            UPDATE compliance_tracker
+            SET drums_since_last_test = 0
+            WHERE COALESCE(drums_since_last_test, 0) > 0
+              AND (
+                  UPPER(COALESCE(profile, '')) LIKE '%CNIA%'
+                  OR UPPER(COALESCE(profile, '')) LIKE '%D80L%'
+                  OR EXISTS (
+                      SELECT 1 FROM profiles p
+                      WHERE TRIM(UPPER(p.profile_number)) = TRIM(UPPER(compliance_tracker.profile))
+                        AND (
+                            UPPER(TRIM(COALESCE(p.win_code, ''))) IN ('CNIA', 'D80L')
+                            OR (p.voc_percentage IS NOT NULL AND p.voc_percentage <= 50.0)
+                        )
+                  )
+              )
+        ''')
+
+        # 21. DRUM RECEIVING REPORTS & OFFICIAL BUTTONWILLOW DRUM WVI (BLWVI) MANAGEMENT
+        for col, col_def in [
+            ('drum_wvi_text', 'TEXT'),
+            ('drum_wvi_template_key', 'TEXT'),
+            ('drum_wvi_winweb_synced', 'INTEGER DEFAULT 0'),
+            ('drum_wvi_synced_at', 'TEXT'),
+            ('drum_wvi_special_flags', 'TEXT'),
+        ]:
+            if not column_exists(cursor, 'profiles', col):
+                cursor.execute(f"ALTER TABLE profiles ADD COLUMN {col} {col_def}")
+
+        for col, col_def in [
+            ('manifest_line', 'TEXT'),
+            ('container_size', 'TEXT'),
+            ('display_profile', 'TEXT'),
+            ('raw_profile', 'TEXT'),
+            ('is_inter', 'INTEGER DEFAULT 0'),
+            ('label_weight', 'REAL DEFAULT 0.0'),
+            ('label_meta_json', "TEXT DEFAULT ''"),
+        ]:
+            if not column_exists(cursor, 'drum_inventory', col):
+                cursor.execute(f"ALTER TABLE drum_inventory ADD COLUMN {col} {col_def}")
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_profiles_drum_wvi_sync ON profiles (shipping_container_type, drum_wvi_winweb_synced)")
+
+        # 22. PERSISTENT DRUM RECEIPT HISTORY (retains VPI weights & original arrival dates across refreshes & disposal)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS drum_receipt_history (
+                track_no TEXT PRIMARY KEY,
+                inb_prof TEXT,
+                raw_profile TEXT,
+                display_profile TEXT,
+                manifest TEXT,
+                manifest_line TEXT,
+                job_id TEXT,
+                weight_lbs REAL DEFAULT 0.0,
+                label_weight REAL DEFAULT 0.0,
+                label_meta_json TEXT DEFAULT '',
+                received_date TEXT,
+                last_vpi_date TEXT,
+                process_type TEXT,
+                ph REAL DEFAULT 0.0,
+                voc_ppm REAL DEFAULT 0.0,
+                status TEXT,
+                container_size TEXT,
+                is_inter INTEGER DEFAULT 0,
+                weight_source TEXT DEFAULT '',
+                processed_manually INTEGER DEFAULT 0,
+                updated_at TEXT
+            )
+        ''')
+        for col, col_def in [
+            ('weight_source', "TEXT DEFAULT ''"),
+            ('processed_manually', 'INTEGER DEFAULT 0'),
+            ('label_weight', 'REAL DEFAULT 0.0'),
+            ('label_meta_json', "TEXT DEFAULT ''"),
+        ]:
+            if not column_exists(cursor, 'drum_receipt_history', col):
+                cursor.execute(f"ALTER TABLE drum_receipt_history ADD COLUMN {col} {col_def}")
+
+        cursor.execute("""
+            UPDATE drum_receipt_history
+            SET weight_source = 'VPI'
+            WHERE COALESCE(weight_lbs, 0) > 0 AND COALESCE(weight_source, '') = ''
+        """)
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_receipt_hist_prof ON drum_receipt_history (TRIM(UPPER(inb_prof)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_receipt_hist_job_man ON drum_receipt_history (job_id, manifest)")
+
+        # Idempotently backfill from disposed drum logs first, then live drum_inventory
+        from stu_services import resolve_drum_received_date, upsert_drum_receipt_history
+        backfill_rows = []
+        if cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vpi_disposal_log'").fetchone():
+            for vr in cursor.execute('''
+                SELECT track_no, inb_prof, manifest, job_id, process_type, item_category, weight_lbs, voc_ppm, processed_date
+                FROM vpi_disposal_log
+                WHERE COALESCE(item_category, 'DRUM') = 'DRUM'
+                  AND track_no IS NOT NULL AND TRIM(track_no) != ''
+            ''').fetchall():
+                rec_dt = resolve_drum_received_date(None, vr[3], vr[8])
+                wt_disp = float(vr[6] or 0.0)
+                backfill_rows.append({
+                    'track_no': vr[0],
+                    'inb_prof': vr[1],
+                    'manifest': vr[2],
+                    'job_id': vr[3],
+                    'process_type': vr[4],
+                    'item_category': vr[5],
+                    'weight_lbs': wt_disp,
+                    'weight_source': 'VPI' if wt_disp > 0 else 'PROCESSED_NO_WT',
+                    'voc_ppm': vr[7],
+                    'received_date': rec_dt,
+                    'last_vpi_date': vr[8],
+                    'status': 'DISPOSED',
+                })
+
+        if cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='drum_inventory'").fetchone():
+            for dr in cursor.execute('''
+                SELECT track_no, inb_prof, raw_profile, display_profile, manifest, manifest_line,
+                       job_id, weight, import_date, last_scan_date, process_type, ph, voc_ppm,
+                       status, container_size, is_inter, COALESCE(label_weight, 0.0),
+                       COALESCE(label_meta_json, '')
+                FROM drum_inventory
+                WHERE UPPER(COALESCE(process_type, '')) NOT LIKE '%PUT%'
+                  AND track_no IS NOT NULL AND TRIM(track_no) != ''
+            ''').fetchall():
+                rec_dt = resolve_drum_received_date(dr[9], dr[6], dr[8])
+                wt_inv = float(dr[7] or 0.0)
+                backfill_rows.append({
+                    'track_no': dr[0],
+                    'inb_prof': dr[1],
+                    'raw_profile': dr[2],
+                    'display_profile': dr[3],
+                    'manifest': dr[4],
+                    'manifest_line': dr[5],
+                    'job_id': dr[6],
+                    'weight_lbs': wt_inv,
+                    'label_weight': float(dr[16] or 0.0),
+                    'label_meta_json': str(dr[17] or ''),
+                    'weight_source': 'VPI' if wt_inv > 0 else '',
+                    'received_date': rec_dt,
+                    'last_vpi_date': dr[8],
+                    'process_type': dr[10],
+                    'ph': dr[11],
+                    'voc_ppm': dr[12],
+                    'status': dr[13],
+                    'container_size': dr[14],
+                    'is_inter': dr[15],
+                })
+
+        if backfill_rows:
+            upsert_drum_receipt_history(conn, backfill_rows)
+
+        # 23. HIGH-TRAFFIC DRUM, BUDGET MATRIX & SCALEHOUSE PARTIAL INDEXES
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_inv_upper_track ON drum_inventory (TRIM(UPPER(track_no)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_inv_job_pt ON drum_inventory (job_id, process_type)")
+        if cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drum_lab_queue'").fetchone():
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_queue_job_status ON drum_lab_queue (job_id, status)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_queue_upper_drum ON drum_lab_queue (TRIM(UPPER(drum_id)))")
+        if cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='cp1_lab_stamps'").fetchone():
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_cp1_stamps_job ON cp1_lab_stamps (job_id)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_cp1_stamps_upper_drum ON cp1_lab_stamps (TRIM(UPPER(drum_id)))")
+        if cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='tonnage_budget_profiles'").fetchone():
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_tbp_upper_prof ON tonnage_budget_profiles (TRIM(UPPER(profile_number)))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_truck_logs_open_yard ON truck_logs (id DESC) WHERE exit_weight IS NULL")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_daily_schedule_series ON daily_schedule (series_id) WHERE series_id IS NOT NULL")
+
+        # 24. RECENTLY DELETED & UNDO RESTORE BIN FOR SCHEDULE / YELLOW ENTRY
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS deleted_records_bin (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_token TEXT NOT NULL,
+                source_table TEXT NOT NULL,
+                original_id INTEGER,
+                record_date TEXT DEFAULT '',
+                profile_number TEXT DEFAULT '',
+                summary TEXT NOT NULL,
+                row_json TEXT NOT NULL,
+                deleted_at TEXT NOT NULL,
+                deleted_by_ip TEXT DEFAULT ''
+            )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_deleted_bin_table_date ON deleted_records_bin(source_table, deleted_at DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_deleted_bin_token ON deleted_records_bin(batch_token)")
+
+        # 25. WVI CACHE REPAIR FOR POISONED MISSING ROWS & XLSX / SULFIDE RE-PARSE
+        if cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='profile_wvi'").fetchone():
+            cursor.execute("DELETE FROM profile_wvi WHERE filename IS NULL OR TRIM(filename) = ''")
+            cursor.execute('''
+                UPDATE profile_wvi
+                SET is_synced = 0
+                WHERE LOWER(COALESCE(filename, '')) LIKE '%.xlsx'
+                   OR sulfides LIKE '%ATIVE%'
+                   OR sulfides LIKE '%ITIVE%'
+                   OR sulfides IS NULL
+                   OR file_mtime IS NULL
+            ''')
+
+        # 26. PRE-VPI INVENTORY BRIDGE & MISSED-IN-WIN TRACKING
+        if cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='drum_inventory'").fetchone():
+            if not column_exists(cursor, 'drum_inventory', 'vpi_confirmed'):
+                cursor.execute("ALTER TABLE drum_inventory ADD COLUMN vpi_confirmed INTEGER DEFAULT 0")
+                # One-time backfill strictly when column is newly added so future restarts never flip pre-VPI drums
+                cursor.execute("""
+                    UPDATE drum_inventory
+                    SET vpi_confirmed = 1
+                    WHERE UPPER(TRIM(COALESCE(process_type, ''))) != 'PENDING SAMPLING'
+                """)
+            for col, col_def in [
+                ('local_coded', 'INTEGER DEFAULT 0'),
+                ('win_sync_flag', "TEXT DEFAULT ''"),
+            ]:
+                if not column_exists(cursor, 'drum_inventory', col):
+                    cursor.execute(f"ALTER TABLE drum_inventory ADD COLUMN {col} {col_def}")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_inv_win_sync ON drum_inventory (win_sync_flag)")
+
+        if cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='drum_lab_queue'").fetchone():
+            for col, col_def in [
+                ('win_sync_flag', "TEXT DEFAULT ''"),
+                ('coded_at', "TEXT DEFAULT ''"),
+                ('created_at', "TEXT DEFAULT ''"),
+            ]:
+                if not column_exists(cursor, 'drum_lab_queue', col):
+                    cursor.execute(f"ALTER TABLE drum_lab_queue ADD COLUMN {col} {col_def}")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_queue_win_sync ON drum_lab_queue (win_sync_flag)")
+
+        cursor.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()
 

@@ -1,0 +1,191 @@
+{% extends "dept_base.html" %}
+
+{% block dept_tools_menu %}
+<li><h6 class="dropdown-header text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Lab Utilities</h6></li>
+{% if enabled_modules.get('chemist', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/chemist">Bulk Lab Queue</a></li>{% endif %}
+{% if enabled_modules.get('chemist_drums', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/chemist/drums">Drum Lab Queue</a></li>{% endif %}
+{% if enabled_modules.get('lab_inventory', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/lab/inventory">Reagents &amp; Supplies</a></li>{% endif %}
+{% if enabled_modules.get('stu_sampling', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/stu/sampling">Receive Drum Load (PDF)</a></li>{% endif %}
+{% if enabled_modules.get('stu_hub', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/stu/hub?view=put_piles">Put Pile Map &amp; Releases</a></li>{% endif %}
+{% if enabled_modules.get('stu_audit_trail', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/stu/audit_trail">Put Pile Audit Trail</a></li>{% endif %}
+{% endblock %}
+
+{% block dept_content %}
+<!-- 4-Column Live KPI Strip -->
+<div class="kpi-strip-panel mb-3 shadow-xs">
+    <div class="row g-0">
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Pending Bulk Lab</div>
+            <div class="kpi-value mono-num {% if pending_bulk_count > 0 %}text-danger{% endif %}">{{ pending_bulk_count }}</div>
+            <div class="kpi-subtext">{{ pending_bulk_voc_count }} VOC Test(s) queued</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Active Drum Lab Jobs</div>
+            <div class="kpi-value mono-num text-primary">{{ active_drum_jobs_count }}</div>
+            <div class="kpi-subtext">{{ pending_drum_samples }} drum sample(s) remaining</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Lab Inventory Stock</div>
+            <div class="kpi-value mono-num">{{ reagent_summary.total_items or 0 }}</div>
+            <div class="kpi-subtext">Active reagents &amp; consumables</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Reagent &amp; Expiry Alerts</div>
+            <div class="kpi-value mono-num {% if reagent_alerts > 0 %}text-warning{% else %}text-success{% endif %}">{{ reagent_alerts }}</div>
+            <div class="kpi-subtext">{{ reagent_summary.low_stock or 0 }} low &bull; {{ reagent_summary.expired or 0 }} expired &bull; {{ pending_sampling_count }} PDF pending</div>
+        </div>
+    </div>
+</div>
+
+<!-- Lab Workstations Grid -->
+<div class="row g-3 mb-3">
+    <div class="col-12 col-md-6 col-xl-3">
+        <a href="/chemist" class="dept-portal-card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold text-dark" style="font-size: 0.95rem;">Bulk Lab Queue</span>
+                <span class="badge {% if pending_bulk_count > 0 %}bg-danger{% else %}bg-light text-dark border{% endif %} mono-num">{{ pending_bulk_count }}</span>
+            </div>
+            <p class="text-muted small mb-3 flex-grow-1">Log fingerprint &amp; 10th-load VOC tests for weighed-in bulk trucks with live WVI specification comparison.</p>
+            <div class="d-flex align-items-center justify-content-between pt-2 border-top small fw-bold text-danger">
+                <span>Open Bulk Workbench</span>
+                <span>&rarr;</span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-3">
+        <a href="/chemist/drums" class="dept-portal-card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold text-dark" style="font-size: 0.95rem;">Drum Lab Queue</span>
+                <span class="badge {% if active_drum_jobs_count > 0 %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-light text-dark border{% endif %} mono-num">{{ active_drum_jobs_count }} Jobs</span>
+            </div>
+            <p class="text-muted small mb-3 flex-grow-1">Open drum sampling packets, enter batch chemistry in the Bulk Grid, and issue CP1 / Secondary lab reports.</p>
+            <div class="d-flex align-items-center justify-content-between pt-2 border-top small fw-bold text-primary">
+                <span>Open Drum Lab</span>
+                <span>&rarr;</span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-3">
+        <a href="/lab/inventory" class="dept-portal-card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold text-dark" style="font-size: 0.95rem;">Reagents &amp; Supplies</span>
+                <span class="badge {% if reagent_alerts > 0 %}wb-voc-amber{% else %}bg-light text-success border{% endif %} mono-num">{{ reagent_alerts }} Alerts</span>
+            </div>
+            <p class="text-muted small mb-3 flex-grow-1">Manage lab reagent par levels, open bottle shelf-life tracking, zone count verification, and Excel stock logs.</p>
+            <div class="d-flex align-items-center justify-content-between pt-2 border-top small fw-bold text-dark">
+                <span>Open Inventory</span>
+                <span>&rarr;</span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-3">
+        <a href="/stu/sampling" class="dept-portal-card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold text-dark" style="font-size: 0.95rem;">Drum PDF Sampling</span>
+                <span class="badge bg-light text-dark border mono-num">1-in-10</span>
+            </div>
+            <p class="text-muted small mb-3 flex-grow-1">Upload inbound trailer label PDFs to auto-pick drum samples, build lab sheets, or review sampling audit logs.</p>
+            <div class="d-flex align-items-center justify-content-between pt-2 border-top small fw-bold text-dark">
+                <span>Open PDF Workbench</span>
+                <span>&rarr;</span>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Live Queues Preview -->
+<div class="row g-3">
+    <div class="col-12 col-xl-7">
+        <div class="workbench-card shadow-xs h-100">
+            <div class="workbench-card-header">
+                <h2 class="workbench-card-title">Pending Bulk Trucks Awaiting Lab</h2>
+                <a href="/chemist" class="btn btn-xs wb-btn-nav py-0 px-2">Open Queue &rarr;</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-3">Load #</th>
+                            <th>Profile #</th>
+                            <th>Generator</th>
+                            <th>Assignment</th>
+                            <th class="text-end pe-3">Gross (lbs)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if pending_bulk_trucks %}
+                        {% for t in pending_bulk_trucks %}
+                        <tr>
+                            <td class="ps-3 fw-bold mono-num">#{{ t.load_number or '---' }}</td>
+                            <td class="mono-num fw-semibold text-primary">{{ t.profile_number or '---' }}</td>
+                            <td class="text-truncate" style="max-width: 190px;">{{ t.generator or '---' }}</td>
+                            <td>
+                                <span class="badge {% if 'VOC' in (t.test_assigned or '') %}bg-dark{% elif 'LAS' in (t.test_assigned or '') %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                                    {{ t.test_assigned or 'Pending' }}
+                                </span>
+                            </td>
+                            <td class="text-end pe-3 mono-num">{{ t.gross_weight or 0 }}</td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">No bulk trucks currently waiting on lab results.</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-5">
+        <div class="workbench-card shadow-xs h-100">
+            <div class="workbench-card-header">
+                <h2 class="workbench-card-title">Active Drum Lab Loads</h2>
+                <a href="/chemist/drums" class="btn btn-xs wb-btn-nav py-0 px-2">All Loads &rarr;</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-3">Job ID</th>
+                            <th>Samples</th>
+                            <th class="pe-3">Progress</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if drum_jobs %}
+                        {% for job in drum_jobs %}
+                        <tr>
+                            <td class="ps-3">
+                                <a href="/chemist/drums/bulk/{{ job.job_id }}" class="fw-bold mono-num text-decoration-none">{{ job.job_id }}</a>
+                            </td>
+                            <td class="mono-num">
+                                {{ job.completed_samples or 0 }} / {{ job.total_samples or 0 }}
+                                <span class="text-muted small">({{ job.pending_samples or 0 }} pend)</span>
+                            </td>
+                            <td class="pe-3" style="width: 130px;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height: 6px;">
+                                        <div class="progress-bar bg-primary" style="width: {{ job.percent_complete }}%;"></div>
+                                    </div>
+                                    <span class="mono-num small fw-bold">{{ job.percent_complete }}%</span>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="3" class="text-center text-muted py-4">No active drum lab jobs in queue.</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

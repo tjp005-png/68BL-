@@ -1,0 +1,183 @@
+{% extends "dept_base.html" %}
+
+{% block dept_tools_menu %}
+<li><h6 class="dropdown-header text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Truck Receiving Tools</h6></li>
+{% if enabled_modules.get('receiving_log', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/receiving">Gate &amp; Scale Log</a></li>{% endif %}
+{% if enabled_modules.get('schedule', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/schedule?date={{ today_str }}">Daily Schedule</a></li>{% endif %}
+{% if enabled_modules.get('yellow_entry', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/yellow_entry?date={{ today_str }}">Yellow Entry Log</a></li>{% endif %}
+{% if enabled_modules.get('approvals', true) %}<li><a class="dropdown-item py-1.5 fw-semibold" href="/approvals">Waste Acceptance Queue</a></li>{% endif %}
+{% endblock %}
+
+{% block dept_content %}
+<!-- 4-Column Live KPI Strip -->
+<div class="kpi-strip-panel mb-3 shadow-xs">
+    <div class="row g-0">
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Inbound Schedule Today</div>
+            <div class="kpi-value mono-num">{{ today_received_count }} <span class="text-muted fs-6 fw-normal">/ {{ sched_total }}</span></div>
+            <div class="kpi-subtext">Received tickets vs. scheduled loads</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Trucks Currently in Yard</div>
+            <div class="kpi-value mono-num {% if pending_gate_count > 0 %}text-primary{% endif %}">{{ pending_gate_count }}</div>
+            <div class="kpi-subtext">Open gate entries awaiting checkout</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Today's Scale Tonnage</div>
+            <div class="kpi-value mono-num text-success">{{ "%.2f"|format(today_received_tons) }} t</div>
+            <div class="kpi-subtext">Across {{ today_received_count }} active ticket(s)</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Waste Acceptance Queue</div>
+            <div class="kpi-value mono-num {% if wa_pending_las_count > 0 %}text-warning{% endif %}">{{ wa_active_count }}</div>
+            <div class="kpi-subtext">{{ wa_pending_las_count }} Pending LAS &bull; {{ wa_review_count }} in review</div>
+        </div>
+    </div>
+</div>
+
+<!-- Truck Receiving Workstations Grid -->
+<div class="row g-3 mb-3">
+    <div class="col-12 col-md-6 col-xl-3">
+        <a href="/receiving" class="dept-portal-card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold text-dark" style="font-size: 0.95rem;">Gate &amp; Scale Log</span>
+                <span class="badge {% if pending_gate_count > 0 %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-light text-dark border{% endif %} mono-num">{{ pending_gate_count }} Active</span>
+            </div>
+            <p class="text-muted small mb-3 flex-grow-1">Check in inbound end dumps and bins, auto-assign lab fingerprint/VOC tests, weigh out, or record rejections.</p>
+            <div class="d-flex align-items-center justify-content-between pt-2 border-top small fw-bold text-danger">
+                <span>Open Gate Log</span>
+                <span>&rarr;</span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-3">
+        <a href="/schedule?date={{ today_str }}" class="dept-portal-card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold text-dark" style="font-size: 0.95rem;">Daily Schedule</span>
+                <span class="badge bg-light text-dark border mono-num">{{ sched_total }} Sched</span>
+            </div>
+            <p class="text-muted small mb-3 flex-grow-1">Monitor today's scheduled inbound streams, unit assignments (U35 / U31 / STU / Drums), pins, and unscheduled alerts.</p>
+            <div class="d-flex align-items-center justify-content-between pt-2 border-top small fw-bold text-primary">
+                <span>Open Schedule Board</span>
+                <span>&rarr;</span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-3">
+        <a href="/yellow_entry?date={{ today_str }}" class="dept-portal-card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold text-dark" style="font-size: 0.95rem;">Yellow Entry Log</span>
+                <span class="badge bg-light text-dark border mono-num">{{ today_received_count }} Tickets</span>
+            </div>
+            <p class="text-muted small mb-3 flex-grow-1">Record finalized weight tickets with workstation prefixes, grid locations, unit conversions, and VOC EOD exports.</p>
+            <div class="d-flex align-items-center justify-content-between pt-2 border-top small fw-bold text-dark">
+                <span>Open Yellow Entry</span>
+                <span>&rarr;</span>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-3">
+        <a href="/approvals" class="dept-portal-card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="fw-bold text-dark" style="font-size: 0.95rem;">Waste Acceptance</span>
+                <span class="badge bg-light text-success border mono-num">{{ "{:,}".format(profile_kpis.active or 0) }} Active</span>
+            </div>
+            <p class="text-muted small mb-3 flex-grow-1">Manage active profile approvals, LAS release holds, WVI specifications, and {{ "{:,}".format(profile_kpis.total or 0) }} Master Profiles.</p>
+            <div class="d-flex align-items-center justify-content-between pt-2 border-top small fw-bold text-success">
+                <span>Open Approvals</span>
+                <span>&rarr;</span>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Live Gate & Waste Acceptance Preview -->
+<div class="row g-3">
+    <div class="col-12 col-xl-7">
+        <div class="workbench-card shadow-xs h-100">
+            <div class="workbench-card-header">
+                <h2 class="workbench-card-title">Current Trucks at Gate / In Yard</h2>
+                <a href="/receiving" class="btn btn-xs wb-btn-nav py-0 px-2">Open Scale Log &rarr;</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-3">Load #</th>
+                            <th>Profile #</th>
+                            <th>Manifest</th>
+                            <th>Assignment</th>
+                            <th class="pe-3">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if pending_gate_trucks %}
+                        {% for t in pending_gate_trucks %}
+                        <tr>
+                            <td class="ps-3 fw-bold mono-num">#{{ t.load_number or '---' }}</td>
+                            <td class="mono-num fw-semibold text-primary">{{ t.profile_number or '---' }}</td>
+                            <td class="mono-num text-muted">{{ t.manifest_number or '---' }}</td>
+                            <td class="small">{{ t.test_assigned or '---' }}</td>
+                            <td class="pe-3">
+                                <span class="badge {% if t.test_status == 'RELEASED' %}bg-success{% elif t.test_status == 'LAB COMPLETED' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %}">
+                                    {{ t.test_status or 'WEIGHED IN' }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">No open trucks currently in yard.</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-5">
+        <div class="workbench-card shadow-xs h-100">
+            <div class="workbench-card-header">
+                <h2 class="workbench-card-title">Active Waste Acceptance Queue</h2>
+                <a href="/approvals" class="btn btn-xs wb-btn-nav py-0 px-2">Reviews Log &rarr;</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-3">Profile #</th>
+                            <th>Generator / Req.</th>
+                            <th class="pe-3">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if wa_active_items %}
+                        {% for item in wa_active_items %}
+                        <tr>
+                            <td class="ps-3">
+                                <a href="/approvals/profiles?selected_profile={{ item.profile_number }}" class="fw-bold mono-num text-decoration-none">{{ item.profile_number }}</a>
+                            </td>
+                            <td class="text-truncate" style="max-width: 170px;">{{ item.generator_requestor or '---' }}</td>
+                            <td class="pe-3">
+                                <span class="badge {% if 'Pending LAS' in (item.status or '') %}bg-warning text-dark{% elif 'Rejected' in (item.status or '') %}bg-danger{% else %}bg-secondary{% endif %}">
+                                    {{ item.status or 'Pending' }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="3" class="text-center text-muted py-4">No active items in Waste Acceptance queue.</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,275 @@
+﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ dept_title }} &mdash; 68BL Facility Operations</title>
+    <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <style>
+        :root {
+            --ch-red: #970000;
+            --ch-red-dark: #7A0000;
+            --ch-dark: #15181E;
+            --ch-canvas: #FFFFFF;
+            --ch-surface: #FFFFFF;
+            --ch-border: #CBD5E1;
+            --ch-text-main: #0F172A;
+            --ch-text-muted: #64748B;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --font-heading: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        html, body {
+            font-family: var(--font-sans);
+            background-color: var(--ch-canvas);
+            color: var(--ch-text-main);
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .schedule-app-container {
+            display: flex;
+            min-height: 100vh;
+            width: 100%;
+        }
+
+        /* Sidebar migrated to canonical macro styles below */
+
+        .schedule-main {
+            flex-grow: 1;
+            min-width: 0;
+            padding: 0;
+        }
+
+        @media (max-width: 991.98px) {
+            .schedule-sidebar-docked { display: none !important; }
+        }
+
+        .nav-item-link {
+            color: #CBD5E1;
+            padding: 0.48rem 0.75rem;
+            border-radius: 6px;
+            font-size: 0.84rem;
+            font-weight: 500;
+            transition: background-color 0.14s ease, color 0.14s ease;
+        }
+        .nav-item-link:hover {
+            background-color: #1F2530;
+            color: #FFFFFF;
+        }
+        .side-subtab-link {
+            color: #9CA3AF;
+            padding: 0.28rem 0.5rem;
+            border-radius: 5px;
+            text-decoration: none;
+            transition: background-color 0.12s ease, color 0.12s ease;
+        }
+        .side-subtab-link:hover {
+            background-color: rgba(255, 255, 255, 0.06);
+            color: #F8FAFC;
+        }
+        .side-subtab-link.active {
+            background-color: #2B3342;
+            color: #FFFFFF;
+        }
+
+        .btn-crimson {
+            background-color: var(--ch-red);
+            border-color: var(--ch-red);
+            color: #FFFFFF;
+        }
+        .btn-crimson:hover {
+            background-color: var(--ch-red-dark);
+            border-color: var(--ch-red-dark);
+            color: #FFFFFF;
+        }
+
+        .mono-num {
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .kpi-strip-panel {
+            background: var(--ch-surface);
+            border: 1px solid var(--ch-border);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .kpi-cell {
+            padding: 0.85rem 1.1rem;
+            border-right: 1px solid #E2E8F0;
+            border-bottom: 1px solid #E2E8F0;
+        }
+        @media (min-width: 992px) {
+            .kpi-cell { border-bottom: none; }
+            .kpi-cell:last-child { border-right: none; }
+        }
+        .kpi-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748B;
+            margin-bottom: 0.25rem;
+        }
+        .kpi-value {
+            font-family: var(--font-heading);
+            font-size: 1.55rem;
+            font-weight: 700;
+            line-height: 1.15;
+            color: #0F172A;
+        }
+        .kpi-subtext {
+            font-size: 0.74rem;
+            color: #64748B;
+            margin-top: 0.2rem;
+        }
+
+        .dept-portal-card {
+            background: #FFFFFF;
+            border: 1px solid var(--ch-border);
+            border-radius: 6px;
+            transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            text-decoration: none;
+            color: inherit;
+        }
+        .dept-portal-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+            border-color: #94A3B8;
+            color: inherit;
+        }
+
+        .workbench-card {
+            background: #FFFFFF;
+            border: 1px solid var(--ch-border);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .workbench-card-header {
+            background: #F8FAFC;
+            color: #0F172A;
+            padding: 0.6rem 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--ch-border);
+        }
+        .workbench-card-title {
+            font-family: var(--font-heading);
+            font-size: 0.82rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #334155;
+            margin: 0;
+        }
+
+        .table th {
+            font-size: 0.69rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #475569;
+            background-color: #F8FAFC;
+            border-bottom: 1px solid #E2E8F0;
+        }
+        .table td {
+            font-size: 0.82rem;
+            vertical-align: middle;
+        }
+        {{ render_workbench_sidebar_styles() | indent(8) }}
+    </style>
+    {% block dept_head_extra %}{% endblock %}
+</head>
+<body>
+
+    <div class="schedule-app-container">
+
+        <!-- Universal Slide-Out Offcanvas Drawer -->
+        <div class="offcanvas offcanvas-start workbench-nav-offcanvas text-white border-0 d-print-none" tabindex="-1" id="deptNavOffcanvas" aria-labelledby="deptNavOffcanvasLabel">
+            {{ render_offcanvas_drawer_header('deptNavOffcanvasLabel') | indent(12) }}
+
+            <div class="offcanvas-body p-0 d-flex flex-column justify-content-between" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page=active_page|default(active_dept), nav_date=today_str, is_docked=false) }}
+
+                <!-- Bottom Utilities & Sandbox Indicator -->
+                {{ render_workbench_sidebar_footer(is_docked=false, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) }}
+            </div>
+        </div>
+
+        <!-- Optional Pinned Docked Sidebar (Hidden by default on desktop) -->
+        <aside id="deptDockedSidebar" class="schedule-sidebar-docked d-none d-print-none">
+            {{ render_docked_sidebar_header() | indent(12) }}
+
+            <div class="flex-grow-1" style="overflow-y: auto;">
+                {{ render_workbench_nav(active_page=active_page|default(active_dept), nav_date=today_str, is_docked=true) }}
+            </div>
+
+            {{ render_workbench_sidebar_footer(is_docked=true, is_test_server=is_test_server, active_git_branch=active_git_branch|default('testing', true)) }}
+        </aside>
+
+        <!-- Main Department Workspace -->
+        <main class="schedule-main">
+            <!-- Unified Top Workbench Header -->
+            <div id="topWorkbenchHeader" class="card border shadow-sm mb-3 bg-white d-print-none" style="border-color: #CBD5E1 !important; border-radius: 6px; overflow: visible;">
+                <div id="topCommandBar" class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <!-- Left: Menu + Department Title -->
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <button type="button" id="btnMenuToggle" class="btn btn-dark btn-sm fw-bold shadow-sm d-flex align-items-center gap-2 px-3 py-1" data-bs-toggle="offcanvas" data-bs-target="#deptNavOffcanvas" aria-controls="deptNavOffcanvas" title="Open Clean Harbors Navigation Menu">
+                            <span class="fs-6 lh-1">☰</span>
+                            <span class="d-none d-sm-inline">Menu</span>
+                        </button>
+
+                        <div class="d-flex align-items-baseline gap-2 border-end pe-3 text-nowrap">
+                            <span class="fw-bold text-dark" style="font-size: 0.96rem; letter-spacing: -0.01em;">{{ dept_title }}</span>
+                            <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.74rem;">68BL</span>
+                        </div>
+
+                        <span class="badge bg-light text-dark border mono-num px-2 py-1 fw-semibold d-none d-xl-inline-block" style="font-size: 0.72rem; border-color: #CBD5E1 !important;">
+                            {{ today_display }}
+                        </span>
+                    </div>
+
+                    <!-- Right: Tools Dropdown + Primary Crimson CTA -->
+                    <div class="d-flex align-items-center gap-2 flex-nowrap">
+                        <div class="dropdown">
+                            <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-3 py-1 dropdown-toggle d-inline-flex align-items-center gap-1 text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.78rem; border-color: #CBD5E1;">
+                                <span>Tools</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.8rem; min-width: 225px; z-index: 1060;">
+                                {% block dept_tools_menu %}{% endblock %}
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item py-1.5 fw-semibold" href="/">Facility Overview</a></li>
+                                <li><a class="dropdown-item py-1.5 fw-semibold" href="/admin">Administrator Portal</a></li>
+                                <li><a class="dropdown-item py-1.5 fw-semibold" href="/admin?tab=backups">Database Backups</a></li>
+                            </ul>
+                        </div>
+
+                        {% block dept_primary_cta %}
+                        <a href="{{ primary_cta_url }}" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm text-nowrap text-decoration-none" style="font-size: 0.78rem;">
+                            {{ primary_cta_label }}
+                        </a>
+                        {% endblock %}
+                    </div>
+                </div>
+            </div>
+
+            {% block dept_content %}{% endblock %}
+        </main>
+    </div>
+
+    <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/workbench.js"></script>
+    {{ render_sidebar_pin_script('deptNavOffcanvas', 'deptDockedSidebar') | indent(4) }}
+    {% block dept_scripts %}{% endblock %}
+</body>
+</html>

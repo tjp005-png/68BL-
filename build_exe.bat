@@ -21,6 +21,15 @@ if exist "%~dp0MASTERPROFILE.xlsx" (
     copy /y "%~dp0MASTERPROFILE.xlsx" "%TEMP_BUILD_DIR%\dist\Truck_Log_App\MASTERPROFILE.xlsx"
 )
 
+if exist "%~dp0uploads\sds_library" (
+    echo Copying offline Safety SDS library to local dist folder...
+    xcopy /E /I /Y /Q "%~dp0uploads\sds_library" "%TEMP_BUILD_DIR%\dist\Truck_Log_App\uploads\sds_library" >nul
+)
+
+REM Hard safety guard: never bundle local dev/prod databases in the release zip
+if exist "%TEMP_BUILD_DIR%\dist\Truck_Log_App\database.db" del /f /q "%TEMP_BUILD_DIR%\dist\Truck_Log_App\database.db"
+if exist "%TEMP_BUILD_DIR%\dist\Truck_Log_App\test_database.db" del /f /q "%TEMP_BUILD_DIR%\dist\Truck_Log_App\test_database.db"
+
 echo Packaging into ZIP archive in project root...
 if exist "%~dp0Truck_Log_App.zip" del /f /q "%~dp0Truck_Log_App.zip"
 powershell -Command "Add-Type -Assembly 'System.IO.Compression.FileSystem'; [System.IO.Compression.ZipFile]::CreateFromDirectory('%TEMP_BUILD_DIR%\dist\Truck_Log_App', '%~dp0Truck_Log_App.zip')"

@@ -1,31 +1,42 @@
 /* ==========================================================================
-   Clean Harbors 68BL Industrial Workbench - Shared CSS Design Tokens
+   Clean Harbors 68BL Industrial Workbench - Flush Ledger Design Tokens
    ========================================================================== */
 
 :root {
     --primary-crimson: #970000;
-    --dark-crimson: #6B0000;
+    --dark-crimson: #7A0000;
     --header-dark: #1B202A;
-    --bg-canvas: #F5F6F8;
-    --border-color: #CBD5E1;
-    --border-subtle: #E2E8F0;
-    --text-primary: #0F172A;
-    --text-muted: #64748B;
+    --subheader-bg: #F8F9FA;
+    --bg-canvas: #FFFFFF;
+    --bg-surface: #FFFFFF;
+    --border-color: #D1D5DB;
+    --border-subtle: #E5E7EB;
+    --text-primary: #111827;
+    --text-secondary: #374151;
+    --text-muted: #6B7280;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas) !important;
+    color: var(--text-primary);
 }
 
 .mono-num {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+    font-family: var(--font-mono) !important;
     font-variant-numeric: tabular-nums !important;
 }
 
 .btn-crimson {
     background-color: var(--primary-crimson) !important;
     color: #ffffff !important;
-    border-color: #7a0000 !important;
+    border-color: var(--dark-crimson) !important;
 }
 
 .btn-crimson:hover {
-    background-color: #7a0000 !important;
+    background-color: var(--dark-crimson) !important;
     color: #ffffff !important;
 }
 
@@ -48,18 +59,526 @@
 }
 
 .shadow-xs {
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    box-shadow: none !important;
 }
 
 .schedule-app-container {
-    background-color: var(--bg-canvas);
+    background-color: var(--bg-canvas) !important;
     color: var(--text-primary);
     width: 100%;
     min-height: 100vh;
 }
 
 .schedule-main {
-    background-color: var(--bg-canvas);
+    background-color: var(--bg-canvas) !important;
     min-width: 0;
     width: 100%;
+    padding: 0 !important;
+    overflow-x: clip;
+}
+
+.workbench-title {
+    font-family: var(--font-sans);
+    font-size: 0.94rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+}
+
+.workbench-eyebrow {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* Flush Edge-to-Edge Anchored Top Command Bar */
+#topWorkbenchHeader,
+.wb-header-card {
+    background: #FFFFFF !important;
+    border: 0 !important;
+    border-bottom: 1px solid #D1D5DB !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin-bottom: 0 !important;
+}
+
+.wb-header-card {
+    padding: 0.48rem 1rem !important;
+}
+
+#topWorkbenchHeader #topCommandBar {
+    border-radius: 0 !important;
+    padding-top: 0.42rem !important;
+    padding-bottom: 0.42rem !important;
+}
+
+/* Flat Hairline Telemetry / KPI Strip (No 4-box floating cards or rainbow 3px top stripes) */
+.kpi-strip-panel,
+.instrument-strip {
+    background: #F8F9FA !important;
+    border: 0 !important;
+    border-bottom: 1px solid #D1D5DB !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin-bottom: 0 !important;
+    overflow: hidden;
+}
+
+.kpi-cell,
+.instrument-strip .instrument-cell {
+    padding: 0.48rem 0.95rem !important;
+    border-top: 0 !important;
+    border-right: 1px solid #E5E7EB !important;
+    background: transparent !important;
+}
+
+.kpi-cell:last-child,
+.instrument-strip .instrument-cell:last-child {
+    border-right: 0 !important;
+}
+
+.kpi-label,
+.instrument-strip .instrument-label {
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 0.1rem;
+}
+
+.kpi-val,
+.kpi-value,
+.instrument-strip .instrument-value {
+    font-size: 1.16rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    color: var(--text-primary);
+}
+
+.kpi-subtext,
+.instrument-strip .instrument-sub {
+    font-size: 0.71rem;
+    color: var(--text-muted);
+    margin-top: 0.1rem;
+}
+
+/* Flat Inline Telemetry Ribbon (Single-Row Ledger Readout) */
+.wb-telemetry-ribbon {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.42rem 1rem;
+    background: #F8F9FA;
+    border-bottom: 1px solid #D1D5DB;
+    font-size: 0.76rem;
+}
+
+.wb-telemetry-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0;
+}
+
+.wb-telemetry-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    padding: 0.1rem 0.85rem;
+    border-right: 1px solid #D1D5DB;
+    text-decoration: none;
+    color: var(--text-primary);
+    background: transparent;
+    border-top: 0;
+    border-bottom: 0;
+    border-left: 0;
+}
+
+.wb-telemetry-item:first-child {
+    padding-left: 0;
+}
+
+.wb-telemetry-item:last-child {
+    border-right: 0;
+}
+
+.wb-telemetry-lbl {
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6B7280;
+}
+
+.wb-telemetry-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #111827;
+}
+
+/* Flat Bottom-Underline Tab Navigation (Replaces Boxed Pill Tab Bars) */
+.wb-ul-tabs {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 2px;
+    border-bottom: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.wb-ul-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0.36rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: #4B5563;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.wb-ul-tab:hover {
+    color: #111827;
+    border-bottom-color: #D1D5DB;
+}
+
+.wb-ul-tab.active {
+    color: #111827 !important;
+    font-weight: 700 !important;
+    border-bottom: 2px solid #970000 !important;
+    background: transparent !important;
+}
+
+.wb-ul-tab .cnt {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #6B7280;
+}
+
+.wb-ul-tab.active .cnt {
+    color: #970000;
+}
+
+/* Flatten Admin / Compliance / Safety Tab Bars to Flush Underline Strips */
+.admin-tab-bar,
+.compliance-tab-bar,
+.safety-tab-bar {
+    background: #FFFFFF !important;
+    border: 0 !important;
+    border-bottom: 1px solid #D1D5DB !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin-bottom: 0 !important;
+    padding: 0 0.85rem !important;
+    gap: 0.15rem !important;
+}
+
+.admin-tab-btn,
+.compliance-tab-btn,
+.safety-tab-btn,
+.sds-tab-btn {
+    border: 0 !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0.48rem 0.55rem !important;
+    color: #4B5563 !important;
+    font-weight: 600 !important;
+    font-size: 0.72rem !important;
+    white-space: nowrap !important;
+}
+
+.admin-tab-btn:hover,
+.compliance-tab-btn:hover,
+.safety-tab-btn:hover,
+.sds-tab-btn:hover {
+    color: #111827 !important;
+    background: #F9FAFB !important;
+}
+
+.admin-tab-btn.active,
+.compliance-tab-btn.active,
+.safety-tab-btn.active,
+.sds-tab-btn.active {
+    color: #111827 !important;
+    font-weight: 700 !important;
+    background: transparent !important;
+    border-bottom: 2px solid #970000 !important;
+}
+
+/* Architectural Flat Sheets & Edge-to-Edge Ledger Tables */
+.workbench-card,
+.premium-card,
+.workbench-dept-card,
+.instrument-panel,
+.dept-portal-card {
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    border-color: #D1D5DB !important;
+}
+
+.dept-portal-card {
+    border-top: 1px solid #D1D5DB !important;
+}
+
+.schedule-main > .workbench-card,
+.schedule-main > .premium-card,
+.schedule-main > .card:not(#topWorkbenchHeader),
+.schedule-main > .container-fluid > .workbench-card,
+.schedule-main > .container-fluid > .card,
+.admin-tab-panel > .workbench-card,
+.wb-flush-sheet {
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-top: 0 !important;
+    border-bottom: 1px solid #D1D5DB !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin-bottom: 0 !important;
+}
+
+/* Safe Spacing for Multi-Column Grid Sections Inside Flush schedule-main */
+.schedule-main > .row,
+.schedule-main > .container-fluid > .row,
+.schedule-main > .container-fluid > form > .row,
+.schedule-main > form > .row,
+.admin-tab-panel > .row,
+.schedule-main > div:not(#topWorkbenchHeader):not(.kpi-strip-panel):not(.instrument-strip):not(.wb-telemetry-ribbon) > .row {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding: 12px 10px !important;
+}
+
+.schedule-main > .alert,
+.schedule-main > .container-fluid > .alert {
+    margin: 8px 14px !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+}
+
+/* Understated Inline Text Row Actions (Replaces Multi-Button Box Clusters) */
+.wb-row-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.wb-row-link {
+    background: transparent !important;
+    border: 0 !important;
+    padding: 1px 2px !important;
+    margin: 0 !important;
+    font-size: 0.75rem !important;
+    font-weight: 600 !important;
+    color: #374151 !important;
+    text-decoration: none !important;
+    cursor: pointer;
+    box-shadow: none !important;
+    line-height: 1.25;
+}
+
+.wb-row-link:hover {
+    color: #111827 !important;
+    text-decoration: underline !important;
+}
+
+.wb-row-link-primary {
+    color: #1D4ED8 !important;
+}
+
+.wb-row-link-primary:hover {
+    color: #1E40AF !important;
+}
+
+.wb-row-link-danger {
+    color: #991B1B !important;
+}
+
+.wb-row-link-danger:hover {
+    color: #7F1D1D !important;
+}
+
+.wb-row-sep {
+    color: #CBD5E1;
+    font-size: 0.72rem;
+    user-select: none;
+}
+
+/* Quiet Unboxed Metadata & Status Dot */
+.wb-plain-code {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #374151;
+}
+
+.wb-status-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #374151;
+    white-space: nowrap;
+}
+
+.wb-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.wb-status-dot-green { background-color: #16A34A; }
+.wb-status-dot-amber { background-color: #D97706; }
+.wb-status-dot-red   { background-color: #DC2626; }
+.wb-status-dot-slate { background-color: #6B7280; }
+
+/* Single-Row Desktop Command Bar (prevents Tools + CTA orphan wrap at >=1200px) */
+@media (min-width: 1200px) {
+    .wb-command-bar-nowrap {
+        flex-wrap: nowrap !important;
+    }
+}
+
+/* Calm Light-Slate Header for Sub-Cards & Secondary Panels */
+.workbench-card-header.wb-subcard-header,
+.workbench-dept-header.wb-subcard-header,
+.wb-subcard-header {
+    background-color: var(--subheader-bg) !important;
+    color: var(--text-secondary) !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    font-size: 0.74rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.workbench-card-header.wb-subcard-header .workbench-card-title,
+.workbench-dept-header.wb-subcard-header .workbench-dept-title,
+.wb-subcard-header .workbench-card-title,
+.wb-subcard-header .workbench-dept-title {
+    color: var(--text-primary) !important;
+    font-size: 0.78rem !important;
+    font-weight: 800 !important;
+}
+
+/* Progressive Disclosure KPI Hover Popover */
+.wb-kpi-popover-host {
+    position: relative;
+}
+.wb-kpi-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 245px;
+    z-index: 1055;
+    background: #FFFFFF;
+    border: 1px solid #94A3B8;
+    border-radius: 4px;
+    padding: 8px 10px;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+    font-size: 0.73rem;
+    color: var(--text-primary);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.14s ease, visibility 0.14s ease;
+}
+.wb-kpi-popover::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    left: 20px;
+    width: 10px;
+    height: 10px;
+    background: #FFFFFF;
+    border-left: 1px solid #94A3B8;
+    border-top: 1px solid #94A3B8;
+    transform: rotate(45deg);
+}
+.wb-kpi-popover-host:hover .wb-kpi-popover,
+.wb-kpi-popover-host:focus-within .wb-kpi-popover {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+.wb-info-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #E2E8F0;
+    color: #475569;
+    font-size: 9.5px;
+    font-weight: 800;
+    margin-left: 4px;
+    vertical-align: middle;
+    text-transform: none;
+    cursor: help;
+}
+.wb-legend-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+}
+
+.wb-btn-nav {
+    background-color: #FFFFFF !important;
+    color: #1F2937 !important;
+    border: 1px solid #D1D5DB !important;
+    font-weight: 600 !important;
+    font-size: 0.76rem !important;
+    border-radius: 3px !important;
+}
+.wb-btn-nav:hover {
+    background-color: #F3F4F6 !important;
+    color: #111827 !important;
+    border-color: #9CA3AF !important;
+}
+
+.wb-light-thead th,
+.wb-light-thead.table-dark th {
+    background-color: #F8F9FA !important;
+    color: #4B5563 !important;
+    border-bottom: 1px solid #D1D5DB !important;
+    font-size: 0.71rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.wb-voc-amber {
+    background-color: #FEF3C7 !important;
+    color: #92400E !important;
+    border: 1px solid #FDE68A !important;
+}
+.wb-voc-red {
+    background-color: #FEE2E2 !important;
+    color: #B91C1C !important;
+    border: 1px solid #FECACA !important;
 }
