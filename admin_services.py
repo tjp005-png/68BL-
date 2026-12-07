@@ -1218,7 +1218,7 @@ DEFAULT_NAV_MODULES: list[dict[str, Any]] = [
         "enabled": True,
         "order": 40,
         "active_pages": ["yellow_entry"],
-        "route_prefixes": ["/yellow_entry"],
+        "route_prefixes": ["/yellow_entry", "/chemist/yellow_entry"],
         "is_dept_landing": False,
         "locked_enabled": False,
         "description": "Daily lab yellow sheet entry, VOC screening, and LAS digest.",

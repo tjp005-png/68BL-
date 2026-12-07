@@ -460,15 +460,20 @@ def assign_wap_sample_type(conn, profile_number, received_date, shipping_mode, j
     """
     clean_profile = str(profile_number or '').strip().upper()
     
-    # Ensure profile row exists in local DB
-    from database import ensure_profile_exists
-    ensure_profile_exists(conn, clean_profile, commit=False)
-    
+    # Query local SQLite first; only trigger Excel/WVI ensure_profile_exists when missing
     profile = conn.execute(
         'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
         'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
         (clean_profile,)
     ).fetchone()
+    if profile is None:
+        from database import ensure_profile_exists
+        ensure_profile_exists(conn, clean_profile, commit=False)
+        profile = conn.execute(
+            'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+            'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+            (clean_profile,)
+        ).fetchone()
     wa_entry = conn.execute('''
         SELECT status, expiration_date, last_updated, status_updated_at, status_updated_epoch
         FROM waste_acceptance_log 

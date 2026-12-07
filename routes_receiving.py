@@ -1,14 +1,78 @@
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify, flash
 from datetime import date, datetime
 from contextlib import closing
+import os
 import re
 import random
+import sys
+import threading
+import time
 from database import get_db_connection
 from shared_state import socketio
 from parsing_utils import parse_number, safe_float, ValidationError
 
 
 receiving_bp = Blueprint('receiving_bp', __name__)
+
+_BG_PROFILE_REFRESH_LOCK = threading.Lock()
+_BG_PROFILE_REFRESH_TS = {}
+_BG_PROFILE_REFRESH_TTL_SECONDS = 300.0
+
+
+def _schedule_bg_profile_refresh(clean_profile):
+    """Refresh an existing SQLite profile from Excel/WVI asynchronously without blocking HTTP lookups."""
+    if not clean_profile:
+        return
+    if os.environ.get('TESTING', '').strip().lower() == 'true' or 'unittest' in sys.modules:
+        return
+    now_mono = time.monotonic()
+    with _BG_PROFILE_REFRESH_LOCK:
+        last_ts = _BG_PROFILE_REFRESH_TS.get(clean_profile)
+        if last_ts is not None and (now_mono - last_ts) < _BG_PROFILE_REFRESH_TTL_SECONDS:
+            return
+        _BG_PROFILE_REFRESH_TS[clean_profile] = now_mono
+
+    def _worker():
+        try:
+            from database import ensure_profile_exists
+            with closing(get_db_connection()) as bg_conn:
+                ensure_profile_exists(bg_conn, clean_profile)
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def _resolve_db_voc_ppm(conn, profile_row, clean_profile):
+    """Resolve numeric VOC ppm from profiles.voc_percentage with profile_wvi.voc_ppm fallback.
+
+    Returns (voc_float_or_none, is_tbd_bool). Preserves explicit 0.0 as known numeric VOC
+    while returning (None, True) only when VOC is genuinely TBD/unknown in both tables.
+    """
+    raw_val = profile_row['voc_percentage'] if (profile_row and 'voc_percentage' in profile_row.keys()) else None
+    raw_str = str(raw_val).strip().upper() if raw_val is not None else ''
+    explicit_tbd = raw_str in ('TBD', '?')
+
+    if raw_val is not None and raw_str not in ('', '?', 'NONE', 'TBD', 'NAN', 'NULL'):
+        try:
+            return float(raw_val), False
+        except (ValueError, TypeError):
+            pass
+
+    if clean_profile and conn is not None:
+        try:
+            wvi_row = conn.execute(
+                'SELECT voc_ppm FROM profile_wvi WHERE TRIM(UPPER(profile)) = ? AND voc_ppm IS NOT NULL LIMIT 1',
+                (clean_profile,)
+            ).fetchone()
+            if wvi_row and wvi_row['voc_ppm'] is not None:
+                wvi_str = str(wvi_row['voc_ppm']).strip().upper()
+                if wvi_str not in ('', '?', 'NONE', 'TBD', 'NAN', 'NULL'):
+                    return float(wvi_row['voc_ppm']), False
+        except Exception:
+            pass
+
+    return None, (explicit_tbd or raw_val is None or raw_str in ('', '?', 'NONE', 'TBD', 'NAN', 'NULL'))
 
 @receiving_bp.route('/receiving')
 def home():
@@ -153,31 +217,107 @@ def api_receiving_today_schedule():
 
 @receiving_bp.route('/api/search_profiles')
 def search_profiles():
-    query = request.args.get('q', '').strip() 
+    query = request.args.get('q', '').strip()
+    if not query:
+        return jsonify([])
+    query_up = query.upper()
+    max_results = 30
+
     with closing(get_db_connection()) as conn:
-        results = conn.execute("SELECT profile_number FROM profiles WHERE profile_number LIKE ? AND status != 'NOT FOUND' LIMIT 50", ('%' + query + '%',)).fetchall()
-    return jsonify([{'value': row['profile_number'], 'text': row['profile_number']} for row in results])
+        # 1. Fast indexed B-tree prefix range scan on idx_profiles_upper_prof (< 1 ms)
+        prefix_rows = conn.execute('''
+            SELECT profile_number, generator, win_code, voc_percentage, status, COALESCE(is_user_modified, 0) AS is_user_mod
+            FROM profiles
+            WHERE TRIM(UPPER(profile_number)) >= ?
+              AND TRIM(UPPER(profile_number)) < ?
+              AND COALESCE(status, '') != 'NOT FOUND'
+            ORDER BY TRIM(UPPER(profile_number)) ASC, COALESCE(is_user_modified, 0) DESC, rowid DESC
+            LIMIT 60
+        ''', (query_up, query_up + '\uffff')).fetchall()
+
+        seen = set()
+        items = []
+        for row in prefix_rows:
+            prof = str(row['profile_number'] or '').strip()
+            key = prof.upper()
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            items.append({
+                'value': prof,
+                'text': prof,
+                'generator': str(row['generator'] or '').strip(),
+                'win_code': str(row['win_code'] or '').strip(),
+                'voc_percentage': row['voc_percentage'],
+                'status': str(row['status'] or '').strip(),
+            })
+            if len(items) >= max_results:
+                break
+
+        # 2. Substring fallback only when prefix search yields few matches and query has >= 2 chars
+        if len(items) < max_results and len(query_up) >= 2:
+            remaining = max_results - len(items)
+            sub_rows = conn.execute('''
+                SELECT profile_number, generator, win_code, voc_percentage, status
+                FROM profiles
+                WHERE rowid IN (
+                    SELECT rowid FROM profiles
+                    WHERE TRIM(UPPER(profile_number)) LIKE ?
+                    LIMIT ?
+                )
+                  AND COALESCE(status, '') != 'NOT FOUND'
+                ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC
+            ''', ('%' + query_up + '%', remaining * 3)).fetchall()
+            for row in sub_rows:
+                prof = str(row['profile_number'] or '').strip()
+                key = prof.upper()
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                items.append({
+                    'value': prof,
+                    'text': prof,
+                    'generator': str(row['generator'] or '').strip(),
+                    'win_code': str(row['win_code'] or '').strip(),
+                    'voc_percentage': row['voc_percentage'],
+                    'status': str(row['status'] or '').strip(),
+                })
+                if len(items) >= max_results:
+                    break
+
+    return jsonify(items)
 
 @receiving_bp.route('/api/get_profile_details/<path:profile_number>')
 def get_profile_details(profile_number):
     clean_profile = profile_number.strip().upper()
-    
+    force_refresh = request.args.get('refresh', '').strip() == '1'
+
     with closing(get_db_connection()) as conn:
-        from database import ensure_profile_exists
-        ensure_profile_exists(conn, clean_profile)
-        profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1', (clean_profile,)).fetchone()
-    
+        profile = conn.execute(
+            'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+            'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+            (clean_profile,)
+        ).fetchone()
+
+        if profile is None or force_refresh:
+            from database import ensure_profile_exists
+            ensure_profile_exists(conn, clean_profile, force_refresh=force_refresh)
+            profile = conn.execute(
+                'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+                'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+                (clean_profile,)
+            ).fetchone()
+        else:
+            # Keep local cache fresh asynchronously without stalling the interactive UI lookup
+            _schedule_bg_profile_refresh(clean_profile)
+
         if profile and profile['status'] != 'NOT FOUND' and 'HISTORIC' not in str(profile['generator'] or '').upper():
             p_dict = dict(profile)
-            
-            voc_raw = p_dict.get('voc_percentage')
-            if voc_raw is None or str(voc_raw).strip().upper() in ['?', '', 'NONE', 'TBD', 'NAN', 'NULL']:
-                p_dict['voc_percentage'] = 0.0
-            else:
-                try:
-                    p_dict['voc_percentage'] = float(voc_raw)
-                except (ValueError, TypeError):
-                    p_dict['voc_percentage'] = 0.0
+
+            voc_db_val, voc_is_tbd = _resolve_db_voc_ppm(conn, profile, clean_profile)
+            p_dict['voc_percentage'] = voc_db_val if voc_db_val is not None else 0.0
+            p_dict['voc_db_value'] = voc_db_val
+            p_dict['voc_is_tbd'] = voc_is_tbd
                 
             win_raw = str(p_dict.get('win_code', '') or '').strip()
             if not win_raw or win_raw.upper() in ['NONE', 'N/A', 'NULL', '']:
@@ -280,17 +420,28 @@ def determine_wap_parameters(profile_number, received_date, conn):
     job_type = 'Standard'
     
     profile_number = str(profile_number or '').strip().upper()
-    from database import ensure_profile_exists
-    ensure_profile_exists(conn, profile_number, commit=False)
+    existing_prof = conn.execute(
+        'SELECT win_code, physical_appearance, special_handling, waste_description '
+        'FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+        'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+        (profile_number,)
+    ).fetchone()
+    if existing_prof is None:
+        from database import ensure_profile_exists
+        ensure_profile_exists(conn, profile_number, commit=False)
+        existing_prof = conn.execute(
+            'SELECT win_code, physical_appearance, special_handling, waste_description '
+            'FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+            'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+            (profile_number,)
+        ).fetchone()
     
     # 1. Check if CNOS profile (Liquid)
     is_cnos = False
     if 'CNOS' in profile_number:
         is_cnos = True
-    else:
-        profile = conn.execute('SELECT win_code FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_number,)).fetchone()
-        if profile and profile['win_code'] and 'CNOS' in str(profile['win_code']).upper():
-            is_cnos = True
+    elif existing_prof and existing_prof['win_code'] and 'CNOS' in str(existing_prof['win_code']).upper():
+        is_cnos = True
             
     if is_cnos:
         shipping_mode = 'Liquid'
@@ -398,9 +549,19 @@ def submit_truck():
             shipping_mode = shipping_mode_req
             job_type = job_type_req
 
-        from database import ensure_profile_exists
-        ensure_profile_exists(conn, profile_number, commit=False)
-        profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_number,)).fetchone()
+        profile = conn.execute(
+            'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+            'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+            (profile_number,)
+        ).fetchone()
+        if profile is None:
+            from database import ensure_profile_exists
+            ensure_profile_exists(conn, profile_number, commit=False)
+            profile = conn.execute(
+                'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+                'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+                (profile_number,)
+            ).fetchone()
         
         if not profile or profile['status'] == 'NOT FOUND':
             return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400
@@ -452,10 +613,14 @@ def submit_truck():
                 except ValueError:
                     sg_num = None
 
-            try:
-                custom_voc_measured = float(custom_voc) if custom_voc else None
-            except (ValueError, TypeError):
-                custom_voc_measured = None
+            if custom_voc != '':
+                try:
+                    custom_voc_measured = float(custom_voc)
+                except (ValueError, TypeError):
+                    custom_voc_measured = None
+            else:
+                db_voc_val, db_voc_is_tbd = _resolve_db_voc_ppm(conn, profile, profile_number)
+                custom_voc_measured = db_voc_val if (db_voc_val is not None and not db_voc_is_tbd) else None
 
             conn.execute('''
                 INSERT INTO truck_logs (

@@ -219,5 +219,213 @@ class TestYellowEntryDesign(unittest.TestCase):
                 conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (vocab_date,))
                 conn.commit()
 
+    def test_07_submit_redirect_stays_on_yellow_entry_when_chemist_hidden(self):
+        """Submitting a ticket must stay on /yellow_entry (never bounce to /) even when Lab Entry (/chemist) is hidden."""
+        import admin_services
+        from unittest.mock import patch
+
+        test_date = '2026-11-06'
+        prof_code = 'YE-REDIR-PROF'
+        with get_db_connection() as conn:
+            conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (test_date,))
+            conn.execute(
+                "INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) "
+                "VALUES (?, 'Redir Gen', 'ACTIVE', 'CBP', 25.0)",
+                (prof_code,)
+            )
+            conn.commit()
+
+        # Simulate live production navigation config where Lab Entry ('chemist') is disabled while 'yellow_entry' is enabled
+        base_cfg = admin_services._clone_default_navigation_config()
+        for m in base_cfg['modules']:
+            if m['key'] == 'chemist':
+                m['enabled'] = False
+            elif m['key'] == 'yellow_entry':
+                m['enabled'] = True
+
+        self.assertEqual(admin_services.resolve_module_key_for_path('/yellow_entry'), 'yellow_entry')
+        self.assertEqual(admin_services.resolve_module_key_for_path('/chemist/yellow_entry'), 'yellow_entry')
+
+        try:
+            with patch('admin_services.get_navigation_config', return_value=base_cfg):
+                res = self.client.post(
+                    '/submit_yellow_entry',
+                    data={
+                        'date_received': test_date,
+                        'ticket_number': '549901',
+                        'manifest_number': 'MAN-REDIR-1',
+                        'weight': '40000',
+                        'weight_unit': 'LBS',
+                        'profile_number': prof_code,
+                        'cell_location': '35',
+                        'grid_location': 'A-1',
+                        'sort_mode': 'entry',
+                    },
+                    follow_redirects=False,
+                )
+                self.assertEqual(res.status_code, 302)
+                loc = res.headers['Location']
+                self.assertIn('/yellow_entry?', loc)
+                self.assertNotIn('/chemist/yellow_entry', loc)
+
+                # Following the redirect as an unauthenticated user must land on Yellow Entry (200), NOT '/'
+                follow_res = self.client.get(loc, follow_redirects=False)
+                self.assertEqual(follow_res.status_code, 200)
+                self.assertIn('Yellow Entry Log', follow_res.get_data(as_text=True))
+                self.assertIn('549901', follow_res.get_data(as_text=True))
+        finally:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (test_date,))
+                conn.execute("DELETE FROM profiles WHERE profile_number = ?", (prof_code,))
+                conn.commit()
+
+    def test_08_voc_imported_from_db_and_wvi_while_preserving_tbd_and_override(self):
+        """Blank VOC on Yellow Entry pulls DB/WVI numeric VOC into measured_voc, keeps TBD as NULL, and honors overrides."""
+        test_date = '2026-11-07'
+        profs = ('YE-VOC-POS', 'YE-VOC-ZERO', 'YE-VOC-WVI', 'YE-VOC-TBD')
+        try:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (test_date,))
+                conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) VALUES ('YE-VOC-POS', 'Gen Pos', 'ACTIVE', 'CBP', 330.0)")
+                conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) VALUES ('YE-VOC-ZERO', 'Gen Zero', 'ACTIVE', 'CBP', 0.0)")
+                conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) VALUES ('YE-VOC-WVI', 'Gen WVI', 'ACTIVE', 'CBP', NULL)")
+                conn.execute("INSERT OR REPLACE INTO profile_wvi (profile, voc_ppm, is_synced) VALUES ('YE-VOC-WVI', 215.0, 1)")
+                conn.execute("INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) VALUES ('YE-VOC-TBD', 'Gen TBD', 'ACTIVE', 'CBP', 'TBD')")
+                conn.commit()
+
+            # Check /api/get_profile_details VOC fields
+            d_pos = self.client.get('/api/get_profile_details/YE-VOC-POS').get_json()
+            self.assertEqual(d_pos['voc_db_value'], 330.0)
+            self.assertFalse(d_pos['voc_is_tbd'])
+
+            d_wvi = self.client.get('/api/get_profile_details/YE-VOC-WVI').get_json()
+            self.assertEqual(d_wvi['voc_db_value'], 215.0)
+            self.assertFalse(d_wvi['voc_is_tbd'])
+
+            d_tbd = self.client.get('/api/get_profile_details/YE-VOC-TBD').get_json()
+            self.assertIsNone(d_tbd['voc_db_value'])
+            self.assertTrue(d_tbd['voc_is_tbd'])
+
+            # Submit tickets with blank voc_percentage + one custom override
+            cases = [
+                ('549911', 'MAN-V1', 'YE-VOC-POS', '', 330.0),
+                ('549912', 'MAN-V2', 'YE-VOC-ZERO', '', 0.0),
+                ('549913', 'MAN-V3', 'YE-VOC-WVI', '', 215.0),
+                ('549914', 'MAN-V4', 'YE-VOC-TBD', '', None),
+                ('549915', 'MAN-V5', 'YE-VOC-POS', '412.5', 412.5),
+            ]
+            for tid, man, prof, voc_in, expected in cases:
+                r = self.client.post('/submit_yellow_entry', data={
+                    'date_received': test_date,
+                    'ticket_number': tid,
+                    'manifest_number': man,
+                    'weight': '40000',
+                    'weight_unit': 'LBS',
+                    'profile_number': prof,
+                    'voc_percentage': voc_in,
+                    'cell_location': '35',
+                    'grid_location': 'B-1',
+                }, follow_redirects=False)
+                self.assertEqual(r.status_code, 302)
+
+            with get_db_connection() as conn:
+                for tid, _, _, _, expected in cases:
+                    row = conn.execute("SELECT measured_voc FROM truck_logs WHERE truck_id = ? AND date_received = ?", (tid, test_date)).fetchone()
+                    self.assertIsNotNone(row)
+                    self.assertEqual(row['measured_voc'], expected, f"Mismatch for ticket {tid}")
+        finally:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (test_date,))
+                conn.execute("DELETE FROM profiles WHERE profile_number IN ('YE-VOC-POS', 'YE-VOC-ZERO', 'YE-VOC-WVI', 'YE-VOC-TBD')")
+                conn.execute("DELETE FROM profile_wvi WHERE profile = 'YE-VOC-WVI'")
+                conn.commit()
+
+    def test_09_row_level_copy_and_straight_delete_with_undo(self):
+        """Every row renders individual Copy & Delete buttons, and standard operators can delete straight into Undo bin."""
+        test_date = '2026-11-08'
+        try:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (test_date,))
+                cur = conn.execute(
+                    "INSERT INTO truck_logs (truck_id, manifest_number, profile_number, load_number, cell_location, grid_location, net_weight, gross_weight, measured_voc, date_received, test_status) "
+                    "VALUES ('549921', 'MAN-DEL-1', 'CH2546079', '549921', '35', 'A-9', 20.0, 40000, 120.0, ?, 'COMPLETED')",
+                    (test_date,)
+                )
+                log_id = cur.lastrowid
+                conn.commit()
+
+            # Logged out (standard floor user) sees Copy + Delete buttons directly on the row
+            self.client.post('/admin/logout')
+            page = self.client.get(f'/yellow_entry?date={test_date}')
+            self.assertEqual(page.status_code, 200)
+            html = page.get_data(as_text=True)
+            self.assertIn('onclick="copyTicketData(', html)
+            self.assertIn(f'action="/delete_yellow_entry/{log_id}"', html)
+            self.assertIn('confirmHardDeleteFromEditModal()', html)
+
+            # Standard floor user can delete directly -> redirects to /yellow_entry with undo_token
+            del_res = self.client.post(
+                f'/delete_yellow_entry/{log_id}',
+                data={'date_received': test_date, 'sort_mode': 'entry'},
+                follow_redirects=False,
+            )
+            self.assertEqual(del_res.status_code, 302)
+            self.assertIn('/yellow_entry?', del_res.headers['Location'])
+            self.assertIn('undo_token=', del_res.headers['Location'])
+            undo_token = del_res.headers['Location'].split('undo_token=')[1].split('&')[0]
+
+            with get_db_connection() as conn:
+                self.assertIsNone(conn.execute("SELECT id FROM truck_logs WHERE id = ?", (log_id,)).fetchone())
+
+            # Undo restores deleted ticket cleanly
+            rest = self.client.post('/api/yellow_entry/restore_deleted', json={'batch_token': undo_token})
+            self.assertEqual(rest.status_code, 200)
+            with get_db_connection() as conn:
+                row = conn.execute("SELECT truck_id FROM truck_logs WHERE id = ?", (log_id,)).fetchone()
+                self.assertIsNotNone(row)
+                self.assertEqual(row['truck_id'], '549921')
+        finally:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE date_received = ?", (test_date,))
+                conn.commit()
+
+    def test_10_fast_indexed_profile_search_and_no_sync_stall(self):
+        """Profile search uses prefix-first ranking with metadata and existing profiles skip blocking Excel sync."""
+        from unittest.mock import patch
+
+        profs = ('ZZFAST-01', 'ZZFAST-02', 'MID-ZZFAST-03')
+        try:
+            with get_db_connection() as conn:
+                for p in profs:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) "
+                        "VALUES (?, 'Speed Gen', 'ACTIVE', 'CBP', 77.0)",
+                        (p,)
+                    )
+                conn.commit()
+
+            res = self.client.get('/api/search_profiles?q=ZZFAST')
+            self.assertEqual(res.status_code, 200)
+            items = res.get_json()
+            vals = [it['value'] for it in items]
+            # Prefix matches come before mid-string match
+            self.assertIn('ZZFAST-01', vals)
+            self.assertIn('ZZFAST-02', vals)
+            self.assertIn('MID-ZZFAST-03', vals)
+            self.assertLess(vals.index('ZZFAST-01'), vals.index('MID-ZZFAST-03'))
+            first = next(it for it in items if it['value'] == 'ZZFAST-01')
+            self.assertEqual(first['win_code'], 'CBP')
+            self.assertEqual(first['voc_percentage'], 77.0)
+
+            # /api/get_profile_details for an existing DB profile must NOT invoke ensure_profile_exists synchronously
+            with patch('database.ensure_profile_exists', side_effect=AssertionError('Should not block on Excel sync')):
+                det = self.client.get('/api/get_profile_details/ZZFAST-01')
+                self.assertEqual(det.status_code, 200)
+                self.assertEqual(det.get_json()['voc_db_value'], 77.0)
+        finally:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM profiles WHERE profile_number IN ('ZZFAST-01', 'ZZFAST-02', 'MID-ZZFAST-03')")
+                conn.commit()
+
 if __name__ == '__main__':
     unittest.main()

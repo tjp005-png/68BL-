@@ -377,7 +377,7 @@
                 
                 <!-- Left Column: Add Yellow Entry Form -->
                 <div class="col-lg-5 col-xl-4 mb-3 sticky-form-col">
-                    <div class="card shadow-sm bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden;">
+                    <div class="card shadow-sm bg-white" id="yellowEntryCard" style="border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden;">
                         <div class="card-header wb-subcard-header py-2 px-3 d-flex justify-content-between align-items-center gap-1 flex-wrap">
                             <span class="fw-bold text-dark" style="font-size: 0.82rem; letter-spacing: 0.03em; text-transform: uppercase;">
                                 Add Yellow Entry Ticket
@@ -572,7 +572,7 @@
                                             <th class="text-center text-nowrap">Flash</th>
                                             <th class="text-center text-nowrap">Unit</th>
                                             <th class="text-center text-nowrap">Grid / Bay</th>
-                                            <th class="text-center text-nowrap" style="min-width: 90px;">Actions</th>
+                                            <th class="text-center text-nowrap" style="min-width: 195px;">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -653,16 +653,18 @@
                                                         {% endif %}
                                                     </td>
                                                     <td class="text-center text-nowrap mono-num">
-                                                        {% if log.measured_voc is not none %}
-                                                            {% set voc_val = log.measured_voc | float %}
+                                                        {% set disp_voc = log.display_voc if (log.display_voc is defined and log.display_voc is not none) else log.measured_voc %}
+                                                        {% set is_master_voc_fallback = (log.measured_voc is none and disp_voc is not none) %}
+                                                        {% if disp_voc is not none %}
+                                                            {% set voc_val = disp_voc | float %}
                                                             {% if voc_val >= 500 %}
-                                                                <span class="badge wb-voc-red px-2 py-0.5 mono-num" style="font-size: 0.72rem;">{{ log.measured_voc }} ppm</span>
+                                                                <span class="badge wb-voc-red px-2 py-0.5 mono-num" style="font-size: 0.72rem;" {% if is_master_voc_fallback %}title="Master Profile VOC (DB)"{% endif %}>{{ disp_voc }} ppm</span>
                                                             {% elif voc_val >= 50 %}
-                                                                <span class="badge wb-voc-amber px-2 py-0.5 mono-num" style="font-size: 0.72rem;">{{ log.measured_voc }} ppm</span>
+                                                                <span class="badge wb-voc-amber px-2 py-0.5 mono-num" style="font-size: 0.72rem;" {% if is_master_voc_fallback %}title="Master Profile VOC (DB)"{% endif %}>{{ disp_voc }} ppm</span>
                                                             {% elif voc_val > 0 %}
-                                                                <span class="text-dark fw-semibold mono-num" style="font-size: 0.78rem;">{{ log.measured_voc }} <span class="text-muted fw-normal small">ppm</span></span>
+                                                                <span class="text-dark fw-semibold mono-num" style="font-size: 0.78rem;" {% if is_master_voc_fallback %}title="Master Profile VOC (DB)"{% endif %}>{{ disp_voc }} <span class="text-muted fw-normal small">ppm</span></span>
                                                             {% else %}
-                                                                <span class="text-muted mono-num" style="font-size: 0.76rem;">0.0</span>
+                                                                <span class="text-muted mono-num" style="font-size: 0.76rem;" {% if is_master_voc_fallback %}title="Master Profile VOC (DB)"{% endif %}>0.0</span>
                                                             {% endif %}
                                                         {% else %}
                                                             <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.68rem;">TBD</span>
@@ -690,12 +692,17 @@
                                                     </td>
                                                     <td class="text-center text-nowrap">
                                                         <div class="d-flex align-items-center justify-content-center gap-1">
+                                                            <button type="button" class="btn btn-xs wb-btn-nav px-2" onclick="copyTicketData({{ log | tojson | forceescape }})" title="Copy Manifest, Profile, Unit, Grid &amp; VOC into entry form">
+                                                                Copy
+                                                            </button>
                                                             <button type="button" class="btn btn-xs wb-btn-nav px-2" onclick="openEditYellowModal({{ log | tojson | forceescape }})" title="Edit ticket details">
                                                                 Edit
                                                             </button>
                                                             {% if not is_void %}
-                                                                <form action="/void_yellow_entry/{{ log.id }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to VOID ticket {{ log.truck_id }}?');">
-                                                                    <button type="submit" class="btn btn-xs btn-outline-danger bg-white px-2 fw-semibold" title="Void Ticket">
+                                                                <form action="/void_yellow_entry/{{ log.id }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to VOID ticket {{ log.truck_id or log.manifest_number }}?');">
+                                                                    <input type="hidden" name="date_received" value="{{ selected_date }}">
+                                                                    <input type="hidden" name="sort_mode" value="{{ sort_mode }}">
+                                                                    <button type="submit" class="btn btn-xs btn-outline-warning text-dark bg-white px-2 fw-semibold" title="Void Ticket">
                                                                         Void
                                                                     </button>
                                                                 </form>
@@ -708,6 +715,13 @@
                                                                     </button>
                                                                 </form>
                                                             {% endif %}
+                                                            <form action="/delete_yellow_entry/{{ log.id }}" method="POST" class="d-inline" onsubmit="return confirm('Move ticket {{ log.truck_id or log.manifest_number }} to Recently Deleted bin? You can restore it anytime for 30 days.');">
+                                                                <input type="hidden" name="date_received" value="{{ selected_date }}">
+                                                                <input type="hidden" name="sort_mode" value="{{ sort_mode }}">
+                                                                <button type="submit" class="btn btn-xs btn-outline-danger bg-white px-2 fw-semibold" title="Delete ticket (recoverable for 30 days in Recently Deleted)">
+                                                                    Delete
+                                                                </button>
+                                                            </form>
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -813,10 +827,8 @@
                     </div>
                     <div class="modal-footer bg-white border-top py-2 d-flex justify-content-between">
                         <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-outline-danger fw-bold btn-sm" onclick="confirmDeleteFromEditModal()">Void Ticket</button>
-                            {% if is_admin_logged_in %}
-                                <button type="button" class="btn btn-outline-secondary fw-semibold btn-sm" onclick="confirmHardDeleteFromEditModal()" title="Move ticket to 30-day Recently Deleted bin">Delete to Bin</button>
-                            {% endif %}
+                            <button type="button" class="btn btn-outline-warning text-dark fw-bold btn-sm" onclick="confirmDeleteFromEditModal()">Void Ticket</button>
+                            <button type="button" class="btn btn-outline-danger fw-semibold btn-sm" onclick="confirmHardDeleteFromEditModal()" title="Move ticket to 30-day Recently Deleted bin">Delete Ticket</button>
                         </div>
                         <div class="d-flex gap-2">
                             <button type="button" class="btn btn-secondary fw-bold btn-sm" data-bs-dismiss="modal">Cancel</button>
@@ -1476,7 +1488,90 @@
             }
         }
 
-        // --- 8. Copy Previous Ticket / Repeat Profile & Grid ---
+        // --- 8. Copy Individual Ticket & Copy Previous Ticket / Repeat Profile & Grid ---
+        let pendingCopyPreserveFields = false;
+
+        function copyTicketData(log) {
+            if (!log) return;
+
+            const manifestInput = document.getElementById('manifestNumberInput') || document.querySelector('input[name="manifest_number"]');
+            if (manifestInput) {
+                const mf = (log.manifest_number || '').trim();
+                manifestInput.value = (mf && mf !== 'N/A' && mf !== '---') ? mf : '';
+            }
+
+            const unitInput = document.querySelector('input[name="cell_location"]');
+            if (unitInput) {
+                const unitVal = (log.cell_location || '').trim();
+                unitInput.value = (unitVal && unitVal !== '-') ? unitVal : '';
+                unitInput.dataset.autoFilled = '0';
+            }
+
+            const gridInput = document.querySelector('input[name="grid_location"]');
+            if (gridInput) {
+                const gridVal = (log.grid_location || '').trim();
+                if (gridVal && gridVal !== '-') {
+                    gridInput.value = gridVal;
+                    gridInput.dataset.prevVal = gridVal;
+                } else {
+                    gridInput.value = '';
+                }
+            }
+            toggleGridForUnit('cell_location', 'grid_location');
+
+            const sgInput = document.getElementById('specific_gravity');
+            if (sgInput) {
+                sgInput.value = (log.specific_gravity !== null && log.specific_gravity !== undefined && log.specific_gravity !== '') ? log.specific_gravity : '';
+            }
+
+            const vocInput = document.getElementById('voc_percentage');
+            if (vocInput) {
+                const copiedVoc = (log.measured_voc !== null && log.measured_voc !== undefined && log.measured_voc !== '')
+                    ? log.measured_voc
+                    : ((log.profile_voc !== null && log.profile_voc !== undefined && log.profile_voc !== '') ? log.profile_voc : '');
+                vocInput.value = copiedVoc;
+                vocInput.dataset.autoFilled = '1';
+            }
+
+            if (log.profile_number && log.profile_number !== 'N/A' && globalTomSelect) {
+                const cleanProf = String(log.profile_number).trim().split(/\s+/)[0];
+                pendingCopyPreserveFields = true;
+                globalTomSelect.addOption({ value: cleanProf, text: cleanProf });
+                const prevVal = globalTomSelect.getValue();
+                if (prevVal === cleanProf) {
+                    refreshYellowProfileBadge(cleanProf, { preserveFields: true });
+                    pendingCopyPreserveFields = false;
+                } else {
+                    globalTomSelect.setValue(cleanProf);
+                }
+            }
+
+            const ticketInput = document.getElementById('ticketNumberInput');
+            if (ticketInput) {
+                if (!ticketInput.value || ticketInput.value.trim() === '') {
+                    if (activePrefix) ticketInput.value = activePrefix;
+                }
+                ticketInput.focus();
+                if (ticketInput.setSelectionRange) {
+                    ticketInput.setSelectionRange(ticketInput.value.length, ticketInput.value.length);
+                }
+            }
+
+            const formCard = document.getElementById('yellowEntryCard');
+            if (formCard) {
+                if (window.innerWidth < 992) {
+                    formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                formCard.style.boxShadow = '0 0 0 3px rgba(151, 0, 0, 0.28)';
+                setTimeout(() => { formCard.style.boxShadow = ''; }, 1100);
+            }
+
+            if (window.showWorkbenchToast) {
+                const tLbl = log.truck_id ? `Ticket #${log.truck_id}` : 'ticket';
+                window.showWorkbenchToast(`Copied ${tLbl} (${log.profile_number || 'N/A'}) into form`, 'info', 2500);
+            }
+        }
+
         function copyPreviousTicketInfo(profileGridOnly = false) {
             const rows = document.querySelectorAll('#yellowLogTable tbody tr.ticket-row');
             if (!rows.length) {
@@ -1493,6 +1588,7 @@
             let prevManifest = lastRow.dataset.manifest;
             let prevUnit = lastRow.dataset.unit;
             let prevGrid = lastRow.dataset.grid;
+            let prevVoc = lastRow.dataset.voc;
 
             const manifestInput = document.getElementById('manifestNumberInput') || document.querySelector('input[name="manifest_number"]');
             if (!profileGridOnly && prevManifest && prevManifest !== 'N/A' && prevManifest !== '---') {
@@ -1501,7 +1597,10 @@
             
             if (prevUnit && prevUnit !== '-') {
                 const unitInput = document.querySelector('input[name="cell_location"]');
-                if (unitInput) unitInput.value = prevUnit;
+                if (unitInput) {
+                    unitInput.value = prevUnit;
+                    unitInput.dataset.autoFilled = '0';
+                }
             }
             if (prevGrid && prevGrid !== '-') {
                 const gridInput = document.querySelector('input[name="grid_location"]');
@@ -1511,11 +1610,23 @@
                 }
             }
             toggleGridForUnit('cell_location', 'grid_location');
+
+            const vocInput = document.getElementById('voc_percentage');
+            if (vocInput && prevVoc !== undefined && prevVoc !== '') {
+                vocInput.value = prevVoc;
+                vocInput.dataset.autoFilled = '0';
+            }
             
             if (prevProfile && prevProfile !== 'N/A' && globalTomSelect) {
                 const cleanProf = prevProfile.trim().split(/\s+/)[0];
+                pendingCopyPreserveFields = true;
                 globalTomSelect.addOption({ value: cleanProf, text: cleanProf });
-                globalTomSelect.setValue(cleanProf);
+                if (globalTomSelect.getValue() === cleanProf) {
+                    refreshYellowProfileBadge(cleanProf, { preserveFields: true });
+                    pendingCopyPreserveFields = false;
+                } else {
+                    globalTomSelect.setValue(cleanProf);
+                }
             }
 
             const ticketInput = document.getElementById('ticketNumberInput');
@@ -1628,7 +1739,7 @@
             setVal('edit_grid_location', log.grid_location || '');
             toggleGridForUnit('edit_cell_location', 'edit_grid_location');
 
-            setVal('edit_voc_percentage', (log.measured_voc !== null && log.measured_voc !== undefined) ? log.measured_voc : (log.voc_percentage || 0));
+            setVal('edit_voc_percentage', (log.measured_voc !== null && log.measured_voc !== undefined) ? log.measured_voc : ((log.profile_voc !== null && log.profile_voc !== undefined) ? log.profile_voc : ''));
             setVal('edit_specific_gravity', log.specific_gravity || '');
 
             const titleEl = document.getElementById('editModalTitle');
@@ -2258,8 +2369,18 @@
 
             const cellInput = document.getElementById('cell_location');
             if (cellInput) {
-                cellInput.addEventListener('input', () => toggleGridForUnit('cell_location', 'grid_location'));
+                cellInput.addEventListener('input', function() {
+                    this.dataset.autoFilled = '0';
+                    toggleGridForUnit('cell_location', 'grid_location');
+                });
                 toggleGridForUnit('cell_location', 'grid_location');
+            }
+
+            const vocInputEl = document.getElementById('voc_percentage');
+            if (vocInputEl) {
+                vocInputEl.addEventListener('input', function() {
+                    this.dataset.autoFilled = '0';
+                });
             }
 
             const editCellInput = document.getElementById('edit_cell_location');
@@ -2267,108 +2388,214 @@
                 editCellInput.addEventListener('input', () => toggleGridForUnit('edit_cell_location', 'edit_grid_location'));
             }
 
-            // Profile TomSelect
-            function refreshYellowProfileBadge(val) {
+            // Profile TomSelect + Fast Cached Profile Details & VOC Auto-Fill
+            const profileDetailsCache = new Map();
+            const PROFILE_CACHE_TTL_MS = 60000;
+            let profileSearchAbort = null;
+            let profileDetailsAbort = null;
+
+            function applyProfileDetailsToForm(val, data, preserveFields = false) {
+                const badge = document.getElementById('profile_info_badge');
+                const vocInput = document.getElementById('voc_percentage');
+
+                if (data && data.error) {
+                    if (badge) {
+                        badge.className = 'alert alert-danger py-2 px-3 small mb-3 shadow-sm text-uppercase';
+                        badge.classList.remove('d-none');
+                        badge.innerHTML = `<strong>⚠️ ${escapeHtml(val)} Not Found in Active Database</strong> - Will be accepted as unverified profile.`;
+                    }
+                    if (vocInput) {
+                        vocInput.placeholder = 'Default: Master VOC';
+                        if (!preserveFields && vocInput.dataset.autoFilled === '1') {
+                            vocInput.value = '';
+                        }
+                    }
+                    return;
+                }
+
+                const vocIsTbd = Boolean(data.voc_is_tbd);
+                const hasDbVoc = !vocIsTbd && data.voc_db_value !== null && data.voc_db_value !== undefined;
+                const fallbackNumericVoc = (!vocIsTbd && data.voc_percentage !== null && data.voc_percentage !== undefined) ? data.voc_percentage : null;
+                const effectiveDbVoc = hasDbVoc ? data.voc_db_value : fallbackNumericVoc;
+                const vocBadgeDisplay = vocIsTbd ? 'TBD' : (effectiveDbVoc !== null ? `${escapeHtml(effectiveDbVoc)} PPM` : '---');
+
+                if (badge) {
+                    const lasTags = Array.isArray(data.las_tags) ? data.las_tags : [];
+                    let statusClass = 'alert-info';
+                    if (data.status === 'EXPIRED' || lasTags.includes('LAS RECERT') || lasTags.includes('LAS')) statusClass = 'alert-danger';
+                    else if ((data.status || '').includes('PENDING') || lasTags.includes('LAS VOC')) statusClass = 'alert-warning';
+                    else if (data.status === 'ACTIVE' && lasTags.length === 0) statusClass = 'alert-success';
+
+                    const lasPillsHtml = lasTags.map(t => `<span class="badge bg-danger ms-1">${escapeHtml(t)}</span>`).join('');
+                    badge.className = `alert ${statusClass} py-2 px-3 small mb-3 shadow-sm text-uppercase`;
+                    badge.classList.remove('d-none');
+                    badge.innerHTML = `
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+                            <strong>${escapeHtml(data.profile_number || val)} — ${escapeHtml(data.generator || 'Unknown Generator')}</strong>
+                            <div>
+                                <span class="badge ${data.status === 'ACTIVE' ? 'bg-success' : 'bg-danger'}">${escapeHtml(data.status || 'ACTIVE')}</span>
+                                ${lasPillsHtml}
+                            </div>
+                        </div>
+                        <div class="small mt-1 text-muted">
+                            WIN: <span class="fw-bold">${escapeHtml(data.win_code || '---')}</span> | 
+                            VOC: <span class="fw-bold">${vocBadgeDisplay}</span> | 
+                            Exp: <span class="fw-bold">${escapeHtml(data.expiration_date || '---')}</span>
+                        </div>
+                    `;
+                }
+
+                // Auto-fill VOC PPM from DB unless user manually entered an override or copied a ticket's VOC
+                if (vocInput) {
+                    if (vocIsTbd || effectiveDbVoc === null) {
+                        vocInput.placeholder = 'TBD — Enter measured VOC ppm';
+                        if (!preserveFields && vocInput.dataset.autoFilled === '1') {
+                            vocInput.value = '';
+                        }
+                    } else {
+                        vocInput.placeholder = `Default: ${effectiveDbVoc} ppm (Master DB)`;
+                        if (!preserveFields && (!vocInput.value || vocInput.dataset.autoFilled === '1')) {
+                            vocInput.value = String(effectiveDbVoc);
+                            vocInput.dataset.autoFilled = '1';
+                        }
+                    }
+                }
+
+                // Show or hide Specific Gravity field
+                const sgContainer = document.getElementById('sg_container');
+                const sgInput = document.getElementById('specific_gravity');
+                const winCode = (data.win_code || '').toUpperCase();
+                const isLiquidProfile = winCode.includes('CBPS') || winCode.includes('CNOS') || (data.physical_state && data.physical_state.toUpperCase().includes('LIQUID'));
+
+                if (isLiquidProfile) {
+                    if (sgContainer) sgContainer.classList.remove('d-none');
+                    if (sgInput) sgInput.setAttribute('required', 'required');
+                } else {
+                    if (sgContainer) sgContainer.classList.add('d-none');
+                    if (sgInput) sgInput.removeAttribute('required');
+                }
+
+                // Smart autofill cell/unit if blank or previously auto-filled
+                const winInput = document.querySelector('input[name="cell_location"]');
+                if (winInput && !preserveFields && (!winInput.value || winInput.dataset.autoFilled === '1' || winInput.value === '35' || winInput.value === 'U35')) {
+                    if (winCode.includes('CNOS') || winCode.includes('CBPS')) {
+                        winInput.value = '31';
+                    } else if (winCode.includes('CCS') || winCode.includes('CSS')) {
+                        winInput.value = 'STU';
+                    } else if (winCode.includes('DRUM')) {
+                        winInput.value = 'DRUM';
+                    } else {
+                        winInput.value = '35';
+                    }
+                    winInput.dataset.autoFilled = '1';
+                    toggleGridForUnit('cell_location', 'grid_location');
+                }
+            }
+
+            window.refreshYellowProfileBadge = function(val, opts = {}) {
+                const preserveFields = Boolean(opts.preserveFields);
                 const badge = document.getElementById('profile_info_badge');
                 if (!val) {
                     if (badge) badge.classList.add('d-none');
+                    const vocIn = document.getElementById('voc_percentage');
+                    if (vocIn && vocIn.dataset.autoFilled === '1') {
+                        vocIn.value = '';
+                        vocIn.placeholder = 'Default: Master VOC';
+                    }
                     return;
                 }
+                const cleanVal = String(val).trim().toUpperCase();
                 const recDate = (document.querySelector('#yellowEntryForm input[name="date_received"]')?.value || '{{ selected_date }}').trim();
-                fetch(`/api/get_profile_details/${encodeURIComponent(val)}${recDate ? '?date=' + encodeURIComponent(recDate) : ''}`)
+                const cacheKey = `${cleanVal}|${recDate}`;
+                const cached = profileDetailsCache.get(cacheKey);
+                if (cached && (Date.now() - cached.ts) < PROFILE_CACHE_TTL_MS) {
+                    applyProfileDetailsToForm(cleanVal, cached.data, preserveFields);
+                    return;
+                }
+
+                if (profileDetailsAbort) {
+                    try { profileDetailsAbort.abort(); } catch (_) {}
+                }
+                profileDetailsAbort = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+
+                const fetchOpts = profileDetailsAbort ? { signal: profileDetailsAbort.signal } : {};
+                fetch(`/api/get_profile_details/${encodeURIComponent(cleanVal)}${recDate ? '?date=' + encodeURIComponent(recDate) : ''}`, fetchOpts)
                     .then(res => res.json())
                     .then(data => {
-                        if (data && data.error) {
-                            if (badge) {
-                                badge.className = 'alert alert-danger py-2 px-3 small mb-3 shadow-sm text-uppercase';
-                                badge.classList.remove('d-none');
-                                badge.innerHTML = `<strong>⚠️ ${escapeHtml(val)} Not Found in Active Database</strong> - Will be accepted as unverified profile.`;
-                            }
-                            return;
-                        }
-
-                        if (badge) {
-                            const lasTags = Array.isArray(data.las_tags) ? data.las_tags : [];
-                            let statusClass = 'alert-info';
-                            if (data.status === 'EXPIRED' || lasTags.includes('LAS RECERT') || lasTags.includes('LAS')) statusClass = 'alert-danger';
-                            else if ((data.status || '').includes('PENDING') || lasTags.includes('LAS VOC')) statusClass = 'alert-warning';
-                            else if (data.status === 'ACTIVE' && lasTags.length === 0) statusClass = 'alert-success';
-
-                            const lasPillsHtml = lasTags.map(t => `<span class="badge bg-danger ms-1">${escapeHtml(t)}</span>`).join('');
-                            badge.className = `alert ${statusClass} py-2 px-3 small mb-3 shadow-sm text-uppercase`;
-                            badge.classList.remove('d-none');
-                            badge.innerHTML = `
-                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
-                                    <strong>${escapeHtml(data.profile_number || val)} — ${escapeHtml(data.generator || 'Unknown Generator')}</strong>
-                                    <div>
-                                        <span class="badge ${data.status === 'ACTIVE' ? 'bg-success' : 'bg-danger'}">${escapeHtml(data.status || 'ACTIVE')}</span>
-                                        ${lasPillsHtml}
-                                    </div>
-                                </div>
-                                <div class="small mt-1 text-muted">
-                                    WIN: <span class="fw-bold">${escapeHtml(data.win_code || '---')}</span> | 
-                                    VOC: <span class="fw-bold">${data.voc_percentage !== null ? escapeHtml(data.voc_percentage) + ' PPM' : '---'}</span> | 
-                                    Exp: <span class="fw-bold">${escapeHtml(data.expiration_date || '---')}</span>
-                                </div>
-                            `;
-                        }
-
-                        // Show or hide Specific Gravity field
-                        const sgContainer = document.getElementById('sg_container');
-                        const sgInput = document.getElementById('specific_gravity');
-                        const winCode = (data.win_code || '').toUpperCase();
-                        const isLiquidProfile = winCode.includes('CBPS') || winCode.includes('CNOS') || (data.physical_state && data.physical_state.toUpperCase().includes('LIQUID'));
-
-                        if (isLiquidProfile) {
-                            if (sgContainer) sgContainer.classList.remove('d-none');
-                            if (sgInput) sgInput.setAttribute('required', 'required');
-                        } else {
-                            if (sgContainer) sgContainer.classList.add('d-none');
-                            if (sgInput) sgInput.removeAttribute('required');
-                        }
-
-                        // Smart autofill cell/unit if known
-                        const winInput = document.querySelector('input[name="cell_location"]');
-                        if (winInput && (!winInput.value || winInput.value === '35' || winInput.value === 'U35')) {
-                            if (winCode.includes('CNOS') || winCode.includes('CBPS')) {
-                                winInput.value = '31';
-                            } else if (winCode.includes('CCS') || winCode.includes('CSS')) {
-                                winInput.value = 'STU';
-                            } else if (winCode.includes('DRUM')) {
-                                winInput.value = 'DRUM';
-                            } else {
-                                winInput.value = '35';
-                            }
-                            toggleGridForUnit('cell_location', 'grid_location');
-                        }
+                        profileDetailsCache.set(cacheKey, { ts: Date.now(), data });
+                        applyProfileDetailsToForm(cleanVal, data, preserveFields);
                     })
-                    .catch(() => {});
-            }
+                    .catch(err => {
+                        if (err && err.name === 'AbortError') return;
+                    });
+            };
 
             document.querySelector('#yellowEntryForm input[name="date_received"]')?.addEventListener('change', function() {
                 if (globalTomSelect && globalTomSelect.getValue()) {
-                    refreshYellowProfileBadge(globalTomSelect.getValue());
+                    window.refreshYellowProfileBadge(globalTomSelect.getValue(), { preserveFields: true });
+                }
+            });
+
+            // Pre-seed today's already-entered profiles so repeated lookups are instantaneous
+            const initialProfileOptions = [];
+            const seenInitialProfiles = new Set();
+            document.querySelectorAll('#yellowLogTable tbody tr.ticket-row').forEach(tr => {
+                const p = (tr.dataset.profile || '').trim();
+                const pUp = p.toUpperCase();
+                if (p && pUp !== 'N/A' && !seenInitialProfiles.has(pUp)) {
+                    seenInitialProfiles.add(pUp);
+                    initialProfileOptions.push({ value: p, text: p });
                 }
             });
 
             globalTomSelect = new TomSelect('#profile-search', {
                 valueField: 'value',
                 labelField: 'text',
-                searchField: 'text',
+                searchField: ['text', 'generator'],
+                options: initialProfileOptions,
                 create: true,
+                loadThrottle: 100,
+                maxOptions: 30,
+                preload: false,
                 placeholder: 'Search or type Profile...',
+                render: {
+                    option: function(data, escape) {
+                        const metaParts = [];
+                        if (data.win_code) metaParts.push(escape(data.win_code));
+                        if (data.voc_percentage !== undefined && data.voc_percentage !== null && String(data.voc_percentage).trim() !== '') {
+                            metaParts.push(`VOC ${escape(String(data.voc_percentage))}`);
+                        }
+                        if (data.generator) metaParts.push(escape(data.generator));
+                        const metaHtml = metaParts.length
+                            ? `<div class="text-muted text-truncate" style="font-size: 0.7rem;">${metaParts.join(' &middot; ')}</div>`
+                            : '';
+                        return `<div class="py-1"><div class="fw-bold mono-num" style="font-size: 0.82rem;">${escape(data.text || data.value)}</div>${metaHtml}</div>`;
+                    },
+                    item: function(data, escape) {
+                        return `<div>${escape(data.text || data.value)}</div>`;
+                    }
+                },
                 load: function(query, callback) {
-                    if (!query.length) return callback();
-                    fetch('/api/search_profiles?q=' + encodeURIComponent(query))
+                    const cleanQ = (query || '').trim();
+                    if (!cleanQ.length) return callback();
+                    if (profileSearchAbort) {
+                        try { profileSearchAbort.abort(); } catch (_) {}
+                    }
+                    profileSearchAbort = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                    const fetchOpts = profileSearchAbort ? { signal: profileSearchAbort.signal } : {};
+                    fetch('/api/search_profiles?q=' + encodeURIComponent(cleanQ), fetchOpts)
                         .then(response => response.json())
                         .then(json => {
                             callback(json);
-                        }).catch(() => {
+                        }).catch(err => {
+                            if (err && err.name === 'AbortError') return;
                             callback();
                         });
                 },
                 onChange: function(val) {
-                    refreshYellowProfileBadge(val);
+                    const preserve = pendingCopyPreserveFields;
+                    pendingCopyPreserveFields = false;
+                    window.refreshYellowProfileBadge(val, { preserveFields: preserve });
                 }
             });
 

@@ -1197,9 +1197,9 @@ def chemist_drums_bulk_submit():
 
 # --- YELLOW ENTRY LOG ---
 
-@chemist_bp.route('/yellow_entry')
-
 @chemist_bp.route('/chemist/yellow_entry')
+
+@chemist_bp.route('/yellow_entry')
 
 def yellow_entry():
 
@@ -1227,6 +1227,8 @@ def yellow_entry():
 
         profile_map = {}
 
+        wvi_voc_map = {}
+
         wa_map = {}
 
         if profile_nums:
@@ -1240,6 +1242,7 @@ def yellow_entry():
                 FROM profiles
 
                 WHERE TRIM(UPPER(profile_number)) IN ({placeholders})
+                ORDER BY COALESCE(is_user_modified, 0) ASC, rowid ASC
 
             ''', profile_nums).fetchall()
 
@@ -1250,6 +1253,24 @@ def yellow_entry():
                 key = str(p_dict.get('profile_number') or '').strip().upper()
 
                 profile_map[key] = p_dict
+
+            wvi_rows = conn.execute(f'''
+
+                SELECT profile, voc_ppm
+
+                FROM profile_wvi
+
+                WHERE TRIM(UPPER(profile)) IN ({placeholders}) AND voc_ppm IS NOT NULL
+
+            ''', profile_nums).fetchall()
+
+            for wr in wvi_rows:
+
+                key = str(wr['profile'] or '').strip().upper()
+
+                if key and wr['voc_ppm'] is not None:
+
+                    wvi_voc_map[key] = wr['voc_ppm']
 
             wa_rows = conn.execute(f'''
 
@@ -1458,9 +1479,14 @@ def yellow_entry():
 
     for r in logs:
         p_key = str(r.get('profile_number') or '').strip().upper()
-        prof_voc_parsed = _parse_voc_float(profile_map.get(p_key, {}).get('voc_percentage'))
+        prof_voc_raw = profile_map.get(p_key, {}).get('voc_percentage')
+        prof_voc_parsed = _parse_voc_float(prof_voc_raw)
+        if prof_voc_parsed is None and str(prof_voc_raw or '').strip().upper() not in ('TBD', '?'):
+            prof_voc_parsed = _parse_voc_float(wvi_voc_map.get(p_key))
         meas_voc_parsed = _parse_voc_float(r.get('measured_voc'))
         eff_voc = meas_voc_parsed if meas_voc_parsed is not None else (prof_voc_parsed if prof_voc_parsed is not None else 0.0)
+        r['profile_voc'] = prof_voc_parsed
+        r['display_voc'] = meas_voc_parsed if meas_voc_parsed is not None else prof_voc_parsed
         r['effective_voc'] = eff_voc
 
         status_up = str(r.get('test_status') or '').strip().upper()
@@ -1597,7 +1623,11 @@ def submit_yellow_entry():
 
     except ValueError:
 
-        weight_num = 0.0
+        return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode, error='Please enter a valid numeric net weight.'))
+
+    if weight_num < 0:
+
+        return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode, error='Net weight cannot be negative.'))
 
     gross_lbs = weight_num * 2000.0 if weight_unit == 'TONS' else weight_num
 
@@ -1764,7 +1794,11 @@ def edit_yellow_entry(log_id):
 
     except ValueError:
 
-        weight_num = 0.0
+        return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode, error='Please enter a valid numeric net weight.'))
+
+    if weight_num < 0:
+
+        return redirect(url_for('chemist_bp.yellow_entry', date=date_received, sort=sort_mode, error='Net weight cannot be negative.'))
 
     gross_lbs = weight_num * 2000.0 if weight_unit == 'TONS' else weight_num
 
@@ -1855,12 +1889,6 @@ def void_yellow_entry(log_id):
 
 @chemist_bp.route('/delete_yellow_entry/<int:log_id>', methods=['POST'])
 def delete_yellow_entry(log_id):
-    from routes_admin import is_admin_authenticated
-    if not is_admin_authenticated():
-        if request.is_json:
-            return jsonify({'status': 'error', 'success': False, 'error': 'Admin authentication required.', 'login_url': '/admin/login'}), 401
-        flash("Admin authentication required to permanently delete tickets.", "warning")
-        return redirect(url_for('admin_bp.admin_login', next=url_for('chemist_bp.yellow_entry')))
     date_received = request.form.get('date_received', date.today().isoformat())
     sort_mode = request.form.get('sort_mode', 'entry').strip()
     batch_token = None
