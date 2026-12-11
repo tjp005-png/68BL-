@@ -509,7 +509,7 @@ def process_drums(conn, drums, commit_audit=True, respect_manual_picks=False):
             )
             try:
                 baseline_voc = float(prof_row['voc_percentage']) if prof_row['voc_percentage'] is not None else -1.0
-            except:
+            except (ValueError, TypeError):
                 baseline_voc = -1.0
 
             eff_status, eff_exp = resolve_effective_profile_state(prof_row, wa_row)
@@ -532,7 +532,7 @@ def process_drums(conn, drums, commit_audit=True, respect_manual_picks=False):
                         exp_dt = pd.to_datetime(exp_str, errors='coerce')
                         if pd.notna(exp_dt) and exp_dt.date() < today:
                             status = "EXPIRED"
-                    except: pass
+                    except Exception: pass
 
             # Verify that annual VOC analytical re-certification date is within active 365-day window
             tracker = tracker_map.get(profile_num)
@@ -541,7 +541,7 @@ def process_drums(conn, drums, commit_audit=True, respect_manual_picks=False):
                     last_voc_dt = pd.to_datetime(tracker['last_voc_test_date'], errors='coerce')
                     if pd.notna(last_voc_dt) and (today - last_voc_dt.date()).days > 365:
                         status = "EXPIRED"
-                except: pass
+                except Exception: pass
 
         if profile_num in session_tested_profiles:
             status = "VALID"

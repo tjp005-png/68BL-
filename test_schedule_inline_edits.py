@@ -562,6 +562,164 @@ class TestScheduleInlineEdits(unittest.TestCase):
         self.assertIn('so-pending-row', blcb_tr)
         self.assertIn('blcb-row', blcb_tr)
 
+    def test_15_profile_details_include_wvi_flag(self):
+        from database import get_db_connection
+        test_prof = 'CHWVIEDIT99'
+        with closing(get_db_connection()) as conn:
+            conn.execute('''
+                INSERT OR REPLACE INTO profiles (
+                    profile_number, generator, win_code, status, voc_percentage,
+                    physical_appearance, ph_range, color, flash_point, cyanide, sulfide,
+                    free_liquids, ldr_required, federal_waste_code, state_waste_code,
+                    dot_description, epa_id, lab_number, unloading_instructions,
+                    verification_procedures, sample_procedures, special_instructions,
+                    treatment_recipe, notes_revisions, drum_wvi_text, is_user_modified
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            ''', (
+                test_prof, 'WVI TEST GENERATOR', 'CSDU', 'ACTIVE', 120.0,
+                'SLUDGE / FILTER CAKE', '7.0 - 9.2', 'BLACK', '165 F', '< 10 PPM', '15 PPM',
+                'NO', 'YES - UTS', 'D018, F037', '222',
+                'UN3077, HAZARDOUS WASTE SOLID, N.O.S., 9, PG III', 'CAD009114919', 'LAB-26-7788',
+                'ROUTE DIRECTLY TO STU BAY 2', 'PID CHECK + H2S METER AT SCALE',
+                '8 OZ VOC VIAL EVERY LOAD', 'HIGH VOC >= 50 PPMW - TARP SEALED ONLY',
+                '12% PORTLAND CEMENT + 6% FERROUS SULFATE', 'Lab verified Nov 2026',
+                'BLWVI-TEST: STAGE AREA 3 ROW B'
+            ))
+            conn.commit()
+
+        # Default lookup (Yellow Entry path) must NOT pay WVI payload overhead
+        res_default = self.client.get(f'/api/get_profile_details/{test_prof}')
+        self.assertEqual(res_default.status_code, 200)
+        default_data = res_default.get_json()
+        self.assertNotIn('wvi', default_data)
+
+        # Schedule Edit / WVI lookup with ?include_wvi=1 returns full merged WVI specs
+        res_wvi = self.client.get(f'/api/get_profile_details/{test_prof}?include_wvi=1')
+        self.assertEqual(res_wvi.status_code, 200)
+        data = res_wvi.get_json()
+        self.assertIn('wvi', data)
+        wvi = data['wvi']
+        self.assertTrue(wvi['has_wvi_record'])
+        self.assertEqual(wvi['physical_appearance'], 'SLUDGE / FILTER CAKE')
+        self.assertEqual(wvi['ph_range'], '7.0 - 9.2')
+        self.assertEqual(wvi['color'], 'BLACK')
+        self.assertEqual(wvi['flash_point'], '165 F')
+        self.assertEqual(wvi['cyanide'], '< 10 PPM')
+        self.assertEqual(wvi['sulfide'], '15 PPM')
+        self.assertEqual(wvi['free_liquids'], 'NO')
+        self.assertEqual(wvi['ldr_required'], 'YES - UTS')
+        self.assertEqual(wvi['federal_waste_code'], 'D018, F037')
+        self.assertEqual(wvi['state_waste_code'], '222')
+        self.assertEqual(wvi['epa_id'], 'CAD009114919')
+        self.assertEqual(wvi['lab_number'], 'LAB-26-7788')
+        self.assertEqual(wvi['unloading_instructions'], 'ROUTE DIRECTLY TO STU BAY 2')
+        self.assertEqual(wvi['verification_procedures'], 'PID CHECK + H2S METER AT SCALE')
+        self.assertEqual(wvi['sample_procedures'], '8 OZ VOC VIAL EVERY LOAD')
+        self.assertEqual(wvi['special_instructions'], 'HIGH VOC >= 50 PPMW - TARP SEALED ONLY')
+        self.assertEqual(wvi['treatment_recipe'], '12% PORTLAND CEMENT + 6% FERROUS SULFATE')
+        self.assertEqual(wvi['notes_revisions'], 'Lab verified Nov 2026')
+        self.assertEqual(wvi['drum_wvi_text'], 'BLWVI-TEST: STAGE AREA 3 ROW B')
+        self.assertEqual(wvi['master_profile_url'], f'/approvals/profiles?selected_profile={test_prof}')
+        self.assertEqual(wvi['wvi_download_url'], f'/api/profile/{test_prof}/wvi')
+
+    def test_16_edit_modal_wvi_viewer_and_hover_pill_markup(self):
+        resp = self.client.get(f'/schedule?date={self.TEST_DATE_1}')
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+
+        # Upgraded modal container & Variant C1 tab/WVI controls
+        self.assertIn('modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable edit-modal-dialog', html)
+        self.assertIn('id="btnEditModalTabEdit"', html)
+        self.assertIn('id="btnEditModalTabWvi"', html)
+        self.assertIn('id="editModalPaneEdit"', html)
+        self.assertIn('id="editModalPaneWvi"', html)
+        self.assertIn('id="editModalHeaderMasterLink"', html)
+        self.assertIn('id="editModalWviDownloadBtn"', html)
+        self.assertNotIn('id="editModalWviMasterBtn"', html)
+        self.assertIn('id="btnEditToggleUnscheduled"', html)
+        self.assertIn('id="addFormMasterProfileLink"', html)
+
+        # Hover-only WVI pill trigger on Schedule table rows
+        self.assertIn('class="inline-edit-zone sched-wvi-pill d-print-none"', html)
+        self.assertIn('openScheduleWviModal(this.closest(\'tr\'))', html)
+
+        # All original Edit Load form IDs preserved for POST & copyEditLoadToForm compatibility
+        for elem_id in (
+            'editForm', 'edit_date', 'edit_profile', 'edit_count', 'edit_voc',
+            'edit_est_tons', 'edit_generator', 'edit_waste', 'edit_sales',
+            'edit_win', 'edit_initials', 'edit_notes', 'editScheduleLasAlert',
+            'seriesCheckboxWrapper', 'applyToSeriesCheckbox', 'unscheduledForm', 'deleteForm'
+        ):
+            self.assertIn(f'id="{elem_id}"', html, f'Missing preserved element id="{elem_id}"')
+
+    def test_17_edit_schedule_form_post_single_and_series(self):
+        from database import get_db_connection
+        with closing(get_db_connection()) as conn:
+            conn.executemany('''
+                INSERT OR REPLACE INTO profiles (
+                    profile_number, generator, win_code, status, voc_percentage
+                ) VALUES (?, ?, ?, 'ACTIVE', ?)
+            ''', [
+                ('CHTEST001', 'TEST GEN A', 'CBP', 12),
+                ('CHTEST002', 'TEST GEN B', 'CBP', 0),
+            ])
+            conn.commit()
+
+        # 1. Single load edit via POST /edit_schedule/<id>
+        res_single = self.client.post(f'/edit_schedule/{self.single_id}', data={
+            'schedule_date': self.TEST_DATE_1,
+            'profile_number': 'CHTEST001',
+            'load_count': '4',
+            'generator': 'TEST GEN A',
+            'waste_type': 'R. DELGADO',
+            'sales_order': 'SO-551122',
+            'routing_code': 'CBP',
+            'voc_level': '12',
+            'scheduler_initials': 'TP',
+            'special_notes': 'TARP SEALED',
+            'est_tons_per_load': '21.5',
+        })
+        self.assertEqual(res_single.status_code, 302)
+        with closing(get_db_connection()) as conn:
+            row = conn.execute(
+                'SELECT load_count, generator, waste_type, sales_order, routing_code, voc_level, special_notes, est_tons_per_load FROM daily_schedule WHERE id = ?',
+                (self.single_id,)
+            ).fetchone()
+            self.assertEqual(row['load_count'], 4)
+            self.assertEqual(row['generator'], 'TEST GEN A')
+            self.assertEqual(row['waste_type'], 'R. DELGADO')
+            self.assertEqual(row['sales_order'], 'SO-551122')
+            self.assertEqual(row['routing_code'], 'CBP')
+            self.assertAlmostEqual(float(row['voc_level']), 12.0, places=2)
+            self.assertEqual(row['special_notes'], 'TARP SEALED')
+            self.assertAlmostEqual(row['est_tons_per_load'], 21.5, places=2)
+
+        # 2. Multi-day series edit with apply_to_series=on
+        res_series = self.client.post(f'/edit_schedule/{self.series_row_ids[0]}', data={
+            'schedule_date': self.TEST_DATE_1,
+            'profile_number': 'CHTEST002',
+            'load_count': '5',
+            'generator': 'TEST GEN B',
+            'waste_type': 'K. MARTINEZ',
+            'sales_order': 'SO-778899',
+            'routing_code': 'CBP',
+            'voc_level': '0',
+            'scheduler_initials': 'LM',
+            'special_notes': 'SERIES UPDATED',
+            'est_tons_per_load': '19.25',
+            'apply_to_series': 'on',
+        })
+        self.assertEqual(res_series.status_code, 302)
+        with closing(get_db_connection()) as conn:
+            rows = conn.execute(
+                'SELECT sales_order, waste_type, special_notes FROM daily_schedule WHERE series_id = ? ORDER BY schedule_date ASC',
+                (self.TEST_SERIES_ID,)
+            ).fetchall()
+            self.assertEqual(len(rows), 3)
+            self.assertEqual([r['sales_order'] for r in rows], ['SO-778899'] * 3)
+            self.assertEqual([r['waste_type'] for r in rows], ['K. MARTINEZ'] * 3)
+            self.assertEqual([r['special_notes'] for r in rows], ['SERIES UPDATED'] * 3)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,4 +1,4 @@
-﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daily Reports</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
     <script src="/static/vendor/chartjs-4.4.1/chart.umd.min.js"></script>
     <script src="/static/vendor/html2pdf-0.10.1/html2pdf.bundle.min.js"></script>
     <style>
@@ -238,7 +238,8 @@
                             <span class="d-none d-sm-inline">Menu</span>
                         </button>
 
-                        <div class="d-flex align-items-baseline gap-2 border-end pe-2 me-1" title="Daily Yellow Ticket Operations & Historical Compliance Dashboard">
+                        <div class="d-flex align-items-center gap-2 border-end pe-2 me-1" title="Daily Yellow Ticket Operations & Historical Compliance Dashboard">
+                            <span class="wb-domain-pill d-none d-xxl-inline-flex">REPORTS</span>
                             <span class="fw-bold text-dark text-nowrap" style="font-size: 0.95rem; letter-spacing: -0.01em;">Daily Reports</span>
                             <span class="text-muted font-monospace fw-semibold d-none d-xxl-inline" style="font-size: 0.72rem;">68BL</span>
                             <span class="d-none">Daily Yellow Ticket Operations & Historical Compliance Dashboard</span>

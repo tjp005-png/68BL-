@@ -82,6 +82,13 @@ PERMIT_METADATA = {
     'issue_date': '2026-06-19',
     'effective_date': '2026-07-19',
     'expiration_date': '2036-07-19',
+    'five_year_review_date': '2031-06-19',
+    'stu_initial_auth_end': '2027-07-19',
+    'stu_ext_request_due': '2027-06-19',
+    'stu_max_auth_end': '2028-07-19',
+    'corrective_action_docket': 'HWCA-FY23/24-003 (Issued 2023-07-18)',
+    'closure_cost_estimate_2025': 31760356,
+    'post_closure_cost_estimate_2025': 16829534,
     'attachment_a_pages': 73,
     'part_a_date': '2019-08-07',
     'part_b_date': '2022-05-11',
@@ -94,6 +101,12 @@ PERMIT_METADATA = {
     'norm_max_pci_g': 1800.0,
     'pcb_max_ppm': 50.0,
     'annual_report_due': 'March 1 (Annual Report + PE-Certified Annual Inspection Report)',
+    'wmu31_regulatory_note': (
+        'WMU 31 (Class II / Non-RCRA Surface Impoundments) is regulated by the Regional Water Quality Control Board '
+        '(RWQCB) under Waste Discharge Requirements (WDRs) rather than DTSC RCRA Permit Units 1–11 '
+        '(Attachment A Part III.1(i) & Table V-1 Note 7). WMU 31 tonnage is tracked separately on facility ledgers '
+        'and excluded from the 352,100 t/yr Kern County CUP cap on WMU 35.'
+    ),
 }
 
 
@@ -108,7 +121,11 @@ PERMITTED_UNITS = [
         'capacity_summary': '~360,000 cu yd design (~10,000 cu yd remaining at permit issue)',
         'dimensions': '538 ft L x 550 ft W x 35 ft avg depth; clay + 80-mil HDPE + LCRS/LCDRS',
         'voc_rule': 'Subpart CC exempt Landfill (22 CCR 66264.1082(c)(1)); facility-wide AAMP applies',
-        'notes': 'Must meet LDR (22 CCR Div 4.5 Ch 18). Daily 6" soil/polymeric cover; no free liquids or bio-degradable sorbents.',
+        'notes': (
+            'Must meet LDR (22 CCR Div 4.5 Ch 18). Daily 6" soil/polymeric cover; no free liquids or bio-degradable sorbents. '
+            'Part IV Cond. 9 (restriction on staging treated waste on WMU 34) is under active appeal — staging STU treated put '
+            'piles on WMU 34 pending analytical verification remains authorized while on appeal.'
+        ),
     },
     {
         'unit_num': 'Unit 2',
@@ -120,7 +137,11 @@ PERMITTED_UNITS = [
         'capacity_summary': '~10,700,000 cu yd design (~7,000,000 cu yd remaining); CUP Cap 352,100 tons/yr',
         'dimensions': '~90 acres, 85 ft max depth, 9 sequential cells; 80-mil HDPE + LCRS/LCDRS',
         'voc_rule': 'Subpart CC exempt Landfill (22 CCR 66264.1082(c)(1)); Quarterly AAMP VOC/metals monitoring',
-        'notes': 'Disposal only (no temporary staging/storage of treated waste on cell); LDR certified before placement.',
+        'notes': (
+            'Disposal only (no temporary staging/storage of untreated/unverified waste on cell); LDR certified before placement. '
+            'Cell 5 CERCLA Restriction (Part II Sec. 6): As of Oct 18, 2022, U.S. EPA rescinded CERCLA off-site waste authorization '
+            'for WMU 35 Cell 5.'
+        ),
     },
     {
         'unit_num': 'Unit 3',
@@ -128,11 +149,16 @@ PERMITTED_UNITS = [
         'name': 'Stabilization Treatment Unit (STU)',
         'activity_type': 'Treatment in Miscellaneous Unit',
         'status': 'ACTIVE',
-        'status_badge': 'Active Treatment',
-        'capacity_summary': '1,600 tons/day · 400,000 tons/yr (Feed 3,000 gal; Surge 1,500 gal; Auger 2,000 gal; Bay 1: 17k gal; Bays 2-4: 10k gal ea)',
+        'status_badge': 'Active Treatment (Sunset 2027)',
+        'capacity_summary': '1,600 tons/day · 400,000 tons/yr (Feed 3,000 gal; Surge 1,500 gal; Auger 2,000 gal; Bay 1: 17k gal; Bays 2–4: 10k gal / ~50 cu yd ea)',
         'dimensions': 'Multilevel double-lined stabilization chambers with reagent silos and 4 bulk unloading bays',
         'voc_rule': '< 500 ppmw VOC limit (22 CCR 66264.1083(a)); >= 50 ppmw tested at least every 10 batches',
-        'notes': 'Treats LDR-restricted bulk/drum wastes with reagents + DWTS process water prior to WMU 35 placement.',
+        'notes': (
+            '1-YR OPERATING SUNSET (Part IV Unit 3 Cond. 23): Authorized through July 19, 2027 (+1 yr max to July 19, 2028 only if '
+            'Kern County TTB construction permits are submitted & extension requested >=30 days prior by June 19, 2027), then closure required. '
+            'Prohibits pH < 1 waste (and pH < 3 free liquids in bulk Bays 1–4); RCRA > 10% organics must arrive in containers or vacuum trucks; '
+            'suspend lifting operations when wind > 22 mph.'
+        ),
     },
     {
         'unit_num': 'Unit 4',
@@ -141,10 +167,13 @@ PERMITTED_UNITS = [
         'activity_type': 'Container Storage',
         'status': 'ACTIVE',
         'status_badge': 'Active Storage',
-        'capacity_summary': 'SA 1-2: 432 drums ea (23,760 gal); SA 3-4: 96 ea (5,280 gal); SA 5-6: 240 ea (13,200 gal); Overflow/Repack: 88 ea (4,840 gal); Staging Dock: 104 (5,720 gal)',
+        'capacity_summary': '1,670 x 55-gal drums (91,850 gal total unit cap) — SA 1–2: 432 drums ea (23,760 gal); SA 3–4: 96 ea (5,280 gal); SA 5–6: 240 ea (13,200 gal); Overflow/Repack: 88 ea (4,840 gal); Staging Dock: 104 (5,720 gal)',
         'dimensions': 'Covered pad with 6 segregated secondary containment bays + Incoming Classification & Staging Dock',
         'voc_rule': '< 500 ppmw VOC limit; >= 50 ppmw tested every 10 batches; annual VOC determination review',
-        'notes': 'Max 1-year storage (22 CCR 66268.50). Containers must stay closed except adding/removing/inspecting.',
+        'notes': (
+            'Max 1-year storage (22 CCR 66268.50). Incoming Waste Classification Area requires secondary containment pallets '
+            '(max 2-high stacking, 24" min aisle space). Containers must stay closed except adding/removing/inspecting.'
+        ),
     },
     {
         'unit_num': 'Unit 5',
@@ -192,7 +221,7 @@ PERMITTED_UNITS = [
         'capacity_summary': '~1,850,000 cu yd (Certified Closed Nov 20, 2001 — ZERO waste accepted)',
         'dimensions': '1,700 ft x 660 ft x 15 ft mound with 40-mil PVC cap',
         'voc_rule': 'Subpart CC exempt closed unit (22 CCR 66264.1082(c)(1)); facility AAMP',
-        'notes': 'Semi-annual visual inspections & annual PE cover survey; no further disposal prohibited.',
+        'notes': 'Semi-annual visual inspections & annual PE cover survey; no further disposal permitted.',
     },
     {
         'unit_num': 'Unit 9',
@@ -204,7 +233,11 @@ PERMITTED_UNITS = [
         'capacity_summary': '1,284,460 gallons total across two adjacent bulk/roll-off areas (30+ cu yd bins)',
         'dimensions': '400 ft x 310 ft overall pad, 2 ft containment berm (25-yr/24-hr storm)',
         'voc_rule': '< 500 ppmw VOC limit; >= 50 ppmw tested every 10 batches',
-        'notes': 'Requires 30-day pre-construction notice & CQA sign-off. Ignitable and reactive wastes NOT permitted.',
+        'notes': (
+            'Requires 30-day pre-construction notice & DTSC CQA sign-off. Ignitable and reactive wastes NOT permitted. '
+            '30" min aisle space; no stacking of roll-off bins or ignitables; repacking/bulking prohibited; free-liquid containers '
+            'require independent secondary containment pallets.'
+        ),
     },
     {
         'unit_num': 'Unit 10',
@@ -213,10 +246,13 @@ PERMITTED_UNITS = [
         'activity_type': 'Treatment in Miscellaneous Unit',
         'status': 'PROPOSED',
         'status_badge': 'Proposed / Pre-Build',
-        'capacity_summary': '4 buildings x 151 cu yd operating (179 cu yd gross); 3 batches/day = 453 cu yd/day per building',
+        'capacity_summary': '604 cu yd combined operating (4 bldgs x 151 cu yd operating / 179 cu yd gross); 3 batches/day = 453 cu yd/day ea (1,812 cu yd/day total)',
         'dimensions': 'Four 72 ft x 62 ft enclosed buildings (4,464 sq ft ea) with recessed treatment tank + baghouse',
-        'voc_rule': 'Subpart CC / air emission & baghouse controls per building permit & DTSC CQA approval',
-        'notes': 'Requires 30-day construction notice & DTSC CQA approval prior to operation.',
+        'voc_rule': '< 500 ppmw VOC limit (22 CCR 66264.1083(a)); >= 50 ppmw tested every 10 batches; daily baghouse & air emission inspection',
+        'notes': (
+            'Requires 30-day construction notice & DTSC CQA approval prior to operation. Prohibits pH < 1 waste; '
+            'RCRA > 10% organics must arrive in containers or vacuum trucks.'
+        ),
     },
     {
         'unit_num': 'Unit 11',
@@ -225,10 +261,10 @@ PERMITTED_UNITS = [
         'activity_type': 'Container Storage',
         'status': 'PROPOSED',
         'status_badge': 'Proposed / Pre-Build',
-        'capacity_summary': '4 buildings x 188 x 55-gal drums (10,340 gal ea): 44 aisle (2,420 gal) + 4x36 bays (1,980 gal ea)',
+        'capacity_summary': '752 x 55-gal drums (41,360 gal total across 4 bldgs; 188 drums / 10,340 gal ea: 44 aisle + 4x36 bays)',
         'dimensions': 'Four 43 ft x 26 ft enclosed buildings adjacent to TTB with 4 segregated bays + palletized center aisle',
         'voc_rule': '< 500 ppmw VOC limit; >= 50 ppmw tested every 10 batches',
-        'notes': 'Requires 30-day pre-construction notice & CQA authorization before storing TTB/overflow drums.',
+        'notes': 'Requires 30-day pre-construction notice & DTSC CQA authorization before storing TTB/overflow drums; 30" min aisle space.',
     },
 ]
 
@@ -349,20 +385,20 @@ REGULATIONS_CATALOG = [
     {
         'id': 'subpart_cc_voc',
         'category': 'Air & VOC Controls',
-        'title': '500 ppmw VOC Cap & >= 50 ppmw 1-in-10 Batch Verification',
-        'citation': '22 CCR 66264.1083(a) & 66264.1084–1087 (Subpart CC)',
+        'title': '500 ppmw VOC Cap, >= 50 ppmw 1-in-10 & +20% Vapor Variance',
+        'citation': '22 CCR 66264.1083(a), 66264.1084–1087 & Permit Part V Conds. 14–16',
         'severity': 'CRITICAL',
-        'summary': 'STU, DHSA, DWTS, TWS, CSA, and DSB cannot accept wastes with average VOC >= 500 ppmw (WMU 35/34 landfill disposal is exempt under 66264.1082(c)(1)). Any stream >= 50 ppmw must be tested by lab verification at least once every 10 batches and reviewed annually.',
-        'applies_to': 'STU, DHSA, DWTS, TWS, CSA, DSB, Lab VOC Analyzer',
+        'summary': 'STU, TTB, DHSA, DWTS, TWS, CSA, and DSB cannot accept wastes with average VOC >= 500 ppmw (WMU 35/34 landfill disposal is exempt under 66264.1082(c)(1)). Streams >= 50 ppmw must be verified at least once every 10 batches and reviewed annually; any vapor-analyzer reading exceeding baseline by > 20% triggers mandatory re-analysis.',
+        'applies_to': 'STU, TTB, DHSA, DWTS, TWS, CSA, DSB, Lab VOC Analyzer',
     },
     {
         'id': 'staging_time_limits',
         'category': 'Staging & Storage Time',
-        'title': '24-Hour Transfer & 10-Day Staging Outside Permitted Units',
-        'citation': 'CA Health & Safety Code § 25200.19 / DTSC Attachment A',
+        'title': '24-Hour Transfer, 10-Day Staging & WMU 34 Appeal Status',
+        'citation': 'CA H&SC § 25200.19 / DTSC Attachment A Part V Cond. 11 & Part IV Cond. 9',
         'severity': 'CRITICAL',
-        'summary': 'Bulk/containerized inbound waste staged in transport vehicles or outside permitted containment units is limited to 24 hours (direct transfer) or 10 days (authorized in-transit staging). Once inside DHSA/DWTS/TWS, maximum storage is 1 year (22 CCR 66268.50). WMU 35 prohibits temporary staging before burial.',
-        'applies_to': 'Scalehouse Receiving, DHSA, WMU 35',
+        'summary': 'Bulk/containerized inbound waste staged in transport vehicles or outside permitted containment units is limited to 24 hours (direct transfer) or 10 days (authorized in-transit staging). Inside DHSA/DWTS/TWS, maximum storage is 1 year (22 CCR 66268.50). WMU 35 prohibits temporary staging before burial; WMU 34 Part IV Cond. 9 is under active appeal so staging STU treated put piles on WMU 34 pending analytical verification remains authorized while appealed.',
+        'applies_to': 'Scalehouse Receiving, DHSA, WMU 34, WMU 35',
     },
     {
         'id': 'cup_annual_tonnage',
@@ -370,17 +406,26 @@ REGULATIONS_CATALOG = [
         'title': '352,100 Tons/Yr Unit 35 Disposal Ceiling',
         'citation': 'Kern County CUP No. 4 Map 97 / Resolution 2024-273',
         'severity': 'CRITICAL',
-        'summary': 'Combined Direct-to-35 plus STU-treated Put Piles / drums transferred into WMU 35 cannot exceed 352,100 tons per calendar year. Inbound raw STU loads are tracked at bay entry only and excluded from Unit 35 until placed in landfill 35 to avoid double-counting.',
+        'summary': 'Combined Direct-to-35 plus STU-treated Put Piles / drums transferred into WMU 35 cannot exceed 352,100 tons per calendar year. Inbound raw STU loads and DHSA drum arrivals are excluded from Unit 35 until placed in landfill 35 to avoid double-counting. WMU 31 (RWQCB Class II WDR) is tracked separately and excluded from the CUP cap.',
         'applies_to': 'WMU 35, STU Put Piles, Scalehouse, Scheduling',
     },
     {
         'id': 'ldr_certification',
         'category': 'Land Disposal Restrictions',
-        'title': 'LDR Verification & Stabilization Standards',
-        'citation': '40 CFR Part 268 / 22 CCR Division 4.5, Chapter 18 (WAP App 3-1)',
+        'title': 'LDR Verification (Option A / B) & STU 2027 Sunset',
+        'citation': '40 CFR Part 268 / 22 CCR Div 4.5 Ch 18 / Permit Part V (pp. 51–53) & Unit 3 Cond. 23',
         'severity': 'CRITICAL',
-        'summary': 'No restricted hazardous waste may be landfilled in WMU 34 or WMU 35 without valid LDR certification/notification (22 CCR 66268.7). Non-compliant streams must first undergo treatment/stabilization in STU (up to 1,600 t/day; 400,000 t/yr) and pass verification sampling.',
-        'applies_to': 'WMU 34, WMU 35, STU, Lab Approval',
+        'summary': 'No restricted hazardous waste may be landfilled in WMU 34/35 without LDR certification (22 CCR 66268.7). STU/TTB verification follows Option A (2 grab samples; 100% of treatment loads sampled, >= 33% analyzed; 9 consecutive passes to advance) or Option B (1-in-20 batches & at least annually). STU is authorized 1 yr from effective date (July 19, 2027; +1 yr max to July 19, 2028 if TTB county permits submitted & requested by June 19, 2027).',
+        'applies_to': 'WMU 34, WMU 35, STU, TTB, Lab Approval',
+    },
+    {
+        'id': 'cercla_and_wap_sampling',
+        'category': 'WAP Sampling & CERCLA',
+        'title': 'Incoming WAP Sampling (10% / 20% / 100%) & WMU 35 Cell 5 CERCLA Ban',
+        'citation': 'DTSC Attachment A Part II Sec. 6 & Part V Conds. 14–16, 26–28',
+        'severity': 'HIGH',
+        'summary': 'Incoming verification sampling requires >= 10% of grouped containers, >= 20% of bulk loads, and 100% of vacuum trucks/tankers (plus fingerprint conformance & +20% vapor variance checks). WMU 35 Cell 5 is NOT authorized to receive CERCLA off-site waste (U.S. EPA rescinded Cell 5 authorization Oct 18, 2022).',
+        'applies_to': 'Scalehouse Receiving, Lab Fingerprinting, WMU 35 Cell 5',
     },
     {
         'id': 'norm_radioactivity',
@@ -397,25 +442,25 @@ REGULATIONS_CATALOG = [
         'title': 'No Ignitable (<140°F), Reactive, Sulfide/Cyanide, or Free Liquids in Landfill',
         'citation': '22 CCR 66264.312 / 66264.314 / DTSC Permit Part IV',
         'severity': 'HIGH',
-        'summary': 'WMU 34/35 prohibit ignitable (flashpoint <140°F / D001), reactive (D003, positive sulfide >= 500 mg/kg or HCN >= 250 mg/kg), free liquids (Paint Filter test), and bio-degradable sorbents (generator certification required under 66264.314(d)). CSA (proposed) also bars ignitables & reactives.',
-        'applies_to': 'Lab Fingerprinting, Drum Tagging Rules, WMU 34/35, CSA',
+        'summary': 'WMU 34/35 prohibit ignitable (flashpoint <140°F / D001), reactive (D003, positive sulfide >= 500 mg/kg or HCN >= 250 mg/kg), free liquids (Paint Filter test), and bio-degradable sorbents (generator certification required under 66264.314(d)). STU/TTB prohibit pH < 1 waste (STU Bays 1–4 bar pH < 3 free liquids). CSA (proposed) bars ignitables & reactives.',
+        'applies_to': 'Lab Fingerprinting, Drum Tagging Rules, WMU 34/35, STU, TTB, CSA',
     },
     {
         'id': 'facility_prohibitions',
         'category': 'Absolute Prohibitions',
-        'title': 'Prohibited Dioxins, Hydrazine (U133), Infectious, Class 1 Explosives, Cylinders',
-        'citation': 'DTSC Permit Part IV & CA H&SC § 117690',
+        'title': 'Prohibited Dioxins, Hydrazine (U133), Infectious, Explosives, Cylinders (>1L)',
+        'citation': 'DTSC Permit Part V Cond. 33(h), WAP Sec. 3.1.2 & CA H&SC § 117690',
         'severity': 'CRITICAL',
-        'summary': 'Facility-wide ban on RCRA dioxin codes (F020, F021, F022, F023, F026, F027), Hydrazine (U133), infectious/biohazardous waste (H&SC 117690), sewage sludge, DOT Class 1 (formerly Class A) explosives, compressed gas cylinders, and municipal garbage/refuse.',
+        'summary': 'Facility-wide ban on RCRA dioxin codes (F020, F021, F022, F023, F026, F027), Hydrazine (U133), infectious/biohazardous waste (H&SC 117690), sewage sludge, DOT Class 1 (formerly Class A) explosives, compressed gas cylinders (> 1 liter / compressed gas wastes except direct off-site transfer), and off-site municipal garbage/refuse.',
         'applies_to': 'All 11 Permitted Units',
     },
     {
         'id': 'reporting_and_air',
         'category': 'Reporting & Air Permits',
-        'title': 'SJVAPCD Dust/PM10 & DTSC Part VII Reporting Schedule',
-        'citation': 'SJVAPCD PTO / DTSC Permit Part IV & VII',
+        'title': 'SJVAPCD Dust/PM10, 5-Yr Review & DTSC Part VII Reporting Schedule',
+        'citation': 'SJVAPCD PTO / DTSC Permit Part IV, Part V Cond. 1 & Part VII',
         'severity': 'MEDIUM',
-        'summary': 'Daily 6-inch clean soil/polymer cover on active landfill faces, LDCRS action leakage monitoring (7-day written notice / 14-day prelim assessment / 30-day RAP report if exceeded), Quarterly AAMP ambient air reports, Semi-Annual GW monitoring, and March 1 Annual PE Inspection Report.',
+        'summary': 'Daily 6-inch clean soil/polymer cover on active landfill faces, LDCRS action leakage monitoring (7-day written notice / 14-day prelim assessment / 30-day RAP report if exceeded), Quarterly AAMP ambient air reports, Semi-Annual GW monitoring (Feb/Aug), March 1 Annual PE Inspection Report, and 5-year DTSC permit review (June 19, 2031).',
         'applies_to': 'Landfill Ops, Environmental Compliance, Engineering',
     },
 ]
@@ -458,6 +503,82 @@ DWTS_TWS_RCRA_FK = (
     | _expand_range('F', 7, 9)
     | {'F011', 'F012', 'K008', 'K015', 'K143', 'K144'}
 )
+
+# Authoritative 40 CFR 261.33(e) Acute Hazardous Waste P-Codes (124 active codes)
+VALID_RCRA_P_CODES = frozenset({
+    'P001', 'P002', 'P003', 'P004', 'P005', 'P006', 'P007', 'P008', 'P009', 'P010',
+    'P011', 'P012', 'P013', 'P014', 'P015', 'P016', 'P017', 'P018', 'P020', 'P021',
+    'P022', 'P023', 'P024', 'P026', 'P027', 'P028', 'P029', 'P030', 'P031', 'P033',
+    'P034', 'P036', 'P037', 'P038', 'P039', 'P040', 'P041', 'P042', 'P043', 'P044',
+    'P045', 'P046', 'P047', 'P048', 'P049', 'P050', 'P051', 'P054', 'P056', 'P057',
+    'P058', 'P059', 'P060', 'P062', 'P063', 'P064', 'P065', 'P066', 'P067', 'P068',
+    'P069', 'P070', 'P071', 'P072', 'P073', 'P074', 'P075', 'P076', 'P077', 'P078',
+    'P081', 'P082', 'P084', 'P085', 'P087', 'P088', 'P089', 'P092', 'P093', 'P094',
+    'P095', 'P096', 'P097', 'P098', 'P099', 'P101', 'P102', 'P103', 'P104', 'P105',
+    'P106', 'P108', 'P109', 'P110', 'P111', 'P112', 'P113', 'P114', 'P115', 'P116',
+    'P118', 'P119', 'P120', 'P121', 'P122', 'P123', 'P127', 'P128', 'P185', 'P188',
+    'P189', 'P190', 'P191', 'P192', 'P194', 'P196', 'P197', 'P198', 'P199', 'P201',
+    'P202', 'P203', 'P204', 'P205',
+})
+
+# Authoritative 40 CFR 261.33(f) Toxic Hazardous Waste U-Codes (245 permitted; U133 Hydrazine prohibited)
+VALID_RCRA_U_CODES = frozenset({
+    'U001', 'U002', 'U003', 'U004', 'U005', 'U006', 'U007', 'U008', 'U009', 'U010',
+    'U011', 'U012', 'U014', 'U015', 'U016', 'U017', 'U018', 'U019', 'U020', 'U021',
+    'U022', 'U023', 'U024', 'U025', 'U026', 'U027', 'U028', 'U029', 'U030', 'U031',
+    'U032', 'U033', 'U034', 'U035', 'U036', 'U037', 'U038', 'U039', 'U041', 'U042',
+    'U043', 'U044', 'U045', 'U046', 'U047', 'U048', 'U049', 'U050', 'U051', 'U052',
+    'U053', 'U055', 'U056', 'U057', 'U058', 'U059', 'U060', 'U061', 'U062', 'U063',
+    'U064', 'U066', 'U067', 'U068', 'U069', 'U070', 'U071', 'U072', 'U073', 'U074',
+    'U075', 'U076', 'U077', 'U078', 'U079', 'U080', 'U081', 'U082', 'U083', 'U084',
+    'U085', 'U086', 'U087', 'U088', 'U089', 'U090', 'U091', 'U092', 'U093', 'U094',
+    'U095', 'U096', 'U097', 'U098', 'U099', 'U101', 'U102', 'U103', 'U105', 'U106',
+    'U107', 'U108', 'U109', 'U110', 'U111', 'U112', 'U113', 'U114', 'U115', 'U116',
+    'U117', 'U118', 'U119', 'U120', 'U121', 'U122', 'U123', 'U124', 'U125', 'U126',
+    'U127', 'U128', 'U129', 'U130', 'U131', 'U132', 'U134', 'U135', 'U136', 'U137',
+    'U138', 'U140', 'U141', 'U142', 'U143', 'U144', 'U145', 'U146', 'U147', 'U148',
+    'U149', 'U150', 'U151', 'U152', 'U153', 'U154', 'U155', 'U156', 'U157', 'U158',
+    'U159', 'U160', 'U161', 'U162', 'U163', 'U164', 'U165', 'U166', 'U167', 'U168',
+    'U169', 'U170', 'U171', 'U172', 'U173', 'U174', 'U176', 'U177', 'U178', 'U179',
+    'U180', 'U181', 'U182', 'U183', 'U184', 'U185', 'U186', 'U187', 'U188', 'U189',
+    'U190', 'U191', 'U192', 'U193', 'U194', 'U196', 'U197', 'U200', 'U201', 'U203',
+    'U204', 'U205', 'U206', 'U207', 'U208', 'U209', 'U210', 'U211', 'U213', 'U214',
+    'U215', 'U216', 'U217', 'U218', 'U219', 'U220', 'U221', 'U222', 'U223', 'U225',
+    'U226', 'U227', 'U228', 'U234', 'U235', 'U236', 'U237', 'U238', 'U239', 'U240',
+    'U243', 'U244', 'U246', 'U247', 'U248', 'U249', 'U271', 'U278', 'U279', 'U280',
+    'U328', 'U353', 'U359', 'U364', 'U367', 'U372', 'U373', 'U387', 'U389', 'U394',
+    'U395', 'U404', 'U409', 'U410', 'U411',
+})
+
+# WAP Table 3.1-1 Notes (b)/(c): Incineration-BDAT P/U codes accepted only as LDR-compliant treatment residues or containerized lab-packs
+INCINERATION_BDAT_PU_CODES = frozenset({
+    'P039', 'P040', 'P041', 'P043', 'P044', 'P062', 'P071', 'P085', 'P089', 'P094',
+    'P097', 'P109', 'P111',
+    'U028', 'U058', 'U069', 'U087', 'U088', 'U102', 'U107', 'U109', 'U221', 'U223', 'U235',
+})
+
+# RCRA Ignitable (I) and Reactive (R) codes per 40 CFR 261.21/.23/.31/.32/.33 & WAP Table 3.1-1
+RCRA_IGNITABLE_REACTIVE_CODES = frozenset({
+    'D001', 'D003',
+    'F003', 'F005', 'F007', 'F008', 'F009', 'F010', 'F011', 'F012',
+    'K044', 'K045', 'K047', 'K161', 'K171', 'K172',
+    'P006', 'P009', 'P065', 'P081', 'P112', 'P122',
+    'U001', 'U002', 'U003', 'U006', 'U008', 'U012', 'U019', 'U020', 'U023', 'U031',
+    'U033', 'U045', 'U055', 'U056', 'U057', 'U074', 'U085', 'U092', 'U096', 'U110',
+    'U112', 'U113', 'U115', 'U117', 'U124', 'U125', 'U140', 'U152', 'U153', 'U154',
+    'U156', 'U159', 'U160', 'U161', 'U162', 'U169', 'U171', 'U186', 'U189', 'U194',
+    'U205', 'U213', 'U223', 'U234', 'U239',
+})
+
+CA_LIQUID_CODES = frozenset({
+    '121', '122', '123', '131', '132', '133', '134', '135',
+    '211', '212', '213', '214', '221', '231', '341', '342', '343',
+    '711', '721', '722', '723', '724', '725', '726', '727', '728',
+    '741', '791', '792',
+})
+CA_REACTIVE_CODES = frozenset({'131', '711'})
+CA_ACID_CODES = frozenset({'791', '792'})
+DRUM_PLACEHOLDER_PROFILES = frozenset({'CHDRUMLOAD', 'EMDRUMLOAD', 'GEDRUMLOAD'})
 
 PROHIBITED_RCRA_CODES = {
     'F020': 'RCRA dioxin-contaminated waste (Penta/tetrachlorodibenzo-p-dioxins)',
@@ -545,7 +666,7 @@ CA_CODE_DESCRIPTIONS = {
     '611': 'Contaminated soil from site cleanups',
     '612': 'Household waste',
     '613': 'Auto shredder waste',
-    '614': 'Pesticide containers / wrappings',
+    '614': 'Treated wood waste',
     '711': 'Liquids with cyanides >= 1,000 mg/L',
     '721': 'Liquids with arsenic >= 500 mg/L',
     '722': 'Liquids with cadmium >= 100 mg/L',
@@ -573,8 +694,8 @@ KEYWORD_PROHIBITIONS = [
     ('EXPLOSIVE', 'DOT Class 1 (formerly Class A) explosives are strictly PROHIBITED.'),
     ('GARBAGE', 'Municipal garbage / household refuse disposal is strictly PROHIBITED.'),
     ('REFUSE', 'Municipal garbage / refuse disposal is strictly PROHIBITED.'),
-    ('CYLINDER', 'Compressed gas wastes / cylinders are PROHIBITED under Attachment A waste acceptance restrictions.'),
-    ('COMPRESSED GAS', 'Compressed gas wastes are strictly PROHIBITED under Attachment A.'),
+    ('CYLINDER', 'Compressed gas cylinders (> 1 liter / compressed gas wastes) are PROHIBITED for on-site management/disposal under Attachment A Part V Cond. 33(h) & WAP Sec. 3.1.2 (direct off-site transfer only).'),
+    ('COMPRESSED GAS', 'Compressed gas wastes / cylinders (> 1 liter) are PROHIBITED for on-site management/disposal under Attachment A Part V Cond. 33(h) & WAP Sec. 3.1.2 (direct off-site transfer only).'),
 ]
 
 
@@ -748,6 +869,8 @@ def _parse_excel_workbook_cached(report_path):
                 v31 = _normalize_float(r[col_map['u31']] if 'u31' in col_map and len(r) > col_map['u31'] else 0.0)
                 vstu = _normalize_float(r[col_map['stu']] if 'stu' in col_map and len(r) > col_map['stu'] else 0.0)
                 vfac = _normalize_float(r[col_map['facility_total']] if 'facility_total' in col_map and len(r) > col_map['facility_total'] else (v35 + v31))
+                # Guard against historical Excel TOTAL TONS formulas omitting 31 WASTE (e.g. 2021 sheet)
+                vfac = max(vfac, round(v35 + v31, 2))
 
                 months_u35[idx_m] = round(v35, 2)
                 months_u31[idx_m] = round(v31, 2)
@@ -756,9 +879,12 @@ def _parse_excel_workbook_cached(report_path):
                 if v35 > 0 or v31 > 0 or vfac > 0:
                     last_nz_month_idx = max(last_nz_month_idx, idx_m)
 
-            # For current active year, cut cumulative curve after latest posted month
+            # For current active year, treat as partial YTD until Dec 31 is actually posted
             current_yr = date.today().year
-            is_partial = (yr_num >= current_yr and last_nz_month_idx < 11)
+            if yr_num == current_yr and last_nonzero_date and last_nonzero_date.startswith(f"{yr_num}-"):
+                is_partial = (last_nonzero_date < f"{yr_num}-12-31")
+            else:
+                is_partial = (yr_num >= current_yr and last_nz_month_idx < 11)
             cutoff_idx = last_nz_month_idx if is_partial else 11
 
             cum_u35 = []
@@ -841,11 +967,20 @@ def _read_tonnage_config(conn):
 
 def _query_db_daily_tonnage(conn, start_date, end_date):
     """Aggregate daily Unit 35 and Unit 31 tonnage from truck_logs + authoritative VPI disposals."""
-    daily = defaultdict(lambda: {'direct_u35_tons': 0.0, 'stu_to_35_tons': 0.0, 'u35_tons': 0.0, 'u31_tons': 0.0, 'stu_received_tons': 0.0, 'source': 'LIVE_DB'})
+    daily = defaultdict(lambda: {
+        'direct_u35_tons': 0.0,
+        'stu_to_35_tons': 0.0,
+        'u35_tons': 0.0,
+        'u31_tons': 0.0,
+        'stu_received_tons': 0.0,
+        'drum_received_tons': 0.0,
+        'source': 'LIVE_DB',
+    })
 
     rows = conn.execute(
         """
         SELECT t.date_received, t.cell_location, t.net_weight, t.gross_weight, t.exit_weight,
+               t.test_status, t.profile_number, t.shipping_mode, t.container_type, t.job_type,
                p.win_code
         FROM truck_logs t
         LEFT JOIN profiles p ON p.rowid = (
@@ -864,12 +999,29 @@ def _query_db_daily_tonnage(conn, start_date, end_date):
         d_str = r['date_received']
         if not d_str:
             continue
-        tons, _ = _compute_ticket_tons_and_lbs(r['net_weight'], r['gross_weight'], r['exit_weight'])
-        bucket = _classify_wmu_bucket(r['cell_location'], r['win_code'])
+        tons, _ = _compute_ticket_tons_and_lbs(
+            r['net_weight'], r['gross_weight'], r['exit_weight'], r['test_status']
+        )
+        if tons <= 0.0:
+            continue
+        prof_up = str(r['profile_number'] or '').strip().upper()
+        cell_up = str(r['cell_location'] or '').strip().upper()
+        bucket = _classify_wmu_bucket(r['cell_location'], r['win_code'], include_drum=True)
+        if bucket == 'U35' and (
+            prof_up in DRUM_PLACEHOLDER_PROFILES
+            or 'DHSA' in cell_up
+            or 'LABPACK' in cell_up
+            or 'LAB PACK' in cell_up
+        ):
+            bucket = 'DRUM'
+
         if bucket == 'U31':
             daily[d_str]['u31_tons'] += tons
         elif bucket == 'STU':
             daily[d_str]['stu_received_tons'] += tons
+        elif bucket == 'DRUM':
+            # Inbound DHSA drum loads are counted upon VPI landfill disposal, not at gate arrival
+            daily[d_str]['drum_received_tons'] += tons
         else:
             daily[d_str]['direct_u35_tons'] += tons
             daily[d_str]['u35_tons'] += tons
@@ -890,6 +1042,7 @@ def _query_db_daily_tonnage(conn, start_date, end_date):
             'u35_tons': round(v['u35_tons'], 2),
             'u31_tons': round(v['u31_tons'], 2),
             'stu_received_tons': round(v['stu_received_tons'], 2),
+            'drum_received_tons': round(v['drum_received_tons'], 2),
             'source': 'LIVE_DB',
         }
         for k, v in daily.items()
@@ -897,7 +1050,15 @@ def _query_db_daily_tonnage(conn, start_date, end_date):
 
 
 def _query_scheduled_lookahead(conn, target_date, max_days=30):
-    """Pull forward daily_schedule loads bound for Unit 35 across upcoming operating days."""
+    """Pull forward daily_schedule loads bound for Unit 35 across upcoming operating days.
+
+    Uses the exact same unit classifier (classify_schedule_load) and historical scale
+    tonnage averages (get_profile_historical_tonnage_map) as Daily Schedule (/schedule)
+    so Unit 31, STU, and Drum loads are excluded and lightweight streams are never
+    inflated with a hardcoded 20 t/load assumption.
+    """
+    from schedule_utils import classify_schedule_load, get_profile_historical_tonnage_map
+
     end_dt = (datetime.strptime(target_date, '%Y-%m-%d').date() + timedelta(days=max_days)).isoformat()
 
     prof_tons_map = {}
@@ -910,7 +1071,9 @@ def _query_scheduled_lookahead(conn, target_date, max_days=30):
 
     rows = conn.execute(
         """
-        SELECT ds.*, p.win_code, p.generator AS profile_generator
+        SELECT ds.*, p.win_code, p.generator AS profile_generator,
+               p.est_tons_per_load AS profile_est_tons_per_load,
+               p.shipping_container_type AS profile_container_type
         FROM daily_schedule ds
         LEFT JOIN profiles p ON p.rowid = (
             SELECT p2.rowid FROM profiles p2
@@ -924,7 +1087,12 @@ def _query_scheduled_lookahead(conn, target_date, max_days=30):
         (target_date, end_dt),
     ).fetchall()
 
-    by_date = defaultdict(lambda: {'u35_loads': 0, 'u35_est_tons': 0.0, 'other_loads': 0, 'top_customers': []})
+    scheduled_profs = [r['profile_number'] for r in rows if r['profile_number']]
+    hist_tonnage_map = get_profile_historical_tonnage_map(conn, scheduled_profs) if scheduled_profs else {}
+
+    by_date = defaultdict(
+        lambda: {'u35_loads': 0, 'u35_est_tons': 0.0, 'unweighted_loads': 0, 'other_loads': 0, 'top_customers': []}
+    )
     for r in rows:
         r_d = dict(r)
         d_str = r_d.get('schedule_date')
@@ -937,13 +1105,26 @@ def _query_scheduled_lookahead(conn, target_date, max_days=30):
         win = str(r_d.get('win_code') or '').strip().upper()
         loads = int(r_d.get('load_count') or 1)
 
-        if routing in NON_U35_ROUTING_CODES or win in ('CBPS', 'CNOS', 'U31'):
+        bucket = classify_schedule_load(r_d)
+        if bucket != 'UNIT35' or routing in NON_U35_ROUTING_CODES or win in ('CBPS', 'CNOS', 'U31'):
             by_date[d_str]['other_loads'] += loads
             continue
 
-        est_per_load = float(r_d.get('est_tons_per_load') or 0.0)
+        row_est = float(r_d.get('est_tons_per_load') or 0.0)
+        hist_info = hist_tonnage_map.get(prof, {'hist_loads': 0, 'hist_avg_tons': 0.0})
+        prof_est = float(r_d.get('profile_est_tons_per_load') or 0.0)
+
+        if row_est > 0:
+            est_per_load = row_est
+        elif hist_info.get('hist_loads', 0) > 0 and float(hist_info.get('hist_avg_tons') or 0.0) > 0:
+            est_per_load = float(hist_info['hist_avg_tons'])
+        elif prof_est > 0:
+            est_per_load = prof_est
+        else:
+            est_per_load = float(SPECIAL_EST_TONS.get(prof) or prof_tons_map.get(prof) or 0.0)
+
         if est_per_load <= 0:
-            est_per_load = SPECIAL_EST_TONS.get(prof) or prof_tons_map.get(prof) or 20.0
+            by_date[d_str]['unweighted_loads'] += loads
         est_tons = round(loads * est_per_load, 2)
 
         by_date[d_str]['u35_loads'] += loads
@@ -959,6 +1140,7 @@ def _query_scheduled_lookahead(conn, target_date, max_days=30):
             'date': d_str,
             'u35_loads': item['u35_loads'],
             'u35_est_tons': round(item['u35_est_tons'], 2),
+            'unweighted_loads': item['unweighted_loads'],
             'other_loads': item['other_loads'],
             'top_customers': item['top_customers'],
         })
@@ -1002,9 +1184,14 @@ def compute_tonnage_trend_data(
     if report_path is False:
         skip_default = True
     if not skip_default:
-        from tonnage_services import get_tonnage_report_path
+        from tonnage_services import auto_sync_tonnage_report_if_modified, get_tonnage_report_path
         candidate_path = report_path or get_tonnage_report_path(yr)
         if candidate_path:
+            if report_path is None:
+                try:
+                    auto_sync_tonnage_report_if_modified(report_path=candidate_path, conn=conn)
+                except Exception:
+                    pass
             excel_data = _parse_excel_workbook_cached(candidate_path)
 
     daily_actuals = {}
@@ -1104,27 +1291,56 @@ def compute_tonnage_trend_data(
     remaining_cap = round(annual_cap - ytd_u35_tons, 2)
     ytd_cap_pct = round((ytd_u35_tons / annual_cap) * 100.0, 2) if annual_cap > 0 else 0.0
 
-    # Trailing 10-day and 30-day operating averages (exclude today if unposted 0 while yesterday had data)
+    # Trailing 10-day and 30-day operating averages.
+    # On an active intraday operating shift (today_obj >= date.today() and not yet posted to Excel),
+    # exclude the partial current day from completed-day pace averages so morning weigh-ins don't
+    # artificially depress trailing pace, and project the remaining shift volume forward.
+    today_actual_u35 = float((daily_actuals.get(target_str) or {}).get('u35_tons') or 0.0)
+    is_intraday_partial = bool(
+        today_obj >= date.today()
+        and (last_excel_date is None or last_excel_date < target_str)
+        and _is_op_day(today_obj)
+    )
     completed_op_vals = list(elapsed_op_u35_values)
-    if len(completed_op_vals) > 1 and completed_op_vals[-1][1] == 0.0 and any(v > 0 for _, v in completed_op_vals[:-1]):
+    if is_intraday_partial and len(completed_op_vals) > 1 and completed_op_vals[-1][0] == target_str:
         completed_op_vals = completed_op_vals[:-1]
+    elif len(completed_op_vals) > 1 and completed_op_vals[-1][1] == 0.0 and any(v > 0 for _, v in completed_op_vals[:-1]):
+        completed_op_vals = completed_op_vals[:-1]
+
     active_floor = year_start_str
     if data_source == 'Q1_Q3_CONFIG_PLUS_DB':
         active_floor = f"{yr}-10-01"
     elif data_source == 'DB_ONLY' and daily_actuals:
         active_floor = min(daily_actuals.keys())
     nonzero_op_vals = [(d, v) for d, v in completed_op_vals if d >= active_floor]
-    # Use completed operating days up through last active day so holidays without shipments don't skew rate artificially unless part of normal workweek
     recent_pool = [v for _, v in nonzero_op_vals[-30:]]
     trailing_30_pace = round(sum(recent_pool) / len(recent_pool), 1) if recent_pool else 0.0
     recent_10 = [v for _, v in nonzero_op_vals[-10:]]
     trailing_10_pace = round(sum(recent_10) / len(recent_10), 1) if recent_10 else 0.0
 
-    elapsed_op_days = max(1, len(elapsed_op_u35_values))
-    ytd_op_avg = round(ytd_u35_tons / elapsed_op_days, 1)
+    completed_day_count = max(1, len(completed_op_vals))
+    elapsed_op_days = completed_day_count if is_intraday_partial else max(1, len(elapsed_op_u35_values))
+    completed_ytd_tons = (ytd_u35_tons - today_actual_u35) if (is_intraday_partial and len(completed_op_vals) < len(elapsed_op_u35_values)) else ytd_u35_tons
+    ytd_op_avg = round(max(0.0, completed_ytd_tons) / elapsed_op_days, 1)
 
     remaining_op_days = sum(1 for d_s in timeline_dates if d_s > target_str and _is_op_day(datetime.strptime(d_s, '%Y-%m-%d').date()))
-    safe_daily_pace = round(max(0.0, remaining_cap) / max(1, remaining_op_days), 1)
+    if is_intraday_partial:
+        candidate_safe = max(0.0, remaining_cap + today_actual_u35) / max(1, remaining_op_days + 1)
+        if today_actual_u35 >= candidate_safe:
+            safe_daily_pace = round(max(0.0, remaining_cap) / max(1, remaining_op_days), 1)
+            rem_today_safe = 0.0
+        else:
+            safe_daily_pace = round(candidate_safe, 1)
+            rem_today_safe = max(0.0, safe_daily_pace - today_actual_u35)
+        rem_today_30 = max(0.0, trailing_30_pace - today_actual_u35)
+        rem_today_10 = max(0.0, trailing_10_pace - today_actual_u35)
+        rem_today_ytd = max(0.0, ytd_op_avg - today_actual_u35)
+    else:
+        safe_daily_pace = round(max(0.0, remaining_cap) / max(1, remaining_op_days), 1)
+        rem_today_safe = 0.0
+        rem_today_30 = 0.0
+        rem_today_10 = 0.0
+        rem_today_ytd = 0.0
 
     # Scheduled inbound lookahead
     sched_by_date, lookahead_list = _query_scheduled_lookahead(conn, target_str, max_days=45)
@@ -1141,6 +1357,7 @@ def compute_tonnage_trend_data(
     run_ytd = ytd_u35_tons
     run_safe = ytd_u35_tons
     run_sched = ytd_u35_tons
+    intraday_rem_applied = False
     crossing_30d = None if ytd_u35_tons < annual_cap else target_str
     crossing_10d = None if ytd_u35_tons < annual_cap else target_str
     max_sched_date = max((d for d in sched_by_date.keys() if d > target_str), default=None)
@@ -1159,6 +1376,12 @@ def compute_tonnage_trend_data(
             safe_pace_cum.append(round(ytd_u35_tons, 2))
             scheduled_cum.append(round(ytd_u35_tons, 2))
         else:
+            if is_intraday_partial and not intraday_rem_applied:
+                run_30 += rem_today_30
+                run_10 += rem_today_10
+                run_ytd += rem_today_ytd
+                run_safe += rem_today_safe
+                intraday_rem_applied = True
             d_obj = datetime.strptime(d_s, '%Y-%m-%d').date()
             if _is_op_day(d_obj):
                 run_30 += trailing_30_pace
@@ -1180,6 +1403,16 @@ def compute_tonnage_trend_data(
                 scheduled_cum.append(round(run_sched, 2))
             else:
                 scheduled_cum.append(None)
+
+    if is_intraday_partial and not intraday_rem_applied:
+        # Target date is Dec 31 intraday — include remaining expected shift tonnage in EOY totals
+        run_30 += rem_today_30
+        run_10 += rem_today_10
+        run_ytd += rem_today_ytd
+        if crossing_30d is None and run_30 >= annual_cap:
+            crossing_30d = target_str
+        if crossing_10d is None and run_10 >= annual_cap:
+            crossing_10d = target_str
 
     proj_eoy_30d = round(run_30, 2)
     proj_eoy_10d = round(run_10, 2)
@@ -1217,7 +1450,32 @@ def compute_tonnage_trend_data(
 
     multi_year = []
     if excel_data and excel_data.get('multi_year'):
-        multi_year = excel_data['multi_year']
+        # Shallow-copy cached multi_year records and sync active year with live blended YTD ledger
+        for entry in excel_data['multi_year']:
+            row_copy = dict(entry)
+            if row_copy.get('year') == yr:
+                live_months_u35 = [
+                    round(ml['total_u35'], 2) if ml['month_num'] <= today_obj.month else None
+                    for ml in monthly_ledger
+                ]
+                live_cum_u35 = [
+                    round(ml['cumulative_u35'], 2) if ml['cumulative_u35'] is not None else None
+                    for ml in monthly_ledger
+                ]
+                live_u35 = round(ytd_u35_tons, 2)
+                live_u31 = round(total_u31, 2)
+                live_stu = round(total_stu_to_35, 2)
+                row_copy['is_partial'] = bool(target_str < f"{yr}-12-31")
+                row_copy['months_posted'] = today_obj.month
+                row_copy['months_u35'] = live_months_u35
+                row_copy['cum_u35'] = live_cum_u35
+                row_copy['annual_u35'] = live_u35
+                row_copy['annual_u31'] = live_u31
+                row_copy['annual_stu'] = live_stu
+                row_copy['annual_facility'] = round(live_u35 + live_u31, 2)
+                row_copy['pct_of_cap'] = round((live_u35 / annual_cap) * 100.0, 1) if annual_cap > 0 else 0.0
+                row_copy['vs_cap'] = round(annual_cap - live_u35, 2)
+            multi_year.append(row_copy)
 
     return {
         'year': yr,
@@ -1235,6 +1493,8 @@ def compute_tonnage_trend_data(
             'ytd_u31_tons': round(total_u31, 2),
             'remaining_cap': remaining_cap,
             'ytd_cap_pct': ytd_cap_pct,
+            'is_intraday_partial': is_intraday_partial,
+            'today_actual_u35': round(today_actual_u35, 2),
             'elapsed_operating_days': elapsed_op_days,
             'remaining_operating_days': remaining_op_days,
             'safe_daily_pace': safe_daily_pace,
@@ -1343,45 +1603,97 @@ def resolve_permit_doc(doc_id):
 # Live Portal Operational Watchlist
 # ---------------------------------------------------------------------------
 
+def _parse_iso_or_us_date(val):
+    """Best-effort parse of YYYY-MM-DD, timestamps, or MM/DD/YYYY into a date object."""
+    s = str(val or '').strip()
+    if not s:
+        return None
+    head = s[:10]
+    for fmt in ('%Y-%m-%d', '%m/%d/%Y', '%Y/%m/%d'):
+        try:
+            return datetime.strptime(head if fmt == '%Y-%m-%d' else s.split()[0], fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 def get_operational_watchlist(conn):
     """Query live operational compliance signals across VOC, holds/rejects, and open gate scale tickets."""
     voc_alerts = []
+    u35_exempt_high_voc = []
     batch_10_queue = []
     hold_reject_items = []
     open_gate_loads = []
+    today_d = date.today()
 
     # 1. 1-in-10 Subpart CC batch test counters (>= 8 drums approaches/exceeds 10-batch limit)
-    # Exclude CNIA (asbestos - never sampled) and profiles with verified baseline VOC <= 50 ppmw.
+    # Join both profiles and profile_wvi so WVI baseline VOC >= 50 ppmw is respected; flag >365d annual review.
     try:
-        ct_rows = conn.execute(
+        has_wvi_tbl = bool(
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='profile_wvi'").fetchone()
+        )
+        if has_wvi_tbl:
+            ct_sql = """
+                SELECT ct.profile, ct.last_voc_test_date, ct.drums_since_last_test,
+                       p.voc_percentage AS prof_voc, pw.voc_ppm AS wvi_voc
+                FROM compliance_tracker ct
+                LEFT JOIN profiles p ON p.rowid = (
+                    SELECT p2.rowid FROM profiles p2
+                    WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(ct.profile))
+                    ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                    LIMIT 1
+                )
+                LEFT JOIN profile_wvi pw ON pw.rowid = (
+                    SELECT pw2.rowid FROM profile_wvi pw2
+                    WHERE TRIM(UPPER(pw2.profile)) = TRIM(UPPER(ct.profile))
+                    ORDER BY pw2.rowid DESC
+                    LIMIT 1
+                )
+                WHERE COALESCE(ct.drums_since_last_test, 0) >= 8
+                  AND UPPER(COALESCE(ct.profile, '')) NOT LIKE '%CNIA%'
+                  AND (
+                      COALESCE(p.voc_percentage, pw.voc_ppm) IS NULL
+                      OR COALESCE(p.voc_percentage, pw.voc_ppm) >= 50.0
+                      OR COALESCE(pw.voc_ppm, 0) >= 50.0
+                  )
+                ORDER BY ct.drums_since_last_test DESC
+                LIMIT 25
             """
-            SELECT ct.profile, ct.last_voc_test_date, ct.drums_since_last_test
-            FROM compliance_tracker ct
-            LEFT JOIN profiles p ON p.rowid = (
-                SELECT p2.rowid FROM profiles p2
-                WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(ct.profile))
-                ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
-                LIMIT 1
-            )
-            WHERE COALESCE(ct.drums_since_last_test, 0) >= 8
-              AND UPPER(COALESCE(ct.profile, '')) NOT LIKE '%CNIA%'
-              AND (p.voc_percentage IS NULL OR p.voc_percentage >= 50.0)
-            ORDER BY ct.drums_since_last_test DESC
-            LIMIT 25
+        else:
+            ct_sql = """
+                SELECT ct.profile, ct.last_voc_test_date, ct.drums_since_last_test,
+                       p.voc_percentage AS prof_voc, NULL AS wvi_voc
+                FROM compliance_tracker ct
+                LEFT JOIN profiles p ON p.rowid = (
+                    SELECT p2.rowid FROM profiles p2
+                    WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(ct.profile))
+                    ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                    LIMIT 1
+                )
+                WHERE COALESCE(ct.drums_since_last_test, 0) >= 8
+                  AND UPPER(COALESCE(ct.profile, '')) NOT LIKE '%CNIA%'
+                  AND (p.voc_percentage IS NULL OR p.voc_percentage >= 50.0)
+                ORDER BY ct.drums_since_last_test DESC
+                LIMIT 25
             """
-        ).fetchall()
+        ct_rows = conn.execute(ct_sql).fetchall()
         for r in ct_rows:
             cnt = int(r['drums_since_last_test'] or 0)
+            last_dt = _parse_iso_or_us_date(r['last_voc_test_date'])
+            days_since = (today_d - last_dt).days if last_dt else None
+            annual_overdue = bool(days_since is not None and days_since > 365)
             batch_10_queue.append({
                 'profile': r['profile'],
                 'last_voc_test_date': r['last_voc_test_date'] or 'Unknown',
                 'drums_since_last_test': cnt,
-                'severity': 'OVERDUE' if cnt >= 10 else 'DUE_SOON',
+                'days_since_voc_test': days_since,
+                'annual_review_overdue': annual_overdue,
+                'severity': 'OVERDUE' if (cnt >= 10 or annual_overdue) else 'DUE_SOON',
             })
     except Exception as exc:
         print(f"Warning reading compliance_tracker watchlist: {exc}")
 
-    # 2. Recent VOC Analyzer logs >= 50 ppmw or failed
+    # 2. Recent Lab VOC Analyzer logs >= 50 ppmw (Subpart CC actionable)
     try:
         va_rows = conn.execute(
             """
@@ -1389,11 +1701,12 @@ def get_operational_watchlist(conn):
             FROM voc_analyzer_logs
             WHERE COALESCE(voc_analyzer_value, 0) >= 50 OR COALESCE(original_voc_value, 0) >= 50
             ORDER BY test_date DESC, id DESC
-            LIMIT 25
+            LIMIT 30
             """
         ).fetchall()
         for r in va_rows:
             val = max(float(r['voc_analyzer_value'] or 0.0), float(r['original_voc_value'] or 0.0))
+            is_viol = bool(val >= 500.0)
             voc_alerts.append({
                 'source': 'Lab VOC Analyzer',
                 'date': str(r['test_date'] or '')[:16],
@@ -1401,13 +1714,17 @@ def get_operational_watchlist(conn):
                 'ref_id': f"CP1 #{r['cp1_number']}" if r['cp1_number'] else 'Lab Sample',
                 'voc_ppm': round(val, 1),
                 'unit_bucket': 'Lab / Pre-Treatment',
-                'status': 'OVER 500 PPMW' if val >= 500 else '1-IN-10 (>=50 PPMW)',
+                'status': 'OVER 500 PPMW' if is_viol else '1-IN-10 (>=50 PPMW)',
+                'is_violation': is_viol,
+                'is_exempt': False,
                 'notes': r['notes'] or '',
             })
     except Exception:
         pass
 
-    # 3. Truck Logs: non-exempt STU/DHSA loads >= 50 ppmw, OR any >= 500 ppmw, OR explicit FAIL
+    # 3A. Truck Logs: Actionable non-exempt STU/DHSA/DWTS/TWS loads >= 50 ppmw, OR explicit FAIL
+    # Routine direct-to-landfill WMU 35 loads >= 500 ppmw are Subpart CC exempt (22 CCR 66264.1082(c)(1))
+    # and queried separately in 3B so they never crowd out true non-exempt violations.
     try:
         t_rows = conn.execute(
             """
@@ -1416,13 +1733,18 @@ def get_operational_watchlist(conn):
             WHERE UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED')
               AND (
                   UPPER(COALESCE(voc_pass_fail, '')) = 'FAIL'
-                  OR CAST(measured_voc AS REAL) >= 500
                   OR (
                       CAST(measured_voc AS REAL) >= 50
-                      AND (UPPER(COALESCE(cell_location, '')) LIKE '%STU%'
-                           OR UPPER(COALESCE(cell_location, '')) LIKE '34%'
-                           OR UPPER(COALESCE(cell_location, '')) LIKE '%BAY%'
-                           OR UPPER(COALESCE(cell_location, '')) IN ('CCS', 'CCSF', 'CCSM', 'DHSA'))
+                      AND (
+                          UPPER(COALESCE(cell_location, '')) LIKE '%STU%'
+                          OR UPPER(COALESCE(cell_location, '')) LIKE '34%'
+                          OR UPPER(COALESCE(cell_location, '')) LIKE '%BAY%'
+                          OR UPPER(COALESCE(cell_location, '')) LIKE '%DHSA%'
+                          OR UPPER(COALESCE(cell_location, '')) LIKE '%DRUM%'
+                          OR UPPER(COALESCE(cell_location, '')) IN (
+                              'CCS', 'CCSS', 'CCSF', 'CCSM', 'DWTS', 'TWS', 'D23', 'D80L', 'LLF'
+                          )
+                      )
                   )
               )
             ORDER BY date_received DESC, id DESC
@@ -1431,14 +1753,13 @@ def get_operational_watchlist(conn):
         ).fetchall()
         for r in t_rows:
             mv = _normalize_float(r['measured_voc'], 0.0)
-            bucket = _classify_wmu_bucket(r['cell_location'])
+            cell_up = str(r['cell_location'] or '').strip().upper()
+            bucket = _classify_wmu_bucket(r['cell_location'], include_drum=True)
+            if bucket == 'U35' and ('DHSA' in cell_up or 'DWTS' in cell_up or 'TWS' in cell_up):
+                bucket = cell_up
             fail_flag = str(r['voc_pass_fail'] or '').strip().upper() == 'FAIL'
-            if fail_flag or (mv >= 500 and bucket != 'U35'):
-                st = 'NON-EXEMPT VOC VIOLATION'
-            elif mv >= 500 and bucket == 'U35':
-                st = 'U35 EXEMPT (66264.1082)'
-            else:
-                st = 'STU >=50 PPMW CHECK'
+            is_viol = bool(fail_flag or (mv >= 500.0 and bucket != 'U35'))
+            st = 'NON-EXEMPT VOC VIOLATION' if is_viol else 'STU/DHSA >=50 PPMW CHECK'
             voc_alerts.append({
                 'source': 'Truck Scale Ticket',
                 'date': r['date_received'] or '',
@@ -1447,7 +1768,52 @@ def get_operational_watchlist(conn):
                 'voc_ppm': round(mv, 1),
                 'unit_bucket': f"{bucket} ({r['cell_location'] or '---'})",
                 'status': st,
+                'is_violation': is_viol,
+                'is_exempt': False,
                 'notes': f"voc_pass_fail={r['voc_pass_fail'] or 'N/A'}",
+            })
+    except Exception:
+        pass
+
+    # 3B. Exempt WMU 35 direct-to-landfill scale tickets >= 500 ppmw (optional toggle in UI)
+    try:
+        ex_rows = conn.execute(
+            """
+            SELECT date_received, truck_id, profile_number, cell_location, measured_voc, voc_pass_fail
+            FROM truck_logs
+            WHERE UPPER(COALESCE(test_status, '')) NOT IN ('VOID', 'VOIDED')
+              AND UPPER(COALESCE(voc_pass_fail, '')) != 'FAIL'
+              AND CAST(measured_voc AS REAL) >= 500
+              AND NOT (
+                  UPPER(COALESCE(cell_location, '')) LIKE '%STU%'
+                  OR UPPER(COALESCE(cell_location, '')) LIKE '34%'
+                  OR UPPER(COALESCE(cell_location, '')) LIKE '%BAY%'
+                  OR UPPER(COALESCE(cell_location, '')) LIKE '%DHSA%'
+                  OR UPPER(COALESCE(cell_location, '')) LIKE '%DRUM%'
+                  OR UPPER(COALESCE(cell_location, '')) IN (
+                      'CCS', 'CCSS', 'CCSF', 'CCSM', 'DWTS', 'TWS', 'D23', 'D80L', 'LLF'
+                  )
+              )
+            ORDER BY date_received DESC, id DESC
+            LIMIT 25
+            """
+        ).fetchall()
+        for r in ex_rows:
+            mv = _normalize_float(r['measured_voc'], 0.0)
+            bucket = _classify_wmu_bucket(r['cell_location'], include_drum=True)
+            if bucket != 'U35':
+                continue
+            u35_exempt_high_voc.append({
+                'source': 'Truck Scale Ticket',
+                'date': r['date_received'] or '',
+                'profile': r['profile_number'] or '---',
+                'ref_id': f"Ticket #{r['truck_id']}" if r['truck_id'] else 'Truck Log',
+                'voc_ppm': round(mv, 1),
+                'unit_bucket': f"{bucket} ({r['cell_location'] or '---'})",
+                'status': 'U35 EXEMPT (66264.1082)',
+                'is_violation': False,
+                'is_exempt': True,
+                'notes': 'Subpart CC exempt direct-to-landfill load (22 CCR 66264.1082(c)(1))',
             })
     except Exception:
         pass
@@ -1532,7 +1898,7 @@ def get_operational_watchlist(conn):
     except Exception:
         pass
 
-    # 5. Open Gate Scale Tickets (weighed in, pending exit closeout)
+    # 5. Open Gate Scale Tickets (weighed in, pending exit closeout; flag >24h / >10d per Part V Cond. 11)
     try:
         og_rows = conn.execute(
             """
@@ -1545,6 +1911,14 @@ def get_operational_watchlist(conn):
             """
         ).fetchall()
         for r in og_rows:
+            d_rec = _parse_iso_or_us_date(r['date_received'])
+            age_days = (today_d - d_rec).days if d_rec else None
+            if age_days is not None and age_days > 10:
+                staging_alert = '> 10D OVERDUE'
+            elif age_days is not None and age_days >= 1:
+                staging_alert = '> 24H STAGING CHECK'
+            else:
+                staging_alert = ''
             open_gate_loads.append({
                 'date': r['date_received'] or '',
                 'truck_id': r['truck_id'] or 'Pending',
@@ -1554,26 +1928,38 @@ def get_operational_watchlist(conn):
                 'time_in': r['time_in'] or '---',
                 'gross_weight': r['gross_weight'],
                 'test_status': r['test_status'] or 'OPEN',
+                'age_days': age_days,
+                'staging_alert': staging_alert,
             })
     except Exception:
         pass
 
-    voc_alerts.sort(key=lambda x: str(x.get('date') or ''), reverse=True)
+    voc_alerts.sort(key=lambda x: (1 if x.get('is_violation') else 0, str(x.get('date') or '')), reverse=True)
     hold_reject_items.sort(key=lambda x: str(x.get('date') or ''), reverse=True)
+
+    voc_alerts_out = voc_alerts[:50]
+    batch_10_out = batch_10_queue[:25]
+    holds_out = hold_reject_items[:25]
+    open_gate_out = open_gate_loads[:25]
+    voc_violations = sum(1 for v in voc_alerts_out if v.get('is_violation'))
+    batch_10_overdue = sum(1 for b in batch_10_out if b['severity'] == 'OVERDUE')
 
     return {
         'counts': {
-            'voc_alerts': len(voc_alerts),
-            'batch_10_due': len(batch_10_queue),
-            'batch_10_overdue': sum(1 for b in batch_10_queue if b['severity'] == 'OVERDUE'),
-            'holds_rejects': len(hold_reject_items),
-            'open_gate_loads': len(open_gate_loads),
-            'total_attention': len(hold_reject_items) + len(open_gate_loads) + sum(1 for b in batch_10_queue if b['severity'] == 'OVERDUE'),
+            'voc_alerts': len(voc_alerts_out),
+            'voc_violations': voc_violations,
+            'u35_exempt_voc': len(u35_exempt_high_voc),
+            'batch_10_due': len(batch_10_out),
+            'batch_10_overdue': batch_10_overdue,
+            'holds_rejects': len(holds_out),
+            'open_gate_loads': len(open_gate_out),
+            'total_attention': voc_violations + batch_10_overdue + len(holds_out) + len(open_gate_out),
         },
-        'voc_alerts': voc_alerts[:25],
-        'batch_10_queue': batch_10_queue[:25],
-        'hold_reject_items': hold_reject_items[:25],
-        'open_gate_loads': open_gate_loads[:25],
+        'voc_alerts': voc_alerts_out,
+        'u35_exempt_high_voc': u35_exempt_high_voc,
+        'batch_10_queue': batch_10_out,
+        'hold_reject_items': holds_out,
+        'open_gate_loads': open_gate_out,
     }
 
 
@@ -1592,10 +1978,25 @@ def get_compliance_overview(conn):
 # Attachment A Permitted vs. Prohibited Waste Code & Unit Checker
 # ---------------------------------------------------------------------------
 
+def _unit_verdict_with_proposed(unit, base_verdict, reason):
+    """Distinguish Proposed/Pre-Build units (CSA, TTB, DSB) from active built units."""
+    if unit.get('status') == 'PROPOSED':
+        if base_verdict == 'PERMITTED':
+            return ('PROPOSED_PERMITTED', f"Pre-build (requires 30-day notice & DTSC CQA approval): {reason}")
+        if base_verdict == 'CONDITIONAL':
+            return ('CONDITIONAL', f"{reason} (Proposed unit — requires 30-day notice & DTSC CQA approval)")
+    return (base_verdict, reason)
+
+
 def _evaluate_single_code(token):
-    raw = str(token or '').strip().upper()
+    raw = str(token or '').strip().upper().strip('.,:;!?()[]')
     if not raw:
         return None
+
+    # Normalize compact CA/CWC prefixes like CA231, CA:231, CWC231 -> 231
+    m_pref = re.match(r'^(?:CWC|CA)[:\-]?(\d{3})$', raw)
+    if m_pref:
+        raw = m_pref.group(1)
 
     # Keyword prohibitions first
     for kw, reason in KEYWORD_PROHIBITIONS:
@@ -1609,16 +2010,46 @@ def _evaluate_single_code(token):
                 'unit_verdicts': {u['code']: ('PROHIBITED' if u['status'] != 'CLOSED' else 'CLOSED', reason) for u in PERMITTED_UNITS},
             }
 
+    if 'CERCLA' in raw or 'SUPERFUND' in raw:
+        msg = (
+            'WMU 35 Cell 5 is PROHIBITED for CERCLA off-site waste (U.S. EPA rescinded authorization Oct 18, 2022; '
+            'Attachment A Part II Sec. 6). Verify U.S. EPA CERCLA Off-Site Rule (40 CFR 300.440) eligibility for active units/cells.'
+        )
+        unit_v = {}
+        for u in PERMITTED_UNITS:
+            if u['status'] == 'CLOSED':
+                unit_v[u['code']] = ('CLOSED', 'Certified closed Nov 20, 2001')
+            elif u['code'] == 'WMU 35':
+                unit_v[u['code']] = ('CONDITIONAL', msg)
+            else:
+                unit_v[u['code']] = _unit_verdict_with_proposed(
+                    u,
+                    'CONDITIONAL',
+                    'Verify U.S. EPA CERCLA Off-Site Rule (40 CFR 300.440) unit eligibility before acceptance',
+                )
+        return {
+            'code': raw,
+            'code_type': 'KEYWORD',
+            'description': 'CERCLA / Superfund Off-Site Waste (40 CFR 300.440)',
+            'facility_verdict': 'CONDITIONAL',
+            'reason': msg,
+            'unit_verdicts': unit_v,
+        }
+
     if 'NORM' in raw or 'TENORM' in raw or 'PCI' in raw:
         msg = 'NORM / TENORM permitted up to 1,800 pCi/g in accordance with H&SC § 114985 and 49 CFR 173.403; > 1,800 pCi/g prohibited.'
         unit_v = {}
         for u in PERMITTED_UNITS:
             if u['status'] == 'CLOSED':
-                unit_v[u['code']] = ('CLOSED', 'Certified closed Nov 2001')
+                unit_v[u['code']] = ('CLOSED', 'Certified closed Nov 20, 2001')
             elif u['code'] in ('WMU 34', 'WMU 35'):
                 unit_v[u['code']] = ('CONDITIONAL', msg)
             else:
-                unit_v[u['code']] = ('CONDITIONAL', 'Must verify <= 1,800 pCi/g and non-liquid/compatible unit requirements')
+                unit_v[u['code']] = _unit_verdict_with_proposed(
+                    u,
+                    'CONDITIONAL',
+                    'Must verify <= 1,800 pCi/g and non-liquid/compatible unit requirements',
+                )
         return {
             'code': raw,
             'code_type': 'KEYWORD',
@@ -1641,11 +2072,11 @@ def _evaluate_single_code(token):
                 'unit_verdicts': {u['code']: ('CLOSED' if u['status'] == 'CLOSED' else 'PROHIBITED', reason) for u in PERMITTED_UNITS},
             }
 
-        is_pu = raw[0] in ('P', 'U')
-        full_allowed = (raw in FULL_PERMITTED_RCRA_DFK) or is_pu
-        dwts_allowed = (raw in DWTS_TWS_RCRA_FK) or is_pu
+        is_valid_pu = (raw in VALID_RCRA_P_CODES) or (raw in VALID_RCRA_U_CODES)
+        full_allowed = (raw in FULL_PERMITTED_RCRA_DFK) or is_valid_pu
+        dwts_allowed = (raw in DWTS_TWS_RCRA_FK) or is_valid_pu
         if not full_allowed:
-            reason = f'RCRA code {raw} is not listed in DTSC Permit Attachment A permitted waste codes.'
+            reason = f'RCRA code {raw} is not a valid listed code in 40 CFR 261 / DTSC Permit Attachment A.'
             return {
                 'code': raw,
                 'code_type': 'RCRA',
@@ -1655,33 +2086,90 @@ def _evaluate_single_code(token):
                 'unit_verdicts': {u['code']: ('CLOSED' if u['status'] == 'CLOSED' else 'NOT_PERMITTED', reason) for u in PERMITTED_UNITS},
             }
 
+        is_ir = raw in RCRA_IGNITABLE_REACTIVE_CODES
+        is_bdat = raw in INCINERATION_BDAT_PU_CODES
+        is_corrosive = (raw == 'D002')
+
         unit_v = {}
         for u in PERMITTED_UNITS:
             uc = u['code']
             if u['status'] == 'CLOSED':
                 unit_v[uc] = ('CLOSED', 'Certified closed Nov 20, 2001')
             elif uc in ('DWTS', 'TWS'):
-                if dwts_allowed:
-                    unit_v[uc] = ('PERMITTED', 'Liquid washwater/stormwater service only; < 500 ppmw VOC')
-                else:
+                if not dwts_allowed:
                     unit_v[uc] = ('NOT_PERMITTED', f'{raw} is not on DWTS/TWS washwater code list')
-            elif uc == 'CSA' and raw in ('D001', 'D003'):
-                unit_v[uc] = ('NOT_PERMITTED', 'CSA Attachment A prohibits ignitable (D001) & reactive (D003) wastes')
+                elif is_bdat:
+                    unit_v[uc] = ('CONDITIONAL', 'Incineration-BDAT P/U code — LDR-compliant washwater residuals only; < 500 ppmw VOC')
+                else:
+                    unit_v[uc] = ('PERMITTED', 'Liquid washwater/stormwater service only; < 500 ppmw VOC')
+            elif uc == 'CSA':
+                if is_ir:
+                    unit_v[uc] = ('NOT_PERMITTED', f'CSA Attachment A prohibits ignitable/reactive waste ({raw})')
+                elif is_bdat:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'CONDITIONAL', 'Incineration-BDAT P/U code (WAP Table 3.1-1 Notes b/c) — LDR-compliant treatment residues or containerized transfer only; < 500 ppmw VOC'
+                    )
+                else:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'PERMITTED', 'Authorized in Attachment A (< 500 ppmw VOC; >= 50 ppmw every 10 batches)'
+                    )
             elif uc in ('WMU 34', 'WMU 35'):
-                if raw in ('D001', 'D003'):
-                    unit_v[uc] = ('CONDITIONAL', 'Requires STU/TTB treatment to remove ignitability/reactivity & meet LDR before landfill')
+                if is_bdat:
+                    unit_v[uc] = ('CONDITIONAL', 'Incineration-BDAT P/U code (WAP Table 3.1-1 Notes b/c) — only LDR-compliant treatment residues or lab-packs under 22 CCR 66264.316')
+                elif is_ir:
+                    unit_v[uc] = ('CONDITIONAL', f'Ignitable/reactive ({raw}) — requires deactivation/treatment to remove characteristic & meet LDR, or lab-pack under 22 CCR 66264.316')
                 else:
                     unit_v[uc] = ('PERMITTED', 'Must meet LDR standards (40 CFR 268 / 22 CCR 66268) & no free liquids')
-            else:
-                unit_v[uc] = ('PERMITTED', 'Authorized in Attachment A (< 500 ppmw VOC; >= 50 ppmw every 10 batches)')
+            elif uc in ('STU', 'TTB'):
+                if is_bdat:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'CONDITIONAL', 'Incineration-BDAT P/U code — LDR-compliant treatment residuals/stabilization only (< 500 ppmw VOC)'
+                    )
+                elif is_corrosive:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'CONDITIONAL', 'Corrosive (D002) — STU/TTB prohibit pH < 1 waste (STU Bays 1–4 bar pH < 3 free liquids); < 500 ppmw VOC'
+                    )
+                else:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'PERMITTED', 'Authorized in Attachment A (< 500 ppmw VOC; >= 50 ppmw every 10 batches)'
+                    )
+            else:  # DHSA / DSB
+                if is_bdat:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'CONDITIONAL', 'Incineration-BDAT P/U code (WAP Table 3.1-1 Notes b/c) — containerized lab-pack transfer or LDR-compliant residuals only (< 500 ppmw VOC)'
+                    )
+                else:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'PERMITTED', 'Authorized in Attachment A (< 500 ppmw VOC; >= 50 ppmw every 10 batches)'
+                    )
 
-        desc = 'Ignitable waste' if raw == 'D001' else ('Corrosive waste' if raw == 'D002' else ('Reactive waste' if raw == 'D003' else f'Permitted RCRA {raw} waste code'))
+        if raw == 'D001':
+            desc = 'Ignitable waste'
+        elif raw == 'D002':
+            desc = 'Corrosive waste (pH <= 2 or >= 12.5)'
+        elif raw == 'D003':
+            desc = 'Reactive waste'
+        elif is_bdat:
+            desc = f'Permitted RCRA {raw} (Incineration-BDAT — treatment residues / lab-pack only per WAP Table 3.1-1)'
+        elif is_ir:
+            desc = f'Permitted RCRA {raw} (Ignitable/Reactive listed waste — CSA prohibited, landfill deactivation/LDR required)'
+        else:
+            desc = f'Permitted RCRA {raw} waste code'
+
+        fac_verdict = 'CONDITIONAL' if (is_bdat or is_ir) else 'PERMITTED'
+        if is_bdat:
+            fac_reason = f'{raw} has incineration BDAT (WAP Table 3.1-1 Notes b/c) — only LDR-compliant treatment residues or containerized lab-pack transfer accepted.'
+        elif is_ir:
+            fac_reason = f'{raw} is ignitable/reactive — prohibited in CSA and requires deactivation/treatment to meet LDR (or lab-pack under 22 CCR 66264.316) before landfill.'
+        else:
+            fac_reason = f'{raw} is authorized under DTSC Permit Attachment A (subject to LDR & unit-specific limits).'
+
         return {
             'code': raw,
             'code_type': 'RCRA',
             'description': desc,
-            'facility_verdict': 'PERMITTED',
-            'reason': f'{raw} is authorized under DTSC Permit Attachment A (subject to LDR & unit-specific limits).',
+            'facility_verdict': fac_verdict,
+            'reason': fac_reason,
             'unit_verdicts': unit_v,
         }
 
@@ -1709,7 +2197,34 @@ def _evaluate_single_code(token):
                 'unit_verdicts': {u['code']: ('CLOSED' if u['status'] == 'CLOSED' else 'NOT_PERMITTED', reason) for u in PERMITTED_UNITS},
             }
 
+        # Special WAP Table 3.1-1 rule for CA 711 (Liquids with cyanides >= 1,000 mg/L): D, L ONLY (DHSA/DSB)
+        if raw == '711':
+            unit_v = {}
+            for u in PERMITTED_UNITS:
+                uc = u['code']
+                if u['status'] == 'CLOSED':
+                    unit_v[uc] = ('CLOSED', 'Certified closed Nov 20, 2001')
+                elif uc == 'DHSA':
+                    unit_v[uc] = ('CONDITIONAL', 'Containerized storage / lab-pack transfer ONLY (WAP Table 3.1-1: D, L); < 500 ppmw VOC & compatibility segregation required')
+                elif uc == 'DSB':
+                    unit_v[uc] = ('PROPOSED_PERMITTED', 'Pre-build (requires 30-day notice & DTSC CQA approval): Containerized storage / lab-pack transfer ONLY (WAP Table 3.1-1: D, L); < 500 ppmw VOC')
+                else:
+                    unit_v[uc] = ('NOT_PERMITTED', 'CA 711 (cyanide liquids >= 1,000 mg/L, Reactive Toxic) is ONLY authorized for container storage/lab-pack transfer in DHSA/DSB (WAP Table 3.1-1: D, L)')
+            return {
+                'code': raw,
+                'code_type': 'CA',
+                'description': desc,
+                'facility_verdict': 'CONDITIONAL',
+                'reason': 'CA Code 711 (Liquids with cyanides >= 1,000 mg/L) is restricted by WAP Table 3.1-1 to containerized storage / lab-pack transfer in DHSA (and proposed DSB) only — NOT permitted in WMU 34/35, STU, TTB, DWTS, TWS, or CSA.',
+                'unit_verdicts': unit_v,
+            }
+
         dwts_allowed = raw in DWTS_TWS_CA_CODES
+        is_liq = raw in CA_LIQUID_CODES
+        is_react = raw in CA_REACTIVE_CODES
+        is_acid = raw in CA_ACID_CODES
+        is_high_org = (raw == '133')
+
         unit_v = {}
         for u in PERMITTED_UNITS:
             uc = u['code']
@@ -1721,16 +2236,42 @@ def _evaluate_single_code(token):
                 else:
                     unit_v[uc] = ('NOT_PERMITTED', f'CA {raw} not authorized for DWTS/TWS tank washwater systems')
             elif uc in ('WMU 34', 'WMU 35'):
-                unit_v[uc] = ('PERMITTED', 'Must meet California/Federal LDR & contain no free liquids')
-            else:
-                unit_v[uc] = ('PERMITTED', 'Authorized in Attachment A (< 500 ppmw VOC)')
+                if is_react:
+                    unit_v[uc] = ('CONDITIONAL', f'Reactive aqueous waste (CA {raw}) — requires treatment/stabilization to remove reactivity & free liquids and meet LDR before landfill')
+                elif is_liq:
+                    unit_v[uc] = ('CONDITIONAL', f'Liquid CA code ({raw}) — must be solidified/stabilized with zero free liquids (Paint Filter) & meet LDR, or lab-packed under 22 CCR 66264.316')
+                else:
+                    unit_v[uc] = ('PERMITTED', 'Must meet California/Federal LDR & contain no free liquids')
+            elif uc == 'CSA':
+                if is_react:
+                    unit_v[uc] = ('NOT_PERMITTED', f'CSA Attachment A prohibits reactive wastes (CA {raw})')
+                elif is_liq:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'CONDITIONAL', f'Liquid CA code ({raw}) — requires independent secondary containment pallets & < 500 ppmw VOC'
+                    )
+                else:
+                    unit_v[uc] = _unit_verdict_with_proposed(u, 'PERMITTED', 'Authorized in Attachment A (< 500 ppmw VOC)')
+            elif uc in ('STU', 'TTB'):
+                if is_acid:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'CONDITIONAL', f'Strong acid liquid (CA {raw}) — STU/TTB prohibit pH < 1 waste (STU Bays 1–4 bar pH < 3 free liquids); < 500 ppmw VOC'
+                    )
+                elif is_high_org:
+                    unit_v[uc] = _unit_verdict_with_proposed(
+                        u, 'CONDITIONAL', 'CA 133 (>= 10% organic aqueous) — RCRA > 10% organics require containers or vacuum trucks & < 500 ppmw VOC'
+                    )
+                else:
+                    unit_v[uc] = _unit_verdict_with_proposed(u, 'PERMITTED', 'Authorized in Attachment A (< 500 ppmw VOC)')
+            else:  # DHSA / DSB
+                unit_v[uc] = _unit_verdict_with_proposed(u, 'PERMITTED', 'Authorized in Attachment A (< 500 ppmw VOC)')
 
+        fac_verdict = 'CONDITIONAL' if is_react else 'PERMITTED'
         return {
             'code': raw,
             'code_type': 'CA',
             'description': desc,
-            'facility_verdict': 'PERMITTED',
-            'reason': f'CA Code {raw} ({desc}) is authorized under DTSC Permit Attachment A.',
+            'facility_verdict': fac_verdict,
+            'reason': f'CA Code {raw} ({desc}) is authorized under DTSC Permit Attachment A (subject to unit physical-state & LDR rules).',
             'unit_verdicts': unit_v,
         }
 
@@ -1739,9 +2280,31 @@ def _evaluate_single_code(token):
         'code_type': 'UNKNOWN',
         'description': 'Unrecognized format',
         'facility_verdict': 'UNKNOWN',
-        'reason': 'Enter standard RCRA codes (e.g. D001, F001, F020, U133), 3-digit CA codes (e.g. 132, 181, 611), or keywords (dioxin, PCB, NORM, hydrazine, infectious).',
+        'reason': 'Enter standard RCRA codes (e.g. D001, F001, F020, U133), 3-digit CA codes (e.g. 132, 181, 611, 711), or keywords (dioxin, PCB, NORM, CERCLA, hydrazine, infectious).',
         'unit_verdicts': {u['code']: ('CLOSED' if u['status'] == 'CLOSED' else 'UNKNOWN', 'Unrecognized code format') for u in PERMITTED_UNITS},
     }
+
+
+def _tokenize_waste_query(raw_query):
+    """Parse multi-token waste queries preserving multi-word phrases, slashes, trailing periods, and CA/CWC prefixes."""
+    work = str(raw_query or '').strip().upper()
+    if not work:
+        return []
+
+    tokens = []
+    # Extract multi-word phrases without discarding adjacent codes (e.g., "D008, 181, compressed gas")
+    if 'COMPRESSED GAS' in work:
+        work = re.sub(r'\bCOMPRESSED\s+GAS\b', ' ', work)
+        tokens.append('COMPRESSED GAS')
+
+    # Collapse "CWC 231" / "CA 231" / "CA: 231" into bare "231" before splitting
+    work = re.sub(r'\b(?:CWC|CA)\s*[:\-]?\s*(\d{3})\b', r'\1', work)
+
+    for piece in re.split(r'[\s,;|/]+', work):
+        cleaned = piece.strip().strip('.,:;!?()[]')
+        if cleaned:
+            tokens.append(cleaned)
+    return tokens
 
 
 def check_waste_codes(query):
@@ -1756,12 +2319,7 @@ def check_waste_codes(query):
             'unit_summary': [],
         }
 
-    # Check multi-word prohibited phrases first, otherwise split into code tokens
-    upper_q = raw_query.upper()
-    if 'COMPRESSED GAS' in upper_q:
-        tokens_list = ['COMPRESSED GAS']
-    else:
-        tokens_list = [t.strip() for t in re.split(r'[\s,;]+', raw_query) if t.strip()]
+    tokens_list = _tokenize_waste_query(raw_query)
 
     # Deduplicate preserving order
     seen = set()
@@ -1783,7 +2341,7 @@ def check_waste_codes(query):
         overall = 'NOT_LISTED'
     elif 'UNKNOWN' in verdicts and not any(v in ('PERMITTED', 'CONDITIONAL') for v in verdicts):
         overall = 'UNKNOWN'
-    elif 'CONDITIONAL' in verdicts or any(r['code'] in ('D001', 'D003') for r in results):
+    elif 'CONDITIONAL' in verdicts or any(r['code'] in RCRA_IGNITABLE_REACTIVE_CODES for r in results):
         overall = 'CONDITIONAL'
     else:
         overall = 'PERMITTED'
@@ -1811,6 +2369,9 @@ def check_waste_codes(query):
             uv = 'UNKNOWN'
         elif 'CONDITIONAL' in u_statuses:
             uv = 'CONDITIONAL'
+        elif 'PROPOSED_PERMITTED' in u_statuses:
+            uv = 'PROPOSED_PERMITTED'
+            notes_list.append(results[0]['unit_verdicts'][uc][1] if results else '')
         else:
             uv = 'PERMITTED'
             notes_list.append(results[0]['unit_verdicts'][uc][1] if results else '')
@@ -1829,11 +2390,11 @@ def check_waste_codes(query):
         summary_msg = f"FACILITY PROHIBITION: {proh_codes} cannot be accepted at any Clean Harbors Buttonwillow unit."
     elif overall == 'NOT_LISTED':
         nl_codes = ', '.join(r['code'] for r in results if r['facility_verdict'] == 'NOT_LISTED')
-        summary_msg = f"NOT PERMITTED: {nl_codes} not found in DTSC Attachment A authorized code lists."
+        summary_msg = f"NOT PERMITTED: {nl_codes} not found in 40 CFR 261 / DTSC Attachment A authorized code lists."
     elif overall == 'CONDITIONAL':
         summary_msg = 'CONDITIONAL ACCEPTANCE: Requires treatment/verification or unit restrictions (see Unit Breakdown below).'
     elif overall == 'UNKNOWN':
-        summary_msg = 'Code format not recognized — use RCRA (D001, F001), 3-digit CA codes (132, 611), or hazard keywords.'
+        summary_msg = 'Code format not recognized — use RCRA (D001, F001), 3-digit CA codes (132, 611, 711), or hazard keywords (CERCLA, NORM, PCB).'
     else:
         summary_msg = 'AUTHORIZED BY PERMIT ATTACHMENT A — Subject to LDR verification, VOC < 500 ppmw (non-landfill), and compatible unit selection.'
 

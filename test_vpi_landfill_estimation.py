@@ -106,8 +106,8 @@ class TestVpiLandfillEstimation(unittest.TestCase):
                 ('KEPT-001', 'P300', 'DIRECT LAND HAZ', 500.0, 7.0, 10, 0.0, 0.0, '2026-11-01', 'FINAL CODED', 'Yard-A', '2026-11-04'),
             ]
             conn.executemany("""
-                INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, vpi_confirmed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
             """, existing)
             conn.commit()
 

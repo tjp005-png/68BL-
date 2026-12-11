@@ -43,6 +43,30 @@ CATEGORY_LABELS = {
 
 LIVE_EXPORT_ITEM_NUMS = (1, 9, 11, 12, 13, 14, 16)
 
+DHSA_PERMITTED_DRUM_CAP = 1670
+DHSA_PERMITTED_GAL_CAP = 91850
+
+# Legacy 1996 / pre-audit citation strings mapped by item_num for idempotent DB upgrades
+_LEGACY_CITATIONS_BY_ITEM = {
+    1: "DTSC General Inspection #1",
+    3: "Part B Section 5.2",
+    4: "Part B Page 5-11, Section 5.3",
+    10: "22 CCR 66264.73(b)(9), Permit Section II.Q",
+    11: "22 CCR 66268.50 (1-Year Storage Limit)",
+    12: "DTSC General Inspection #12",
+    13: "DTSC General Inspection #13",
+    14: "DTSC General Inspection #14",
+    15: "22 CCR 66264.72(c), Permit I.L.7",
+    16: "22 CCR 66264.72(d-f), Permit II.K.9",
+    17: "22 CCR 66264.76, Permit I.L.8",
+    18: "22 CCR 66264.77, 66264.56(j), 66264.73(b)(4), Permit II.J.7 / II.K.5.d",
+    19: "Permit Section V.B.8; VII.D.3",
+    20: "Permit Requirement VII.D.5",
+    21: "22 CCR 66264.75, Permit I.L.9",
+    22: "Permit Requirement V.A; V.C.5; VII.D.5",
+}
+_LEGACY_ITEM1_STORAGE = "Live in Operations Hub -> STU Put Pile Map (/stu/hub?view=put_piles)"
+
 # Official 21 non-PII DTSC General Inspection items (Item #2 Personnel Training omitted by design)
 DTSC_INSPECTION_SEED_ITEMS = [
     {
@@ -52,19 +76,19 @@ DTSC_INSPECTION_SEED_ITEMS = [
             "List and map of treated hazardous waste currently staged on top of landfills 34 and/or 35 "
             "pending analytical results, including first STU treatment date and associated manifest number(s)."
         ),
-        "citation": "DTSC General Inspection #1",
+        "citation": "DTSC General Inspection #1 | 2026 Permit Part IV WMU 34 Cond. 9 (Under Appeal — WMU 34 Staging Authorized While Appealed)",
         "category": "STU_TREATMENT",
         "data_mode": "LIVE_DB",
         "cadence_days": 0,
         "default_status": "READY",
         "default_owner": "STU / Lab",
-        "default_storage": "Live in Operations Hub -> STU Put Pile Map (/stu/hub?view=put_piles)",
+        "default_storage": "Live in Operations Hub -> STU Put Pile Map (/stu/hub?view=put_piles) — WMU 34 Cond. 9 under appeal (staging authorized while appealed)",
     },
     {
         "item_num": 3,
         "title": "Daily & Weekly Inspection Forms (Last 3 Months)",
         "requirement_text": "Copies of daily and weekly facility/unit inspection forms covering the last three months.",
-        "citation": "Part B Section 5.2",
+        "citation": "2026 Permit Part IV (STU Cond. 13/15; DHSA Cond. 12) & Part B Sec. 5.2",
         "category": "TANKS_INSPECTIONS",
         "data_mode": "CHECKLIST",
         "cadence_days": 90,
@@ -79,7 +103,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
             "Latest PE tank certifications for the Dirty Water Tank (DWTS) and leachate tanks, plus latest "
             "annual internal tank condition assessment for the Dirty Water Tank (cracks, leaks, corrosion, erosion)."
         ),
-        "citation": "Part B Page 5-11, Section 5.3",
+        "citation": "22 CCR 66264.192/.195(e), 2026 Permit Part IV (DWTS/TWS Cond. 4; STU Cond. 16 — 45-Day Submittal) & Part B Sec. 5.3",
         "category": "TANKS_INSPECTIONS",
         "data_mode": "CHECKLIST",
         "cadence_days": 365,
@@ -157,7 +181,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 10,
         "title": "Waste Minimization Certification (Last Year)",
         "requirement_text": "Signed annual Waste Minimization Certification for the previous calendar year.",
-        "citation": "22 CCR 66264.73(b)(9), Permit Section II.Q",
+        "citation": "22 CCR 66264.73(b)(9), 2026 Permit Part III Sec. 4 & Part VII Sec. 1 (Annual)",
         "category": "PLANS_CERTIFICATIONS",
         "data_mode": "CHECKLIST",
         "cadence_days": 365,
@@ -169,7 +193,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 11,
         "title": "Most Recent Hazardous Waste Container Inventory at DHSA",
         "requirement_text": "Most recent list of hazardous waste stored in containers at the Drum Handling and Storage Area (DHSA).",
-        "citation": "22 CCR 66268.50 (1-Year Storage Limit)",
+        "citation": "22 CCR 66268.50 (1-Yr Limit) & 2026 Permit Part IV Unit 4 DHSA (1,670-Drum / 91,850-Gal Cap)",
         "category": "MANIFESTS_INVENTORY",
         "data_mode": "LIVE_DB",
         "cadence_days": 0,
@@ -181,7 +205,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 12,
         "title": "Daily Processing Records for STU (Last 3 Months)",
         "requirement_text": "Daily processing records for the Stabilization Treatment Unit (STU) covering the last three months.",
-        "citation": "DTSC General Inspection #12",
+        "citation": "2026 Permit Part V (LDR Option A/B & Treatment Process Verification, pp. 51–53)",
         "category": "STU_TREATMENT",
         "data_mode": "HYBRID",
         "cadence_days": 90,
@@ -193,7 +217,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 13,
         "title": "Waste Needing >1 Treatment in STU (Last 12 Months)",
         "requirement_text": "List of hazardous waste that needed more than 1 treatment in the STU in the last year, with manifest(s) and treatment dates.",
-        "citation": "DTSC General Inspection #13",
+        "citation": "2026 Permit Part V (LDR Option A/B Verification Failures & Retreatment Log, pp. 51–53)",
         "category": "STU_TREATMENT",
         "data_mode": "LIVE_DB",
         "cadence_days": 365,
@@ -205,7 +229,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 14,
         "title": "Waste Failing Treatment Verification Analysis (Last 12 Months)",
         "requirement_text": "List of hazardous waste that failed treatment verification analysis in the last year, with manifest(s) and treatment dates.",
-        "citation": "DTSC General Inspection #14",
+        "citation": "2026 Permit Part V (LDR Verification Failures & 100% Batch Load Re-Testing, pp. 51–53)",
         "category": "STU_TREATMENT",
         "data_mode": "LIVE_DB",
         "cadence_days": 365,
@@ -220,7 +244,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
             "Significant hazardous waste manifest discrepancies discovered and not resolved in the last three months "
             "and corresponding notification letters to DTSC."
         ),
-        "citation": "22 CCR 66264.72(c), Permit I.L.7",
+        "citation": "22 CCR 66264.72(c), 66270.30(l)(7), 2026 Permit Part IV (STU Cond. 19) & Part V Cond. 22",
         "category": "INCIDENTS_EXCEPTIONS",
         "data_mode": "CHECKLIST",
         "cadence_days": 90,
@@ -232,7 +256,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 16,
         "title": "Off-Site Hazardous Waste Rejected by Clean Harbors (Last 6 Months)",
         "requirement_text": "Hazardous waste shipped to Clean Harbors Buttonwillow from an off-site source and rejected in the last six months.",
-        "citation": "22 CCR 66264.72(d-f), Permit II.K.9",
+        "citation": "22 CCR 66264.72(d)-(f) & WAP Rev 8 Sec. 3.4.4",
         "category": "INCIDENTS_EXCEPTIONS",
         "data_mode": "HYBRID",
         "cadence_days": 180,
@@ -247,7 +271,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
             "Any hazardous wastes received from off-site without an accompanying hazardous waste manifest "
             "in the last six months and corresponding letter to DTSC."
         ),
-        "citation": "22 CCR 66264.76, Permit I.L.8",
+        "citation": "22 CCR 66264.76, 66270.30(l)(8) & 2026 Permit Part VII Sec. 1",
         "category": "INCIDENTS_EXCEPTIONS",
         "data_mode": "CHECKLIST",
         "cadence_days": 180,
@@ -262,7 +286,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
             "Reports of any releases, fires, or explosions in the last 6 months, and any incidents requiring "
             "implementation of the contingency plan."
         ),
-        "citation": "22 CCR 66264.77, 66264.56(j), 66264.73(b)(4), Permit II.J.7 / II.K.5.d",
+        "citation": "22 CCR 66264.56(j), 66270.30(l)(6) (24-Hr Oral / 5-Day Written) & 2026 Permit Part VII Sec. 1",
         "category": "INCIDENTS_EXCEPTIONS",
         "data_mode": "CHECKLIST",
         "cadence_days": 180,
@@ -274,7 +298,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 19,
         "title": "Latest Vadose Zone Monitoring Report",
         "requirement_text": "Most recent vadose zone monitoring report submitted per permit schedule.",
-        "citation": "Permit Section V.B.8; VII.D.3",
+        "citation": "2026 Permit Part III Sec. 3 & Part V Conds. 4–5 (Soil / Soil Gas / Vadose, 30-Day Report)",
         "category": "MONITORING_REPORTS",
         "data_mode": "CHECKLIST",
         "cadence_days": 180,
@@ -286,7 +310,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 20,
         "title": "Latest Annual Color Aerial Photograph of Active Portion",
         "requirement_text": "Most recent annual color aerial photograph of the active portion of the facility.",
-        "citation": "Permit Requirement VII.D.5",
+        "citation": "2026 Permit Part IV (WMU 34 Cond. 15; WMU 35 Cond. 15–16; WMU 28/33 Cond. 3 — PE Photo Log & Survey)",
         "category": "MONITORING_REPORTS",
         "data_mode": "CHECKLIST",
         "cadence_days": 365,
@@ -298,7 +322,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 21,
         "title": "Annual Report",
         "requirement_text": "Latest Hazardous Waste Facility Annual Report (submitted by March 1 each year).",
-        "citation": "22 CCR 66264.75, Permit I.L.9",
+        "citation": "22 CCR 66264.75 & 2026 Permit Part VII Sec. 1 (Due March 1 w/ Annual PE Inspection Report)",
         "category": "PLANS_CERTIFICATIONS",
         "data_mode": "CHECKLIST",
         "cadence_days": 365,
@@ -310,7 +334,7 @@ DTSC_INSPECTION_SEED_ITEMS = [
         "item_num": 22,
         "title": "Latest Groundwater Monitoring Report",
         "requirement_text": "Most recent semi-annual / annual Groundwater Monitoring Report.",
-        "citation": "Permit Requirement V.A; V.C.5; VII.D.5",
+        "citation": "2026 Permit Part V Cond. 2, Part VII Sec. 1 (Semi-Annual Feb/Aug) & Tables V-1 to V-4",
         "category": "MONITORING_REPORTS",
         "data_mode": "CHECKLIST",
         "cadence_days": 180,
@@ -382,7 +406,20 @@ def ensure_dtsc_schema_and_seed(conn, commit: bool = True) -> None:
             if len(tbls) == 2:
                 cnt_row = conn.execute("SELECT COUNT(*) FROM dtsc_inspection_items WHERE item_num != 2").fetchone()
                 has_item2 = conn.execute("SELECT 1 FROM dtsc_inspection_items WHERE item_num = 2 LIMIT 1").fetchone()
-                if cnt_row and int(cnt_row[0]) >= len(DTSC_INSPECTION_SEED_ITEMS) and not has_item2:
+                cur_cits = {
+                    int(r[0]): (str(r[1] or ""), str(r[2] or ""))
+                    for r in conn.execute("SELECT item_num, citation, storage_location FROM dtsc_inspection_items").fetchall()
+                }
+                needs_cit_upgrade = any(
+                    cur_cits.get(inum, ("", ""))[0] == old_cit
+                    for inum, old_cit in _LEGACY_CITATIONS_BY_ITEM.items()
+                ) or (cur_cits.get(1, ("", ""))[1] == _LEGACY_ITEM1_STORAGE)
+                if (
+                    cnt_row
+                    and int(cnt_row[0]) >= len(DTSC_INSPECTION_SEED_ITEMS)
+                    and not has_item2
+                    and not needs_cit_upgrade
+                ):
                     if db_key:
                         _DTSC_INITIALIZED_DBS.add(db_key)
                     return
@@ -450,6 +487,26 @@ def ensure_dtsc_schema_and_seed(conn, commit: bool = True) -> None:
                     now_s,
                 ),
             )
+            # Idempotently upgrade unmodified legacy 1996 permit citations to 2026 Permit 2025/26-HWM-10
+            legacy_cit = _LEGACY_CITATIONS_BY_ITEM.get(item["item_num"])
+            if legacy_cit:
+                conn.execute(
+                    """
+                    UPDATE dtsc_inspection_items
+                    SET citation = ?, requirement_text = ?
+                    WHERE item_num = ? AND citation = ?
+                    """,
+                    (item["citation"], item["requirement_text"], item["item_num"], legacy_cit),
+                )
+            if item["item_num"] == 1:
+                conn.execute(
+                    """
+                    UPDATE dtsc_inspection_items
+                    SET storage_location = ?
+                    WHERE item_num = 1 AND storage_location = ?
+                    """,
+                    (item["default_storage"], _LEGACY_ITEM1_STORAGE),
+                )
         if commit:
             conn.commit()
         if db_key:
@@ -563,7 +620,10 @@ def get_live_item_dataset(
             "title": SEED_BY_NUM[1]["title"],
             "columns": ["Source", "Pad / Grid", "Batch / Track #", "First STU Treat Date", "Manifest(s)", "Waste Codes", "Weight (Tons)", "Status", "Retreats"],
             "rows": rows,
-            "summary": f"{len(rows)} active staged treated batch(es) pending lab ({total_tons:,.2f} tons)",
+            "summary": (
+                f"{len(rows)} active staged treated batch(es) pending lab ({total_tons:,.2f} tons) "
+                "— WMU 34 Cond. 9 under appeal (staging authorized)"
+            ),
             "date_window": {"start_date": "", "end_date": ref_d.isoformat(), "supports_dates": False},
             "quick_link": "/stu/hub?view=put_piles",
             "quick_link_label": "Open STU Put Pile Map",
@@ -663,6 +723,7 @@ def get_live_item_dataset(
         rows = []
         near_limit = 0
         over_limit = 0
+        voc_over_500 = 0
         for d in drums:
             try:
                 age_val = int(float(d["age"] or 0))
@@ -682,6 +743,12 @@ def get_live_item_dataset(
                 age_flag = "APPROACHING 1-YR"
             else:
                 age_flag = "OK"
+            try:
+                voc_num = float(d["voc_ppm"]) if d["voc_ppm"] is not None and str(d["voc_ppm"]).strip() != "" else None
+            except (ValueError, TypeError):
+                voc_num = None
+            if voc_num is not None and voc_num >= 500.0:
+                voc_over_500 += 1
             rows.append(
                 {
                     "Track #": d["track_no"] or "",
@@ -697,7 +764,13 @@ def get_live_item_dataset(
                     "Tag Code": d["final_tag_code"] or "",
                 }
             )
-        summary = f"{len(rows)} active container(s) in DHSA"
+        cap_pct = round((len(rows) / float(DHSA_PERMITTED_DRUM_CAP)) * 100.0, 1)
+        over_capacity = max(0, len(rows) - DHSA_PERMITTED_DRUM_CAP)
+        summary = f"{len(rows):,} / {DHSA_PERMITTED_DRUM_CAP:,} active container(s) in DHSA ({cap_pct:.1f}% of 1,670-drum cap)"
+        if over_capacity:
+            summary += f" | CRITICAL: +{over_capacity} OVER 1,670-DRUM CAP"
+        if voc_over_500:
+            summary += f" | CRITICAL: {voc_over_500} >= 500 ppmw VOC"
         if over_limit:
             summary += f" | CRITICAL: {over_limit} >= 365 days"
         elif near_limit:
@@ -708,7 +781,13 @@ def get_live_item_dataset(
             "columns": ["Track #", "Profile #", "Manifest #", "Location", "Process Type", "Weight (lbs)", "Storage Age (Days)", "1-Yr Storage Check", "VOC (ppm)", "Status", "Tag Code"],
             "rows": rows,
             "summary": summary,
-            "gap_counts": {"over_365": over_limit, "near_330": near_limit},
+            "gap_counts": {
+                "over_365": over_limit,
+                "near_330": near_limit,
+                "over_capacity": over_capacity,
+                "voc_over_500": voc_over_500,
+                "capacity_pct": cap_pct,
+            },
             "date_window": {"start_date": "", "end_date": ref_d.isoformat(), "supports_dates": False},
             "quick_link": "/stu/hub?view=inventory",
             "quick_link_label": "Open DHSA Yard Inventory",
@@ -921,6 +1000,7 @@ def get_live_item_dataset(
                 LIMIT 1
             )
             WHERE UPPER(COALESCE(t.test_status, '')) = 'REJECTED'
+              AND LOWER(COALESCE(t.rejection_reason, '')) != 'void'
               AND t.date_received BETWEEN ? AND ?
             ORDER BY t.date_received DESC, t.id DESC
             """,
@@ -943,7 +1023,7 @@ def get_live_item_dataset(
             """
             SELECT import_date, manifest, inb_prof, track_no, reject_notes, status
             FROM drum_inventory
-            WHERE (UPPER(COALESCE(status, '')) LIKE '%REJECT%' OR TRIM(COALESCE(reject_notes, '')) != '')
+            WHERE UPPER(COALESCE(status, '')) LIKE '%REJECT%'
               AND import_date >= ? AND import_date <= ?
             ORDER BY import_date DESC, id DESC
             """,
@@ -1436,12 +1516,23 @@ def get_dtsc_readiness_dashboard(
         live_alert = ""
         if num == 11 and lm:
             gc = lm.get("gap_counts") or {}
+            alerts_11 = []
+            if gc.get("over_capacity", 0) > 0:
+                alerts_11.append(f"+{gc['over_capacity']} drum(s) over 1,670-drum DHSA cap")
+            if gc.get("voc_over_500", 0) > 0:
+                alerts_11.append(f"{gc['voc_over_500']} drum(s) >= 500 ppmw VOC")
             if gc.get("over_365", 0) > 0:
-                live_alert = f"{gc['over_365']} drum(s) >= 365 days (66268.50 limit)"
-                if effective_status == "READY":
-                    effective_status = "DUE_SOON"
+                alerts_11.append(f"{gc['over_365']} drum(s) >= 365 days (66268.50 limit)")
             elif gc.get("near_330", 0) > 0:
-                live_alert = f"{gc['near_330']} drum(s) >= 330 days"
+                alerts_11.append(f"{gc['near_330']} drum(s) >= 330 days")
+            if alerts_11:
+                live_alert = " | ".join(alerts_11)
+            if (
+                gc.get("over_365", 0) > 0
+                or gc.get("over_capacity", 0) > 0
+                or gc.get("voc_over_500", 0) > 0
+            ) and effective_status == "READY":
+                effective_status = "DUE_SOON"
 
         if item["data_mode"] in ("LIVE_DB", "LIVE_LOOKUP", "HYBRID"):
             live_auto_count += 1

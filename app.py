@@ -2,10 +2,12 @@ import warnings
 warnings.filterwarnings('ignore', category=UserWarning, module='openpyxl')
 print("[DEBUG] 1. Importing python modules...")
 import sys
+import time
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta
 from contextlib import closing
 from flask import Flask, g, jsonify, redirect, render_template, request
+from werkzeug.exceptions import HTTPException
 print("[DEBUG] 2. Python standard/Flask modules imported.")
 
 # Import Blueprints
@@ -63,6 +65,69 @@ def _init_logging(app_instance):
         print(f"Failed to configure file logging: {e}")
 
 _init_logging(app)
+_APP_START_MONOTONIC = time.monotonic()
+
+
+@app.errorhandler(Exception)
+def _handle_unhandled_exception(exc):
+    if isinstance(exc, HTTPException):
+        return exc
+    try:
+        app.logger.exception(
+            "Unhandled 500 error on %s %s from %s",
+            request.method,
+            request.path,
+            request.remote_addr,
+        )
+    except Exception:
+        app.logger.exception("Unhandled 500 error")
+    if request.path.lower().startswith('/api/'):
+        return jsonify({
+            'status': 'error',
+            'error': 'Internal server error. Details have been recorded in logs/app.log.',
+        }), 500
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Server Error - 68BL</title></head>"
+        "<body style='font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:48px auto;padding:24px;color:#111827;'>"
+        "<h2 style='color:#970000;margin-top:0;'>68BL Operations Portal — Unexpected Error</h2>"
+        "<p>An unexpected error occurred while processing your request. The full error details have been logged in "
+        "<code>logs/app.log</code> (viewable under <strong>Admin Portal &rarr; System Logs</strong>).</p>"
+        "<p><a href='/' style='color:#970000;font-weight:700;'>&larr; Return to Facility Overview</a></p>"
+        "</body></html>"
+    ), 500
+
+
+@app.route('/api/health')
+def api_health_check():
+    import shared_state as _shared_state
+    from database import get_db_connection as _get_db_conn
+    db_ok = False
+    journal_mode = 'UNKNOWN'
+    try:
+        with closing(_get_db_conn()) as conn:
+            conn.execute('SELECT 1').fetchone()
+            jm_row = conn.execute('PRAGMA journal_mode').fetchone()
+            journal_mode = str(jm_row[0]).upper() if jm_row else 'UNKNOWN'
+            db_ok = True
+    except Exception as exc:
+        app.logger.warning(f"Health check DB probe failed: {exc}")
+
+    mp_path = _shared_state.get_master_excel_path()
+    mp_connected = bool(mp_path and os.path.exists(mp_path))
+    uptime_sec = max(0, int(time.monotonic() - _APP_START_MONOTONIC))
+    payload = {
+        'status': 'ok' if db_ok else 'degraded',
+        'mode': 'sandbox' if is_running_test_server() else 'production',
+        'uptime_seconds': uptime_sec,
+        'database': {
+            'ok': db_ok,
+            'journal_mode': journal_mode,
+        },
+        'master_profile': {
+            'connected': mp_connected,
+        },
+    }
+    return jsonify(payload), (200 if db_ok else 503)
 
 def _get_or_create_secret_key():
     env_key = os.environ.get('FLASK_SECRET_KEY')
@@ -727,6 +792,128 @@ def _build_home_schedule_snapshot(conn, today_str):
     return schedule_rows, summary, profile_specs_map, initial_profile
 
 
+def _build_home_weekly_schedule(conn, anchor_date_str=None):
+    """Aggregate Mon-Sun scheduled trucks (broken down by unit) and received loads for the Facility Overview weekly toggle."""
+    from schedule_utils import classify_schedule_load
+
+    today_obj = date.today()
+    anchor_obj = today_obj
+    if anchor_date_str:
+        try:
+            anchor_obj = datetime.strptime(str(anchor_date_str).strip()[:10], '%Y-%m-%d').date()
+        except ValueError:
+            anchor_obj = today_obj
+
+    mon = anchor_obj - timedelta(days=anchor_obj.weekday())
+    sun = mon + timedelta(days=6)
+    sat = mon + timedelta(days=5)
+    cur_mon = today_obj - timedelta(days=today_obj.weekday())
+
+    mon_str = mon.isoformat()
+    sun_str = sun.isoformat()
+
+    sched_rows = conn.execute('''
+        SELECT ds.schedule_date, ds.profile_number, ds.routing_code, ds.load_count,
+               p.win_code AS p_win_code
+        FROM daily_schedule ds
+        LEFT JOIN profiles p ON p.rowid = (
+            SELECT p2.rowid FROM profiles p2
+            WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(ds.profile_number))
+            ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+            LIMIT 1
+        )
+        WHERE ds.schedule_date BETWEEN ? AND ?
+        ORDER BY ds.schedule_date ASC, ds.order_index ASC, ds.id ASC
+    ''', (mon_str, sun_str)).fetchall()
+
+    recv_rows = conn.execute('''
+        SELECT date_received, COUNT(*) AS cnt
+        FROM truck_logs
+        WHERE date_received BETWEEN ? AND ?
+          AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+        GROUP BY date_received
+    ''', (mon_str, sun_str)).fetchall()
+    recv_by_date = {str(r['date_received']): int(r['cnt'] or 0) for r in recv_rows if r['date_received']}
+
+    day_names = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+    days_map = {}
+    for offset in range(7):
+        d_obj = mon + timedelta(days=offset)
+        d_iso = d_obj.isoformat()
+        days_map[d_iso] = {
+            'date': d_iso,
+            'day_short': day_names[offset],
+            'date_short': f"{d_obj.strftime('%b')} {d_obj.day}",
+            'is_today': d_obj == today_obj,
+            'is_past': d_obj < today_obj,
+            'is_weekend': offset >= 5,
+            'total_loads': 0,
+            'received_loads': recv_by_date.get(d_iso, 0),
+            'line_items_count': 0,
+            'units': {'UNIT35': 0, 'UNIT31': 0, 'STU': 0, 'DRUM': 0},
+        }
+
+    for r in sched_rows:
+        d_iso = str(r['schedule_date'] or '').strip()[:10]
+        entry = days_map.get(d_iso)
+        if not entry:
+            continue
+        try:
+            lc = max(1, int(r['load_count'] or 1))
+        except (ValueError, TypeError):
+            lc = 1
+        eff_routing = str(r['routing_code'] or r['p_win_code'] or '').strip()
+        bucket = classify_schedule_load({
+            'profile_number': r['profile_number'],
+            'routing_code': eff_routing,
+        })
+        if bucket not in entry['units']:
+            bucket = 'UNIT35'
+        entry['total_loads'] += lc
+        entry['line_items_count'] += 1
+        entry['units'][bucket] += lc
+
+    days_list = [days_map[(mon + timedelta(days=i)).isoformat()] for i in range(7)]
+    include_sunday = bool(days_list[6]['total_loads'] > 0 or days_list[6]['received_loads'] > 0)
+
+    total_loads = sum(d['total_loads'] for d in days_list)
+    total_recv = sum(d['received_loads'] for d in days_list)
+    week_units = {
+        k: sum(d['units'][k] for d in days_list)
+        for k in ('UNIT35', 'UNIT31', 'STU', 'DRUM')
+    }
+    active_days = sum(1 for d in days_list if d['total_loads'] > 0)
+    avg_per_day = round(total_loads / active_days, 1) if active_days > 0 else 0.0
+
+    end_display_obj = sun if include_sunday else sat
+    if mon.year != end_display_obj.year:
+        week_label = f"{mon.strftime('%b')} {mon.day}, {mon.year} – {end_display_obj.strftime('%b')} {end_display_obj.day}, {end_display_obj.year}"
+    elif mon.month != end_display_obj.month:
+        week_label = f"{mon.strftime('%b')} {mon.day} – {end_display_obj.strftime('%b')} {end_display_obj.day}, {mon.year}"
+    else:
+        week_label = f"{mon.strftime('%b')} {mon.day} – {end_display_obj.day}, {mon.year}"
+
+    return {
+        'week_start': mon_str,
+        'week_end': sun_str,
+        'workweek_end': sat.isoformat(),
+        'week_label': week_label,
+        'prev_week_start': (mon - timedelta(days=7)).isoformat(),
+        'next_week_start': (mon + timedelta(days=7)).isoformat(),
+        'current_week_start': cur_mon.isoformat(),
+        'is_current_week': mon == cur_mon,
+        'include_sunday': include_sunday,
+        'days': days_list,
+        'totals': {
+            'total_loads': total_loads,
+            'received_loads': total_recv,
+            'active_days': active_days,
+            'avg_per_active_day': avg_per_day,
+            'units': week_units,
+        },
+    }
+
+
 @app.route('/')
 def portal_hub(): 
     today_str = date.today().isoformat()
@@ -754,6 +941,7 @@ def portal_hub():
             shift_safety_updated = bulletin_row['updated_at'] if bulletin_row and bulletin_row['updated_at'] else "Today"
 
         schedule_rows, schedule_summary, profile_specs_map, initial_profile = _build_home_schedule_snapshot(conn, today_str)
+        weekly_schedule = _build_home_weekly_schedule(conn, today_str)
 
     return render_template('index.html', 
                            today_str=today_str,
@@ -766,8 +954,17 @@ def portal_hub():
                            pad_conditions=pad_conditions,
                            schedule_rows=schedule_rows,
                            schedule_summary=schedule_summary,
+                           weekly_schedule=weekly_schedule,
                            profile_specs_map=profile_specs_map,
                            initial_profile=initial_profile)
+
+
+@app.route('/api/home/weekly-schedule')
+def api_home_weekly_schedule():
+    week_start = (request.args.get('week_start') or request.args.get('date') or '').strip()
+    with closing(get_db_connection()) as conn:
+        payload = _build_home_weekly_schedule(conn, week_start or None)
+    return jsonify({'success': True, **payload})
 
 @app.route('/api/home/safety-bulletin', methods=['POST'])
 def save_safety_bulletin():

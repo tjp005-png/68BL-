@@ -1,4 +1,4 @@
-﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>68BL Inbound Drum Sampling Workbench</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
     <style>
         :root {
             --bg-canvas: #F3F4F6;
@@ -241,7 +241,8 @@
                             <span class="d-none d-sm-inline">Menu</span>
                         </button>
 
-                        <div class="d-flex align-items-baseline gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="wb-domain-pill">PDF SAMPLING</span>
                             <span class="fw-bold text-dark" style="font-size: 0.96rem; letter-spacing: -0.01em;">Inbound Drum Sampling Workbench</span>
                             <span class="text-muted font-monospace fw-semibold d-none d-xl-inline" style="font-size: 0.74rem;">68BL</span>
                             {% if load_number %}

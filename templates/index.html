@@ -1,4 +1,4 @@
-﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Facility Overview — Clean Harbors 68BL</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
     <style>
         /* Exact 68BL Industrial Workbench Typography & Layout */
         .mono-num {
@@ -21,6 +21,15 @@
         .btn-crimson:hover {
             background-color: #7a0000 !important;
             color: #ffffff !important;
+        }
+        .btn-slate-active {
+            background-color: #1E293B !important;
+            border-color: #0F172A !important;
+            color: #FFFFFF !important;
+        }
+        .btn-slate-active:hover {
+            background-color: #334155 !important;
+            color: #FFFFFF !important;
         }
         .btn-xs {
             padding: 0.2rem 0.45rem;
@@ -51,12 +60,19 @@
             overflow: hidden;
         }
         .instrument-panel {
-            padding: 22px 26px;
+            padding: 0;
             border-right: 1px solid #E2E8F0;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
             height: 100%;
+            background-color: #FFFFFF;
+        }
+        .instrument-panel-body {
+            padding: 18px 24px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            flex-grow: 1;
         }
         .instrument-panel:last-child {
             border-right: none;
@@ -70,17 +86,12 @@
                 border-bottom: none;
             }
         }
-        /* Subtle color accent ONLY on the Weather panel */
-        .instrument-panel.weather-accent {
-            border-top: 4px solid #0284C7;
-            background: linear-gradient(180deg, #F0F9FF 0%, #FFFFFF 52%);
-        }
         .instrument-label {
             font-size: 0.78rem;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.06em;
-            color: #475569;
+            color: #334155;
         }
         .status-dot {
             display: inline-block;
@@ -115,9 +126,9 @@
             transition: background-color 0.12s ease;
         }
         .forecast-day-card.today {
-            border-color: #0284C7;
-            background-color: #F0F9FF;
-            box-shadow: 0 1px 3px rgba(2, 132, 199, 0.15);
+            border-color: #970000;
+            background-color: #FFF8F8;
+            box-shadow: 0 1px 3px rgba(151, 0, 0, 0.12);
         }
         .forecast-day-name {
             font-weight: 800;
@@ -346,6 +357,99 @@
         .search-result-item:hover {
             background-color: #F0F9FF;
         }
+
+        /* Weekly Schedule Day-of-Week Breakdown Grid */
+        .weekly-sched-grid {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .weekly-sched-grid.has-sunday {
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+        }
+        @media (max-width: 1199.98px) {
+            .weekly-sched-grid,
+            .weekly-sched-grid.has-sunday {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 575.98px) {
+            .weekly-sched-grid,
+            .weekly-sched-grid.has-sunday {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        .weekly-day-card {
+            background-color: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            padding: 11px 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+        }
+        .weekly-day-card.clickable {
+            cursor: pointer;
+        }
+        .weekly-day-card.clickable:hover {
+            border-color: #94A3B8;
+            background-color: #F8FAFC;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+        }
+        .weekly-day-card.is-today {
+            border-color: #970000;
+            border-top: 3px solid #970000;
+            background-color: #FFFDFD;
+            box-shadow: 0 2px 6px rgba(151, 0, 0, 0.09);
+        }
+        .weekly-day-card.is-empty {
+            background-color: #F8FAFC;
+            border-style: dashed;
+            border-color: #CBD5E1;
+        }
+        .weekly-day-total {
+            font-size: 1.65rem;
+            font-weight: 800;
+            line-height: 1.05;
+            letter-spacing: -0.02em;
+            color: #0F172A;
+        }
+        .weekly-day-card.is-empty .weekly-day-total {
+            color: #94A3B8;
+        }
+        .weekly-unit-bar {
+            display: flex;
+            height: 5px;
+            border-radius: 3px;
+            overflow: hidden;
+            background-color: #E2E8F0;
+            margin: 8px 0 7px;
+        }
+        .weekly-unit-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.74rem;
+            padding: 3px 0;
+            border-bottom: 1px solid #F1F5F9;
+        }
+        .weekly-unit-row:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+        .weekly-unit-dot {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            margin-right: 6px;
+            flex-shrink: 0;
+        }
+        .weekly-unit-zero {
+            color: #CBD5E1 !important;
+            font-weight: 500 !important;
+        }
     </style>
 </head>
 <body class="bg-light" style="background-color: #F5F6F8 !important;">
@@ -403,7 +507,8 @@
 
                         <img src="{{ url_for('static', filename='CLH_BIG.png') }}" alt="Clean Harbors" style="height: 28px; width: auto;" class="pe-2 border-end">
 
-                        <div class="d-flex align-items-baseline gap-2 pe-2">
+                        <div class="d-flex align-items-center gap-2 pe-2">
+                            <span class="wb-domain-pill">68BL HUB</span>
                             <span class="fw-bold text-dark text-nowrap" style="font-size: 0.96rem; letter-spacing: -0.01em;">Facility Overview</span>
                             <span class="text-muted font-monospace fw-semibold d-none d-lg-inline text-nowrap" style="font-size: 0.74rem;">68BL BUTTONWILLOW</span>
                         </div>
@@ -424,31 +529,31 @@
             <!-- Unified Instrument Strip: Weather (with 7-Day Forecast) & Safety Banners -->
             <div class="instrument-strip mb-4">
                 <div class="row g-0">
-                    <!-- Panel A: Buttonwillow Current Weather & 7-Day Forecast (Sky-Blue Accent) -->
+                    <!-- Panel A: Buttonwillow Current Weather & 7-Day Forecast (Unified C1 Crimson Banner) -->
                     <div class="col-12 col-xl-6">
-                        <div class="instrument-panel weather-accent">
-                            <div>
-                                <div class="d-flex align-items-center justify-content-between mb-2">
-                                    <span class="instrument-label" style="color: #0369A1;">SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)</span>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="badge bg-white text-dark border mono-num fw-semibold d-inline-flex align-items-center gap-1 shadow-xs" style="font-size: 0.74rem; padding: 4px 8px; border-color: #CBD5E1 !important;" title="Current Facility Time (Buttonwillow, CA)">
-                                            <span id="wCurrentTime">--:-- -- PT</span>
-                                        </span>
-                                        {% if pad_conditions and pad_conditions.effective_mode == 'MANUAL' %}
-                                        <span id="wBadge" class="badge {{ pad_conditions.overall_badge_class }} fw-bold" style="font-size: 0.76rem; padding: 4px 10px;" title="Admin Manual Facility Override Active">
-                                            {{ pad_conditions.overall_label }} (ADMIN)
-                                        </span>
-                                        {% else %}
-                                        <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.76rem; padding: 4px 10px;">
-                                            FETCHING CONDITIONS...
-                                        </span>
-                                        {% endif %}
-                                    </div>
+                        <div class="instrument-panel">
+                            <div class="wb-subcard-header px-3 py-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <span class="workbench-card-title">SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)</span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-white text-dark border mono-num fw-semibold d-inline-flex align-items-center gap-1 shadow-xs" style="font-size: 0.74rem; padding: 4px 8px; border-color: #CBD5E1 !important;" title="Current Facility Time (Buttonwillow, CA)">
+                                        <span id="wCurrentTime">--:-- -- PT</span>
+                                    </span>
+                                    {% if pad_conditions and pad_conditions.effective_mode == 'MANUAL' %}
+                                    <span id="wBadge" class="badge {{ pad_conditions.overall_badge_class }} fw-bold" style="font-size: 0.74rem; padding: 4px 10px;" title="Admin Manual Facility Override Active">
+                                        {{ pad_conditions.overall_label }} (ADMIN)
+                                    </span>
+                                    {% else %}
+                                    <span id="wBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 0.74rem; padding: 4px 10px;">
+                                        FETCHING CONDITIONS...
+                                    </span>
+                                    {% endif %}
                                 </div>
-
-                                <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-3 my-2">
+                            </div>
+                            <div class="instrument-panel-body">
+                            <div>
+                                <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-3 my-1">
                                     <div class="d-flex align-items-baseline gap-3">
-                                        <span id="wTemp" class="mono-num fw-bold" style="font-size: 2.75rem; line-height: 1; color: #0C4A6E; letter-spacing: -0.02em;">--&deg;F</span>
+                                        <span id="wTemp" class="mono-num fw-bold" style="font-size: 2.75rem; line-height: 1; color: #0F172A; letter-spacing: -0.02em;">--&deg;F</span>
                                         <div>
                                             <div id="wDesc" class="fw-bold text-secondary" style="font-size: 1.05rem;">Live Forecast</div>
                                             <div class="small text-muted mono-num mt-1" style="font-size: 0.82rem;">
@@ -484,7 +589,7 @@
                                 {% if pad_conditions and pad_conditions.zone_list %}
                                 <div id="homePadZonesStrip" class="pt-2 mt-2 border-top" style="border-color: #E2E8F0 !important;">
                                     <div class="d-flex align-items-center justify-content-between mb-1">
-                                        <span class="instrument-label" style="color: #0369A1; font-size: 0.68rem;">FACILITY CONDITIONS &bull; SITE ZONES</span>
+                                        <span class="instrument-label" style="color: #475569; font-size: 0.68rem;">FACILITY CONDITIONS &bull; SITE ZONES</span>
                                         <a href="/admin?tab=pad" class="text-decoration-none fw-semibold" style="font-size: 0.7rem; color: #475569;" title="Manage Facility Conditions in Administrator Portal">
                                             {{ 'Edit Facility Status' if is_admin_logged_in else 'Admin Facility Controls' }} &rarr;
                                         </a>
@@ -513,7 +618,7 @@
                             <!-- 7-DAY FORECAST FOR THE WEEK -->
                             <div class="pt-3 mt-3 border-top" style="border-color: #E2E8F0 !important;">
                                 <div class="d-flex align-items-center justify-content-between mb-2">
-                                    <span class="instrument-label" style="color: #0369A1; font-size: 0.72rem;">7-DAY BUTTONWILLOW FORECAST</span>
+                                    <span class="instrument-label" style="color: #475569; font-size: 0.72rem;">7-DAY BUTTONWILLOW FORECAST</span>
                                     <span class="text-muted mono-num" style="font-size: 0.68rem;">Open-Meteo &bull; High / Low &bull; Max Wind</span>
                                 </div>
                                 <div class="forecast-grid" id="forecastGrid">
@@ -521,31 +626,32 @@
                                     <div class="text-muted small py-2">Loading 7-day forecast...</div>
                                 </div>
                             </div>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Panel B: Daily Safety Reminder & Admin-Managed Shift Bulletins (Clean White) -->
+                    <!-- Panel B: Daily Safety Reminder & Admin-Managed Shift Bulletins (Unified C1 Crimson Banner) -->
                     <div class="col-12 col-xl-6">
                         <div class="instrument-panel" style="background-color: #FFFFFF;">
-                            <div>
-                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="instrument-label" style="color: #970000;">DAILY TAILGATE SAFETY FOCUS</span>
-                                        <span id="tipIndex" class="badge bg-light text-secondary border mono-num" style="font-size: 0.74rem; padding: 4px 10px;">TOPIC 1/{{ tailgate_topics|length if tailgate_topics else 1 }}</span>
-                                        <span id="tipPinnedBadge" class="badge bg-danger text-white mono-num d-none" style="font-size: 0.66rem;">PINNED</span>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <button type="button" class="btn btn-sm btn-light border text-dark fw-semibold py-1 px-3" onclick="nextSafetyTip()" title="Cycle through 68BL safety reminders" style="font-size: 0.8rem;">Next Topic &#8635;</button>
-                                        {% if is_admin_logged_in %}
-                                        <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-2" onclick="openShiftNoteEditor()" title="Quick-Edit Primary Shift Safety Bulletin" style="font-size: 0.78rem;">Edit Shift Note</button>
-                                        <a href="/admin?tab=safety" class="btn btn-sm btn-dark fw-semibold py-1 px-2 text-decoration-none" title="Manage Bulletins &amp; Topics in Admin Portal" style="font-size: 0.78rem;">Admin Manage</a>
-                                        {% else %}
-                                        <a href="/admin?tab=safety" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-2 text-decoration-none" title="Admin login required to edit Safety Bulletins &amp; Tailgate Topics" style="font-size: 0.78rem;">Admin Manage</a>
-                                        {% endif %}
-                                    </div>
+                            <div class="wb-subcard-header px-3 py-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="workbench-card-title">DAILY TAILGATE SAFETY FOCUS</span>
+                                    <span id="tipIndex" class="badge bg-white text-secondary border mono-num" style="font-size: 0.72rem; padding: 3px 8px;">TOPIC 1/{{ tailgate_topics|length if tailgate_topics else 1 }}</span>
+                                    <span id="tipPinnedBadge" class="badge bg-danger text-white mono-num d-none" style="font-size: 0.66rem;">PINNED</span>
                                 </div>
-
-                                <div class="my-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-xs btn-light border text-dark fw-semibold py-1 px-2" onclick="nextSafetyTip()" title="Cycle through 68BL safety reminders" style="font-size: 0.75rem;">Next Topic &#8635;</button>
+                                    {% if is_admin_logged_in %}
+                                    <button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-semibold py-1 px-2" onclick="openShiftNoteEditor()" title="Quick-Edit Primary Shift Safety Bulletin" style="font-size: 0.74rem;">Edit Shift Note</button>
+                                    <a href="/admin?tab=safety" class="btn btn-xs btn-dark fw-semibold py-1 px-2 text-decoration-none" title="Manage Bulletins &amp; Topics in Admin Portal" style="font-size: 0.74rem;">Admin Manage</a>
+                                    {% else %}
+                                    <a href="/admin?tab=safety" class="btn btn-xs btn-outline-secondary bg-white fw-semibold py-1 px-2 text-decoration-none" title="Admin login required to edit Safety Bulletins &amp; Tailgate Topics" style="font-size: 0.74rem;">Admin Manage</a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="instrument-panel-body">
+                            <div>
+                                <div class="my-1">
                                     <div id="safetyTitle" class="fw-bold text-dark" style="font-size: 1.12rem; line-height: 1.35;">
                                         {{ tailgate_topics[0].title if tailgate_topics else '4-Gas / H2S & VOC Personal Monitor Bump Check Before Entering STU & Unloading Bays' }}
                                     </div>
@@ -587,6 +693,7 @@
                                     </div>
                                 {% endif %}
                             </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -598,20 +705,31 @@
                 <div class="col-12">
                     <div class="workbench-dept-card" id="homeSchedulePanel">
                         <div class="workbench-dept-header wb-subcard-header flex-wrap gap-2">
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="workbench-dept-title" style="color: #0F172A;">Today's Inbound Schedule &amp; Tonnage Progress</span>
-                                <span class="badge bg-white text-dark border mono-num" style="border-color: #CBD5E1 !important; font-size: 0.7rem;">{{ today_str }}</span>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span id="homeScheduleTitle" class="workbench-dept-title" style="color: #0F172A;">Today's Inbound Schedule &amp; Tonnage Progress</span>
+                                <span id="homeScheduleDateBadge" class="badge bg-white text-dark border mono-num" style="border-color: #CBD5E1 !important; font-size: 0.7rem;">{{ today_str }}</span>
+                                <div class="btn-group btn-group-sm ms-1" role="group" aria-label="Schedule view toggle">
+                                    <button type="button" id="btnHomeSchedViewToday" class="btn btn-xs btn-crimson fw-bold" onclick="switchHomeScheduleView('today')">Today</button>
+                                    <button type="button" id="btnHomeSchedViewWeekly" class="btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold" onclick="switchHomeScheduleView('weekly')">Weekly</button>
+                                </div>
                             </div>
-                            <div class="d-flex align-items-center gap-1">
-                                <div class="btn-group btn-group-sm" role="group" aria-label="Schedule filter">
-                                    <button type="button" id="btnSchedFilterAll" class="btn btn-xs btn-dark fw-bold" onclick="filterHomeSchedule('all', this)">All ({{ schedule_summary.line_items_count if schedule_summary else 0 }})</button>
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                <div id="homeSchedTodayControls" class="btn-group btn-group-sm" role="group" aria-label="Schedule filter">
+                                    <button type="button" id="btnSchedFilterAll" class="btn btn-xs btn-slate-active fw-bold" onclick="filterHomeSchedule('all', this)">All ({{ schedule_summary.line_items_count if schedule_summary else 0 }})</button>
                                     <button type="button" id="btnSchedFilterRem" class="btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold" onclick="filterHomeSchedule('remaining', this)">Remaining</button>
                                     <button type="button" id="btnSchedFilterFlag" class="btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold" onclick="filterHomeSchedule('flagged', this)">Flagged / LAS ({{ schedule_summary.las_flagged_count if schedule_summary else 0 }})</button>
                                 </div>
-                                {% if enabled_modules.get('schedule', true) %}<a href="/schedule?date={{ today_str }}" class="btn btn-xs btn-crimson fw-bold ms-1 text-decoration-none">Open Full Schedule &rarr;</a>{% endif %}
+                                <div id="homeSchedWeeklyControls" class="btn-group btn-group-sm d-none" role="group" aria-label="Weekly schedule navigation">
+                                    <button type="button" id="btnWeeklyPrev" class="btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold" onclick="stepHomeWeeklySchedule('prev')" title="Previous Week">&lsaquo; Prev</button>
+                                    <button type="button" id="btnWeeklyCurrent" class="btn btn-xs btn-slate-active fw-bold" onclick="stepHomeWeeklySchedule('current')" title="Jump to Current Week">This Week</button>
+                                    <button type="button" id="btnWeeklyNext" class="btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold" onclick="stepHomeWeeklySchedule('next')" title="Next Week">Next &rsaquo;</button>
+                                </div>
+                                {% if enabled_modules.get('schedule', true) %}<a id="homeOpenFullScheduleLink" href="/schedule?date={{ today_str }}" class="btn btn-xs btn-crimson fw-bold ms-1 text-decoration-none">Open Full Schedule &rarr;</a>{% endif %}
                             </div>
                         </div>
 
+                        <!-- TODAY VIEW (Default) -->
+                        <div id="homeScheduleTodayView" class="d-flex flex-column flex-grow-1">
                         <!-- 4-Cell Summary KPI Bar -->
                         {% set s_sum = schedule_summary or {'sched_loads': 0, 'recv_loads': 0, 'rem_loads': 0, 'loads_pct': 0, 'est_tons': 0.0, 'recv_tons': 0.0, 'rem_tons': 0.0, 'tons_pct': 0, 'las_flagged_count': 0, 'in_yard_count': 0} %}
                         <div class="home-kpi-strip">
@@ -742,6 +860,59 @@
                                 </tbody>
                             </table>
                         </div>
+                        </div><!-- /#homeScheduleTodayView -->
+
+                        <!-- WEEKLY OVERVIEW VIEW (Toggled via Today | Weekly) -->
+                        <div id="homeScheduleWeeklyView" class="d-none">
+                            <!-- 4-Cell Weekly Summary KPI Strip -->
+                            <div class="home-kpi-strip" id="homeWeeklyKpiStrip">
+                                <div class="home-kpi-cell">
+                                    <div class="home-kpi-label">Week Scheduled Trucks</div>
+                                    <div class="d-flex align-items-baseline justify-content-between gap-2">
+                                        <span class="home-kpi-value mono-num text-nowrap" id="wkKpiTotal">0 Trucks</span>
+                                        <span class="mono-num small text-muted fw-semibold text-nowrap" id="wkKpiAvg" style="font-size: 0.72rem;">0.0 / day</span>
+                                    </div>
+                                    <div class="text-muted mono-num mt-1" id="wkKpiRecvSub" style="font-size: 0.72rem;">Received This Week: 0 Trucks</div>
+                                </div>
+                                <div class="home-kpi-cell">
+                                    <div class="home-kpi-label"><span class="weekly-unit-dot" style="background-color: #1E293B;"></span>Unit 35 Landfill</div>
+                                    <div class="d-flex align-items-baseline justify-content-between gap-2">
+                                        <span class="home-kpi-value mono-num text-nowrap" id="wkKpiU35">0</span>
+                                        <span class="mono-num small text-muted fw-semibold text-nowrap" id="wkKpiU35Pct" style="font-size: 0.72rem;">0%</span>
+                                    </div>
+                                    <div class="text-muted mt-1" style="font-size: 0.72rem;">Bulk solid / direct disposal</div>
+                                </div>
+                                <div class="home-kpi-cell">
+                                    <div class="home-kpi-label"><span class="weekly-unit-dot" style="background-color: #0284C7;"></span>Unit 31 Liquids</div>
+                                    <div class="d-flex align-items-baseline justify-content-between gap-2">
+                                        <span class="home-kpi-value mono-num text-nowrap" id="wkKpiU31">0</span>
+                                        <span class="mono-num small text-muted fw-semibold text-nowrap" id="wkKpiU31Pct" style="font-size: 0.72rem;">0%</span>
+                                    </div>
+                                    <div class="text-muted mt-1" style="font-size: 0.72rem;">CNOS / CBPS liquid ponds</div>
+                                </div>
+                                <div class="home-kpi-cell">
+                                    <div class="home-kpi-label"><span class="weekly-unit-dot" style="background-color: #D97706;"></span>STU &amp; <span class="weekly-unit-dot ms-1" style="background-color: #7C3AED;"></span>Drums</div>
+                                    <div class="home-kpi-value mono-num text-nowrap" id="wkKpiStuDrum">0 STU &bull; 0 Drum</div>
+                                    <div class="text-muted mt-1" style="font-size: 0.72rem;">Treatment bays &amp; DHSA trailers</div>
+                                </div>
+                            </div>
+
+                            <!-- Day-of-Week Cards Grid -->
+                            <div class="p-3 bg-white">
+                                <div id="homeWeeklyGrid" class="weekly-sched-grid"></div>
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top text-muted" style="border-color: #E2E8F0 !important; font-size: 0.72rem;">
+                                    <div class="d-flex flex-wrap align-items-center gap-3">
+                                        <span><span class="weekly-unit-dot" style="background-color: #1E293B;"></span>Unit 35</span>
+                                        <span><span class="weekly-unit-dot" style="background-color: #0284C7;"></span>Unit 31</span>
+                                        <span><span class="weekly-unit-dot" style="background-color: #D97706;"></span>STU</span>
+                                        <span><span class="weekly-unit-dot" style="background-color: #7C3AED;"></span>Drums</span>
+                                    </div>
+                                    <span id="homeWeeklyFooterHint" class="mono-num">
+                                        {% if enabled_modules.get('schedule', true) %}Click any day card to open its Daily Schedule{% else %}Scheduled trucks grouped by unit{% endif %}
+                                    </span>
+                                </div>
+                            </div>
+                        </div><!-- /#homeScheduleWeeklyView -->
                     </div>
                 </div>
 
@@ -1127,7 +1298,7 @@
                 const el = document.getElementById(id);
                 if (el) {
                     el.className = (el === btnEl)
-                        ? 'btn btn-xs btn-dark fw-bold'
+                        ? 'btn btn-xs btn-slate-active fw-bold'
                         : 'btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold';
                 }
             });
@@ -1150,6 +1321,216 @@
                 emptyFilterRow.classList.toggle('d-none', visibleCount > 0 || rows.length === 0);
             }
         }
+
+        // -----------------------------------------------------------
+        // 5. Weekly Inbound Schedule Toggle & Unit Breakdown Cards
+        // -----------------------------------------------------------
+        const HOME_TODAY_STR = {{ today_str | tojson }};
+        const HOME_SCHEDULE_ENABLED = {{ 'true' if enabled_modules.get('schedule', true) else 'false' }};
+        let homeSchedViewMode = 'today';
+        let currentWeeklyData = {{ (weekly_schedule or {}) | tojson }};
+
+        function escapeHomeHtml(val) {
+            if (val === null || val === undefined) return '';
+            return String(val)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function switchHomeScheduleView(mode) {
+            homeSchedViewMode = (mode === 'weekly') ? 'weekly' : 'today';
+            const isWeekly = (homeSchedViewMode === 'weekly');
+
+            const todayView = document.getElementById('homeScheduleTodayView');
+            const weeklyView = document.getElementById('homeScheduleWeeklyView');
+            const todayCtrl = document.getElementById('homeSchedTodayControls');
+            const weeklyCtrl = document.getElementById('homeSchedWeeklyControls');
+            const btnToday = document.getElementById('btnHomeSchedViewToday');
+            const btnWeekly = document.getElementById('btnHomeSchedViewWeekly');
+            const titleEl = document.getElementById('homeScheduleTitle');
+            const badgeEl = document.getElementById('homeScheduleDateBadge');
+
+            if (todayView) todayView.classList.toggle('d-none', isWeekly);
+            if (weeklyView) weeklyView.classList.toggle('d-none', !isWeekly);
+            if (todayCtrl) todayCtrl.classList.toggle('d-none', isWeekly);
+            if (weeklyCtrl) weeklyCtrl.classList.toggle('d-none', !isWeekly);
+
+            if (btnToday) {
+                btnToday.className = isWeekly
+                    ? 'btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold'
+                    : 'btn btn-xs btn-crimson fw-bold';
+            }
+            if (btnWeekly) {
+                btnWeekly.className = isWeekly
+                    ? 'btn btn-xs btn-crimson fw-bold'
+                    : 'btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold';
+            }
+            if (titleEl) {
+                titleEl.textContent = isWeekly
+                    ? 'Weekly Inbound Schedule Overview'
+                    : "Today's Inbound Schedule & Tonnage Progress";
+            }
+            if (badgeEl) {
+                badgeEl.textContent = isWeekly
+                    ? (currentWeeklyData.week_label || HOME_TODAY_STR)
+                    : HOME_TODAY_STR;
+            }
+
+            if (isWeekly) {
+                renderHomeWeeklySchedule(currentWeeklyData);
+            }
+        }
+
+        function renderHomeWeeklySchedule(data) {
+            if (!data || !Array.isArray(data.days)) return;
+            const totals = data.totals || {};
+            const wUnits = totals.units || {};
+            const totLoads = Number(totals.total_loads || 0);
+            const totRecv = Number(totals.received_loads || 0);
+            const u35 = Number(wUnits.UNIT35 || 0);
+            const u31 = Number(wUnits.UNIT31 || 0);
+            const stu = Number(wUnits.STU || 0);
+            const drum = Number(wUnits.DRUM || 0);
+
+            const badgeEl = document.getElementById('homeScheduleDateBadge');
+            if (badgeEl && homeSchedViewMode === 'weekly') {
+                badgeEl.textContent = data.week_label || '';
+            }
+            const curBtn = document.getElementById('btnWeeklyCurrent');
+            if (curBtn) {
+                curBtn.className = data.is_current_week
+                    ? 'btn btn-xs btn-slate-active fw-bold'
+                    : 'btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold';
+            }
+
+            const pct = (v) => totLoads > 0 ? Math.round((v / totLoads) * 100) + '%' : '0%';
+            document.getElementById('wkKpiTotal').textContent = `${totLoads} Truck${totLoads === 1 ? '' : 's'}`;
+            document.getElementById('wkKpiAvg').textContent = `${Number(totals.avg_per_active_day || 0).toFixed(1)} / day`;
+            document.getElementById('wkKpiRecvSub').textContent = `Received This Week: ${totRecv} Truck${totRecv === 1 ? '' : 's'}`;
+            document.getElementById('wkKpiU35').textContent = `${u35} Truck${u35 === 1 ? '' : 's'}`;
+            document.getElementById('wkKpiU35Pct').textContent = pct(u35);
+            document.getElementById('wkKpiU31').textContent = `${u31} Truck${u31 === 1 ? '' : 's'}`;
+            document.getElementById('wkKpiU31Pct').textContent = pct(u31);
+            document.getElementById('wkKpiStuDrum').textContent = `${stu} STU \u2022 ${drum} Drum`;
+
+            const showSun = Boolean(data.include_sunday);
+            const visibleDays = showSun ? data.days : data.days.slice(0, 6);
+            const gridEl = document.getElementById('homeWeeklyGrid');
+            if (!gridEl) return;
+            gridEl.classList.toggle('has-sunday', showSun);
+
+            const unitMeta = [
+                { key: 'UNIT35', label: 'Unit 35', color: '#1E293B' },
+                { key: 'UNIT31', label: 'Unit 31', color: '#0284C7' },
+                { key: 'STU',    label: 'STU',     color: '#D97706' },
+                { key: 'DRUM',   label: 'Drums',   color: '#7C3AED' },
+            ];
+
+            gridEl.innerHTML = visibleDays.map(d => {
+                const du = d.units || {};
+                const dTot = Number(d.total_loads || 0);
+                const dRecv = Number(d.received_loads || 0);
+                const isEmpty = (dTot === 0 && dRecv === 0);
+
+                const cardClasses = [
+                    'weekly-day-card',
+                    HOME_SCHEDULE_ENABLED ? 'clickable' : '',
+                    d.is_today ? 'is-today' : '',
+                    isEmpty ? 'is-empty' : '',
+                ].filter(Boolean).join(' ');
+
+                const barSegments = dTot > 0
+                    ? unitMeta.map(u => {
+                        const cnt = Number(du[u.key] || 0);
+                        if (cnt <= 0) return '';
+                        const w = ((cnt / dTot) * 100).toFixed(1);
+                        return `<div style="width:${w}%; background-color:${u.color};" title="${u.label}: ${cnt}"></div>`;
+                    }).join('')
+                    : '';
+
+                const unitRowsHtml = unitMeta.map(u => {
+                    const cnt = Number(du[u.key] || 0);
+                    const zeroCls = cnt === 0 ? 'weekly-unit-zero' : '';
+                    return `
+                        <div class="weekly-unit-row">
+                            <span class="d-flex align-items-center ${cnt === 0 ? 'text-muted' : 'text-secondary fw-semibold'}">
+                                <span class="weekly-unit-dot" style="background-color:${cnt > 0 ? u.color : '#CBD5E1'};"></span>${u.label}
+                            </span>
+                            <span class="mono-num fw-bold ${zeroCls}" style="color:#0F172A;">${cnt}</span>
+                        </div>
+                    `;
+                }).join('');
+
+                let statusLine = '<span class="text-muted">No trucks scheduled</span>';
+                if (d.is_today) {
+                    statusLine = `<span class="text-primary fw-semibold">Recv: ${dRecv} / ${dTot}</span>`;
+                } else if (d.is_past) {
+                    statusLine = dTot > 0 || dRecv > 0
+                        ? `<span class="text-success fw-semibold">Recv: ${dRecv}${dTot > 0 ? ' / ' + dTot : ''}</span>`
+                        : '<span class="text-muted">Closed / 0</span>';
+                } else if (dTot > 0) {
+                    statusLine = `<span class="text-secondary">${d.line_items_count || 0} stream${(d.line_items_count || 0) === 1 ? '' : 's'}</span>`;
+                }
+
+                const clickAttr = HOME_SCHEDULE_ENABLED
+                    ? `onclick="window.location.href='/schedule?date=${encodeURIComponent(d.date)}'" title="Open Daily Schedule for ${escapeHomeHtml(d.day_short)}, ${escapeHomeHtml(d.date_short)}"`
+                    : '';
+
+                return `
+                    <div class="${cardClasses}" data-week-date="${escapeHomeHtml(d.date)}" ${clickAttr}>
+                        <div>
+                            <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
+                                <span class="fw-bold text-uppercase" style="font-size: 0.74rem; letter-spacing: 0.04em; color: ${d.is_today ? '#970000' : '#334155'};">${escapeHomeHtml(d.day_short)} <span class="mono-num fw-semibold text-muted ms-1" style="font-size: 0.68rem; text-transform: none;">${escapeHomeHtml(d.date_short)}</span></span>
+                                ${d.is_today
+                                    ? '<span class="badge bg-danger text-white mono-num" style="font-size: 0.58rem; padding: 2px 5px;">TODAY</span>'
+                                    : ''}
+                            </div>
+                            <div class="d-flex align-items-baseline gap-1 mt-1">
+                                <span class="weekly-day-total mono-num">${dTot}</span>
+                                <span class="text-muted fw-semibold" style="font-size: 0.72rem;">truck${dTot === 1 ? '' : 's'}</span>
+                            </div>
+                            <div class="mono-num mt-1" style="font-size: 0.69rem;">${statusLine}</div>
+                            <div class="weekly-unit-bar">${barSegments}</div>
+                        </div>
+                        <div>${unitRowsHtml}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function stepHomeWeeklySchedule(dir) {
+            let targetStart = currentWeeklyData.current_week_start || HOME_TODAY_STR;
+            if (dir === 'prev' && currentWeeklyData.prev_week_start) {
+                targetStart = currentWeeklyData.prev_week_start;
+            } else if (dir === 'next' && currentWeeklyData.next_week_start) {
+                targetStart = currentWeeklyData.next_week_start;
+            }
+            const gridEl = document.getElementById('homeWeeklyGrid');
+            if (gridEl) gridEl.style.opacity = '0.55';
+            fetch(`/api/home/weekly-schedule?week_start=${encodeURIComponent(targetStart)}`)
+                .then(res => res.json())
+                .then(payload => {
+                    if (gridEl) gridEl.style.opacity = '1';
+                    if (payload && payload.success) {
+                        currentWeeklyData = payload;
+                        renderHomeWeeklySchedule(currentWeeklyData);
+                    }
+                })
+                .catch(() => {
+                    if (gridEl) gridEl.style.opacity = '1';
+                });
+        }
+
+        // Allow deep-linking directly to Weekly view via /?view=weekly
+        try {
+            const urlView = new URLSearchParams(window.location.search).get('view');
+            if (urlView && urlView.toLowerCase() === 'weekly') {
+                switchHomeScheduleView('weekly');
+            }
+        } catch (e) {}
     </script>
 </body>
 </html>

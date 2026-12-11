@@ -258,14 +258,14 @@ DRUM_WVI_TEMPLATES = [
         "category": "NON_RCRA_SOLIDS",
         "label": "CBP — Sulfur (Dust Check / StabSol. 14)",
         "win_codes": ["CBP", "CNO"],
-        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: {VOC}. NOTE: Inspect each container, if Sulfur is Dusty, Final code as StabSol. 14 with Special Handling: \"Use Water Truck to control dust while crushing, compacting and covering containers of this waste.\"{CP1_SUFFIX}",
+        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: {VOC}. NOTE: Inspect each container, if Sulfur is Dusty, Final code as StabSol. 14 with Special Handling: Use Water Truck to control dust while crushing, compacting and covering containers of this waste.{CP1_SUFFIX}",
     },
     {
         "key": "nrs_cbp_dust",
         "category": "NON_RCRA_SOLIDS",
         "label": "CBP — Dust (Water Truck Dust Control)",
         "win_codes": ["CBP", "CNO"],
-        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: {VOC}. Special Handling: \"Use Water Truck to control dust while crushing, compacting and covering containers of this waste.\"{CP1_SUFFIX}",
+        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: {VOC}. Special Handling: Use Water Truck to control dust while crushing, compacting and covering containers of this waste.{CP1_SUFFIX}",
     },
     {
         "key": "nrs_cbp_potential_reactivity",
@@ -651,14 +651,14 @@ DRUM_WVI_TEMPLATES = [
         "category": "RCRA_SOLIDS",
         "label": "CBPR — Soil Characteristic Profiled pH 7",
         "win_codes": ["CBPR"],
-        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: RCRA NOTIFICATION, CERTIFICATION, NWW, Must reflect waste meeting all treatment SOIL standards. Additional LDR information \"does contain characteristic hazardous waste & does not exhibit a listed hazardous waste & complies with soil treatment standards...\"; Unloading: STU; Treatment: N/A, Direct to landfill, VOC: {VOC}.{CP1_SUFFIX}",
+        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: RCRA NOTIFICATION, CERTIFICATION, NWW, Must reflect waste meeting all treatment SOIL standards. Additional LDR information 'does contain characteristic hazardous waste & does not exhibit a listed hazardous waste & complies with soil treatment standards...'; Unloading: STU; Treatment: N/A, Direct to landfill, VOC: {VOC}.{CP1_SUFFIX}",
     },
     {
         "key": "rs_cbpr_soil_listed",
         "category": "RCRA_SOLIDS",
         "label": "CBPR — Soil Listed Profiled pH 7",
         "win_codes": ["CBPR"],
-        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: RCRA NOTIFICATION, CERTIFICATION, NWW, Must reflect waste meeting all treatment SOIL standards. Additional LDR information \"does contain listed hazardous waste & does not exhibit a characteristic of hazardous waste & complies with soil treatment standards...\"; Unloading: STU; Treatment: N/A, Direct to landfill, VOC: {VOC}.{CP1_SUFFIX}",
+        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: RCRA NOTIFICATION, CERTIFICATION, NWW, Must reflect waste meeting all treatment SOIL standards. Additional LDR information 'does contain listed hazardous waste & does not exhibit a characteristic of hazardous waste & complies with soil treatment standards...'; Unloading: STU; Treatment: N/A, Direct to landfill, VOC: {VOC}.{CP1_SUFFIX}",
     },
     {
         "key": "rs_ccsf_ph7",

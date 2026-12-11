@@ -161,7 +161,7 @@ def parse_ph_from_any_text(*text_sources):
                 max_v = float(range_match.group(2))
                 if min_v <= max_v and max_v <= 14.0:
                     return f"{min_v} - {max_v}"
-            except:
+            except (ValueError, TypeError):
                 pass
 
         if 'NEUTRAL' in s or 'PH 7' in s or 'PH: 7' in s:
@@ -173,7 +173,7 @@ def parse_ph_from_any_text(*text_sources):
                 val = float(gt_match.group(1))
                 if val <= 14.0:
                     return f"{val} - 14.0"
-            except:
+            except (ValueError, TypeError):
                 pass
 
         lt_match = re.search(r'PH\s*<=?\s*(\d+\.?\d*)', s)
@@ -182,7 +182,7 @@ def parse_ph_from_any_text(*text_sources):
                 val = float(lt_match.group(1))
                 if val <= 14.0:
                     return f"0.0 - {val}"
-            except:
+            except (ValueError, TypeError):
                 pass
 
     return None

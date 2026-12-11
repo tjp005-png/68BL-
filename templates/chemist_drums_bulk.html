@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 
 <html lang="en">
 
@@ -11,7 +11,7 @@
     <title>Chemist Hood &amp; Bench Entry - Load {{ job_id }}</title>
 
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
     <link href="/static/vendor/bootstrap-icons-1.11.1/bootstrap-icons.css" rel="stylesheet">
     {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 
@@ -431,6 +431,7 @@
                     </button>
                     <div>
                         <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="wb-domain-pill">LAB OPS</span>
                             <h5 class="workbench-title mb-0">CHEMIST DRUM BENCH</h5>
                             <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.74rem;">68BL</span>
                             <span class="badge bg-dark text-white mono-num" style="font-size: 0.7rem;">LOAD: {{ job_id }}</span>

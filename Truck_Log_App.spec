@@ -32,6 +32,7 @@ a = Analysis(
         'stu_services',
         'tonnage_services',
         'compliance_services',
+        'compliance_search_services',
         'dtsc_inspection_services',
         'safety_services',
         'admin_services',

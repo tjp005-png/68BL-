@@ -1413,5 +1413,65 @@ class TestSTURedesignFlow(unittest.TestCase):
         conn.commit()
         conn.close()
 
+    def test_upload_vpi_winweb_unescaped_quotes_and_odd_quotes(self):
+        """WinWeb VPI CSVs with unescaped interior double quotes (quoted commas or odd quotes) must upload cleanly."""
+        import io
+        import drum_wvi_templates
+        import routes_stu
+
+        # 1. Exact WinWeb all-quoted CSV with unescaped quotes around a comma-containing clause + odd quotes (2" bung)
+        winweb_csv = (
+            '"Status","Track No","SO Branch","Job #","Sequence #","Final Code","Process Type","Age","Net Age",'
+            '"Area","Last Scan Date","Weight","Tracking Qty","Size","Type","Lot","Load","pH","Inb UNNA","HC",'
+            '"OSD","Inb Prof","Orig Profile","Drum IMBW Indicator","Lab Comments & Instructions"\r\n'
+            '"FC","A00Y6MX8  ","SAE","","","CBP","Direct Land HAZ","3","3","\'A-6","12/10/2026","200","150","55","DM",'
+            '"57150705","120726TRW14009","7.5","NONE  ","N/A","","2054699","2054699","Yes",'
+            '"BLWVI: Exp 12/09/2027. Special Handling: "Use Water Truck to control dust while crushing, compacting and covering containers of this waste." CP-1: 134169"\r\n'
+            '"FC","A00ODDQ1  ","WI","","","CBP","Direct Land HAZ","2","5","\'A-4","12/10/2026","310","280","55","DM",'
+            '"57150706","120726TRW14009","7.1","NONE","N/A","","2054699","2054699","No","2" bung cap loose"\r\n'
+            '"FC","A00MIDDL  ","WI","","","CBPS","Solidify Normal","4","8","\'A-2","12/10/2026","400","350","55","DF",'
+            '"57150707","120726TRW14009","6.8","NONE","N/A","","CBPS-INTER","CH301465","NA","Normal drum in between"\r\n'
+            '"FC","A00ODDQ2  ","WI","","","CBP","Direct Land HAZ","1","4","\'A-6","12/10/2026","250","220","55","DM",'
+            '"57150708","120726TRW14009","7.2","NONE","N/A","","2054699","2054699","No","4" hose residue"\r\n'
+        ).encode('utf-8')
+
+        parsed = routes_stu._read_vpi_csv_dataframe(winweb_csv)
+        self.assertEqual(len(parsed), 4)
+        self.assertEqual(len(parsed.columns), 25)
+        self.assertEqual(
+            [str(t).strip() for t in parsed['Track No'].tolist()],
+            ['A00Y6MX8', 'A00ODDQ1', 'A00MIDDL', 'A00ODDQ2']
+        )
+
+        # 2. Full /upload_vpi endpoint imports all 4 rows cleanly without ParserError or silent row loss
+        res = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(winweb_csv), 'winweb_unescaped_quotes.csv'),
+        }, content_type='multipart/form-data')
+        self.assertIn(res.status_code, (200, 302))
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        imported = {
+            r['track_no']: dict(r)
+            for r in conn.execute(
+                "SELECT track_no, inb_prof, weight, ph FROM drum_inventory "
+                "WHERE track_no IN ('A00Y6MX8', 'A00ODDQ1', 'A00MIDDL', 'A00ODDQ2')"
+            ).fetchall()
+        }
+        conn.execute("DELETE FROM drum_inventory WHERE track_no IN ('A00Y6MX8', 'A00ODDQ1', 'A00MIDDL', 'A00ODDQ2')")
+        conn.execute("DELETE FROM vpi_disposal_log WHERE track_no IN ('A00Y6MX8', 'A00ODDQ1', 'A00MIDDL', 'A00ODDQ2')")
+        conn.commit()
+        conn.close()
+
+        self.assertEqual(set(imported.keys()), {'A00Y6MX8', 'A00ODDQ1', 'A00MIDDL', 'A00ODDQ2'})
+        self.assertEqual(imported['A00Y6MX8']['inb_prof'], '2054699')
+        self.assertAlmostEqual(float(imported['A00Y6MX8']['weight']), 200.0, places=2)
+        self.assertAlmostEqual(float(imported['A00Y6MX8']['ph']), 7.5, places=2)
+
+        # 3. Built-in Drum WVI templates should not emit raw double quotes into WinWeb
+        catalog = drum_wvi_templates.get_drum_wvi_catalog()
+        for tpl in catalog.get('templates', []):
+            self.assertNotIn('"', tpl.get('template', ''), f"Template {tpl.get('key')} contains raw double quote")
+
 if __name__ == '__main__':
     unittest.main()

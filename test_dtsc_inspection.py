@@ -353,6 +353,63 @@ class TestDtscInspectionHub(unittest.TestCase):
         self.assertEqual(del_res.status_code, 200)
         self.assertEqual(self.client.get(f"/compliance/dtsc/doc/{doc_id}").status_code, 404)
 
+    def test_05_2026_permit_citations_appeal_capacity_and_void_exclusion(self):
+        """Verify 2026 Permit citations, Item #1 WMU 34 appeal READY state, Item #11 capacity/VOC, and Item #16 void filter."""
+        from database import get_db_connection
+        import dtsc_inspection_services as dis
+
+        today = date.today()
+        d_recent = (today - timedelta(days=3)).isoformat()
+
+        # Verify idempotent upgrade of a legacy 1996 citation without clobbering user-edited owner/notes
+        with closing(get_db_connection()) as conn:
+            conn.execute(
+                "UPDATE dtsc_inspection_items SET citation = '22 CCR 66264.73(b)(9), Permit Section II.Q', owner = 'Custom Owner', notes = 'Keep this note' WHERE item_num = 10"
+            )
+            # Seed a voided truck rejection and a non-rejected drum with historical reject_notes (both must be excluded from Item #16!)
+            conn.execute(
+                "INSERT INTO truck_logs (date_received, manifest_number, profile_number, truck_id, test_status, rejection_reason) VALUES (?, '019999998VOID', 'CHDTSC01', 'TRK-VOID', 'REJECTED', 'void')",
+                (d_recent,),
+            )
+            conn.execute(
+                "INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, age, voc_ppm, import_date, manifest, status, location, reject_notes) VALUES ('DRM-HIST-NOTE', 'CHDTSC01', 'DRUM', 300.0, 20, 550.0, ?, '017777777VOC', 'STORED', 'DHSA SA-3', 'Old resolved note')",
+                (d_recent,),
+            )
+            conn.commit()
+        dis._DTSC_INITIALIZED_DBS.clear()
+
+        dash = self.client.get("/api/compliance/dtsc/dashboard").get_json()
+        items = {it["item_num"]: it for it in dash["items"]}
+
+        # Zero legacy 1996 permit citations remain anywhere
+        legacy_substrings = ("Permit Section II.Q", "Permit I.L.", "Permit II.K.9", "Permit Section V.B.8", "Permit Requirement VII.D.5")
+        for num, it in items.items():
+            for bad in legacy_substrings:
+                self.assertNotIn(bad, it["citation"], f"Item #{num} still has legacy 1996 citation: {it['citation']}")
+
+        # Item #10 upgraded citation while keeping user-edited owner & notes intact
+        self.assertIn("2026 Permit Part III Sec. 4", items[10]["citation"])
+        self.assertEqual(items[10]["owner"], "Custom Owner")
+        self.assertEqual(items[10]["notes"], "Keep this note")
+
+        # Item #1 stays READY with WMU 34 appeal context (no false violation alert!)
+        self.assertEqual(items[1]["effective_status"], "READY")
+        self.assertEqual(items[1]["live_alert"], "")
+        self.assertIn("Under Appeal", items[1]["citation"])
+        self.assertIn("appeal", items[1]["live_summary"].lower())
+
+        # Item #11 shows % of 1,670-drum cap and flags >=500 ppmw VOC drum
+        self.assertIn("1,670-drum cap", items[11]["live_summary"])
+        self.assertIn("500 ppmw VOC", items[11]["live_alert"])
+
+        # Item #16 excludes void truck_logs & non-rejected drum_inventory rows
+        ds16 = self.client.get("/api/compliance/dtsc/item/16/live").get_json()
+        mfs_16 = {r["Manifest #"] for r in ds16["rows"]}
+        tracks_16 = {r["Load / Track #"] for r in ds16["rows"]}
+        self.assertIn("019999999REJ", mfs_16)
+        self.assertNotIn("019999998VOID", mfs_16)
+        self.assertNotIn("DRM-HIST-NOTE", tracks_16)
+
 
 if __name__ == "__main__":
     unittest.main()

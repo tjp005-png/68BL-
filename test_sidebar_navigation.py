@@ -108,6 +108,7 @@ class TestSidebarNavigation(unittest.TestCase):
             "/approvals?view=registry",
             "/approvals?view=drum_wvi",
             "/compliance?tab=tonnage",
+            "/compliance?tab=search",
             "/compliance?tab=permit",
             "/compliance?tab=regulations",
             "/compliance?tab=checker",
@@ -240,6 +241,68 @@ class TestSidebarNavigation(unittest.TestCase):
         for tab in ("backups", "safety", "pad", "email", "modules", "system", "security"):
             self.assertIn(f"/admin?tab={tab}", adm_sidebar)
         self._logout_admin()
+
+    def test_06_home_weekly_schedule_toggle_and_api(self):
+        from database import get_db_connection
+
+        self._logout_admin()
+        with closing(get_db_connection()) as conn:
+            conn.execute("DELETE FROM daily_schedule WHERE schedule_date BETWEEN '2026-12-07' AND '2026-12-13'")
+            conn.execute("DELETE FROM truck_logs WHERE date_received BETWEEN '2026-12-07' AND '2026-12-13'")
+            # Seed Mon..Wed schedules across all 4 facility units (UNIT35, UNIT31, STU, DRUM)
+            conn.executemany(
+                """
+                INSERT INTO daily_schedule (schedule_date, profile_number, load_count, generator, routing_code)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                [
+                    ("2026-12-07", "P-SOIL", 10, "Acme", "CBP"),
+                    ("2026-12-07", "P-LIQ", 4, "Heritage", "CNOS"),
+                    ("2026-12-07", "P-STU", 2, "Chem", "CCS"),
+                    ("2026-12-07", "CHDRUMLOAD", 1, "CHES", "CBP"),
+                    ("2026-12-09", "P-SOIL", 5, "Acme", "CBP"),
+                ],
+            )
+            # Seed 2 valid received tickets + 1 VOID ticket (excluded) on Mon Dec 7
+            conn.executemany(
+                """
+                INSERT INTO truck_logs (truck_id, profile_number, cell_location, date_received, test_status)
+                VALUES (?, 'P-SOIL', '35-7', '2026-12-07', ?)
+                """,
+                [("T-1", "COMPLETED"), ("T-2", "COMPLETED"), ("T-VOID", "VOID")],
+            )
+            conn.commit()
+
+        # Verify Home page renders Today / Weekly toggle controls & weekly view container
+        home_res = self.client.get("/")
+        self.assertEqual(home_res.status_code, 200)
+        html = home_res.get_data(as_text=True)
+        for marker in ("btnHomeSchedViewToday", "btnHomeSchedViewWeekly", "homeScheduleWeeklyView", "homeWeeklyGrid"):
+            self.assertIn(marker, html)
+
+        # Verify Weekly Schedule API returns accurate per-day totals, unit breakdown, and received count
+        api_res = self.client.get("/api/home/weekly-schedule?week_start=2026-12-09")
+        self.assertEqual(api_res.status_code, 200)
+        data = api_res.get_json()
+        self.assertTrue(data["success"])
+        self.assertEqual(data["week_start"], "2026-12-07")
+        self.assertEqual(data["prev_week_start"], "2026-11-30")
+        self.assertEqual(data["next_week_start"], "2026-12-14")
+        self.assertFalse(data["include_sunday"])
+        self.assertEqual(len(data["days"]), 7)
+
+        mon = data["days"][0]
+        self.assertEqual(mon["day_short"], "MON")
+        self.assertEqual(mon["total_loads"], 17)
+        self.assertEqual(mon["received_loads"], 2)  # VOID excluded
+        self.assertEqual(mon["units"], {"UNIT35": 10, "UNIT31": 4, "STU": 2, "DRUM": 1})
+
+        totals = data["totals"]
+        self.assertEqual(totals["total_loads"], 22)
+        self.assertEqual(totals["received_loads"], 2)
+        self.assertEqual(totals["units"], {"UNIT35": 15, "UNIT31": 4, "STU": 2, "DRUM": 1})
+        self.assertEqual(totals["active_days"], 2)
+        self.assertAlmostEqual(totals["avg_per_active_day"], 11.0, places=1)
 
 
 if __name__ == "__main__":

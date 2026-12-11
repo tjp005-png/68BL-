@@ -412,11 +412,11 @@ class TestAdminPortal(unittest.TestCase):
         self.assertEqual(mods_by_key["schedule"]["department"], "lab")
         self.assertEqual(mods_by_key["yellow_entry"]["department"], "lab")
 
-        # 3. Disable Truck Receiving pages, move yellow_entry -> stu_landfill, and attempt to disable admin
+        # 3. Disable Truck Receiving, Lab Inventory, Compliance, and Safety, move yellow_entry -> stu_landfill, and attempt to disable admin
         updated_mods = []
         for m in nav["modules"]:
             item = {"key": m["key"], "department": m["department"], "enabled": m["enabled"], "order": m["order"]}
-            if m["key"] in ("dept_receiving", "receiving_log"):
+            if m["key"] in ("dept_receiving", "receiving_log", "lab_inventory", "compliance", "safety"):
                 item["enabled"] = False
             elif m["key"] == "yellow_entry":
                 item["department"] = "stu_landfill"
@@ -463,6 +463,14 @@ class TestAdminPortal(unittest.TestCase):
 
         anon_api = self.client.post("/api/receiving/create", json={})
         self.assertEqual(anon_api.status_code, 403)
+
+        # Hidden module write APIs for Lab Inventory, Compliance/DTSC, and Safety/SDS are also blocked (403)
+        self.assertEqual(self.client.post("/api/lab/inventory/adjust", json={}).status_code, 403)
+        self.assertEqual(self.client.post("/api/compliance/dtsc/item/1", json={}).status_code, 403)
+        self.assertEqual(self.client.post("/api/safety/sds/item", json={}).status_code, 403)
+
+        # Health endpoint always remains accessible (200) regardless of hidden modules
+        self.assertEqual(self.client.get("/api/health").status_code, 200)
 
         # 7. Sign back in, reset defaults, verify Truck Receiving returns & audit logs recorded
         self._login("NewSecurePassword2026!")

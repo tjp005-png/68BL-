@@ -121,12 +121,12 @@ def generate_wvi_excel(profile_number):
         if len(m) >= 2:
             try:
                 return float(m[0]), float(m[1])
-            except:
+            except (ValueError, TypeError):
                 pass
         elif len(m) == 1:
             try:
                 return float(m[0]), float(m[0])
-            except:
+            except (ValueError, TypeError):
                 pass
         return None, None
 
@@ -137,7 +137,7 @@ def generate_wvi_excel(profile_number):
         try:
             val = float(percentage)
             return val
-        except:
+        except (ValueError, TypeError):
             return None
 
     # Check if user modified in Hub
@@ -1997,8 +1997,13 @@ def generate_profile_variance_excel(start_date=None, end_date=None, limit=20):
         df['missed_loads'] = df['scheduled_loads'] - df['received_loads']
         df['show_up_rate'] = (df['received_loads'] / df['scheduled_loads'] * 100).round(1)
 
-        prof_sql = "SELECT TRIM(UPPER(profile_number)) as profile, generator as p_generator, waste_description as waste_name, win_code as p_win FROM profiles"
-        prof_df = pd.read_sql(prof_sql, conn)
+        prof_sql = """
+            SELECT TRIM(UPPER(profile_number)) as profile, generator as p_generator,
+                   waste_description as waste_name, win_code as p_win
+            FROM profiles
+            ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC
+        """
+        prof_df = pd.read_sql(prof_sql, conn).drop_duplicates(subset=['profile'], keep='first')
         df = pd.merge(df, prof_df, on='profile', how='left')
 
         df['generator'] = df['generator'].fillna(df['p_generator']).fillna('UNKNOWN GENERATOR')

@@ -1,4 +1,4 @@
-﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Yellow Entry Log - 68BL Operations</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
     <link href="/static/vendor/tom-select-2.2.2/tom-select.bootstrap5.min.css" rel="stylesheet">
     <style>
         /* 68BL Industrial Workbench Typography & Layout */
@@ -233,7 +233,8 @@
                             <span class="fs-6 lh-1">☰</span>
                             <span class="d-none d-sm-inline">Menu</span>
                         </button>
-                        <div class="d-flex align-items-baseline gap-2 border-end pe-2 me-1">
+                        <div class="d-flex align-items-center gap-2 border-end pe-2 me-1">
+                            <span class="wb-domain-pill">YELLOW ENTRY</span>
                             <h1 class="h6 mb-0 fw-bold text-dark d-flex align-items-center gap-2 text-nowrap" style="font-size: 0.95rem; letter-spacing: -0.01em;">
                                 <span>Yellow Entry Log</span>
                             </h1>
@@ -508,7 +509,7 @@
                     <div class="card shadow-sm bg-white" style="border: 1px solid #CBD5E1; border-radius: 6px;">
                         
                         <!-- Table Toolbar Header -->
-                        <div class="card-header bg-white py-2 px-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div class="card-header wb-subcard-header py-2 px-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
                             <!-- Left: Search Box & Unit Filter Pills -->
                             <div class="d-flex align-items-center gap-2 flex-wrap flex-grow-1">
                                 <div class="input-group input-group-sm" style="max-width: 250px;">
@@ -568,8 +569,6 @@
                                             <th class="text-center text-nowrap sortable" onclick="sortYellowTable(7, true)" title="Click to sort by VOC PPM">
                                                 VOC <span class="sort-icon small text-muted ms-1">↕</span>
                                             </th>
-                                            <th class="text-center text-nowrap">pH</th>
-                                            <th class="text-center text-nowrap">Flash</th>
                                             <th class="text-center text-nowrap">Unit</th>
                                             <th class="text-center text-nowrap">Grid / Bay</th>
                                             <th class="text-center text-nowrap" style="min-width: 195px;">Actions</th>
@@ -670,12 +669,6 @@
                                                             <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.68rem;">TBD</span>
                                                         {% endif %}
                                                     </td>
-                                                    <td class="text-center text-nowrap mono-num small">
-                                                        {{ log.measured_ph if log.measured_ph is not none else '<span class="text-muted">&mdash;</span>'|safe }}
-                                                    </td>
-                                                    <td class="text-center text-nowrap mono-num small">
-                                                        {{ log.measured_flashpoint if log.measured_flashpoint else '<span class="text-muted">&mdash;</span>'|safe }}
-                                                    </td>
                                                     <td class="text-center text-nowrap">
                                                         {% if row_unit_bucket == 'U31' %}
                                                             <span class="badge px-2 py-1 fw-bold" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD;" title="Unit 31 Evaporation Pond (Liquid)">U31</span>
@@ -728,7 +721,7 @@
                                             {% endfor %}
                                         {% else %}
                                             <tr>
-                                                <td colspan="13" class="text-center py-5 text-muted">
+                                                <td colspan="11" class="text-center py-5 text-muted">
                                                     <div class="fw-bold">No yellow entry tickets recorded for {{ selected_date }}.</div>
                                                     <div class="small">Enter a ticket on the left or select another date from the navigator.</div>
                                                 </td>
@@ -750,7 +743,7 @@
                                             <td class="text-center mono-num fw-bold small" id="footAvgVoc">
                                                 &mdash;
                                             </td>
-                                            <td colspan="5" class="text-start mono-num small text-nowrap" id="footU35Voc"></td>
+                                            <td colspan="3" class="text-start mono-num small text-nowrap" id="footU35Voc"></td>
                                         </tr>
                                     </tfoot>
                                 </table>

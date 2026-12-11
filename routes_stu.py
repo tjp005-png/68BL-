@@ -1133,6 +1133,97 @@ def download_load_picklist(job_id):
         download_name=f"Picklist_{safe_job}.pdf",
     )
 
+def _read_vpi_csv_dataframe(raw_bytes):
+    """Parse a WinWeb VPI CSV into a DataFrame, tolerating unescaped double quotes inside WinWeb quoted fields.
+
+    WinWeb's CSV exporter wraps every field in double quotes ("a","b","c") without RFC-4180 escaping
+    internal double quotes (e.g. Special Handling: "Use Water Truck..., compacting..."), which causes
+    pandas' strict C tokenizer to split mid-field on commas inside the unescaped quote or swallow rows
+    on an odd unescaped quote (e.g. 2" bung).
+    """
+    import csv
+    from io import StringIO
+
+    text = None
+    for enc in ('utf-8-sig', 'utf-8', 'cp1252', 'latin1'):
+        try:
+            text = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        text = raw_bytes.decode('latin1', errors='replace')
+
+    def _try_parse_winweb_quoted(csv_text):
+        raw_lines = [ln for ln in csv_text.splitlines() if ln.strip() != '']
+        if not raw_lines:
+            return None, False
+        hdr = raw_lines[0].strip()
+        if not (hdr.startswith('"') and hdr.endswith('"') and '","' in hdr):
+            return None, False
+        headers = [c.replace('""', '"').strip() for c in hdr[1:-1].split('","')]
+        expected_cols = len(headers)
+        if expected_cols < 2:
+            return None, False
+
+        rows = []
+        buf = ''
+        had_overflow_split = False
+        for raw_ln in raw_lines[1:]:
+            buf = f"{buf}\n{raw_ln}" if buf else raw_ln
+            stripped = buf.strip()
+            if not stripped.startswith('"'):
+                return None, False
+            if not stripped.endswith('"'):
+                continue
+            parts = stripped[1:-1].split('","')
+            if len(parts) < expected_cols:
+                continue
+            if len(parts) > expected_cols:
+                had_overflow_split = True
+                parts = parts[:expected_cols - 1] + ['","'.join(parts[expected_cols - 1:])]
+            rows.append([p.replace('""', '"') for p in parts])
+            buf = ''
+
+        if buf.strip():
+            return None, False
+
+        out = StringIO()
+        writer = csv.writer(out, quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(headers)
+        writer.writerows(rows)
+        out.seek(0)
+        return pd.read_csv(out, index_col=False), had_overflow_split
+
+    winweb_df, had_overflow_split = _try_parse_winweb_quoted(text)
+    if winweb_df is not None and not had_overflow_split:
+        return winweb_df
+
+    strict_df = None
+    strict_err = None
+    try:
+        strict_df = pd.read_csv(StringIO(text), index_col=False)
+    except Exception as exc:
+        strict_err = exc
+
+    if winweb_df is not None:
+        if strict_df is None or len(winweb_df) > len(strict_df):
+            return winweb_df
+        return strict_df
+
+    if strict_df is not None:
+        return strict_df
+
+    sanitized_lines = [
+        re.sub(r'(?<!^)(?<!,)"(?!,)(?!$)', '""', ln)
+        for ln in text.splitlines()
+    ]
+    try:
+        return pd.read_csv(StringIO('\n'.join(sanitized_lines)), index_col=False)
+    except Exception:
+        raise strict_err
+
+
 @stu_bp.route('/upload_vpi', methods=['POST'])
 def upload_vpi():
     if 'vpi_file' not in request.files: return "No file uploaded", 400
@@ -1142,11 +1233,8 @@ def upload_vpi():
     filename = file.filename.lower()
     try:
         if filename.endswith('.csv'):
-            try:
-                df = pd.read_csv(file, encoding='utf-8')
-            except UnicodeDecodeError:
-                file.seek(0)
-                df = pd.read_csv(file, encoding='latin1')
+            raw_bytes = file.read()
+            df = _read_vpi_csv_dataframe(raw_bytes)
         elif filename.endswith(('.xlsx', '.xls')):
             df = pd.read_excel(file)
         else:

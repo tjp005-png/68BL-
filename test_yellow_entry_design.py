@@ -139,6 +139,8 @@ class TestYellowEntryDesign(unittest.TestCase):
         self.assertIn('id="yellowLogTable"', html)
         self.assertIn('schedule-table', html)
         self.assertIn('th class="text-nowrap sortable"', html)
+        self.assertNotIn('<th class="text-center text-nowrap">pH</th>', html)
+        self.assertNotIn('<th class="text-center text-nowrap">Flash</th>', html)
 
         # Toolbar Filter Controls
         self.assertIn('id="yellowTableSearch"', html)

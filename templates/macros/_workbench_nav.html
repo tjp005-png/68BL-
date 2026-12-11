@@ -303,6 +303,9 @@
     <a href="/compliance?tab=tonnage" class="side-subtab-link side-compliance-tab-tonnage{% if active_comp == 'tonnage' %} active{% endif %}" onclick="if(typeof switchComplianceTab==='function'){event.preventDefault();switchComplianceTab('tonnage');}{{ close_call }}">
         <span>Tonnage vs. Cap</span>
     </a>
+    <a href="/compliance?tab=search" class="side-subtab-link side-compliance-tab-search{% if active_comp == 'search' %} active{% endif %}" onclick="if(typeof switchComplianceTab==='function'){event.preventDefault();switchComplianceTab('search');}{{ close_call }}">
+        <span>Records &amp; Range Search</span>
+    </a>
     <a href="/compliance?tab=permit" class="side-subtab-link side-compliance-tab-permit{% if active_comp == 'permit' %} active{% endif %}" onclick="if(typeof switchComplianceTab==='function'){event.preventDefault();switchComplianceTab('permit');}{{ close_call }}">
         <span>Our Permit &amp; Binder</span>
     </a>

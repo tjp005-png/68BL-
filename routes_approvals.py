@@ -2457,7 +2457,7 @@ def api_profile_voc_analyzer(profile_number):
             orig_voc = data.get('original_voc_value')
             try:
                 orig_voc = float(orig_voc) if orig_voc is not None else None
-            except:
+            except (ValueError, TypeError):
                 orig_voc = None
                 
             tested_by = str(data.get('tested_by', 'Lab Chemist')).strip()

@@ -1,4 +1,4 @@
-﻿{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
+{% from "macros/_workbench_nav.html" import render_workbench_nav, render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_sidebar_footer, render_sidebar_pin_script %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daily Scheduling Portal</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261130-1">
+    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
     <link href="/static/vendor/tom-select-2.2.2/tom-select.bootstrap5.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/vendor/flatpickr-4.6.13/flatpickr.min.css">
     <script src="/static/vendor/sortablejs-1.15.2/Sortable.min.js"></script>
@@ -394,6 +394,212 @@
             box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.45) !important;
             border-radius: 4px;
         }
+
+        /* Hover-only 1-Click WVI Quick Pill in Schedule Table */
+        .sched-wvi-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            font-size: 0.67rem;
+            font-weight: 800;
+            line-height: 1.25;
+            letter-spacing: 0.03em;
+            border-radius: 4px;
+            border: 1px solid #FCA5A5;
+            background-color: #FFFFFF;
+            color: #970000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+            cursor: pointer;
+            user-select: none;
+            flex-shrink: 0;
+        }
+        tr.clickable-row:hover .sched-wvi-pill,
+        tr.clickable-row:focus-within .sched-wvi-pill {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .sched-wvi-pill:hover,
+        .sched-wvi-pill:focus-visible {
+            background-color: #970000 !important;
+            color: #FFFFFF !important;
+            border-color: #7A0000 !important;
+        }
+
+        /* Redesigned Compact Edit Load & Inline WVI Modal (Variant C1 Flush Ledger) */
+        #editModal .edit-modal-dialog {
+            max-width: 780px;
+        }
+        #editModal .edit-modal-content {
+            border: 1px solid #94A3B8;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        #editModal .edit-modal-header {
+            border-top: 3px solid #970000;
+            border-bottom: 1px solid #D1D5DB;
+            background: linear-gradient(90deg, #FEF2F2 0%, #FFFFFF 45%);
+            padding: 0.62rem 1rem;
+        }
+        #editModal .edit-modal-tab-switch {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px;
+            border-radius: 6px;
+            background-color: #F1F5F9;
+            border: 1px solid #CBD5E1;
+            gap: 2px;
+        }
+        #editModal .edit-modal-tab-btn {
+            border: 0;
+            background: transparent;
+            color: #475569;
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 0.24rem 0.65rem;
+            border-radius: 4px;
+            line-height: 1.25;
+            transition: background-color 0.12s ease, color 0.12s ease;
+            white-space: nowrap;
+        }
+        #editModal .edit-modal-tab-btn:hover:not(.is-active) {
+            color: #0F172A;
+            background-color: #E2E8F0;
+        }
+        #editModal .edit-modal-tab-btn.is-active {
+            background-color: #1E293B !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
+        }
+        #editModal .edit-master-link-btn {
+            font-size: 0.73rem;
+            font-weight: 700;
+            color: #970000;
+            background-color: #FFFFFF;
+            border: 1px solid #FCA5A5;
+            border-radius: 5px;
+            padding: 0.24rem 0.58rem;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+        }
+        #editModal .edit-master-link-btn:hover {
+            background-color: #970000;
+            color: #FFFFFF;
+            border-color: #7A0000;
+        }
+        #editModal .edit-meta-strip {
+            background-color: #F8FAFC;
+            border-bottom: 1px solid #E2E8F0;
+            padding: 0.52rem 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 1.15rem;
+            font-size: 0.76rem;
+        }
+        #editModal .edit-meta-item {
+            min-width: 0;
+        }
+        #editModal .edit-meta-item + .edit-meta-item {
+            border-left: 1px solid #CBD5E1;
+            padding-left: 0.9rem;
+        }
+        #editModal .edit-meta-lbl {
+            display: block;
+            font-size: 0.64rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748B;
+            line-height: 1.15;
+        }
+        #editModal .edit-meta-val {
+            font-weight: 700;
+            color: #0F172A;
+            line-height: 1.3;
+        }
+        #editModal .edit-modal-footer {
+            background-color: #F8FAFC;
+            border-top: 1px solid #D1D5DB;
+            padding: 0.58rem 1rem;
+        }
+        #editModal .wvi-specs-card {
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            overflow: hidden;
+            background: #FFFFFF;
+        }
+        #editModal .wvi-specs-header {
+            background-color: #F8FAFC;
+            border-bottom: 1px solid #CBD5E1;
+            padding: 0.4rem 0.75rem;
+            font-size: 0.72rem;
+        }
+        #editModal .wvi-spec-cell {
+            padding: 0.45rem 0.7rem;
+            border-right: 1px solid #E2E8F0;
+            border-bottom: 1px solid #E2E8F0;
+            background: #FFFFFF;
+        }
+        #editModal .wvi-spec-lbl {
+            font-size: 0.64rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748B;
+            line-height: 1.15;
+            margin-bottom: 2px;
+        }
+        #editModal .wvi-spec-val {
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: #111827;
+            line-height: 1.25;
+            word-break: break-word;
+        }
+        #editModal .wvi-reg-strip {
+            background-color: #F8FAFC;
+            border-top: 1px solid #CBD5E1;
+            padding: 0.48rem 0.75rem;
+            font-size: 0.74rem;
+        }
+        #editModal .wvi-proc-box {
+            border: 1px solid #E2E8F0;
+            border-radius: 6px;
+            padding: 0.52rem 0.72rem;
+            background-color: #FFFFFF;
+            height: 100%;
+        }
+        #editModal .wvi-proc-title {
+            font-size: 0.66rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #970000;
+            margin-bottom: 0.22rem;
+        }
+        #editModal .wvi-proc-text {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #1F2937;
+            line-height: 1.35;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        #editModal .btn-edit-unsched {
+            background-color: #FFFFFF;
+            color: #92400E;
+            border: 1px solid #F59E0B;
+            font-weight: 700;
+        }
+        #editModal .btn-edit-unsched:hover,
+        #editModal .btn-edit-unsched.is-unscheduled {
+            background-color: #FEF3C7;
+            color: #78350F;
+            border-color: #D97706;
+        }
     </style>
     <style id="dynamicPrintHeaderStyle"></style>
 </head>
@@ -465,7 +671,8 @@
                                 <span class="d-none d-sm-inline">Menu</span>
                             </button>
 
-                            <div class="d-flex align-items-baseline gap-2 border-end pe-2 me-1 text-nowrap">
+                            <div class="d-flex align-items-center gap-2 border-end pe-2 me-1 text-nowrap">
+                                <span class="wb-domain-pill d-none d-xxl-inline-flex">SCHEDULE</span>
                                 <span class="fw-bold text-dark" style="font-size: 0.95rem; letter-spacing: -0.01em;">Daily Schedule</span>
                                 <span class="text-muted font-monospace fw-semibold d-none d-xxl-inline" style="font-size: 0.72rem;">68BL</span>
                             </div>
@@ -702,7 +909,7 @@
                                 <tr>
                                     <th class="d-print-none text-center" style="width: 48px;">Lock</th>
                                     <th class="text-center col-loads-header" style="min-width: 128px;" title="Scheduled Loads vs Actually Received (click load count to edit inline)">Loads<span class="d-print-none"> (Sched/Recv)</span></th>
-                                    <th style="width: 130px;">Profile</th>
+                                    <th style="min-width: 158px;">Profile</th>
                                     <th style="min-width: 220px;">Generator</th>
                                     <th class="d-print-none" style="min-width: 130px;">Requestor</th>
                                     <th style="min-width: 110px;">SO #</th>
@@ -730,6 +937,7 @@
                                         data-notes="{{ load.special_notes }}"
                                         data-clean-notes="{{ load.clean_notes or '' }}"
                                         data-is-norm="{{ '1' if load.is_norm_profile else '0' }}"
+                                        data-unscheduled="{{ '1' if load.is_unscheduled == 1 else '0' }}"
                                         data-unit="{% if 'DRUM' in load.profile_number|upper or 'DRUM' in load.routing_code|upper %}DRUM{% elif 'CCS' in load.profile_number|upper or 'CCS' in load.routing_code|upper or 'CSS' in load.profile_number|upper or 'CSS' in load.routing_code|upper %}STU{% elif 'CNOS' in load.profile_number|upper or 'CNOS' in load.routing_code|upper or 'CBPS' in load.profile_number|upper or 'CBPS' in load.routing_code|upper %}U31{% else %}U35{% endif %}" data-est-tons-per-load="{{ '%.2f'|format(load.est_tons_per_load|default(0)) }}" data-est-total-tons="{{ '%.2f'|format(load.est_total_tons|default(0)) }}" data-est-source="{{ load.est_source|default('none') }}" data-hist-avg="{{ '%.2f'|format(load.hist_avg_tons|default(0)) }}" data-hist-loads="{{ load.hist_loads|default(0) }}"
                                         onclick="if(!event.target.closest('.inline-edit-zone, .pin-btn, .drag-handle, .tons-ticket-trigger')) populateEditModal(this);"
                                         class="clickable-row border-bottom 
@@ -769,7 +977,15 @@
                                                 </div>
                                             </div>
                                         </td>
-                                        <td class="fw-bold text-primary mono-num">{{ load.profile_number }}</td>
+                                        <td class="fw-bold text-primary mono-num">
+                                            <div class="d-flex align-items-center justify-content-between gap-1 text-nowrap">
+                                                <span>{{ load.profile_number }}</span>
+                                                <button type="button"
+                                                        class="inline-edit-zone sched-wvi-pill d-print-none"
+                                                        onclick="event.stopPropagation(); openScheduleWviModal(this.closest('tr'));"
+                                                        title="Open inline WVI &amp; Specs for {{ load.profile_number }}">WVI</button>
+                                            </div>
+                                        </td>
                                         <td class="fw-bold wrap-text">
                                             {{ load.generator }}
                                             {% if load.waste_type %}
@@ -917,7 +1133,7 @@
                                         <tr>
                                             <th class="d-print-none" style="width: 48px;"></th>
                                             <th class="text-center col-loads-header" style="min-width: 128px;">Loads</th>
-                                            <th style="width: 130px;">Profile</th>
+                                            <th style="min-width: 158px;">Profile</th>
                                             <th style="min-width: 220px;">Generator</th>
                                             <th class="d-print-none" style="min-width: 130px;">Requestor</th>
                                             <th style="min-width: 110px;">SO #</th>
@@ -944,6 +1160,7 @@
                                             data-notes="{{ load.special_notes }}"
                                             data-clean-notes="{{ load.clean_notes or '' }}"
                                             data-is-norm="{{ '1' if load.is_norm_profile else '0' }}"
+                                            data-unscheduled="{{ '1' if load.is_unscheduled == 1 else '0' }}"
                                             data-unit="U35" data-est-tons-per-load="{{ '%.2f'|format(load.est_tons_per_load|default(0)) }}" data-est-total-tons="{{ '%.2f'|format(load.est_total_tons|default(0)) }}" data-est-source="{{ load.est_source|default('none') }}" data-hist-avg="{{ '%.2f'|format(load.hist_avg_tons|default(0)) }}" data-hist-loads="{{ load.hist_loads|default(0) }}"
                                             onclick="if(!event.target.closest('.inline-edit-zone, .tons-ticket-trigger')) populateEditModal(this);"
                                             style="cursor: pointer;"
@@ -970,7 +1187,15 @@
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td class="fw-bold text-dark mono-num">{{ load.profile_number }}</td>
+                                            <td class="fw-bold text-dark mono-num">
+                                                <div class="d-flex align-items-center justify-content-between gap-1 text-nowrap">
+                                                    <span>{{ load.profile_number }}</span>
+                                                    <button type="button"
+                                                            class="inline-edit-zone sched-wvi-pill d-print-none"
+                                                            onclick="event.stopPropagation(); openScheduleWviModal(this.closest('tr'));"
+                                                            title="Open inline WVI &amp; Specs for {{ load.profile_number }}">WVI</button>
+                                                </div>
+                                            </td>
                                             <td class="fw-bold wrap-text">
                                                 {{ load.generator }}
                                                 {% if load.waste_type %}
@@ -1395,7 +1620,10 @@
                                 </div>
 
                                 <div class="mb-3">
-                                    <label class="form-label text-muted small fw-bold mb-1">Profile #</label>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label text-muted small fw-bold mb-0">Profile #</label>
+                                        <a id="addFormMasterProfileLink" href="/approvals/profiles" target="_blank" rel="noopener" class="small fw-bold text-decoration-none d-none" style="color: #970000; font-size: 0.72rem;" title="Open selected profile in Master Profile &amp; WVI Database">Master Profile &#8599;</a>
+                                    </div>
                                     <select id="profile_number" name="profile_number" placeholder="Search Master Profiles..." required></select>
                                 </div>
 
@@ -1455,70 +1683,171 @@
             </div>
         </div>
 
-    </div> <!-- End .schedule-app-container --><div class="modal fade d-print-none" id="editModal" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232834 100%); border-bottom: 2px solid #970000;">
-                    <h5 class="modal-title fw-bold">✏️ Edit Load</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <form id="editForm" method="POST">
-                        <div class="mb-3">
-                            <label class="fw-bold small">Schedule Date</label>
-                            <input type="date" class="form-control" id="edit_date" name="schedule_date" required>
-                        </div>
-                        <div class="mb-2">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="fw-bold small mb-0">Profile #</label>
-                                <span id="editProfileStatus" class="small fw-bold"></span>
-                            </div>
-                            <div class="input-group">
-                                <input type="text" class="form-control text-uppercase fw-bold" id="edit_profile" name="profile_number" required>
-                                <button class="btn btn-outline-secondary" type="button" id="btnEditProfileLookup" onclick="lookupEditProfile()" title="Check Master Profile">🔍 Check</button>
-                            </div>
-                        </div>
-                        <div class="row mb-2">
-                            <div class="col-6"><label class="fw-bold small">Loads</label><input type="number" class="form-control" id="edit_count" name="load_count" required></div>
-                            <div class="col-6"><label class="fw-bold small">VOC</label><input type="text" class="form-control bg-light text-uppercase" id="edit_voc" name="voc_level" readonly></div>
-                        </div>
-                        <div class="mb-2">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="fw-bold small mb-0">Est. Tons / Load</label>
-                                <span id="editHistTonsBadge" class="badge bg-light text-secondary border fw-normal" style="font-size: 0.7rem;"></span>
-                            </div>
-                            <div class="input-group input-group-sm">
-                                <input type="number" step="0.01" min="0" max="200" class="form-control px-2" id="edit_est_tons" name="est_tons_per_load" placeholder="Historical average or sales est">
-                                <span class="input-group-text bg-light text-muted">t/ld</span>
-                            </div>
-                            <div class="form-text text-muted" style="font-size: 0.7rem;" id="editEstTotalHint"></div>
-                        </div>
-                        <div class="mb-2"><label class="fw-bold small">Generator</label><input type="text" class="form-control bg-light text-uppercase" id="edit_generator" name="generator" readonly></div>
-                        <div class="mb-2"><label class="fw-bold small">Requestor</label><input type="text" class="form-control text-uppercase" id="edit_waste" name="waste_type"></div>
-                        <div class="mb-2"><label class="fw-bold small">Sales Order</label><input type="text" class="form-control text-uppercase" id="edit_sales" name="sales_order"></div>
-                        <div class="row mb-2">
-                            <div class="col-6"><label class="fw-bold small">WIN Code</label><input type="text" class="form-control bg-light text-uppercase" id="edit_win" name="routing_code" readonly></div>
-                            <div class="col-6"><label class="fw-bold small">Initials</label><input type="text" class="form-control text-uppercase" id="edit_initials" name="scheduler_initials" required></div>
-                        </div>
-                        <div class="mb-3"><label class="fw-bold small">Notes</label><textarea class="form-control text-uppercase" id="edit_notes" name="special_notes" rows="2"></textarea></div>
-                        <div id="editScheduleLasAlert" class="alert py-2 px-3 small d-none mb-3 shadow-sm border" role="alert"></div>
-                        <div id="seriesCheckboxWrapper" class="p-3 bg-light border rounded d-none mb-3">
-                            <div class="form-check mb-0">
-                                <input class="form-check-input" type="checkbox" name="apply_to_series" id="applyToSeriesCheckbox" style="cursor: pointer;">
-                                <label class="form-check-label fw-bold ms-2" for="applyToSeriesCheckbox" style="cursor: pointer;">🔄 Apply changes to entire sequence?</label>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-                <div class="modal-footer d-flex justify-content-between">
-                    <div class="d-flex gap-2">
-                        <form id="unscheduledForm" method="POST"><input type="hidden" name="schedule_date" id="unscheduled_date"><button type="submit" class="btn btn-warning btn-sm fw-bold">Toggle Unscheduled</button></form>
-                        <form id="deleteForm" method="POST"><input type="hidden" name="schedule_date" id="delete_date"><button type="submit" class="btn btn-outline-danger btn-sm fw-bold">Delete</button></form>
+    </div> <!-- End .schedule-app-container --><div class="modal fade d-print-none" id="editModal" tabindex="-1" aria-labelledby="editModalHeaderProfile" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable edit-modal-dialog">
+            <div class="modal-content edit-modal-content shadow-lg">
+                <!-- Unified Variant C1 Flush Ledger Modal Header -->
+                <div class="modal-header edit-modal-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                        <h5 class="modal-title fw-bold mb-0 mono-num text-dark" id="editModalHeaderProfile" style="font-size: 1rem;">Edit Load</h5>
+                        <span id="editModalHeaderStatusBadge" class="badge rounded-1 fw-bold border" style="font-size: 0.7rem; background-color: #F1F5F9; color: #334155; border-color: #CBD5E1;">Checking...</span>
+                        <span id="editModalHeaderUnitBadge" class="badge rounded-1 mono-num fw-semibold border" style="font-size: 0.7rem; background-color: #F8FAFC; color: #334155; border-color: #CBD5E1;">---</span>
                     </div>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-primary btn-sm fw-bold" onclick="copyEditLoadToForm()" title="Pre-fill left Add form with this load">📋 Copy to Form</button>
-                        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" form="editForm" class="btn btn-primary btn-sm fw-bold">Save Changes</button>
+                    <div class="d-flex align-items-center gap-2 flex-nowrap">
+                        <div class="edit-modal-tab-switch" role="tablist" aria-label="Edit Load or WVI view">
+                            <button type="button" id="btnEditModalTabEdit" class="edit-modal-tab-btn is-active" role="tab" aria-selected="true" onclick="switchEditModalTab('edit')">Edit Load</button>
+                            <button type="button" id="btnEditModalTabWvi" class="edit-modal-tab-btn" role="tab" aria-selected="false" onclick="switchEditModalTab('wvi')">WVI / Specs</button>
+                        </div>
+                        <a id="editModalHeaderMasterLink" href="/approvals/profiles" target="_blank" rel="noopener" class="edit-master-link-btn d-inline-flex align-items-center" title="Open full Master Profile &amp; WVI Database in a new tab">Master Profile &#8599;</a>
+                        <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                </div>
+
+                <!-- Scrollable Modal Body: Tab 1 (Edit Load) & Tab 2 (WVI / Specs) -->
+                <div class="modal-body p-0 bg-white">
+                    <!-- TAB 1: EDIT LOAD -->
+                    <div id="editModalPaneEdit">
+                        <!-- Compact Read-Only Profile Summary Strip -->
+                        <div class="edit-meta-strip" id="editProfileMetaStrip">
+                            <div class="edit-meta-item" style="flex: 1 1 180px;">
+                                <span class="edit-meta-lbl">Generator</span>
+                                <div class="edit-meta-val text-truncate" id="editMetaGenerator" title="">---</div>
+                            </div>
+                            <div class="edit-meta-item">
+                                <span class="edit-meta-lbl">WIN / Unit</span>
+                                <div class="edit-meta-val mono-num" id="editMetaWin">---</div>
+                            </div>
+                            <div class="edit-meta-item">
+                                <span class="edit-meta-lbl">VOC</span>
+                                <div class="edit-meta-val mono-num" id="editMetaVoc">---</div>
+                            </div>
+                            <div class="edit-meta-item">
+                                <span class="edit-meta-lbl">Exp Date</span>
+                                <div class="edit-meta-val mono-num" id="editMetaExp">---</div>
+                            </div>
+                            <div class="edit-meta-item ms-auto">
+                                <span class="edit-meta-lbl">Progress</span>
+                                <div class="edit-meta-val mono-num" id="editMetaProgress">0 / 0 Recv</div>
+                            </div>
+                        </div>
+
+                        <form id="editForm" method="POST" class="p-3">
+                            <!-- Hidden synced inputs preserved for POST /edit_schedule/<id> & copyEditLoadToForm() -->
+                            <input type="hidden" id="edit_generator" name="generator">
+                            <input type="hidden" id="edit_win" name="routing_code">
+                            <input type="hidden" id="edit_voc" name="voc_level">
+
+                            <!-- Row 1: Profile # + Check | Schedule Date | Loads -->
+                            <div class="row g-2 mb-2">
+                                <div class="col-12 col-md-5">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="fw-bold small mb-0 text-secondary" for="edit_profile">Profile #</label>
+                                        <span id="editProfileStatus" class="small fw-bold" style="font-size: 0.72rem;"></span>
+                                    </div>
+                                    <div class="input-group input-group-sm">
+                                        <input type="text" class="form-control text-uppercase fw-bold mono-num" id="edit_profile" name="profile_number" required>
+                                        <button class="btn btn-outline-secondary fw-semibold" type="button" id="btnEditProfileLookup" onclick="lookupEditProfile()" title="Verify against Master Profile &amp; WVI Database">Check</button>
+                                    </div>
+                                </div>
+                                <div class="col-7 col-md-4">
+                                    <label class="fw-bold small mb-1 text-secondary" for="edit_date">Schedule Date</label>
+                                    <input type="date" class="form-control form-control-sm mono-num fw-semibold" id="edit_date" name="schedule_date" required>
+                                </div>
+                                <div class="col-5 col-md-3">
+                                    <label class="fw-bold small mb-1 text-secondary" for="edit_count">Loads</label>
+                                    <input type="number" min="1" class="form-control form-control-sm mono-num fw-bold" id="edit_count" name="load_count" required>
+                                </div>
+                            </div>
+
+                            <!-- Row 2: Sales Order | Requestor | Initials -->
+                            <div class="row g-2 mb-2">
+                                <div class="col-6 col-md-4">
+                                    <label class="fw-bold small mb-1 text-secondary" for="edit_sales">Sales Order</label>
+                                    <input type="text" class="form-control form-control-sm text-uppercase mono-num" id="edit_sales" name="sales_order">
+                                </div>
+                                <div class="col-6 col-md-5">
+                                    <label class="fw-bold small mb-1 text-secondary" for="edit_waste">Requestor</label>
+                                    <input type="text" class="form-control form-control-sm text-uppercase" id="edit_waste" name="waste_type">
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <label class="fw-bold small mb-1 text-secondary" for="edit_initials">Initials</label>
+                                    <input type="text" class="form-control form-control-sm text-uppercase mono-num fw-bold" id="edit_initials" name="scheduler_initials" required>
+                                </div>
+                            </div>
+
+                            <!-- Row 3: Est. Tons / Load | Notes / Flags -->
+                            <div class="row g-2 mb-2">
+                                <div class="col-12 col-md-5">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="fw-bold small mb-0 text-secondary" for="edit_est_tons">Est. Tons / Load</label>
+                                        <span id="editHistTonsBadge" class="badge bg-light text-secondary border fw-normal" style="font-size: 0.68rem;"></span>
+                                    </div>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" step="0.01" min="0" max="200" class="form-control px-2 mono-num fw-semibold" id="edit_est_tons" name="est_tons_per_load" placeholder="Hist avg or sales est">
+                                        <span class="input-group-text bg-light text-muted">t/ld</span>
+                                    </div>
+                                    <div class="form-text text-muted mono-num mt-1" style="font-size: 0.7rem;" id="editEstTotalHint"></div>
+                                </div>
+                                <div class="col-12 col-md-7">
+                                    <label class="fw-bold small mb-1 text-secondary" for="edit_notes">Notes / Flags</label>
+                                    <textarea class="form-control form-control-sm text-uppercase" id="edit_notes" name="special_notes" rows="2"></textarea>
+                                </div>
+                            </div>
+
+                            <!-- Contextual LAS Alert Banner -->
+                            <div id="editScheduleLasAlert" class="alert py-2 px-3 small d-none mb-2 border" role="alert"></div>
+
+                            <!-- Contextual Multi-Day Sequence Toggle -->
+                            <div id="seriesCheckboxWrapper" class="px-3 py-2 bg-light border rounded d-none mb-0">
+                                <div class="form-check mb-0 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                    <div>
+                                        <input class="form-check-input" type="checkbox" name="apply_to_series" id="applyToSeriesCheckbox" style="cursor: pointer;">
+                                        <label class="form-check-label fw-bold small ms-1 text-dark" for="applyToSeriesCheckbox" style="cursor: pointer;">Apply changes to entire sequence?</label>
+                                    </div>
+                                    <span class="text-muted" style="font-size: 0.7rem;">Updates profile, requestor, SO, est. tons &amp; notes across series</span>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- TAB 2: INLINE WVI / SPECS VIEWER -->
+                    <div id="editModalPaneWvi" class="d-none p-3 bg-white">
+                        <div id="editModalWviBody">
+                            <div class="text-center text-muted py-4 small">
+                                <span class="spinner-border spinner-border-sm me-2"></span>Loading WVI specifications...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Context-Aware Single-Row Balanced Footer -->
+                <div class="modal-footer edit-modal-footer d-block">
+                    <!-- Footer Mode 1: Edit Load Actions -->
+                    <div id="editModalFooterEdit" class="d-flex flex-wrap justify-content-between align-items-center gap-2 w-100">
+                        <div class="d-flex align-items-center gap-2">
+                            <form id="unscheduledForm" method="POST" class="m-0">
+                                <input type="hidden" name="schedule_date" id="unscheduled_date">
+                                <button type="submit" id="btnEditToggleUnscheduled" class="btn btn-sm btn-edit-unsched">Mark Unscheduled</button>
+                            </form>
+                            <form id="deleteForm" method="POST" class="m-0">
+                                <input type="hidden" name="schedule_date" id="delete_date">
+                                <button type="submit" class="btn btn-outline-danger btn-sm fw-bold">Delete</button>
+                            </form>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold bg-white text-dark" onclick="copyEditLoadToForm()" title="Pre-fill Add Schedule drawer with this load">Copy to Form</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm bg-white text-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" form="editForm" class="btn btn-crimson btn-sm fw-bold px-3">Save Changes</button>
+                        </div>
+                    </div>
+
+                    <!-- Footer Mode 2: WVI / Specs Actions -->
+                    <div id="editModalFooterWvi" class="d-none d-flex flex-wrap justify-content-between align-items-center gap-2 w-100">
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-bold bg-white text-dark" onclick="switchEditModalTab('edit')">&larr; Back to Edit Load</button>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <a id="editModalWviDownloadBtn" href="#" class="btn btn-crimson btn-sm fw-bold" title="Download official Excel WVI sheet">Download WVI (.xlsx)</a>
+                            <button type="button" class="btn btn-outline-secondary btn-sm bg-white text-secondary" data-bs-dismiss="modal">Close</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2759,7 +3088,9 @@
                     .then(res => res.json()).then(json => callback(json)).catch(()=>callback());
             },
             onChange: function(val) {
+                const addMasterLink = document.getElementById('addFormMasterProfileLink');
                 if(!val) {
+                    if (addMasterLink) addMasterLink.classList.add('d-none');
                     const notesEl = document.getElementById('special_notes');
                     applyProfileSpecialInstructionsToNotes('', notesEl);
                     checkLastWorkDayWarning();
@@ -2774,6 +3105,15 @@
                     }
                     if (addHint) addHint.innerText = 'Total est: ~0.0 t';
                     return;
+                }
+                const cleanSelectedProf = String(val).trim().toUpperCase();
+                if (addMasterLink) {
+                    if (cleanSelectedProf && cleanSelectedProf !== 'BLCBPNONEB') {
+                        addMasterLink.href = `/approvals/profiles?selected_profile=${encodeURIComponent(cleanSelectedProf)}`;
+                        addMasterLink.classList.remove('d-none');
+                    } else {
+                        addMasterLink.classList.add('d-none');
+                    }
                 }
                 const datesParam = (document.getElementById('multiDateSelector')?.value || '{{ selected_date }}').trim();
                 const seq = ++addLasCheckSeq;
@@ -3824,8 +4164,344 @@
                 .finally(() => { _autoSyncInFlight = false; });
         }, 120000);
 
-        // 9. Edit Modal Population
-        function populateEditModal(row) {
+        // 9. Edit Modal Population, Tab Switching & Inline WVI Viewer
+        let _editModalActiveTab = 'edit';
+        let _editModalCurrentRowRecv = 0;
+        let _editModalCurrentUnitCode = 'U35';
+
+        function _resolveEditUnitLabel(winCode, unitCode, profStr) {
+            const winU = String(winCode || '').trim().toUpperCase();
+            const profU = String(profStr || '').trim().toUpperCase();
+            let u = String(unitCode || '').trim().toUpperCase();
+            if (!u) {
+                if (profU.includes('DRUM') || winU.includes('DRUM')) u = 'DRUM';
+                else if (profU.includes('CCS') || winU.includes('CCS') || profU.includes('CSS') || winU.includes('CSS')) u = 'STU';
+                else if (profU.includes('CNOS') || winU.includes('CNOS') || profU.includes('CBPS') || winU.includes('CBPS')) u = 'U31';
+                else u = 'U35';
+            }
+            const unitNameMap = {
+                DRUM: 'Area 3 • Drums',
+                STU: 'STU • Stabilization',
+                U31: 'Unit 31 • Bulk Liquid',
+                U35: 'Unit 35 • Landfill'
+            };
+            const unitName = unitNameMap[u] || 'Unit 35 • Landfill';
+            return winU ? `${winU} • ${unitName.split('•')[0].trim()}` : unitName;
+        }
+
+        function _formatEditMetaVoc(rawVoc) {
+            const s = String(rawVoc ?? '').trim();
+            if (!s || s.toUpperCase() === 'TBD') return { text: 'TBD', isHigh: false };
+            const n = parseFloat(s);
+            if (!isNaN(n)) {
+                const isHigh = n >= 50;
+                const cleanNum = Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
+                return { text: `${cleanNum} ppmw`, isHigh };
+            }
+            return { text: s, isHigh: false };
+        }
+
+        function _setEditModalHeaderStatus(text, tone) {
+            const el = document.getElementById('editModalHeaderStatusBadge');
+            if (!el) return;
+            const palette = {
+                ok: { bg: '#DCFCE7', color: '#166534', border: '#86EFAC' },
+                warn: { bg: '#FEF3C7', color: '#92400E', border: '#FCD34D' },
+                danger: { bg: '#FEE2E2', color: '#991B1B', border: '#FCA5A5' },
+                muted: { bg: '#F1F5F9', color: '#334155', border: '#CBD5E1' }
+            }[tone] || { bg: '#F1F5F9', color: '#334155', border: '#CBD5E1' };
+            el.textContent = text || 'Checking...';
+            el.style.backgroundColor = palette.bg;
+            el.style.color = palette.color;
+            el.style.borderColor = palette.border;
+        }
+
+        function syncEditModalHeaderAndMeta(opts = {}) {
+            const prof = String(opts.profile !== undefined ? opts.profile : (document.getElementById('edit_profile')?.value || '')).trim().toUpperCase();
+            const gen = String(opts.generator !== undefined ? opts.generator : (document.getElementById('edit_generator')?.value || '')).trim();
+            const win = String(opts.win !== undefined ? opts.win : (document.getElementById('edit_win')?.value || '')).trim().toUpperCase();
+            const voc = opts.voc !== undefined ? opts.voc : (document.getElementById('edit_voc')?.value || '');
+            const count = parseInt(opts.count !== undefined ? opts.count : (document.getElementById('edit_count')?.value || '0'), 10) || 0;
+            const recv = opts.recv !== undefined ? (parseInt(opts.recv, 10) || 0) : _editModalCurrentRowRecv;
+            const unitCode = opts.unit !== undefined ? opts.unit : _editModalCurrentUnitCode;
+
+            const hdrProf = document.getElementById('editModalHeaderProfile');
+            if (hdrProf) hdrProf.textContent = prof || 'Edit Load';
+
+            const hdrUnit = document.getElementById('editModalHeaderUnitBadge');
+            if (hdrUnit) hdrUnit.textContent = _resolveEditUnitLabel(win, unitCode, prof);
+
+            const genEl = document.getElementById('editMetaGenerator');
+            if (genEl) {
+                genEl.textContent = gen || '---';
+                genEl.title = gen || '';
+            }
+
+            const winEl = document.getElementById('editMetaWin');
+            if (winEl) winEl.textContent = _resolveEditUnitLabel(win, unitCode, prof);
+
+            const vocEl = document.getElementById('editMetaVoc');
+            if (vocEl) {
+                const vFmt = _formatEditMetaVoc(voc);
+                vocEl.textContent = vFmt.text + (vFmt.isHigh ? ' ⚠' : '');
+                vocEl.style.color = vFmt.isHigh ? '#B91C1C' : (vFmt.text === 'TBD' ? '#64748B' : '#15803D');
+            }
+
+            if (opts.expDate !== undefined) {
+                const expEl = document.getElementById('editMetaExp');
+                if (expEl) {
+                    const cleanExp = String(opts.expDate || '').trim();
+                    expEl.textContent = cleanExp || '---';
+                    expEl.style.color = opts.expWarn ? '#B45309' : '#1E293B';
+                }
+            }
+
+            const progEl = document.getElementById('editMetaProgress');
+            if (progEl) {
+                progEl.textContent = `${recv} / ${count} Recv`;
+                progEl.style.color = (count > 0 && recv >= count) ? '#15803D' : '#0F172A';
+            }
+
+            const encodedProf = encodeURIComponent(prof);
+            const masterUrl = opts.masterUrl || (prof ? `/approvals/profiles?selected_profile=${encodedProf}` : '/approvals/profiles');
+            const downloadUrl = opts.downloadUrl || (prof ? `/api/profile/${encodedProf}/wvi` : '#');
+
+            const hdrMaster = document.getElementById('editModalHeaderMasterLink');
+            if (hdrMaster) hdrMaster.href = masterUrl;
+
+            const wviDl = document.getElementById('editModalWviDownloadBtn');
+            if (wviDl) {
+                wviDl.href = downloadUrl;
+                const canDownload = Boolean(prof && prof !== 'BLCBPNONEB' && opts.canDownload !== false);
+                wviDl.classList.toggle('disabled', !canDownload);
+                wviDl.setAttribute('aria-disabled', canDownload ? 'false' : 'true');
+            }
+        }
+
+        function switchEditModalTab(tab) {
+            const target = tab === 'wvi' ? 'wvi' : 'edit';
+            _editModalActiveTab = target;
+            const isEdit = target === 'edit';
+
+            const paneEdit = document.getElementById('editModalPaneEdit');
+            const paneWvi = document.getElementById('editModalPaneWvi');
+            const footEdit = document.getElementById('editModalFooterEdit');
+            const footWvi = document.getElementById('editModalFooterWvi');
+            const btnEdit = document.getElementById('btnEditModalTabEdit');
+            const btnWvi = document.getElementById('btnEditModalTabWvi');
+
+            if (paneEdit) paneEdit.classList.toggle('d-none', !isEdit);
+            if (paneWvi) paneWvi.classList.toggle('d-none', isEdit);
+            if (footEdit) footEdit.classList.toggle('d-none', !isEdit);
+            if (footWvi) footWvi.classList.toggle('d-none', isEdit);
+
+            if (btnEdit) {
+                btnEdit.classList.toggle('is-active', isEdit);
+                btnEdit.setAttribute('aria-selected', isEdit ? 'true' : 'false');
+            }
+            if (btnWvi) {
+                btnWvi.classList.toggle('is-active', !isEdit);
+                btnWvi.setAttribute('aria-selected', !isEdit ? 'true' : 'false');
+            }
+        }
+
+        function renderEditModalWvi(wviData, prof, mode = 'ready') {
+            const container = document.getElementById('editModalWviBody');
+            if (!container) return;
+            const safeProf = escapeHtml(String(prof || '').trim().toUpperCase());
+
+            if (mode === 'loading') {
+                container.innerHTML = `
+                    <div class="text-center text-muted py-5 small">
+                        <span class="spinner-border spinner-border-sm me-2 text-secondary"></span>
+                        Loading WVI specifications for <strong class="mono-num text-dark">${safeProf || '...'}</strong>...
+                    </div>`;
+                return;
+            }
+
+            if (mode === 'intercompany') {
+                container.innerHTML = `
+                    <div class="p-3 rounded border" style="background-color: #F8FAFC; border-color: #CBD5E1;">
+                        <div class="fw-bold text-dark mb-1">Intercompany Transfer Profile (${safeProf})</div>
+                        <div class="small text-muted mb-0">
+                            Internal Clean Harbors Buttonwillow intercompany transfer — no standalone customer WVI specification sheet is required. Use <strong>Open Master Profile</strong> if you need to inspect general profile notes.
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            if (mode === 'not_found' || !wviData) {
+                container.innerHTML = `
+                    <div class="p-3 rounded border" style="background-color: #FEF2F2; border-color: #FECACA;">
+                        <div class="fw-bold mb-1" style="color: #991B1B;">No WVI Specification Record Found for ${safeProf || 'this profile'}</div>
+                        <div class="small text-secondary mb-0">
+                            This profile is not currently populated in the Master Profile / WVI Database. Open the <strong>Master Profile Database</strong> to sync or create its profile &amp; WVI details.
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            const dash = (val) => {
+                const s = String(val ?? '').trim();
+                return s ? escapeHtml(s) : '<span class="text-muted fw-normal">---</span>';
+            };
+
+            const vocRaw = wviData.voc_ppm;
+            let vocDisplay = '---';
+            let vocIsHigh = false;
+            if (wviData.voc_is_tbd || vocRaw === null || vocRaw === undefined || vocRaw === '') {
+                vocDisplay = 'TBD';
+            } else {
+                const vn = parseFloat(vocRaw);
+                if (!isNaN(vn)) {
+                    vocIsHigh = vn >= 50;
+                    const cleanN = Number.isInteger(vn) ? String(vn) : vn.toFixed(1).replace(/\.0$/, '');
+                    vocDisplay = `${cleanN} ppmw${vocIsHigh ? ' (HIGH VOC)' : ''}`;
+                } else {
+                    vocDisplay = String(vocRaw);
+                }
+            }
+
+            const sulfideText = String(wviData.sulfide || '').trim();
+            const sulfideWarn = sulfideText && !/^(none|no|nd|n\/a|not specified|0|0\s*ppm|<\s*10)$/i.test(sulfideText);
+
+            const ldrText = (() => {
+                const base = String(wviData.ldr_required || '').trim();
+                const opt = wviData.ldr_option;
+                if (base && opt !== null && opt !== undefined && String(opt).trim() !== '') {
+                    return `${base} (Opt ${opt})`;
+                }
+                return base || (opt ? `Option ${opt}` : '');
+            })();
+
+            const treatRaw = String(wviData.treatment_recipe || '').trim();
+            const showTreatment = Boolean(treatRaw && !/^(not applicable|n\/a|none|-+)$/i.test(treatRaw));
+            const drumWviRaw = String(wviData.drum_wvi_text || '').trim();
+            const notesRaw = String(wviData.notes_revisions || '').trim();
+            const specialRaw = String(wviData.special_instructions || '').trim();
+
+            container.innerHTML = `
+                <div class="d-flex flex-column gap-2">
+                    <!-- 8-Cell Physical & Chemical Verification Specs -->
+                    <div class="wvi-specs-card">
+                        <div class="wvi-specs-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span class="fw-bold text-uppercase text-dark" style="letter-spacing: 0.04em;">Physical &amp; Chemical Verification Specs</span>
+                            <span class="mono-num text-muted">
+                                Lab #: <strong class="text-dark">${dash(wviData.lab_number)}</strong>
+                                <span class="mx-1">&bull;</span>
+                                EPA ID: <strong class="text-dark">${dash(wviData.epa_id)}</strong>
+                            </span>
+                        </div>
+                        <div class="row g-0">
+                            <div class="col-6 col-md-3 wvi-spec-cell">
+                                <div class="wvi-spec-lbl">Physical State</div>
+                                <div class="wvi-spec-val">${dash(wviData.physical_appearance)}</div>
+                            </div>
+                            <div class="col-6 col-md-3 wvi-spec-cell">
+                                <div class="wvi-spec-lbl">pH Range</div>
+                                <div class="wvi-spec-val mono-num">${dash(wviData.ph_range)}</div>
+                            </div>
+                            <div class="col-6 col-md-3 wvi-spec-cell">
+                                <div class="wvi-spec-lbl">Color</div>
+                                <div class="wvi-spec-val">${dash(wviData.color)}</div>
+                            </div>
+                            <div class="col-6 col-md-3 wvi-spec-cell" style="border-right: 0;">
+                                <div class="wvi-spec-lbl">Flash Point</div>
+                                <div class="wvi-spec-val mono-num">${dash(wviData.flash_point)}</div>
+                            </div>
+                            <div class="col-6 col-md-3 wvi-spec-cell" style="border-bottom: 0;">
+                                <div class="wvi-spec-lbl">Total VOC (ppm)</div>
+                                <div class="wvi-spec-val mono-num" style="color: ${vocIsHigh ? '#B91C1C' : (vocDisplay === 'TBD' ? '#64748B' : '#15803D')};">${escapeHtml(vocDisplay)}</div>
+                            </div>
+                            <div class="col-6 col-md-3 wvi-spec-cell" style="border-bottom: 0;">
+                                <div class="wvi-spec-lbl">Cyanide</div>
+                                <div class="wvi-spec-val">${dash(wviData.cyanide)}</div>
+                            </div>
+                            <div class="col-6 col-md-3 wvi-spec-cell" style="border-bottom: 0;">
+                                <div class="wvi-spec-lbl">Sulfide</div>
+                                <div class="wvi-spec-val" style="color: ${sulfideWarn ? '#B45309' : '#111827'};">${dash(wviData.sulfide)}</div>
+                            </div>
+                            <div class="col-6 col-md-3 wvi-spec-cell" style="border-right: 0; border-bottom: 0;">
+                                <div class="wvi-spec-lbl">Free Liquids</div>
+                                <div class="wvi-spec-val">${dash(wviData.free_liquids)}</div>
+                            </div>
+                        </div>
+
+                        <!-- Regulatory & Waste Codes Strip -->
+                        <div class="wvi-reg-strip">
+                            <div class="row g-2">
+                                <div class="col-6 col-md-3"><span class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">LDR:</span> <strong class="text-dark">${dash(ldrText)}</strong></div>
+                                <div class="col-6 col-md-3"><span class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Fed Codes:</span> <strong class="text-dark mono-num">${dash(wviData.federal_waste_code)}</strong></div>
+                                <div class="col-6 col-md-3"><span class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">CA Codes:</span> <strong class="text-dark mono-num">${dash(wviData.state_waste_code)}</strong></div>
+                                <div class="col-6 col-md-3"><span class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">Container:</span> <strong class="text-dark">${dash(wviData.shipping_container_type)}</strong></div>
+                                <div class="col-12 pt-1 border-top" style="border-color: #E2E8F0 !important;">
+                                    <span class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem;">DOT Shipping Name:</span>
+                                    <span class="fw-semibold text-dark ms-1">${dash(wviData.dot_description)}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Operational Procedure Cards -->
+                    <div class="row g-2">
+                        <div class="col-12 col-md-6">
+                            <div class="wvi-proc-box">
+                                <div class="wvi-proc-title">Unloading &amp; Handling Instructions</div>
+                                <div class="wvi-proc-text">${dash(wviData.unloading_instructions)}</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <div class="wvi-proc-box">
+                                <div class="wvi-proc-title">Verification Procedures</div>
+                                <div class="wvi-proc-text">${dash(wviData.verification_procedures)}</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <div class="wvi-proc-box">
+                                <div class="wvi-proc-title">Sampling Procedures</div>
+                                <div class="wvi-proc-text">${dash(wviData.sample_procedures)}</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <div class="wvi-proc-box">
+                                <div class="wvi-proc-title">Special Instructions</div>
+                                <div class="wvi-proc-text">${specialRaw ? escapeHtml(specialRaw) : '<span class="text-muted fw-normal">None specified</span>'}</div>
+                            </div>
+                        </div>
+                        ${showTreatment ? `
+                            <div class="col-12">
+                                <div class="wvi-proc-box" style="background-color: #FEF2F2; border-color: #FECACA;">
+                                    <div class="wvi-proc-title">STU Treatment Recipe</div>
+                                    <div class="wvi-proc-text text-dark">${escapeHtml(treatRaw)}</div>
+                                </div>
+                            </div>
+                        ` : ''}
+                        ${drumWviRaw ? `
+                            <div class="col-12">
+                                <div class="wvi-proc-box" style="background-color: #FFFBEB; border-color: #FCD34D;">
+                                    <div class="wvi-proc-title" style="color: #92400E;">Official Buttonwillow Drum WVI (BLWVI)</div>
+                                    <div class="wvi-proc-text mono-num text-dark">${escapeHtml(drumWviRaw)}</div>
+                                </div>
+                            </div>
+                        ` : ''}
+                        ${notesRaw ? `
+                            <div class="col-12">
+                                <div class="px-3 py-2 rounded border small" style="background-color: #F8FAFC; border-color: #E2E8F0;">
+                                    <span class="fw-bold text-uppercase text-muted" style="font-size: 0.65rem;">WVI Revisions &amp; Lab Notes:</span>
+                                    <span class="fst-italic text-secondary ms-1">${escapeHtml(notesRaw)}</span>
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>`;
+        }
+
+        function openScheduleWviModal(row) {
+            if (!row) return;
+            populateEditModal(row, 'wvi');
+        }
+
+        function populateEditModal(row, initialTab = 'edit') {
             document.getElementById('editForm').action = '/edit_schedule/' + row.getAttribute('data-id');
             document.getElementById('edit_date').value = row.getAttribute('data-date');
             document.getElementById('edit_profile').value = row.getAttribute('data-profile');
@@ -3840,6 +4516,7 @@
             const editNotesEl = document.getElementById('edit_notes');
             editNotesEl.value = row.getAttribute('data-notes');
             editNotesEl.dataset.autoProfileInst = '';
+
             // Est Tons / Load in Edit Modal
             const editEstInput = document.getElementById('edit_est_tons');
             const editEstBadge = document.getElementById('editHistTonsBadge');
@@ -3849,35 +4526,63 @@
             const rowHistLoads = parseInt(row.getAttribute('data-hist-loads')) || 0;
             const rowEstSrc = row.getAttribute('data-est-source') || 'none';
             const rowCount = parseInt(row.getAttribute('data-count')) || 1;
+            _editModalCurrentRowRecv = parseInt(row.getAttribute('data-received')) || 0;
+            _editModalCurrentUnitCode = row.getAttribute('data-unit') || 'U35';
 
             if (editEstInput) {
                 editEstInput.value = (rowEstPerLd !== null && rowEstPerLd !== '') ? rowEstPerLd : (rowHistAvg > 0 ? rowHistAvg.toFixed(2) : '');
             }
             if (editEstHint) {
                 const curV = parseFloat(editEstInput?.value) || 0;
-                editEstHint.innerText = curV > 0 ? `Total scheduled estimate: ~${(rowCount * curV).toFixed(1)} t` : 'No tonnage estimate entered';
+                editEstHint.innerText = curV > 0 ? `Total est: ~${(rowCount * curV).toFixed(1)} t (${rowCount} ld${rowCount > 1 ? 's' : ''})` : 'No tonnage estimate entered';
             }
             if (editEstBadge) {
                 if (rowHistLoads > 0 && rowHistAvg > 0) {
                     editEstBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-normal';
-                    editEstBadge.innerText = `Hist avg: ${rowHistAvg.toFixed(1)} t/ld (${rowHistLoads} lds)`;
+                    editEstBadge.innerText = `Hist avg: ${rowHistAvg.toFixed(1)} t (${rowHistLoads} lds)`;
                 } else if (rowEstSrc === 'manual') {
                     editEstBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle fw-normal';
                     editEstBadge.innerText = 'Sales override';
                 } else {
                     editEstBadge.className = 'badge bg-light text-secondary border fw-normal';
-                    editEstBadge.innerText = 'No prior scale history';
+                    editEstBadge.innerText = 'No scale history';
                 }
             }
 
             let sid = row.getAttribute('data-series');
-            document.getElementById('seriesCheckboxWrapper').classList.toggle('d-none', !sid || sid === 'None');
+            const seriesWrap = document.getElementById('seriesCheckboxWrapper');
+            const seriesChk = document.getElementById('applyToSeriesCheckbox');
+            if (seriesChk) seriesChk.checked = false;
+            if (seriesWrap) seriesWrap.classList.toggle('d-none', !sid || sid === 'None');
+
             document.getElementById('unscheduledForm').action = '/toggle_unscheduled/' + row.getAttribute('data-id');
             document.getElementById('unscheduled_date').value = row.getAttribute('data-date');
+            const isUnsched = row.getAttribute('data-unscheduled') === '1' || row.classList.contains('table-warning');
+            const btnUnsched = document.getElementById('btnEditToggleUnscheduled');
+            if (btnUnsched) {
+                btnUnsched.textContent = isUnsched ? 'Clear Unscheduled' : 'Mark Unscheduled';
+                btnUnsched.classList.toggle('is-unscheduled', isUnsched);
+            }
+
             document.getElementById('deleteForm').action = '/delete_schedule/' + row.getAttribute('data-id');
             document.getElementById('delete_date').value = row.getAttribute('data-date');
             document.getElementById('editProfileStatus').innerHTML = '';
             renderScheduleLasBanner(document.getElementById('editScheduleLasAlert'), null);
+
+            _setEditModalHeaderStatus('Checking...', 'muted');
+            syncEditModalHeaderAndMeta({
+                profile: row.getAttribute('data-profile'),
+                generator: row.getAttribute('data-generator'),
+                win: row.getAttribute('data-win'),
+                voc: row.getAttribute('data-voc'),
+                expDate: '---',
+                recv: _editModalCurrentRowRecv,
+                count: rowCount,
+                unit: _editModalCurrentUnitCode
+            });
+            renderEditModalWvi(null, row.getAttribute('data-profile'), 'loading');
+            switchEditModalTab(initialTab);
+
             bootstrap.Modal.getOrCreateInstance(document.getElementById('editModal')).show();
             checkEditLastWorkDayWarning();
             lookupEditProfile({ applyFieldUpdates: false });
@@ -3888,13 +4593,14 @@
             const v = parseFloat(this.value) || 0;
             const cnt = parseInt(document.getElementById('edit_count')?.value) || 1;
             const hint = document.getElementById('editEstTotalHint');
-            if (hint) hint.innerText = v > 0 ? `Total scheduled estimate: ~${(cnt * v).toFixed(1)} t` : 'No tonnage estimate entered';
+            if (hint) hint.innerText = v > 0 ? `Total est: ~${(cnt * v).toFixed(1)} t (${cnt} ld${cnt > 1 ? 's' : ''})` : 'No tonnage estimate entered';
         });
         document.getElementById('edit_count')?.addEventListener('input', function() {
             const cnt = parseInt(this.value) || 1;
             const v = parseFloat(document.getElementById('edit_est_tons')?.value) || 0;
             const hint = document.getElementById('editEstTotalHint');
-            if (hint) hint.innerText = v > 0 ? `Total scheduled estimate: ~${(cnt * v).toFixed(1)} t` : 'No tonnage estimate entered';
+            if (hint) hint.innerText = v > 0 ? `Total est: ~${(cnt * v).toFixed(1)} t (${cnt} ld${cnt > 1 ? 's' : ''})` : 'No tonnage estimate entered';
+            syncEditModalHeaderAndMeta({ count: cnt });
         });
 
         // Live hint listeners for add form est tons
@@ -4683,7 +5389,7 @@
             });
         }
 
-        // Edit Modal Live Profile Lookup & Form Auto-fill
+        // Edit Modal Live Profile Lookup, WVI Hydration & Form Auto-fill
         function lookupEditProfile(opts = {}) {
             const applyFieldUpdates = opts.applyFieldUpdates !== false;
             const prof = (document.getElementById('edit_profile').value || '').trim().toUpperCase();
@@ -4692,10 +5398,14 @@
             const editLasAlert = document.getElementById('editScheduleLasAlert');
             if (!prof) {
                 if (statusEl) statusEl.innerHTML = '';
+                _setEditModalHeaderStatus('Enter Profile', 'muted');
                 renderScheduleLasBanner(editLasAlert, null);
+                renderEditModalWvi(null, '', 'not_found');
                 return;
             }
             if (statusEl) statusEl.innerHTML = '<span class="text-muted"><span class="spinner-border spinner-border-sm"></span> checking...</span>';
+            _setEditModalHeaderStatus('Checking...', 'muted');
+            renderEditModalWvi(null, prof, 'loading');
 
             if (prof === 'BLCBPNONEB') {
                 if (applyFieldUpdates) {
@@ -4704,13 +5414,22 @@
                     document.getElementById('edit_voc').value = '0';
                 }
                 if (statusEl) statusEl.innerHTML = '<span class="text-success">✓ Intercompany</span>';
+                _setEditModalHeaderStatus('Intercompany', 'ok');
+                syncEditModalHeaderAndMeta({
+                    profile: prof,
+                    expDate: 'N/A',
+                    canDownload: false
+                });
+                renderEditModalWvi(null, prof, 'intercompany');
                 renderScheduleLasBanner(editLasAlert, null);
                 checkEditLastWorkDayWarning();
                 return;
             }
 
             const seq = ++editLasCheckSeq;
-            fetch(`/api/get_profile_details/${encodeURIComponent(prof)}${editDate ? '?date=' + encodeURIComponent(editDate) : ''}`)
+            const qs = new URLSearchParams({ include_wvi: '1' });
+            if (editDate) qs.set('date', editDate);
+            fetch(`/api/get_profile_details/${encodeURIComponent(prof)}?${qs.toString()}`)
                 .then(res => {
                     if (!res.ok) throw new Error('Not found');
                     return res.json();
@@ -4739,18 +5458,18 @@
                             }
                             const curV = parseFloat(editEst?.value) || 0;
                             if (editHint) {
-                                editHint.innerText = curV > 0 ? `Total scheduled estimate: ~${(editCnt * curV).toFixed(1)} t` : 'No tonnage estimate entered';
+                                editHint.innerText = curV > 0 ? `Total est: ~${(editCnt * curV).toFixed(1)} t (${editCnt} ld${editCnt > 1 ? 's' : ''})` : 'No tonnage estimate entered';
                             }
                             if (editBadge) {
                                 if (data.hist_loads > 0 && data.hist_avg_tons > 0) {
                                     editBadge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-normal';
-                                    editBadge.innerText = `Hist avg: ${Number(data.hist_avg_tons).toFixed(1)} t/ld (${data.hist_loads} lds)`;
+                                    editBadge.innerText = `Hist avg: ${Number(data.hist_avg_tons).toFixed(1)} t (${data.hist_loads} lds)`;
                                 } else if (data.est_tons_per_load > 0) {
                                     editBadge.className = 'badge bg-info-subtle text-info border border-info-subtle fw-normal';
                                     editBadge.innerText = `Saved est: ${Number(data.est_tons_per_load).toFixed(1)} t/ld`;
                                 } else {
                                     editBadge.className = 'badge bg-light text-secondary border fw-normal';
-                                    editBadge.innerText = 'No prior scale history';
+                                    editBadge.innerText = 'No scale history';
                                 }
                             }
                         }
@@ -4759,21 +5478,46 @@
                         const tags = Array.isArray(lasStatus.tags) ? lasStatus.tags : [];
                         if (statusEl) {
                             if (tags.length > 0) {
-                                statusEl.innerHTML = `<span class="text-danger">⚠️ ${escapeHtml(tags.join(', '))}</span>`;
+                                statusEl.innerHTML = `<span class="text-danger">${escapeHtml(tags.join(', '))}</span>`;
                             } else {
-                                statusEl.innerHTML = '<span class="text-success">✓ Master Approved</span>';
+                                statusEl.innerHTML = '<span class="text-success">Verified in Master</span>';
                             }
                         }
+                        if (tags.length > 0) {
+                            _setEditModalHeaderStatus(tags.join(' • '), 'warn');
+                        } else {
+                            _setEditModalHeaderStatus('Master Approved', 'ok');
+                        }
+
+                        const wviObj = data.wvi || null;
+                        syncEditModalHeaderAndMeta({
+                            profile: prof,
+                            generator: applyFieldUpdates ? (data.generator || '') : (document.getElementById('edit_generator')?.value || data.generator || ''),
+                            win: applyFieldUpdates ? (data.win_code || '') : (document.getElementById('edit_win')?.value || data.win_code || ''),
+                            voc: applyFieldUpdates ? (data.voc_percentage !== undefined ? String(data.voc_percentage) : '0') : (document.getElementById('edit_voc')?.value || ''),
+                            expDate: data.expiration_date || (wviObj && wviObj.expiration_date) || '---',
+                            expWarn: tags.length > 0,
+                            masterUrl: wviObj ? wviObj.master_profile_url : undefined,
+                            downloadUrl: wviObj ? wviObj.wvi_download_url : undefined,
+                            canDownload: Boolean(wviObj)
+                        });
+                        renderEditModalWvi(wviObj, prof, wviObj ? 'ready' : 'not_found');
                         renderScheduleLasBanner(editLasAlert, lasStatus);
                         checkEditLastWorkDayWarning();
                     } else {
-                        if (statusEl) statusEl.innerHTML = '<span class="text-danger">⚠️ Not Approved</span>';
+                        if (statusEl) statusEl.innerHTML = '<span class="text-danger">Not Approved</span>';
+                        _setEditModalHeaderStatus('Not Approved', 'danger');
+                        syncEditModalHeaderAndMeta({ profile: prof, expDate: '---', canDownload: false });
+                        renderEditModalWvi(null, prof, 'not_found');
                         renderScheduleLasBanner(editLasAlert, null);
                     }
                 })
                 .catch(err => {
                     if (seq !== editLasCheckSeq) return;
-                    if (statusEl) statusEl.innerHTML = '<span class="text-danger">⚠️ Not In Master</span>';
+                    if (statusEl) statusEl.innerHTML = '<span class="text-danger">Not In Master</span>';
+                    _setEditModalHeaderStatus('Not In Master', 'danger');
+                    syncEditModalHeaderAndMeta({ profile: prof, expDate: '---', canDownload: false });
+                    renderEditModalWvi(null, prof, 'not_found');
                     renderScheduleLasBanner(editLasAlert, null);
                 });
         }

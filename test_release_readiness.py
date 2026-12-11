@@ -338,6 +338,63 @@ class TestReleaseReadiness(unittest.TestCase):
             self.assertEqual(row["truck_id"], "YE-101")
             self.assertEqual(row["manifest_number"], "MAN-101")
 
+    def test_05_pyinstaller_spec_covers_all_app_modules(self):
+        """Every non-test Python module in the project root must be explicitly listed in Truck_Log_App.spec."""
+        import glob
+        root_dir = os.path.dirname(os.path.abspath(__file__))
+        spec_path = os.path.join(root_dir, "Truck_Log_App.spec")
+        with open(spec_path, "r", encoding="utf-8") as fh:
+            spec_text = fh.read()
+
+        app_modules = sorted(
+            os.path.splitext(os.path.basename(p))[0]
+            for p in glob.glob(os.path.join(root_dir, "*.py"))
+            if not os.path.basename(p).startswith("test_")
+            and os.path.basename(p) not in ("app.py", "run_all_tests.py")
+        )
+        missing = [m for m in app_modules if f"'{m}'" not in spec_text and f'"{m}"' not in spec_text]
+        self.assertEqual(missing, [], f"Modules missing from Truck_Log_App.spec hiddenimports: {missing}")
+
+    def test_06_health_endpoint_bounded_bg_pool_and_500_logging(self):
+        """Verify /api/health readiness endpoint, bounded background refresh pool, and global 500 error logging."""
+        from concurrent.futures import ThreadPoolExecutor
+        import routes_receiving
+
+        res = self.client.get("/api/health")
+        self.assertEqual(res.status_code, 200)
+        body = res.get_json()
+        self.assertEqual(body["status"], "ok")
+        self.assertTrue(body["database"]["ok"])
+        self.assertIn("uptime_seconds", body)
+        self.assertIn("master_profile", body)
+
+        self.assertIsInstance(routes_receiving._BG_PROFILE_REFRESH_EXECUTOR, ThreadPoolExecutor)
+        self.assertLessEqual(routes_receiving._BG_PROFILE_REFRESH_EXECUTOR._max_workers, 4)
+
+        # Verify unhandled 500 error handler logs traceback and returns structured JSON for /api/* paths
+        from unittest.mock import patch
+        import shared_state
+        app_inst = self.app_mod.app
+        prev_prop = app_inst.config.get("PROPAGATE_EXCEPTIONS")
+        prev_testing = app_inst.config.get("TESTING")
+        try:
+            app_inst.config["TESTING"] = False
+            app_inst.config["PROPAGATE_EXCEPTIONS"] = False
+            with patch.object(shared_state, "get_master_excel_path", side_effect=RuntimeError("Simulated Horizon 0 crash")), \
+                 patch.object(app_inst.logger, "exception") as mock_log_exc:
+                err_res = self.client.get("/api/health")
+                self.assertEqual(err_res.status_code, 500)
+                err_json = err_res.get_json()
+                self.assertEqual(err_json["status"], "error")
+                self.assertIn("logs/app.log", err_json["error"])
+                self.assertTrue(mock_log_exc.called)
+        finally:
+            app_inst.config["TESTING"] = prev_testing
+            if prev_prop is None:
+                app_inst.config.pop("PROPAGATE_EXCEPTIONS", None)
+            else:
+                app_inst.config["PROPAGATE_EXCEPTIONS"] = prev_prop
+
 
 if __name__ == "__main__":
     unittest.main()

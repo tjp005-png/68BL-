@@ -7,6 +7,8 @@ import random
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
 from database import get_db_connection
 from shared_state import socketio
 from parsing_utils import parse_number, safe_float, ValidationError
@@ -16,21 +18,26 @@ receiving_bp = Blueprint('receiving_bp', __name__)
 
 _BG_PROFILE_REFRESH_LOCK = threading.Lock()
 _BG_PROFILE_REFRESH_TS = {}
+_BG_PROFILE_REFRESH_INFLIGHT = set()
 _BG_PROFILE_REFRESH_TTL_SECONDS = 300.0
+_BG_PROFILE_REFRESH_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix='bg_profile_refresh')
 
 
 def _schedule_bg_profile_refresh(clean_profile):
-    """Refresh an existing SQLite profile from Excel/WVI asynchronously without blocking HTTP lookups."""
+    """Refresh an existing SQLite profile from Excel/WVI asynchronously on a bounded 2-worker pool."""
     if not clean_profile:
         return
     if os.environ.get('TESTING', '').strip().lower() == 'true' or 'unittest' in sys.modules:
         return
     now_mono = time.monotonic()
     with _BG_PROFILE_REFRESH_LOCK:
+        if clean_profile in _BG_PROFILE_REFRESH_INFLIGHT:
+            return
         last_ts = _BG_PROFILE_REFRESH_TS.get(clean_profile)
         if last_ts is not None and (now_mono - last_ts) < _BG_PROFILE_REFRESH_TTL_SECONDS:
             return
         _BG_PROFILE_REFRESH_TS[clean_profile] = now_mono
+        _BG_PROFILE_REFRESH_INFLIGHT.add(clean_profile)
 
     def _worker():
         try:
@@ -39,8 +46,15 @@ def _schedule_bg_profile_refresh(clean_profile):
                 ensure_profile_exists(bg_conn, clean_profile)
         except Exception:
             pass
+        finally:
+            with _BG_PROFILE_REFRESH_LOCK:
+                _BG_PROFILE_REFRESH_INFLIGHT.discard(clean_profile)
 
-    threading.Thread(target=_worker, daemon=True).start()
+    try:
+        _BG_PROFILE_REFRESH_EXECUTOR.submit(_worker)
+    except Exception:
+        with _BG_PROFILE_REFRESH_LOCK:
+            _BG_PROFILE_REFRESH_INFLIGHT.discard(clean_profile)
 
 
 def _resolve_db_voc_ppm(conn, profile_row, clean_profile):
@@ -291,6 +305,7 @@ def search_profiles():
 def get_profile_details(profile_number):
     clean_profile = profile_number.strip().upper()
     force_refresh = request.args.get('refresh', '').strip() == '1'
+    include_wvi = request.args.get('include_wvi', '').strip().lower() in ('1', 'true', 'yes')
 
     with closing(get_db_connection()) as conn:
         profile = conn.execute(
@@ -391,6 +406,78 @@ def get_profile_details(profile_number):
             p_dict['las_tags'] = las_info['tags']
             p_dict['is_las'] = las_info['is_las']
             p_dict['las_status'] = las_info
+
+            if include_wvi:
+                from profile_services import get_merged_profile_data
+                merged = get_merged_profile_data(conn, clean_profile) or {}
+                has_wvi_sheet = conn.execute(
+                    'SELECT 1 FROM profile_wvi WHERE TRIM(UPPER(profile)) = ? LIMIT 1',
+                    (clean_profile,)
+                ).fetchone() is not None
+
+                def _clean_wvi_str(val):
+                    s = str(val or '').strip()
+                    return '' if s.lower() in ('none', 'null', 'nan') else s
+
+                ph_min = merged.get('ph_min')
+                ph_max = merged.get('ph_max')
+                ph_range = _clean_wvi_str(merged.get('ph_range'))
+                if not ph_range and ph_min is not None and ph_max is not None:
+                    ph_range = f"{ph_min:g} - {ph_max:g}" if isinstance(ph_min, (int, float)) and isinstance(ph_max, (int, float)) else f"{ph_min} - {ph_max}"
+
+                resolved_drum = merged.get('resolved_drum_wvi')
+                drum_wvi_text = _clean_wvi_str(merged.get('drum_wvi_text'))
+                if not drum_wvi_text and isinstance(resolved_drum, dict) and resolved_drum.get('is_drum_profile'):
+                    drum_wvi_text = _clean_wvi_str(resolved_drum.get('text'))
+
+                encoded_prof = quote(clean_profile, safe='')
+                p_dict['wvi'] = {
+                    'profile_number': clean_profile,
+                    'generator': _clean_wvi_str(merged.get('generator') or p_dict.get('generator')),
+                    'waste_description': _clean_wvi_str(merged.get('waste_description')),
+                    'win_code': _clean_wvi_str(merged.get('win_code') or p_dict.get('win_code')),
+                    'status': _clean_wvi_str(p_dict.get('status') or merged.get('status')),
+                    'expiration_date': _clean_wvi_str(p_dict.get('expiration_date') or merged.get('expiration_date')),
+                    'approved_date': _clean_wvi_str(merged.get('approved_date')),
+                    'physical_appearance': _clean_wvi_str(merged.get('physical_appearance')),
+                    'ph_range': ph_range,
+                    'ph_min': ph_min,
+                    'ph_max': ph_max,
+                    'color': _clean_wvi_str(merged.get('color')),
+                    'flash_point': _clean_wvi_str(merged.get('flash_point')),
+                    'voc_ppm': merged.get('voc_ppm') if merged.get('voc_ppm') is not None else p_dict.get('voc_db_value'),
+                    'voc_is_tbd': bool(p_dict.get('voc_is_tbd')),
+                    'cyanide': _clean_wvi_str(merged.get('cyanide')),
+                    'sulfide': _clean_wvi_str(merged.get('sulfide')),
+                    'free_liquids': _clean_wvi_str(merged.get('free_liquids')),
+                    'ldr_required': _clean_wvi_str(merged.get('ldr_required')),
+                    'ldr_option': merged.get('ldr_option'),
+                    'federal_waste_code': _clean_wvi_str(merged.get('federal_waste_code')),
+                    'state_waste_code': _clean_wvi_str(merged.get('state_waste_code')),
+                    'dot_description': _clean_wvi_str(merged.get('dot_description')),
+                    'epa_id': _clean_wvi_str(merged.get('epa_id')),
+                    'lab_number': _clean_wvi_str(merged.get('lab_number')),
+                    'shipping_container_type': _clean_wvi_str(merged.get('shipping_container_type')),
+                    'unloading_instructions': _clean_wvi_str(merged.get('unloading_instructions')),
+                    'verification_procedures': _clean_wvi_str(merged.get('verification_procedures')),
+                    'sample_procedures': _clean_wvi_str(merged.get('sample_procedures')),
+                    'special_instructions': _clean_wvi_str(merged.get('special_instructions') or p_dict.get('special_instructions')),
+                    'special_handling': _clean_wvi_str(merged.get('special_handling')),
+                    'treatment_recipe': _clean_wvi_str(merged.get('treatment_recipe')),
+                    'notes_revisions': _clean_wvi_str(merged.get('notes_revisions')),
+                    'drum_wvi_text': drum_wvi_text,
+                    'has_static_wvi_sheet': has_wvi_sheet,
+                    'has_wvi_record': bool(
+                        has_wvi_sheet
+                        or _clean_wvi_str(merged.get('unloading_instructions'))
+                        or _clean_wvi_str(merged.get('verification_procedures'))
+                        or _clean_wvi_str(merged.get('sample_procedures'))
+                        or _clean_wvi_str(merged.get('physical_appearance'))
+                        or drum_wvi_text
+                    ),
+                    'master_profile_url': f"/approvals/profiles?selected_profile={encoded_prof}",
+                    'wvi_download_url': f"/api/profile/{encoded_prof}/wvi",
+                }
                 
             return jsonify(p_dict)
             
@@ -482,7 +569,7 @@ def determine_wap_parameters(profile_number, received_date, conn):
     for row in schedule_entries:
         try:
             total_loads += int(row['load_count'] or 0)
-        except:
+        except (ValueError, TypeError):
             pass
             
     if total_loads >= 10:
@@ -718,7 +805,7 @@ def edit_truck(log_id):
     container_type = request.form.get('container_type', 'End Dump').strip()
     
     try: gross_weight = float(request.form.get('gross_weight', '0').replace(',', ''))
-    except: gross_weight = 0.0
+    except (ValueError, TypeError): gross_weight = 0.0
     
     source = request.form.get('source', 'reports')
     
@@ -794,7 +881,7 @@ def edit_truck(log_id):
             
             exit_weight_raw = request.form.get('exit_weight', '0')
             try: exit_weight = float(exit_weight_raw.replace(',', '')) if exit_weight_raw.strip() else 0.0
-            except: exit_weight = 0.0
+            except (ValueError, TypeError): exit_weight = 0.0
             
             cell_location = request.form.get('cell_location', '')
             grid_location = request.form.get('grid_location', '')

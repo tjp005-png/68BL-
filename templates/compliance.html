@@ -4,6 +4,7 @@
 <li><h6 class="dropdown-header text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Compliance &amp; Permit Tools</h6></li>
 <li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="refreshComplianceData()">Refresh Tonnage &amp; Watchlist</button></li>
 <li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="openCapConfigModal()">Configure Annual Cap &amp; Workweek</button></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="switchComplianceTab('search')">Records &amp; Range Search</button></li>
 <li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="switchComplianceTab('checker')">Waste Code &amp; Unit Checker</button></li>
 <li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="switchComplianceTab('dtsc')">DTSC Inspection Readiness</button></li>
 <li><a class="dropdown-item py-1.5 fw-semibold" href="/api/compliance/dtsc/export_packet_zip">Download DTSC Packet (ZIP)</a></li>
@@ -104,15 +105,18 @@
         body { background: #FFFFFF !important; color: #000000 !important; font-size: 8.5pt !important; }
         .schedule-app-container, .schedule-main { display: block !important; width: 100% !important; padding: 0 !important; }
         #topWorkbenchHeader, .sds-tab-bar, #dtscManifestLookupCard, .dept-filter-pill,
-        #dtscSearchInput, .d-print-none, .modal, .modal-backdrop, .btn, a.btn { display: none !important; }
+        #dtscSearchInput, #compSearchControlsCard, #compSearchOutOfRangeBanner, #compSearchExportBar,
+        .d-print-none, .modal, .modal-backdrop, .btn, a.btn { display: none !important; }
+        .comp-search-print-header { display: flex !important; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 10px; }
         .workbench-card { border: none !important; box-shadow: none !important; }
         .table-responsive { overflow: visible !important; max-height: none !important; }
         #panelDtsc table th:last-child, #panelDtsc table td:last-child { display: none !important; }
-        #panelDtsc table { width: 100% !important; border-collapse: collapse !important; font-size: 8pt !important; }
-        #panelDtsc table th, #panelDtsc table td { border: 1px solid #cbd5e1 !important; padding: 4px 6px !important; }
+        #panelDtsc table, #panelSearch table { width: 100% !important; border-collapse: collapse !important; font-size: 8pt !important; }
+        #panelDtsc table th, #panelDtsc table td, #panelSearch table th, #panelSearch table td { border: 1px solid #cbd5e1 !important; padding: 4px 6px !important; }
         tr { break-inside: avoid; }
     }
     .verdict-permitted { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
+    .verdict-proposed_permitted { background: #E0F2FE; color: #075985; border: 1px solid #7DD3FC; }
     .verdict-conditional { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
     .verdict-prohibited, .verdict-not_listed, .verdict-not_permitted { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
     .verdict-closed { background: #E2E8F0; color: #475569; border: 1px solid #CBD5E1; }
@@ -123,6 +127,27 @@
         background: #FFFFFF;
         height: 100%;
     }
+    .comp-search-print-header { display: none; }
+    .comp-search-row { cursor: pointer; }
+    .comp-search-row:hover > td { background-color: #F8FAFC !important; }
+    .comp-sort-th { cursor: pointer; user-select: none; white-space: nowrap; }
+    .comp-sort-th:hover { color: #970000 !important; }
+    .comp-src-badge {
+        display: inline-block;
+        font-size: 0.65rem;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        padding: 2px 6px;
+        border-radius: 3px;
+        text-transform: uppercase;
+        font-family: var(--font-mono);
+        white-space: nowrap;
+    }
+    .comp-src-TICKET { background: #FEF2F2; color: #970000; border: 1px solid #FECACA; }
+    .comp-src-DRUM { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .comp-src-STU_DISPOSAL { background: #F0FDFA; color: #0F766E; border: 1px solid #99F6E4; }
+    .comp-src-SCHEDULE { background: #F8FAFC; color: #334155; border: 1px solid #CBD5E1; }
+    .comp-src-WA_REVIEW { background: #F0FDF4; color: #15803D; border: 1px solid #BBF7D0; }
 </style>
 {% endblock %}
 
@@ -160,7 +185,7 @@
                 {{ initial_overview.watchlist.counts.total_attention }}
             </div>
             <div class="kpi-subtext mono-num" id="kpiWatchlistSub">
-                VOC Alerts: {{ initial_overview.watchlist.counts.voc_alerts }} &bull; Holds: {{ initial_overview.watchlist.counts.holds_rejects }} &bull; Open Gate: {{ initial_overview.watchlist.counts.open_gate_loads }}
+                VOC Viol: {{ initial_overview.watchlist.counts.voc_violations }} &bull; 1-in-10 Overdue: {{ initial_overview.watchlist.counts.batch_10_overdue }} &bull; Holds: {{ initial_overview.watchlist.counts.holds_rejects }} &bull; Open Gate: {{ initial_overview.watchlist.counts.open_gate_loads }}
             </div>
         </div>
 
@@ -180,6 +205,9 @@
         <div class="sds-tab-bar" role="tablist">
             <button type="button" id="tabBtnTonnage" class="sds-tab-btn active" onclick="switchComplianceTab('tonnage')">
                 Tonnage vs. Permit Cap
+            </button>
+            <button type="button" id="tabBtnSearch" class="sds-tab-btn" onclick="switchComplianceTab('search')">
+                Records &amp; Range Search
             </button>
             <button type="button" id="tabBtnPermit" class="sds-tab-btn" onclick="switchComplianceTab('permit')">
                 Our Permit &amp; Binder
@@ -317,6 +345,179 @@
     </div>
 
     <!-- ================================================================ -->
+    <!-- TAB 1B: UNIFIED RECORDS & DATE-RANGE SEARCH                       -->
+    <!-- ================================================================ -->
+    <div id="panelSearch" class="d-none p-3">
+        <!-- Print-Only Header -->
+        <div class="comp-search-print-header">
+            <div>
+                <div style="font-size: 13pt; font-weight: 800;">CLEAN HARBORS 68BL — COMPLIANCE RECORDS &amp; RANGE SEARCH</div>
+                <div id="compSearchPrintMeta" style="font-size: 8.5pt; color: #334155;"></div>
+            </div>
+            <div id="compSearchPrintTotals" style="font-size: 8.5pt; text-align: right; color: #334155;"></div>
+        </div>
+
+        <!-- Search & Filter Control Deck -->
+        <div id="compSearchControlsCard" class="border rounded bg-light p-3 mb-3" style="border-color: #CBD5E1 !important;">
+            <!-- Row 1: Smart Omni-Search Bar -->
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-12 col-lg-8">
+                    <label for="compSearchQ" class="form-label small fw-bold text-dark text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">
+                        Smart Omni-Search (Profile #, Manifest #, Weight Ticket / Track #, WIN Code, Generator — or paste comma/space lists)
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="compSearchQ" class="form-control fw-semibold mono-num bg-white" style="border-color: #94A3B8;" placeholder="e.g., CH3314748, 027985521JJK, 545721, CNOS, or HERITAGE..." onkeydown="if(event.key==='Enter'){event.preventDefault();runComplianceRangeSearch();}">
+                        <button type="button" class="btn btn-crimson fw-bold px-3" id="btnRunCompSearch" onclick="runComplianceRangeSearch()">Search</button>
+                        <button type="button" class="btn btn-outline-secondary bg-white text-dark fw-semibold" onclick="resetComplianceSearch()">Reset</button>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                    <label for="compSearchStart" class="form-label small fw-bold text-dark text-uppercase mb-1" style="font-size: 0.7rem;">Start Date</label>
+                    <input type="date" id="compSearchStart" class="form-control form-control-sm mono-num bg-white" value="{{ start_date }}" onchange="onCompDateInputChanged()">
+                </div>
+                <div class="col-6 col-md-4 col-lg-2">
+                    <label for="compSearchEnd" class="form-label small fw-bold text-dark text-uppercase mb-1" style="font-size: 0.7rem;">End Date</label>
+                    <input type="date" id="compSearchEnd" class="form-control form-control-sm mono-num bg-white" value="{{ end_date }}" onchange="onCompDateInputChanged()">
+                </div>
+            </div>
+
+            <!-- Row 2: Quick Date Presets & Void/Rejected Toggle -->
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom" style="border-color: #CBD5E1 !important;">
+                <div class="d-flex flex-wrap align-items-center gap-1" id="compDatePresetBar">
+                    <span class="small fw-bold text-muted text-uppercase me-1" style="font-size: 0.67rem;">Range:</span>
+                    <button type="button" class="dept-filter-pill" data-preset="today" onclick="applyCompDatePreset('today')">Today</button>
+                    <button type="button" class="dept-filter-pill" data-preset="7d" onclick="applyCompDatePreset('7d')">7D</button>
+                    <button type="button" class="dept-filter-pill" data-preset="30d" onclick="applyCompDatePreset('30d')">30D</button>
+                    <button type="button" class="dept-filter-pill" data-preset="mtd" onclick="applyCompDatePreset('mtd')">MTD</button>
+                    <button type="button" class="dept-filter-pill" data-preset="qtd" onclick="applyCompDatePreset('qtd')">QTD</button>
+                    <button type="button" class="dept-filter-pill active" data-preset="ytd" onclick="applyCompDatePreset('ytd')">YTD</button>
+                    <button type="button" class="dept-filter-pill" data-preset="all" onclick="applyCompDatePreset('all')">All Dates</button>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="compSearchIncludeVoid" onchange="runComplianceRangeSearch()">
+                    <label class="form-check-label small fw-semibold text-dark" for="compSearchIncludeVoid" style="font-size: 0.75rem;">Include Void / Rejected</label>
+                </div>
+            </div>
+
+            <!-- Row 3: Targeted Field Filters (AND-combinable) -->
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-md-4 col-xl-2">
+                    <label for="compFilterProfile" class="form-label small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.65rem;">Profile #</label>
+                    <input type="text" id="compFilterProfile" class="form-control form-control-sm mono-num bg-white" placeholder="e.g., CH3314748" onkeydown="if(event.key==='Enter'){event.preventDefault();runComplianceRangeSearch();}">
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <label for="compFilterManifest" class="form-label small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.65rem;">Manifest #</label>
+                    <input type="text" id="compFilterManifest" class="form-control form-control-sm mono-num bg-white" placeholder="e.g., 027985521JJK" onkeydown="if(event.key==='Enter'){event.preventDefault();runComplianceRangeSearch();}">
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <label for="compFilterTicket" class="form-label small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.65rem;">Ticket / Track #</label>
+                    <input type="text" id="compFilterTicket" class="form-control form-control-sm mono-num bg-white" placeholder="e.g., 545721 or VPI" onkeydown="if(event.key==='Enter'){event.preventDefault();runComplianceRangeSearch();}">
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <label for="compFilterWin" class="form-label small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.65rem;">WIN / Process Code</label>
+                    <input type="text" id="compFilterWin" class="form-control form-control-sm mono-num text-uppercase bg-white" placeholder="e.g., CBP, CNOS, CCS" onkeydown="if(event.key==='Enter'){event.preventDefault();runComplianceRangeSearch();}">
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <label for="compFilterGenerator" class="form-label small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.65rem;">Generator / Waste</label>
+                    <input type="text" id="compFilterGenerator" class="form-control form-control-sm bg-white" placeholder="e.g., Heritage, Chevron" onkeydown="if(event.key==='Enter'){event.preventDefault();runComplianceRangeSearch();}">
+                </div>
+                <div class="col-6 col-md-4 col-xl-2">
+                    <label for="compFilterUnit" class="form-label small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.65rem;">Unit / Cell / Grid</label>
+                    <select id="compFilterUnit" class="form-select form-select-sm bg-white fw-semibold" style="font-size: 0.78rem;" onchange="runComplianceRangeSearch()">
+                        <option value="ALL">All Units</option>
+                        <option value="U35">Unit 35 Direct</option>
+                        <option value="STU">STU Inbound (U34)</option>
+                        <option value="STU_TO_35">STU &rarr; 35 Disposals</option>
+                        <option value="U31">Unit 31 (Liquids)</option>
+                        <option value="DRUM">Drums / DHSA</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Row 4: Record Source Filter Pills -->
+            <div class="d-flex flex-wrap align-items-center gap-1" id="compSourcePills">
+                <span class="small fw-bold text-muted text-uppercase me-1" style="font-size: 0.67rem;">Sources:</span>
+                <button type="button" class="dept-filter-pill active" data-src="ALL" onclick="toggleCompSourceFilter('ALL')">All Records (<span id="srcCntALL">0</span>)</button>
+                <button type="button" class="dept-filter-pill" data-src="TICKET" onclick="toggleCompSourceFilter('TICKET')">Yellow / Scale Tickets (<span id="srcCntTICKET">0</span>)</button>
+                <button type="button" class="dept-filter-pill" data-src="DRUM" onclick="toggleCompSourceFilter('DRUM')">Drums (<span id="srcCntDRUM">0</span>)</button>
+                <button type="button" class="dept-filter-pill" data-src="STU_DISPOSAL" onclick="toggleCompSourceFilter('STU_DISPOSAL')">STU Disposals (<span id="srcCntSTU_DISPOSAL">0</span>)</button>
+                <button type="button" class="dept-filter-pill" data-src="SCHEDULE" onclick="toggleCompSourceFilter('SCHEDULE')">Scheduled Loads (<span id="srcCntSCHEDULE">0</span>)</button>
+                <button type="button" class="dept-filter-pill" data-src="WA_REVIEW" onclick="toggleCompSourceFilter('WA_REVIEW')">W.A. Reviews (<span id="srcCntWA_REVIEW">0</span>)</button>
+            </div>
+        </div>
+
+        <!-- Smart Out-of-Range Hint Banner -->
+        <div id="compSearchOutOfRangeBanner" class="alert alert-warning border border-warning py-2 px-3 mb-3 d-none d-flex flex-wrap align-items-center justify-content-between gap-2" style="font-size: 0.8rem;">
+            <span id="compSearchOutOfRangeText" class="fw-semibold"></span>
+            <button type="button" class="btn btn-dark btn-sm fw-bold py-0 px-2" onclick="applyCompDatePreset('all')">Expand to All Dates</button>
+        </div>
+
+        <!-- 4-Cell Range Summary KPI Strip -->
+        <div id="compSearchKpiStrip" class="border rounded bg-white mb-3 overflow-hidden" style="border-color: #CBD5E1 !important;">
+            <div class="row g-0">
+                <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+                    <div class="kpi-label">Matching Records &amp; Loads</div>
+                    <div class="kpi-value mono-num" id="csKpiRecords">—</div>
+                    <div class="kpi-subtext mono-num" id="csKpiRecordsSub">Run search to query records</div>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+                    <div class="kpi-label">Range Tonnage (Inbound / Permit U35)</div>
+                    <div class="kpi-value mono-num" id="csKpiTons">—</div>
+                    <div class="kpi-subtext mono-num" id="csKpiTonsSub">U35: — &bull; STU: — &bull; U31: — &bull; Drum: —</div>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+                    <div class="kpi-label">VOC Compliance (Weighted / Max)</div>
+                    <div class="kpi-value mono-num" id="csKpiVoc">—</div>
+                    <div class="kpi-subtext mono-num" id="csKpiVocSub">U35 Weighted: — &bull; Max: —</div>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+                    <div class="kpi-label">Stream Footprint</div>
+                    <div class="kpi-value mono-num" id="csKpiFootprint">—</div>
+                    <div class="kpi-subtext mono-num" id="csKpiFootprintSub">Date Span: —</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Ledger Card -->
+        <div class="border rounded bg-white overflow-hidden" style="border-color: #CBD5E1 !important;">
+            <div class="wb-subcard-header px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Search View Mode">
+                        <button type="button" id="csViewBtnRecords" class="dept-filter-pill active" onclick="setCompSearchView('records')">Detailed Records</button>
+                        <button type="button" id="csViewBtnProfiles" class="dept-filter-pill" onclick="setCompSearchView('profiles')">Grouped by Profile / WIN</button>
+                        <button type="button" id="csViewBtnDaily" class="dept-filter-pill" onclick="setCompSearchView('daily')">Daily Rollup</button>
+                    </div>
+                    <span id="compActiveDrillChip" class="badge bg-dark text-white mono-num d-none align-items-center gap-1 px-2 py-1" style="font-size: 0.7rem;">
+                        <span id="compActiveDrillText"></span>
+                        <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.55rem;" onclick="clearCompDrillFilter()" aria-label="Clear drill-down"></button>
+                    </span>
+                    <span id="csTruncatedBadge" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num d-none" style="font-size: 0.68rem;"></span>
+                </div>
+                <div id="compSearchExportBar" class="d-flex flex-wrap align-items-center gap-1 d-print-none">
+                    <button type="button" class="btn btn-crimson btn-xs fw-bold px-2 py-1" onclick="exportCompSearchExcel()" title="Download 4-sheet styled Excel workbook (Summary, By Profile/WIN, Daily Rollup, Detailed Records)">
+                        Export Excel (.xlsx)
+                    </button>
+                    <button type="button" class="btn btn-outline-dark btn-xs bg-white fw-semibold px-2 py-1" onclick="exportCompSearchCsv()" title="Download CSV for the currently active view">
+                        Export CSV
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-xs bg-white text-dark fw-semibold px-2 py-1" onclick="printCompSearchView()" title="Print landscape report">
+                        Print
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive" style="max-height: 540px;">
+                <table class="table table-sm table-hover align-middle mb-0" id="compSearchTable" style="font-size: 0.74rem;">
+                    <thead class="sticky-top" id="compSearchTableHead"></thead>
+                    <tbody id="compSearchTableBody">
+                        <tr><td colspan="10" class="text-center py-4 text-muted">Loading compliance records...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
     <!-- TAB 2: OUR PERMIT & DOCUMENT BINDER                               -->
     <!-- ================================================================ -->
     <div id="panelPermit" class="d-none p-3">
@@ -328,27 +529,29 @@
                     <div class="fw-bold fs-6 text-dark mono-num mt-1">{{ initial_overview.permit.dtsc_permit_no }}</div>
                     <div class="small text-muted mt-1">
                         EPA ID: <span class="fw-semibold text-dark mono-num">{{ initial_overview.permit.epa_id }}</span><br>
-                        Issued: <span class="mono-num">{{ initial_overview.permit.issue_date }}</span> &bull; Effective: <span class="mono-num">{{ initial_overview.permit.effective_date }}</span> &ndash; <span class="mono-num">{{ initial_overview.permit.expiration_date }}</span>
+                        Issued: <span class="mono-num">{{ initial_overview.permit.issue_date }}</span> &bull; Effective: <span class="mono-num">{{ initial_overview.permit.effective_date }}</span> &ndash; <span class="mono-num">{{ initial_overview.permit.expiration_date }}</span><br>
+                        5-Yr DTSC Review: <strong class="text-dark mono-num">{{ initial_overview.permit.five_year_review_date }}</strong> &bull; CA Docket: <span class="mono-num">HWCA-FY23/24-003</span>
                     </div>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="p-3 border rounded bg-light h-100" style="border-color: #CBD5E1 !important;">
-                    <div class="text-uppercase fw-bold text-muted" style="font-size: 0.68rem;">Kern County CUP &amp; Annual Ceilings</div>
+                    <div class="text-uppercase fw-bold text-muted" style="font-size: 0.68rem;">Kern County CUP, Ceilings &amp; STU Sunset</div>
                     <div class="fw-bold fs-6 text-dark mt-1">{{ initial_overview.permit.cup_authority }}</div>
                     <div class="small text-muted mt-1">
                         WMU 35 Landfill Limit: <strong class="text-dark mono-num">352,100 tons/yr</strong><br>
-                        STU Treatment Limit: <strong class="text-dark mono-num">1,600 t/day &bull; 400,000 t/yr</strong>
+                        STU Treatment Cap: <strong class="text-dark mono-num">1,600 t/day &bull; 400,000 t/yr</strong><br>
+                        STU Sunset (Cond. 23): <strong class="text-danger mono-num">{{ initial_overview.permit.stu_initial_auth_end }}</strong> (ext req by <span class="mono-num">{{ initial_overview.permit.stu_ext_request_due }}</span>; max <span class="mono-num">{{ initial_overview.permit.stu_max_auth_end }}</span>)
                     </div>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="p-3 border rounded bg-light h-100" style="border-color: #CBD5E1 !important;">
-                    <div class="text-uppercase fw-bold text-muted" style="font-size: 0.68rem;">Key Facility Thresholds</div>
+                    <div class="text-uppercase fw-bold text-muted" style="font-size: 0.68rem;">Key Facility Thresholds &amp; Special Restrictions</div>
                     <div class="small text-dark mt-1 lh-base">
-                        &bull; Subpart CC VOC Limit (Non-Landfill): <strong class="mono-num">&lt; 500 ppmw</strong> (<span class="mono-num">&ge; 50 ppmw</span> 1-in-10 test)<br>
-                        &bull; NORM / TENORM Max: <strong class="mono-num">1,800 pCi/g</strong> &bull; PCB Max: <strong class="mono-num">&lt; 50 ppm</strong><br>
-                        &bull; Annual Report + PE Inspection Due: <strong class="mono-num">March 1</strong>
+                        &bull; Subpart CC VOC (STU/TTB/DHSA/Tanks): <strong class="mono-num">&lt; 500 ppmw</strong> (<span class="mono-num">&ge; 50 ppmw</span> 1-in-10)<br>
+                        &bull; NORM Max: <strong class="mono-num">1,800 pCi/g</strong> &bull; PCB: <strong class="mono-num">&lt; 50 ppm</strong> &bull; Annual Report: <strong class="mono-num">March 1</strong><br>
+                        &bull; <strong class="text-danger">WMU 35 Cell 5:</strong> CERCLA Prohibited &bull; <strong>WMU 34 Cond. 9:</strong> Under Appeal (Staging Auth.)
                     </div>
                 </div>
             </div>
@@ -386,6 +589,12 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <!-- WMU 31 Regulatory Scope Clarification Callout -->
+        <div class="alert alert-light border py-2 px-3 mb-2 d-flex align-items-start gap-2" style="border-color: #CBD5E1 !important; border-left: 4px solid #0F172A !important; font-size: 0.77rem;">
+            <span class="fw-bold text-dark text-uppercase text-nowrap">WMU 31 Scope:</span>
+            <span class="text-muted">{{ initial_overview.permit.wmu31_regulatory_note }}</span>
         </div>
 
         <!-- 11 Permitted Units Matrix -->
@@ -429,10 +638,17 @@
                 </div>
                 <div class="d-flex flex-wrap gap-1" id="watchlistSectionPills">
                     <button type="button" class="dept-filter-pill active" data-wtab="batch10" onclick="switchWatchlistSubtab('batch10')">1-in-10 VOC Due (<span id="wlCntBatch10">0</span>)</button>
-                    <button type="button" class="dept-filter-pill" data-wtab="voc" onclick="switchWatchlistSubtab('voc')">VOC &ge;50 / &ge;500 (<span id="wlCntVoc">0</span>)</button>
+                    <button type="button" class="dept-filter-pill" data-wtab="voc" onclick="switchWatchlistSubtab('voc')">Non-Exempt VOC (<span id="wlCntVoc">0</span>)</button>
                     <button type="button" class="dept-filter-pill" data-wtab="holds" onclick="switchWatchlistSubtab('holds')">Holds &amp; Rejects (<span id="wlCntHolds">0</span>)</button>
                     <button type="button" class="dept-filter-pill" data-wtab="opengate" onclick="switchWatchlistSubtab('opengate')">Open Scale Tickets (<span id="wlCntGate">0</span>)</button>
                 </div>
+            </div>
+
+            <div id="watchlistVocExemptBar" class="d-none d-flex flex-wrap justify-content-between align-items-center px-2 py-1 mb-1 border rounded bg-light" style="border-color: #CBD5E1 !important; font-size: 0.74rem;">
+                <span class="text-muted">Showing actionable Subpart CC alerts (Lab Analyzer, STU, DHSA, DWTS, TWS &amp; FAIL tickets). Direct WMU 35 landfill loads are exempt under <code>22 CCR 66264.1082(c)(1)</code>.</span>
+                <button type="button" id="btnToggleU35ExemptVoc" class="dept-filter-pill" onclick="toggleU35ExemptVoc()">
+                    Show Unit 35 Exempt (500+ ppm): <span id="wlCntU35Exempt">0</span>
+                </button>
             </div>
 
             <div class="border rounded bg-white overflow-hidden" style="border-color: #CBD5E1 !important;">
@@ -477,6 +693,8 @@
                 <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('D008, 181, 611')">D008 + CA 181/611</button>
                 <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('F001, 132')">F001 + CA 132 (Liquid)</button>
                 <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('D001, D003')">D001 / D003 (Ignitable/Reactive)</button>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('711')">711 (Cyanide Liq)</button>
+                <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('CERCLA')">CERCLA</button>
                 <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('F020')">F020 (Dioxin)</button>
                 <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('U133')">U133 (Hydrazine)</button>
                 <button type="button" class="dept-filter-pill" onclick="quickWasteCheck('NORM')">NORM / TENORM</button>
@@ -778,6 +996,31 @@
     </div>
 </div>
 
+<!-- Record & Traceability Detail Modal (Compliance Range Search) -->
+<div class="modal fade" id="compRecordDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header text-white py-2 px-3" style="background: #1B202A; border-bottom: 3px solid #970000;">
+                <div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span id="compDetailSourceBadge" class="comp-src-badge"></span>
+                        <h6 class="modal-title fw-bold mb-0" id="compDetailTitle">Record Detail</h6>
+                    </div>
+                    <div class="small text-white-50 mono-num" id="compDetailSub"></div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3" id="compDetailBody">
+                <div class="text-center py-4 text-muted">Loading record details...</div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-3 d-flex flex-wrap justify-content-between gap-2">
+                <div id="compDetailLinks" class="d-flex flex-wrap gap-2"></div>
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Inline PDF / Image Preview Modal -->
 <div class="modal fade" id="dtscDocPreviewModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
@@ -808,6 +1051,7 @@
     let chartMode = '2026';
     let complianceChart = null;
     let activeWatchSubtab = 'batch10';
+    let showExemptU35Voc = false;
     let activeUnitFilter = 'ALL';
     let selectedDocId = null;
     let dtscFilterMode = 'ALL';
@@ -835,6 +1079,7 @@
     function switchComplianceTab(tabKey) {
         const tabs = {
             tonnage: ['tabBtnTonnage', 'panelTonnage'],
+            search: ['tabBtnSearch', 'panelSearch'],
             permit: ['tabBtnPermit', 'panelPermit'],
             regulations: ['tabBtnRegulations', 'panelRegulations'],
             checker: ['tabBtnChecker', 'panelChecker'],
@@ -864,6 +1109,8 @@
         }
         if (tabKey === 'tonnage' && complianceChart) {
             setTimeout(() => complianceChart.resize(), 40);
+        } else if (tabKey === 'search' && !compSearchInitialized) {
+            runComplianceRangeSearch();
         } else if (tabKey === 'permit') {
             const docs = OVERVIEW_DATA.documents || [];
             const targetId = selectedDocId || (docs.find(d => d.available) || docs[0] || {}).doc_id;
@@ -1211,9 +1458,13 @@
         }
         tbody.innerHTML = rows.map(r => `
             <tr>
-                <td class="ps-3 fw-bold mono-num text-dark">${escapeHtml(r.date)}</td>
+                <td class="ps-3 fw-bold mono-num text-dark">
+                    <a href="/schedule?date=${encodeURIComponent(r.date)}" class="text-dark text-decoration-none" title="Open ${escapeHtml(r.date)} in Daily Schedule">${escapeHtml(r.date)}</a>
+                </td>
                 <td class="text-end mono-num">${r.u35_loads}</td>
-                <td class="text-end mono-num fw-bold text-primary">${fmtTons(r.u35_est_tons, 0)} t</td>
+                <td class="text-end mono-num fw-bold text-primary text-nowrap">
+                    ~${fmtTons(r.u35_est_tons, 1)} t${r.unweighted_loads > 0 ? ` <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" style="font-size:0.62rem;" title="${r.unweighted_loads} scheduled U35 load(s) have no scale history or sales estimate yet">+${r.unweighted_loads} new</span>` : ''}
+                </td>
                 <td class="text-end mono-num text-muted">${r.other_loads}</td>
                 <td class="pe-3 text-truncate" style="max-width: 180px;" title="${escapeHtml((r.top_customers || []).join(', '))}">
                     ${escapeHtml((r.top_customers || []).join(', ') || '---')}
@@ -1320,6 +1571,13 @@
         renderWatchlist();
     }
 
+    function toggleU35ExemptVoc() {
+        showExemptU35Voc = !showExemptU35Voc;
+        const btn = document.getElementById('btnToggleU35ExemptVoc');
+        if (btn) btn.classList.toggle('active', showExemptU35Voc);
+        renderWatchlist();
+    }
+
     function renderWatchlist() {
         const wl = OVERVIEW_DATA.watchlist || { counts: {} };
         const cnts = wl.counts || {};
@@ -1327,41 +1585,55 @@
         document.getElementById('wlCntVoc').textContent = cnts.voc_alerts || 0;
         document.getElementById('wlCntHolds').textContent = cnts.holds_rejects || 0;
         document.getElementById('wlCntGate').textContent = cnts.open_gate_loads || 0;
+        const exCntEl = document.getElementById('wlCntU35Exempt');
+        if (exCntEl) exCntEl.textContent = cnts.u35_exempt_voc || 0;
+        const exBar = document.getElementById('watchlistVocExemptBar');
+        if (exBar) exBar.classList.toggle('d-none', activeWatchSubtab !== 'voc');
 
         document.getElementById('kpiWatchlistCount').textContent = cnts.total_attention || 0;
         document.getElementById('tabBadgeWatchlist').textContent = cnts.total_attention || 0;
-        document.getElementById('kpiWatchlistSub').textContent = `VOC Alerts: ${cnts.voc_alerts || 0} • Holds: ${cnts.holds_rejects || 0} • Open Gate: ${cnts.open_gate_loads || 0}`;
+        document.getElementById('kpiWatchlistSub').textContent = `VOC Viol: ${cnts.voc_violations || 0} • 1-in-10 Overdue: ${cnts.batch_10_overdue || 0} • Holds: ${cnts.holds_rejects || 0} • Open Gate: ${cnts.open_gate_loads || 0}`;
 
         const thead = document.getElementById('watchlistHead');
         const tbody = document.getElementById('watchlistBody');
 
         if (activeWatchSubtab === 'batch10') {
-            thead.innerHTML = '<tr><th class="ps-3">Profile</th><th class="text-end">Drums Since VOC Test</th><th>Last VOC Test Date</th><th class="text-end pe-3">1-in-10 Rule Status</th></tr>';
+            thead.innerHTML = '<tr><th class="ps-3">Profile</th><th class="text-end">Drums Since VOC Test</th><th>Last VOC Test Date</th><th class="text-end pe-3">1-in-10 / Annual Rule Status</th></tr>';
             const rows = wl.batch_10_queue || [];
-            tbody.innerHTML = rows.length ? rows.map(r => `
-                <tr>
-                    <td class="ps-3 fw-bold mono-num text-dark">${escapeHtml(r.profile)}</td>
-                    <td class="text-end mono-num fw-bold ${r.severity === 'OVERDUE' ? 'text-danger' : 'text-warning'}">${r.drums_since_last_test}</td>
-                    <td class="mono-num text-muted">${escapeHtml(r.last_voc_test_date)}</td>
-                    <td class="text-end pe-3"><span class="verdict-chip ${r.severity === 'OVERDUE' ? 'verdict-prohibited' : 'verdict-conditional'}">${r.severity === 'OVERDUE' ? 'OVER 10-BATCH LIMIT' : 'APPROACHING 10'}</span></td>
-                </tr>
-            `).join('') : '<tr><td colspan="4" class="text-center text-muted py-3">No profiles at or approaching 10-batch VOC testing threshold.</td></tr>';
-        } else if (activeWatchSubtab === 'voc') {
-            thead.innerHTML = '<tr><th class="ps-3">Date</th><th>Source</th><th>Profile / Ref</th><th class="text-end">VOC (ppmw)</th><th>Unit Bucket</th><th class="text-end pe-3">Classification</th></tr>';
-            const rows = wl.voc_alerts || [];
             tbody.innerHTML = rows.length ? rows.map(r => {
-                const isViol = String(r.status).includes('VIOLATION') || String(r.status).includes('OVER 500');
+                const batchChip = r.drums_since_last_test >= 10
+                    ? '<span class="verdict-chip verdict-prohibited">OVER 10-BATCH LIMIT</span>'
+                    : '<span class="verdict-chip verdict-conditional">APPROACHING 10</span>';
+                const annChip = r.annual_review_overdue
+                    ? ' <span class="verdict-chip verdict-prohibited">ANNUAL VOC REVIEW DUE</span>'
+                    : '';
                 return `
                     <tr>
+                        <td class="ps-3 fw-bold mono-num text-dark">${escapeHtml(r.profile)}</td>
+                        <td class="text-end mono-num fw-bold ${r.severity === 'OVERDUE' ? 'text-danger' : 'text-warning'}">${r.drums_since_last_test}</td>
+                        <td class="mono-num text-muted">${escapeHtml(r.last_voc_test_date)}${r.days_since_voc_test !== null && r.days_since_voc_test !== undefined ? ` <small>(${r.days_since_voc_test}d ago)</small>` : ''}</td>
+                        <td class="text-end pe-3">${batchChip}${annChip}</td>
+                    </tr>
+                `;
+            }).join('') : '<tr><td colspan="4" class="text-center text-muted py-3">No profiles at or approaching 10-batch VOC testing threshold.</td></tr>';
+        } else if (activeWatchSubtab === 'voc') {
+            thead.innerHTML = '<tr><th class="ps-3">Date</th><th>Source</th><th>Profile / Ref</th><th class="text-end">VOC (ppmw)</th><th>Unit Bucket</th><th class="text-end pe-3">Classification</th></tr>';
+            const baseRows = wl.voc_alerts || [];
+            const rows = showExemptU35Voc ? baseRows.concat(wl.u35_exempt_high_voc || []) : baseRows;
+            tbody.innerHTML = rows.length ? rows.map(r => {
+                const isViol = Boolean(r.is_violation) || String(r.status).includes('VIOLATION') || String(r.status).includes('OVER 500');
+                const isEx = Boolean(r.is_exempt) || String(r.status).includes('EXEMPT');
+                return `
+                    <tr class="${isEx ? 'table-light text-muted' : ''}">
                         <td class="ps-3 mono-num">${escapeHtml(r.date)}</td>
                         <td class="fw-semibold">${escapeHtml(r.source)}</td>
                         <td><span class="fw-bold mono-num">${escapeHtml(r.profile)}</span> <small class="text-muted">${escapeHtml(r.ref_id)}</small></td>
-                        <td class="text-end mono-num fw-bold ${r.voc_ppm >= 500 ? 'text-danger' : 'text-dark'}">${fmtTons(r.voc_ppm, 1)}</td>
+                        <td class="text-end mono-num fw-bold ${r.voc_ppm >= 500 && !isEx ? 'text-danger' : 'text-dark'}">${fmtTons(r.voc_ppm, 1)}</td>
                         <td>${escapeHtml(r.unit_bucket)}</td>
-                        <td class="text-end pe-3"><span class="verdict-chip ${isViol ? 'verdict-prohibited' : (String(r.status).includes('EXEMPT') ? 'verdict-closed' : 'verdict-conditional')}">${escapeHtml(r.status)}</span></td>
+                        <td class="text-end pe-3"><span class="verdict-chip ${isViol ? 'verdict-prohibited' : (isEx ? 'verdict-closed' : 'verdict-conditional')}">${escapeHtml(r.status)}</span></td>
                     </tr>
                 `;
-            }).join('') : '<tr><td colspan="6" class="text-center text-muted py-3">No VOC >= 50 ppmw watchlist entries found.</td></tr>';
+            }).join('') : '<tr><td colspan="6" class="text-center text-muted py-3">No non-exempt Subpart CC VOC >= 50 ppmw alerts found.</td></tr>';
         } else if (activeWatchSubtab === 'holds') {
             thead.innerHTML = '<tr><th class="ps-3">Date</th><th>Source</th><th>Profile / Drum / Ticket</th><th>Status</th><th class="pe-3">Trigger / Rejection Reason</th></tr>';
             const rows = wl.hold_reject_items || [];
@@ -1375,19 +1647,24 @@
                 </tr>
             `).join('') : '<tr><td colspan="5" class="text-center text-muted py-3">No active HOLD, REJECT, or hazard triggers in DB.</td></tr>';
         } else {
-            thead.innerHTML = '<tr><th class="ps-3">Date</th><th>Ticket #</th><th>Profile</th><th>Manifest</th><th>Unit / Cell</th><th>Time In</th><th class="text-end pe-3">Scale Status</th></tr>';
+            thead.innerHTML = '<tr><th class="ps-3">Date</th><th>Ticket #</th><th>Profile</th><th>Manifest</th><th>Unit / Cell</th><th>Time In</th><th class="text-end pe-3">Scale / Staging Status</th></tr>';
             const rows = wl.open_gate_loads || [];
-            tbody.innerHTML = rows.length ? rows.map(r => `
-                <tr>
-                    <td class="ps-3 mono-num">${escapeHtml(r.date)}</td>
-                    <td class="fw-bold mono-num">${escapeHtml(r.truck_id)}</td>
-                    <td class="mono-num fw-semibold">${escapeHtml(r.profile)}</td>
-                    <td class="mono-num text-muted">${escapeHtml(r.manifest)}</td>
-                    <td>${escapeHtml(r.cell_location)}</td>
-                    <td class="mono-num">${escapeHtml(r.time_in)}</td>
-                    <td class="text-end pe-3"><span class="verdict-chip verdict-conditional">${escapeHtml(r.test_status)}</span></td>
-                </tr>
-            `).join('') : '<tr><td colspan="7" class="text-center text-muted py-3">No open unclosed scalehouse tickets pending exit weights.</td></tr>';
+            tbody.innerHTML = rows.length ? rows.map(r => {
+                const stAlert = r.staging_alert
+                    ? ` <span class="verdict-chip ${String(r.staging_alert).includes('10D') ? 'verdict-prohibited' : 'verdict-conditional'}">${escapeHtml(r.staging_alert)}${r.age_days ? ` (${r.age_days}d)` : ''}</span>`
+                    : '';
+                return `
+                    <tr>
+                        <td class="ps-3 mono-num">${escapeHtml(r.date)}</td>
+                        <td class="fw-bold mono-num">${escapeHtml(r.truck_id)}</td>
+                        <td class="mono-num fw-semibold">${escapeHtml(r.profile)}</td>
+                        <td class="mono-num text-muted">${escapeHtml(r.manifest)}</td>
+                        <td>${escapeHtml(r.cell_location)}</td>
+                        <td class="mono-num">${escapeHtml(r.time_in)}</td>
+                        <td class="text-end pe-3"><span class="verdict-chip verdict-conditional">${escapeHtml(r.test_status)}</span>${stAlert}</td>
+                    </tr>
+                `;
+            }).join('') : '<tr><td colspan="7" class="text-center text-muted py-3">No open unclosed scalehouse tickets pending exit weights.</td></tr>';
         }
     }
 
@@ -1455,6 +1732,14 @@
             if (data.overall_verdict === 'PROHIBITED' || data.overall_verdict === 'NOT_LISTED') bannerClass = 'alert-danger';
             else if (data.overall_verdict === 'CONDITIONAL' || data.overall_verdict === 'UNKNOWN') bannerClass = 'alert-warning';
 
+            const _fmtVerdictLabel = (v) => {
+                const vu = String(v || 'UNKNOWN').toUpperCase();
+                if (vu === 'PROPOSED_PERMITTED') return 'AUTHORIZED (PRE-BUILD)';
+                if (vu === 'NOT_PERMITTED') return 'NOT PERMITTED';
+                if (vu === 'NOT_LISTED') return 'NOT LISTED';
+                return vu;
+            };
+
             const tokenCards = (data.tokens || []).map(t => {
                 const vc = `verdict-${String(t.facility_verdict || 'unknown').toLowerCase()}`;
                 return `
@@ -1462,7 +1747,7 @@
                         <div class="border rounded bg-white p-2 h-100" style="border-color: #CBD5E1 !important;">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <span class="fw-bold mono-num text-dark fs-6">${escapeHtml(t.code)} <small class="text-muted fw-normal">(${escapeHtml(t.code_type)})</small></span>
-                                <span class="verdict-chip ${vc}">${escapeHtml(t.facility_verdict)}</span>
+                                <span class="verdict-chip ${vc}">${escapeHtml(_fmtVerdictLabel(t.facility_verdict))}</span>
                             </div>
                             <div class="fw-semibold text-dark small">${escapeHtml(t.description)}</div>
                             <div class="text-muted small mt-1">${escapeHtml(t.reason)}</div>
@@ -1477,7 +1762,7 @@
                     <tr>
                         <td class="ps-3 fw-bold text-dark">${escapeHtml(u.code)} <small class="text-muted fw-normal">(${escapeHtml(u.unit_num)})</small></td>
                         <td class="text-muted">${escapeHtml(u.status)}</td>
-                        <td><span class="verdict-chip ${uvc}">${escapeHtml(u.verdict)}</span></td>
+                        <td><span class="verdict-chip ${uvc}">${escapeHtml(_fmtVerdictLabel(u.verdict))}</span></td>
                         <td class="pe-3 small text-dark">${escapeHtml(u.notes)}</td>
                     </tr>
                 `;
@@ -2043,6 +2328,546 @@
         document.getElementById('dtscDocPreviewDownload').href = `/compliance/dtsc/doc/${docId}?download=1`;
         document.getElementById('dtscDocPreviewFrame').src = `/compliance/dtsc/doc/${docId}`;
         bootstrap.Modal.getOrCreateInstance(document.getElementById('dtscDocPreviewModal')).show();
+    }
+
+    // ------------------------------------------------------------------
+    // Records & Range Search Tab Logic
+    // ------------------------------------------------------------------
+    const COMP_TODAY_STR = {{ today_str | tojson }};
+    let compSearchInitialized = false;
+    let compSearchAllDates = false;
+    let compSearchActiveSource = 'ALL';
+    let compSearchView = 'records'; // 'records' | 'profiles' | 'daily'
+    let compSearchData = null;
+    let compSearchSort = { col: 'date', dir: 'desc' };
+    let compSearchDrill = null; // { type: 'profile'|'date', value: '...' }
+
+    function _isoDateShift(daysDelta) {
+        const parts = COMP_TODAY_STR.split('-').map(Number);
+        const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+        dt.setUTCDate(dt.getUTCDate() + daysDelta);
+        return dt.toISOString().slice(0, 10);
+    }
+
+    function applyCompDatePreset(preset) {
+        const startEl = document.getElementById('compSearchStart');
+        const endEl = document.getElementById('compSearchEnd');
+        const parts = COMP_TODAY_STR.split('-').map(Number);
+        const yr = parts[0], mo = parts[1];
+
+        compSearchAllDates = (preset === 'all');
+        if (preset === 'today') {
+            startEl.value = COMP_TODAY_STR;
+            endEl.value = COMP_TODAY_STR;
+        } else if (preset === '7d') {
+            startEl.value = _isoDateShift(-6);
+            endEl.value = COMP_TODAY_STR;
+        } else if (preset === '30d') {
+            startEl.value = _isoDateShift(-29);
+            endEl.value = COMP_TODAY_STR;
+        } else if (preset === 'mtd') {
+            startEl.value = `${yr}-${String(mo).padStart(2, '0')}-01`;
+            endEl.value = COMP_TODAY_STR;
+        } else if (preset === 'qtd') {
+            const qStartMo = Math.floor((mo - 1) / 3) * 3 + 1;
+            startEl.value = `${yr}-${String(qStartMo).padStart(2, '0')}-01`;
+            endEl.value = COMP_TODAY_STR;
+        } else if (preset === 'ytd') {
+            startEl.value = `${yr}-01-01`;
+            endEl.value = COMP_TODAY_STR;
+        }
+
+        document.querySelectorAll('#compDatePresetBar [data-preset]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.preset === preset);
+        });
+        runComplianceRangeSearch();
+    }
+
+    function onCompDateInputChanged() {
+        compSearchAllDates = false;
+        document.querySelectorAll('#compDatePresetBar [data-preset]').forEach(btn => btn.classList.remove('active'));
+        runComplianceRangeSearch();
+    }
+
+    function toggleCompSourceFilter(srcKey) {
+        compSearchActiveSource = srcKey;
+        document.querySelectorAll('#compSourcePills [data-src]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.src === srcKey);
+        });
+        runComplianceRangeSearch();
+    }
+
+    function resetComplianceSearch() {
+        ['compSearchQ', 'compFilterProfile', 'compFilterManifest', 'compFilterTicket', 'compFilterWin', 'compFilterGenerator'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        const unitEl = document.getElementById('compFilterUnit');
+        if (unitEl) unitEl.value = 'ALL';
+        const voidEl = document.getElementById('compSearchIncludeVoid');
+        if (voidEl) voidEl.checked = false;
+        compSearchActiveSource = 'ALL';
+        compSearchDrill = null;
+        document.querySelectorAll('#compSourcePills [data-src]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.src === 'ALL');
+        });
+        applyCompDatePreset('ytd');
+    }
+
+    function buildCompSearchParams() {
+        const qs = new URLSearchParams();
+        const q = (document.getElementById('compSearchQ')?.value || '').trim();
+        const prof = (document.getElementById('compFilterProfile')?.value || '').trim();
+        const man = (document.getElementById('compFilterManifest')?.value || '').trim();
+        const tkt = (document.getElementById('compFilterTicket')?.value || '').trim();
+        const win = (document.getElementById('compFilterWin')?.value || '').trim();
+        const gen = (document.getElementById('compFilterGenerator')?.value || '').trim();
+        const unit = (document.getElementById('compFilterUnit')?.value || 'ALL').trim();
+        const incVoid = document.getElementById('compSearchIncludeVoid')?.checked ? '1' : '0';
+
+        if (q) qs.set('q', q);
+        if (prof) qs.set('profile', prof);
+        if (man) qs.set('manifest', man);
+        if (tkt) qs.set('ticket', tkt);
+        if (win) qs.set('win_code', win);
+        if (gen) qs.set('generator', gen);
+        if (unit && unit !== 'ALL') qs.set('unit', unit);
+        if (compSearchActiveSource && compSearchActiveSource !== 'ALL') qs.set('sources', compSearchActiveSource);
+        if (incVoid === '1') qs.set('include_void', '1');
+        if (compSearchAllDates) {
+            qs.set('all_dates', '1');
+        } else {
+            const s = document.getElementById('compSearchStart')?.value || '';
+            const e = document.getElementById('compSearchEnd')?.value || '';
+            if (s) qs.set('start_date', s);
+            if (e) qs.set('end_date', e);
+        }
+        return qs;
+    }
+
+    async function runComplianceRangeSearch() {
+        compSearchInitialized = true;
+        compSearchDrill = null;
+        updateCompDrillChip();
+        const btn = document.getElementById('btnRunCompSearch');
+        const tbody = document.getElementById('compSearchTableBody');
+        if (btn) { btn.disabled = true; btn.textContent = 'Searching...'; }
+        if (tbody) tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted">Querying facility records...</td></tr>';
+
+        try {
+            const qs = buildCompSearchParams();
+            const res = await fetch('/api/compliance/search?' + qs.toString());
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Search failed');
+            compSearchData = data;
+            renderCompSearchSummary();
+            renderCompSearchTable();
+        } catch (err) {
+            if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="text-center py-4 text-danger fw-bold">Error: ${escapeHtml(err.message)}</td></tr>`;
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Search'; }
+        }
+    }
+
+    function renderCompSearchSummary() {
+        if (!compSearchData) return;
+        const s = compSearchData.summary || {};
+        const sc = s.source_counts || {};
+        const totalAll = Object.values(sc).reduce((a, b) => a + Number(b || 0), 0);
+        const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+        setTxt('srcCntALL', totalAll.toLocaleString());
+        ['TICKET', 'DRUM', 'STU_DISPOSAL', 'SCHEDULE', 'WA_REVIEW'].forEach(k => {
+            setTxt('srcCnt' + k, Number(sc[k] || 0).toLocaleString());
+        });
+
+        setTxt('csKpiRecords', `${Number(s.total_records || 0).toLocaleString()} rows`);
+        setTxt('csKpiRecordsSub', `Recv Loads: ${Number(s.received_loads || 0).toLocaleString()} • Sched: ${Number(s.scheduled_loads || 0).toLocaleString()} • W.A.: ${Number(s.wa_reviews_count || 0)}${s.void_rejected_count ? ` • Void/Rej: ${s.void_rejected_count}` : ''}`);
+
+        setTxt('csKpiTons', `${fmtTons(s.total_inbound_tons, 2)} t`);
+        setTxt('csKpiTonsSub', `Permit U35: ${fmtTons(s.permit_u35_tons, 2)}t (Dir ${fmtTons(s.u35_direct_tons, 1)} + STU→35 ${fmtTons(s.stu_to_35_tons, 1)}) • STU In: ${fmtTons(s.stu_inbound_tons, 1)}t • U31: ${fmtTons(s.u31_tons, 1)}t • Drum: ${fmtTons(s.drum_tons, 2)}t`);
+
+        const vocMain = s.u35_weighted_voc_ppm !== null && s.u35_weighted_voc_ppm !== undefined
+            ? `${Number(s.u35_weighted_voc_ppm).toFixed(2)} ppm`
+            : (s.overall_weighted_voc_ppm !== null && s.overall_weighted_voc_ppm !== undefined ? `${Number(s.overall_weighted_voc_ppm).toFixed(2)} ppm` : 'N/A');
+        const vocEl = document.getElementById('csKpiVoc');
+        if (vocEl) {
+            vocEl.textContent = vocMain;
+            const numV = Number(s.u35_weighted_voc_ppm ?? s.overall_weighted_voc_ppm ?? 0);
+            vocEl.className = 'kpi-value mono-num ' + (numV >= 500 ? 'text-danger' : (numV >= 50 ? 'text-warning-emphasis' : 'text-dark'));
+        }
+        setTxt('csKpiVocSub', `U35 Wtd: ${s.u35_weighted_voc_ppm !== null && s.u35_weighted_voc_ppm !== undefined ? s.u35_weighted_voc_ppm.toFixed(1) : '—'} • All Wtd: ${s.overall_weighted_voc_ppm !== null && s.overall_weighted_voc_ppm !== undefined ? s.overall_weighted_voc_ppm.toFixed(1) : '—'} • Max: ${s.max_voc_ppm !== null && s.max_voc_ppm !== undefined ? s.max_voc_ppm.toFixed(1) + ' ppm' : '—'}`);
+
+        setTxt('csKpiFootprint', `${Number(s.unique_profiles || 0).toLocaleString()} Profiles • ${Number(s.unique_manifests || 0).toLocaleString()} Manifests`);
+        setTxt('csKpiFootprintSub', s.min_date ? `Matched Span: ${s.min_date} to ${s.max_date}` : 'No dated records in current selection');
+
+        // Out-of-range smart hint banner
+        const oor = compSearchData.out_of_range || {};
+        const oorBanner = document.getElementById('compSearchOutOfRangeBanner');
+        const oorText = document.getElementById('compSearchOutOfRangeText');
+        if (oorBanner && oorText) {
+            if (Number(oor.count || 0) > 0 && !compSearchAllDates) {
+                const f = compSearchData.filters || {};
+                const spanNote = oor.min_date ? ` (${oor.min_date} to ${oor.max_date})` : '';
+                oorText.innerHTML = `${Number(s.total_records || 0).toLocaleString()} match(es) between <code>${escapeHtml(f.start_date)}</code> and <code>${escapeHtml(f.end_date)}</code> &mdash; <strong>${Number(oor.count).toLocaleString()} additional matching record(s)</strong> exist outside this date range${escapeHtml(spanNote)}.`;
+                oorBanner.classList.remove('d-none');
+            } else {
+                oorBanner.classList.add('d-none');
+            }
+        }
+
+        const truncEl = document.getElementById('csTruncatedBadge');
+        if (truncEl) {
+            if (compSearchData.truncated) {
+                truncEl.textContent = `Showing first ${Number(compSearchData.record_limit).toLocaleString()} of ${Number(compSearchData.total_matched).toLocaleString()} rows (Export Excel/CSV for full set)`;
+                truncEl.classList.remove('d-none');
+            } else {
+                truncEl.classList.add('d-none');
+            }
+        }
+    }
+
+    function setCompSearchView(viewMode) {
+        compSearchView = viewMode;
+        if (viewMode !== 'records') {
+            compSearchDrill = null;
+            updateCompDrillChip();
+        }
+        document.getElementById('csViewBtnRecords')?.classList.toggle('active', viewMode === 'records');
+        document.getElementById('csViewBtnProfiles')?.classList.toggle('active', viewMode === 'profiles');
+        document.getElementById('csViewBtnDaily')?.classList.toggle('active', viewMode === 'daily');
+        if (viewMode === 'profiles') compSearchSort = { col: 'total_received_tons', dir: 'desc' };
+        else if (viewMode === 'daily') compSearchSort = { col: 'date', dir: 'desc' };
+        else compSearchSort = { col: 'date', dir: 'desc' };
+        renderCompSearchTable();
+    }
+
+    function sortCompSearchBy(colKey) {
+        if (compSearchSort.col === colKey) {
+            compSearchSort.dir = compSearchSort.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+            compSearchSort = { col: colKey, dir: (colKey === 'date' || colKey.includes('tons') || colKey.includes('count') || colKey.includes('voc')) ? 'desc' : 'asc' };
+        }
+        renderCompSearchTable();
+    }
+
+    function drillCompSearch(type, value) {
+        compSearchDrill = { type, value };
+        compSearchView = 'records';
+        document.getElementById('csViewBtnRecords')?.classList.add('active');
+        document.getElementById('csViewBtnProfiles')?.classList.remove('active');
+        document.getElementById('csViewBtnDaily')?.classList.remove('active');
+        updateCompDrillChip();
+        renderCompSearchTable();
+    }
+
+    function clearCompDrillFilter() {
+        compSearchDrill = null;
+        updateCompDrillChip();
+        renderCompSearchTable();
+    }
+
+    function updateCompDrillChip() {
+        const chip = document.getElementById('compActiveDrillChip');
+        const txt = document.getElementById('compActiveDrillText');
+        if (!chip || !txt) return;
+        if (compSearchDrill) {
+            txt.textContent = compSearchDrill.type === 'profile' ? `Profile: ${compSearchDrill.value}` : `Date: ${compSearchDrill.value}`;
+            chip.classList.remove('d-none');
+            chip.classList.add('d-inline-flex');
+        } else {
+            chip.classList.add('d-none');
+            chip.classList.remove('d-inline-flex');
+        }
+    }
+
+    function _sortRows(rows, col, dir) {
+        const mult = dir === 'asc' ? 1 : -1;
+        return [...rows].sort((a, b) => {
+            const va = a[col], vb = b[col];
+            if (va === vb) return 0;
+            if (va === null || va === undefined || va === '') return 1;
+            if (vb === null || vb === undefined || vb === '') return -1;
+            if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
+            return String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' }) * mult;
+        });
+    }
+
+    function _fmtVocCell(val) {
+        if (val === null || val === undefined || val === '') return '<span class="text-muted">—</span>';
+        const n = Number(val);
+        if (n >= 500) return `<span class="badge wb-voc-red mono-num">${n.toFixed(1)}</span>`;
+        if (n >= 50) return `<span class="badge wb-voc-amber mono-num">${n.toFixed(1)}</span>`;
+        return `<span class="mono-num text-dark">${n.toFixed(1)}</span>`;
+    }
+
+    function _sortInd(col) {
+        if (compSearchSort.col !== col) return '<span class="text-muted opacity-50 ms-1">&#8597;</span>';
+        return compSearchSort.dir === 'asc' ? '<span class="ms-1">&#9650;</span>' : '<span class="ms-1">&#9660;</span>';
+    }
+
+    function renderCompSearchTable() {
+        const thead = document.getElementById('compSearchTableHead');
+        const tbody = document.getElementById('compSearchTableBody');
+        if (!thead || !tbody || !compSearchData) return;
+
+        if (compSearchView === 'profiles') {
+            thead.innerHTML = `<tr>
+                <th class="ps-3 comp-sort-th" onclick="sortCompSearchBy('profile_number')">Profile #${_sortInd('profile_number')}</th>
+                <th class="comp-sort-th" onclick="sortCompSearchBy('win_code')">WIN${_sortInd('win_code')}</th>
+                <th class="comp-sort-th" onclick="sortCompSearchBy('generator')">Generator${_sortInd('generator')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('ticket_count')">Tickets${_sortInd('ticket_count')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('drum_count')">Drums${_sortInd('drum_count')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('stu_disposal_count')">STU→35${_sortInd('stu_disposal_count')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('schedule_loads')">Sched${_sortInd('schedule_loads')}</th>
+                <th class="text-end comp-sort-th" onclick="sortCompSearchBy('total_received_tons')">Recv Tons${_sortInd('total_received_tons')}</th>
+                <th class="text-end comp-sort-th" onclick="sortCompSearchBy('u35_tons')">U35 / STU / U31${_sortInd('u35_tons')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('weighted_avg_voc_ppm')">Wtd VOC${_sortInd('weighted_avg_voc_ppm')}</th>
+                <th class="pe-3 text-end comp-sort-th" onclick="sortCompSearchBy('last_date')">Date Span${_sortInd('last_date')}</th>
+            </tr>`;
+            const rows = _sortRows(compSearchData.profile_rollup || [], compSearchSort.col, compSearchSort.dir);
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">No matching Profile / WIN groups found for this range.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = rows.map(p => `
+                <tr class="comp-search-row" onclick="drillCompSearch('profile', '${escapeHtml(p.profile_number)}')" title="Click to view individual records for ${escapeHtml(p.profile_number)}">
+                    <td class="ps-3 mono-num fw-bold text-primary text-nowrap">
+                        ${escapeHtml(p.profile_number)}
+                        ${p.profile_number && p.profile_number !== '(NO PROFILE)' ? `<a href="/approvals/profiles?selected_profile=${encodeURIComponent(p.profile_number)}" onclick="event.stopPropagation();" class="ms-1 text-muted small text-decoration-none" title="Open Master Profile & WVI">&#8599;</a>` : ''}
+                    </td>
+                    <td class="mono-num fw-semibold">${escapeHtml(p.win_code || '—')}</td>
+                    <td style="max-width: 240px;" class="text-truncate" title="${escapeHtml(p.generator)}">${escapeHtml(p.generator || '—')}</td>
+                    <td class="text-center mono-num fw-semibold">${p.ticket_count || 0}</td>
+                    <td class="text-center mono-num">${p.drum_count || 0}</td>
+                    <td class="text-center mono-num">${p.stu_disposal_count || 0}</td>
+                    <td class="text-center mono-num text-muted">${p.schedule_loads || 0}</td>
+                    <td class="text-end mono-num fw-bold text-dark">${fmtTons(p.total_received_tons, 2)} t</td>
+                    <td class="text-end mono-num small text-muted text-nowrap">${fmtTons(p.u35_tons, 1)} / ${fmtTons(p.stu_tons, 1)} / ${fmtTons(p.u31_tons, 1)}</td>
+                    <td class="text-center">${_fmtVocCell(p.weighted_avg_voc_ppm)}</td>
+                    <td class="pe-3 text-end mono-num small text-muted text-nowrap">${escapeHtml(p.first_date || '—')}${p.last_date && p.last_date !== p.first_date ? ` &rarr; ${escapeHtml(p.last_date)}` : ''}</td>
+                </tr>
+            `).join('');
+            return;
+        }
+
+        if (compSearchView === 'daily') {
+            thead.innerHTML = `<tr>
+                <th class="ps-3 comp-sort-th" onclick="sortCompSearchBy('date')">Date${_sortInd('date')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('ticket_count')">Tickets${_sortInd('ticket_count')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('drum_count')">Drums${_sortInd('drum_count')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('schedule_loads')">Sched${_sortInd('schedule_loads')}</th>
+                <th class="text-end comp-sort-th" onclick="sortCompSearchBy('u35_direct_tons')">U35 Direct${_sortInd('u35_direct_tons')}</th>
+                <th class="text-end comp-sort-th" onclick="sortCompSearchBy('stu_to_35_tons')">STU&rarr;35${_sortInd('stu_to_35_tons')}</th>
+                <th class="text-end comp-sort-th" onclick="sortCompSearchBy('permit_u35_tons')">Permit U35${_sortInd('permit_u35_tons')}</th>
+                <th class="text-end comp-sort-th" onclick="sortCompSearchBy('stu_inbound_tons')">STU In${_sortInd('stu_inbound_tons')}</th>
+                <th class="text-end comp-sort-th" onclick="sortCompSearchBy('u31_tons')">U31 Liquid${_sortInd('u31_tons')}</th>
+                <th class="text-center comp-sort-th" onclick="sortCompSearchBy('weighted_avg_voc_ppm')">Wtd VOC${_sortInd('weighted_avg_voc_ppm')}</th>
+                <th class="pe-3">Profiles</th>
+            </tr>`;
+            const rows = _sortRows(compSearchData.daily_rollup || [], compSearchSort.col, compSearchSort.dir);
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">No daily records matched this search.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = rows.map(d => `
+                <tr class="comp-search-row" onclick="drillCompSearch('date', '${escapeHtml(d.date)}')" title="Click to view individual records on ${escapeHtml(d.date)}">
+                    <td class="ps-3 mono-num fw-bold text-dark text-nowrap">${escapeHtml(d.date)}</td>
+                    <td class="text-center mono-num fw-semibold">${d.ticket_count}</td>
+                    <td class="text-center mono-num">${d.drum_count}</td>
+                    <td class="text-center mono-num text-muted">${d.schedule_loads}</td>
+                    <td class="text-end mono-num">${fmtTons(d.u35_direct_tons, 2)} t</td>
+                    <td class="text-end mono-num">${fmtTons(d.stu_to_35_tons, 2)} t</td>
+                    <td class="text-end mono-num fw-bold text-dark">${fmtTons(d.permit_u35_tons, 2)} t</td>
+                    <td class="text-end mono-num text-muted">${fmtTons(d.stu_inbound_tons, 2)} t</td>
+                    <td class="text-end mono-num" style="color: #0369A1;">${fmtTons(d.u31_tons, 2)} t</td>
+                    <td class="text-center">${_fmtVocCell(d.weighted_avg_voc_ppm)}</td>
+                    <td class="pe-3 mono-num small text-muted text-truncate" style="max-width: 240px;" title="${escapeHtml(d.sample_profiles)}">${escapeHtml(d.sample_profiles || '—')}</td>
+                </tr>
+            `).join('');
+            return;
+        }
+
+        // Default: Detailed Records
+        thead.innerHTML = `<tr>
+            <th class="ps-3 comp-sort-th" onclick="sortCompSearchBy('date')">Date${_sortInd('date')}</th>
+            <th class="comp-sort-th" onclick="sortCompSearchBy('source_type')">Source${_sortInd('source_type')}</th>
+            <th class="comp-sort-th" onclick="sortCompSearchBy('ticket_or_track')">Ticket / Track #${_sortInd('ticket_or_track')}</th>
+            <th class="comp-sort-th" onclick="sortCompSearchBy('manifest_number')">Manifest #${_sortInd('manifest_number')}</th>
+            <th class="comp-sort-th" onclick="sortCompSearchBy('profile_number')">Profile #${_sortInd('profile_number')}</th>
+            <th class="comp-sort-th" onclick="sortCompSearchBy('win_code')">WIN${_sortInd('win_code')}</th>
+            <th class="comp-sort-th" onclick="sortCompSearchBy('generator')">Generator${_sortInd('generator')}</th>
+            <th class="comp-sort-th" onclick="sortCompSearchBy('cell_location')">Unit / Grid${_sortInd('cell_location')}</th>
+            <th class="text-end comp-sort-th" onclick="sortCompSearchBy('net_tons')">Tons${_sortInd('net_tons')}</th>
+            <th class="text-center comp-sort-th" onclick="sortCompSearchBy('voc_ppm')">VOC${_sortInd('voc_ppm')}</th>
+            <th class="pe-3 comp-sort-th" onclick="sortCompSearchBy('status')">Status${_sortInd('status')}</th>
+        </tr>`;
+        let rows = compSearchData.records || [];
+        if (compSearchDrill) {
+            if (compSearchDrill.type === 'profile') {
+                const targetP = compSearchDrill.value.toUpperCase();
+                rows = rows.filter(r => ((r.profile_number || '').trim().toUpperCase() || '(NO PROFILE)') === targetP);
+            } else if (compSearchDrill.type === 'date') {
+                rows = rows.filter(r => (r.date || 'Undated') === compSearchDrill.value);
+            }
+        }
+        rows = _sortRows(rows, compSearchSort.col, compSearchSort.dir);
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">No matching records found for the current filters and date range.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = rows.map(r => {
+            const tonsDisplay = r.source_type === 'SCHEDULE'
+                ? (r.est_tons > 0 ? `<span class="text-muted">~${fmtTons(r.est_tons, 1)} t</span>` : '<span class="text-muted">—</span>')
+                : (r.net_tons > 0 ? `<strong class="text-dark">${fmtTons(r.net_tons, 2)} t</strong>` : '<span class="text-muted">—</span>');
+            const locStr = [r.cell_location, r.grid_location].filter(Boolean).join(' · ') || '—';
+            const voidCls = r.is_void_or_rejected ? 'opacity-75 text-decoration-line-through' : '';
+            const statusBadge = r.is_void_or_rejected
+                ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num" style="font-size: 0.66rem;">${escapeHtml(r.status)}</span>`
+                : `<span class="small fw-semibold text-secondary">${escapeHtml(r.status)}</span>`;
+            return `
+                <tr class="comp-search-row ${voidCls}" onclick="openComplianceRecordDetail('${escapeHtml(r.source_type)}', '${escapeHtml(r.record_id)}')" title="Click to inspect full chemistry, WVI/LDR specs & linked records">
+                    <td class="ps-2 mono-num text-nowrap fw-semibold">${escapeHtml(r.date || '—')}</td>
+                    <td><span class="comp-src-badge comp-src-${escapeHtml(r.source_type)}">${escapeHtml(r.source_type.replace('_', ' '))}</span></td>
+                    <td class="mono-num fw-bold text-dark text-nowrap">${escapeHtml(r.ticket_or_track || '—')}</td>
+                    <td class="mono-num text-nowrap">${escapeHtml(r.manifest_number || '—')}</td>
+                    <td class="mono-num fw-bold text-primary text-nowrap">${escapeHtml(r.profile_number || '—')}</td>
+                    <td class="mono-num fw-semibold">${escapeHtml(r.win_code || '—')}</td>
+                    <td style="max-width: 145px;" class="text-truncate" title="${escapeHtml(r.generator)}">${escapeHtml(r.generator || '—')}</td>
+                    <td class="mono-num small text-nowrap">${escapeHtml(locStr)}</td>
+                    <td class="text-end mono-num text-nowrap">${tonsDisplay}</td>
+                    <td class="text-center">${_fmtVocCell(r.voc_ppm)}</td>
+                    <td class="pe-2 text-nowrap">${statusBadge}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    async function openComplianceRecordDetail(sourceType, recordId) {
+        const modalEl = document.getElementById('compRecordDetailModal');
+        const bodyEl = document.getElementById('compDetailBody');
+        const linksEl = document.getElementById('compDetailLinks');
+        const badgeEl = document.getElementById('compDetailSourceBadge');
+        document.getElementById('compDetailTitle').textContent = 'Loading Record...';
+        document.getElementById('compDetailSub').textContent = '';
+        badgeEl.className = `comp-src-badge comp-src-${sourceType}`;
+        badgeEl.textContent = sourceType.replace('_', ' ');
+        bodyEl.innerHTML = '<div class="text-center py-4 text-muted">Fetching full traceability &amp; WVI specifications...</div>';
+        linksEl.innerHTML = '';
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+        try {
+            const res = await fetch(`/api/compliance/search/detail?source=${encodeURIComponent(sourceType)}&id=${encodeURIComponent(recordId)}`);
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Could not load record detail');
+
+            const rec = data.record || {};
+            const ps = data.profile_spec;
+            const linked = data.linked_records || [];
+            document.getElementById('compDetailTitle').textContent = rec.title || 'Record Detail';
+            document.getElementById('compDetailSub').textContent = `${rec.source_label || sourceType} • Date: ${rec.date || '—'} • Status: ${rec.status || '—'}`;
+
+            const recRows = (rec.fields || []).map(([k, v]) => `
+                <tr><td class="text-muted fw-semibold py-1" style="width: 42%;">${escapeHtml(k)}</td><td class="fw-semibold text-dark mono-num py-1">${escapeHtml(v)}</td></tr>
+            `).join('');
+
+            const profHtml = ps ? `
+                <table class="table table-sm mb-0" style="font-size: 0.78rem;">
+                    <tbody>
+                        <tr><td class="text-muted fw-semibold py-1" style="width: 38%;">Profile / Status</td><td class="fw-bold mono-num py-1">${escapeHtml(ps.profile_number)} <span class="badge bg-light text-dark border ms-1">${escapeHtml(ps.status)}</span></td></tr>
+                        <tr><td class="text-muted fw-semibold py-1">Generator</td><td class="fw-semibold py-1">${escapeHtml(ps.generator)}</td></tr>
+                        <tr><td class="text-muted fw-semibold py-1">WIN Code</td><td class="fw-bold mono-num py-1">${escapeHtml(ps.win_code)}</td></tr>
+                        <tr><td class="text-muted fw-semibold py-1">Waste Description</td><td class="py-1">${escapeHtml(ps.waste_description)}</td></tr>
+                        <tr><td class="text-muted fw-semibold py-1">Waste Codes</td><td class="mono-num py-1">${escapeHtml(ps.waste_codes)}</td></tr>
+                        <tr><td class="text-muted fw-semibold py-1">LDR / Exp Date</td><td class="mono-num py-1">${escapeHtml(ps.ldr)} &bull; Exp: ${escapeHtml(ps.expiration_date)}</td></tr>
+                        <tr><td class="text-muted fw-semibold py-1">DB VOC / pH / FP</td><td class="mono-num py-1">${ps.voc_db !== null && ps.voc_db !== undefined ? ps.voc_db + ' ppm' : 'TBD'} &bull; pH ${escapeHtml(ps.ph_range)} &bull; FP ${escapeHtml(ps.flash_point)}</td></tr>
+                        <tr><td class="text-muted fw-semibold py-1">Treatment Recipe</td><td class="py-1">${escapeHtml(ps.treatment)}</td></tr>
+                        <tr><td class="text-muted fw-semibold py-1">Unloading / Handling</td><td class="py-1">${escapeHtml(ps.unloading)}</td></tr>
+                    </tbody>
+                </table>
+            ` : '<div class="text-muted small py-3">No Master Profile specification linked to this record.</div>';
+
+            const linkedHtml = linked.length ? `
+                <div class="mt-3 border rounded overflow-hidden" style="border-color: #CBD5E1 !important;">
+                    <div class="wb-subcard-header px-3 py-2 d-flex justify-content-between align-items-center">
+                        <span>Linked Cradle-to-Grave Records (${escapeHtml(data.linked_by || 'Related')})</span>
+                        <span class="badge bg-white text-dark border mono-num">${linked.length}</span>
+                    </div>
+                    <div class="table-responsive" style="max-height: 210px;">
+                        <table class="table table-sm table-hover mb-0" style="font-size: 0.75rem;">
+                            <thead class="table-light"><tr><th class="ps-3">Date</th><th>Source</th><th>Ticket / Track #</th><th>Manifest #</th><th>Unit / Grid</th><th class="text-end">Tons</th><th class="pe-3">Status</th></tr></thead>
+                            <tbody>
+                                ${linked.map(lr => `
+                                    <tr class="comp-search-row" onclick="openComplianceRecordDetail('${escapeHtml(lr.source_type)}', '${escapeHtml(lr.record_id)}')">
+                                        <td class="ps-3 mono-num">${escapeHtml(lr.date || '—')}</td>
+                                        <td><span class="comp-src-badge comp-src-${escapeHtml(lr.source_type)}">${escapeHtml(lr.source_type.replace('_', ' '))}</span></td>
+                                        <td class="mono-num fw-bold">${escapeHtml(lr.ticket_or_track || '—')}</td>
+                                        <td class="mono-num">${escapeHtml(lr.manifest_number || '—')}</td>
+                                        <td class="mono-num">${escapeHtml([lr.cell_location, lr.grid_location].filter(Boolean).join(' · ') || '—')}</td>
+                                        <td class="text-end mono-num">${lr.net_tons > 0 ? fmtTons(lr.net_tons, 2) + ' t' : '—'}</td>
+                                        <td class="pe-3">${escapeHtml(lr.status || '—')}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            ` : '';
+
+            bodyEl.innerHTML = `
+                <div class="row g-3">
+                    <div class="col-12 col-lg-6">
+                        <div class="border rounded overflow-hidden h-100" style="border-color: #CBD5E1 !important;">
+                            <div class="wb-subcard-header px-3 py-2">Record Fields &amp; Fingerprint Chemistry</div>
+                            <div class="p-2"><table class="table table-sm mb-0" style="font-size: 0.78rem;"><tbody>${recRows}</tbody></table></div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6">
+                        <div class="border rounded overflow-hidden h-100" style="border-color: #CBD5E1 !important;">
+                            <div class="wb-subcard-header px-3 py-2">Master Profile &amp; WVI / LDR Specifications</div>
+                            <div class="p-2">${profHtml}</div>
+                        </div>
+                    </div>
+                </div>
+                ${linkedHtml}
+            `;
+
+            linksEl.innerHTML = (data.deep_links || []).map((lnk, idx) => `
+                <a href="${escapeHtml(lnk.url)}" class="btn btn-sm ${idx === 0 ? 'btn-crimson fw-bold' : 'btn-outline-dark bg-white fw-semibold'} text-decoration-none">
+                    ${escapeHtml(lnk.label)} &rarr;
+                </a>
+            `).join('');
+        } catch (err) {
+            bodyEl.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(err.message)}</div>`;
+        }
+    }
+
+    function exportCompSearchExcel() {
+        const qs = buildCompSearchParams();
+        window.location.href = '/api/compliance/search/export_excel?' + qs.toString();
+    }
+
+    function exportCompSearchCsv() {
+        const qs = buildCompSearchParams();
+        qs.set('view', compSearchView);
+        window.location.href = '/api/compliance/search/export_csv?' + qs.toString();
+    }
+
+    function printCompSearchView() {
+        if (compSearchData) {
+            const f = compSearchData.filters || {};
+            const s = compSearchData.summary || {};
+            const rangeLbl = f.all_dates ? 'All Dates' : `${f.start_date} to ${f.end_date}`;
+            const metaParts = [`Range: ${rangeLbl}`, `View: ${compSearchView.toUpperCase()}`];
+            if (f.q) metaParts.push(`Query: ${f.q}`);
+            if (f.profile) metaParts.push(`Profile: ${f.profile}`);
+            if (f.manifest) metaParts.push(`Manifest: ${f.manifest}`);
+            if (f.ticket) metaParts.push(`Ticket: ${f.ticket}`);
+            if (f.win_code) metaParts.push(`WIN: ${f.win_code}`);
+            document.getElementById('compSearchPrintMeta').textContent = metaParts.join(' • ');
+            document.getElementById('compSearchPrintTotals').textContent = `Records: ${s.total_records} • Inbound: ${fmtTons(s.total_inbound_tons, 2)} t • Permit U35: ${fmtTons(s.permit_u35_tons, 2)} t`;
+        }
+        window.print();
     }
 
     // ------------------------------------------------------------------

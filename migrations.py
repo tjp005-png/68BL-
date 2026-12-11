@@ -1029,6 +1029,11 @@ def upgrade_db(force=False):
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_tbp_upper_prof ON tonnage_budget_profiles (TRIM(UPPER(profile_number)))")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_truck_logs_open_yard ON truck_logs (id DESC) WHERE exit_weight IS NULL")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_daily_schedule_series ON daily_schedule (series_id) WHERE series_id IS NOT NULL")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_truck_logs_upper_truck_id ON truck_logs (TRIM(UPPER(truck_id)))")
+        if cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='vpi_disposal_log'").fetchone():
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_vpi_disp_manifest_upper ON vpi_disposal_log (TRIM(UPPER(manifest)))")
+        if cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drum_receipt_history'").fetchone():
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_receipt_hist_date ON drum_receipt_history (received_date)")
 
         # 24. RECENTLY DELETED & UNDO RESTORE BIN FOR SCHEDULE / YELLOW ENTRY
         cursor.execute('''

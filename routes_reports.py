@@ -422,7 +422,7 @@ def reports():
     if truck_logs:
         def get_load_int(t):
             try: return int(t['load_number'])
-            except: return -1
+            except (ValueError, TypeError): return -1
             
         numbered_trucks = [t for t in truck_logs if get_load_int(t) > 0]
         
@@ -506,7 +506,7 @@ def compliance():
     start_date = date(today.year, 1, 1).isoformat()
     end_date = today_str
     initial_tab = (request.args.get('tab') or 'tonnage').strip().lower()
-    if initial_tab not in ('tonnage', 'permit', 'regulations', 'checker', 'dtsc'):
+    if initial_tab not in ('tonnage', 'search', 'permit', 'regulations', 'checker', 'dtsc'):
         initial_tab = 'tonnage'
 
     with closing(get_db_connection()) as conn:
@@ -576,6 +576,58 @@ def api_compliance_waste_check():
 
     q = request.args.get('q', '')
     return jsonify({'success': True, **check_waste_codes(q)})
+
+
+@reports_bp.route('/api/compliance/search', methods=['GET'])
+def api_compliance_range_search():
+    from compliance_search_services import run_compliance_range_search
+
+    with closing(get_db_connection()) as conn:
+        payload = run_compliance_range_search(conn, request.args.to_dict())
+    return jsonify({'success': True, **payload})
+
+
+@reports_bp.route('/api/compliance/search/detail', methods=['GET'])
+def api_compliance_search_detail():
+    from compliance_search_services import get_compliance_record_detail
+
+    source_type = (request.args.get('source') or '').strip()
+    record_id = (request.args.get('id') or '').strip()
+    try:
+        with closing(get_db_connection()) as conn:
+            detail = get_compliance_record_detail(conn, source_type, record_id)
+        return jsonify({'success': True, **detail})
+    except ValueError as exc:
+        return jsonify({'success': False, 'error': str(exc)}), 404
+
+
+@reports_bp.route('/api/compliance/search/export_excel', methods=['GET'])
+def api_compliance_search_export_excel():
+    from compliance_search_services import export_compliance_search_excel
+
+    with closing(get_db_connection()) as conn:
+        output, filename = export_compliance_search_excel(conn, request.args.to_dict())
+    return send_file(
+        output,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=filename,
+    )
+
+
+@reports_bp.route('/api/compliance/search/export_csv', methods=['GET'])
+def api_compliance_search_export_csv():
+    from compliance_search_services import export_compliance_search_csv
+
+    view_mode = (request.args.get('view') or 'records').strip().lower()
+    with closing(get_db_connection()) as conn:
+        csv_bytes, filename = export_compliance_search_csv(conn, request.args.to_dict(), view_mode=view_mode)
+    return send_file(
+        BytesIO(csv_bytes),
+        mimetype='text/csv; charset=utf-8',
+        as_attachment=True,
+        download_name=filename,
+    )
 
 
 @reports_bp.route('/compliance/permit_doc/<doc_id>')
@@ -1057,15 +1109,23 @@ def compliance_data():
             except Exception as sync_ex:
                 print(f"Warning auto-syncing Tonnage Report in tonnage_ytd: {sync_ex}")
 
-            # Aggregation query (normalized lbs -> tons, open WEIGHED IN excluded)
-            from domain_metrics import sql_normalized_tons_expr
-            tons_sql = sql_normalized_tons_expr()
+            # Aggregation query (normalized lbs -> tons, open WEIGHED IN excluded, deduplicated profiles join)
+            from domain_metrics import classify_wmu_bucket, sql_normalized_tons_expr
+            tons_sql = sql_normalized_tons_expr('t')
             rows = conn.execute(f'''
-                SELECT date_received, cell_location, SUM({tons_sql}) as tons
-                FROM truck_logs
-                WHERE date_received BETWEEN ? AND ? AND exit_weight IS NOT NULL AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
-                GROUP BY date_received, cell_location
-                ORDER BY date_received ASC
+                SELECT t.date_received, t.cell_location, t.profile_number, p.win_code, SUM({tons_sql}) as tons
+                FROM truck_logs t
+                LEFT JOIN profiles p ON p.rowid = (
+                    SELECT p2.rowid FROM profiles p2
+                    WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(t.profile_number))
+                    ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                    LIMIT 1
+                )
+                WHERE t.date_received BETWEEN ? AND ?
+                  AND t.exit_weight IS NOT NULL
+                  AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
+                GROUP BY t.date_received, t.cell_location, t.profile_number, p.win_code
+                ORDER BY t.date_received ASC
             ''', (start_str, end_str)).fetchall()
             
             labels = date_list
@@ -1080,16 +1140,25 @@ def compliance_data():
                 if d not in daily_wmu35:
                     continue
                 wmu = str(r['cell_location'] or '').strip().upper()
+                prof_up = str(r['profile_number'] or '').strip().upper()
                 tons = float(r['tons'] or 0.0)
-                
-                is_stu = wmu.startswith('34') or wmu.startswith('STU') or 'BAY' in wmu or wmu in ['CCS', 'CCSF', 'CCSM']
-                
-                if wmu.startswith('35'):
-                    daily_wmu35[d] += tons
-                elif wmu.startswith('31'):
+                bucket = classify_wmu_bucket(r['cell_location'], win_code=r['win_code'], include_drum=True)
+                if bucket == 'U35' and (
+                    prof_up in ('CHDRUMLOAD', 'EMDRUMLOAD', 'GEDRUMLOAD')
+                    or 'DHSA' in wmu
+                    or 'LABPACK' in wmu
+                ):
+                    bucket = 'DRUM'
+
+                if bucket == 'U31':
                     daily_wmu31[d] += tons
-                elif is_stu:
+                elif bucket == 'STU':
                     daily_stu[d] += tons
+                elif bucket == 'DRUM':
+                    # Inbound DHSA drum loads counted upon VPI disposal into WMU 35, not at gate arrival
+                    continue
+                elif wmu.startswith('35') or wmu == '':
+                    daily_wmu35[d] += tons
                 else:
                     daily_landfill[d] += tons
 
@@ -1167,7 +1236,7 @@ def compliance_data():
                         h_int = int(hour_part)
                         if 0 <= h_int < 24:
                             hourly_counts[f"{h_int:02d}"] += r['count']
-                except:
+                except (ValueError, TypeError, AttributeError):
                     pass
             
             # Select working hours range to show in chart for clean design (e.g. 06:00 to 18:00)
@@ -1203,14 +1272,19 @@ def compliance_data():
             })
             
         elif report_type == 'norm':
-            # Retrieve NORM loads (profiles with win_code = 'CNON')
+            # Retrieve NORM loads (profiles with win_code = 'CNON') using canonical deduplicated profiles join
             from domain_metrics import compute_ticket_tons_and_lbs
             rows = conn.execute('''
                 SELECT t.id, t.date_received, t.profile_number, t.load_number, t.manifest_number, 
                        t.net_weight, t.gross_weight, t.exit_weight, t.test_status, t.cell_location, p.generator
                 FROM truck_logs t
-                INNER JOIN profiles p ON TRIM(UPPER(t.profile_number)) = TRIM(UPPER(p.profile_number))
-                WHERE p.win_code = 'CNON'
+                INNER JOIN profiles p ON p.rowid = (
+                    SELECT p2.rowid FROM profiles p2
+                    WHERE TRIM(UPPER(p2.profile_number)) = TRIM(UPPER(t.profile_number))
+                    ORDER BY COALESCE(p2.is_user_modified, 0) DESC, p2.rowid DESC
+                    LIMIT 1
+                )
+                WHERE UPPER(COALESCE(p.win_code, '')) = 'CNON'
                   AND t.date_received BETWEEN ? AND ?
                   AND UPPER(COALESCE(t.test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
                 ORDER BY t.date_received ASC, CAST(t.load_number AS INTEGER) ASC

@@ -1726,6 +1726,9 @@ _MODULE_ROUTE_MATCHERS.sort(key=lambda pair: len(pair[0]), reverse=True)
 
 _MODULE_WRITE_API_PREFIXES: list[tuple[str, str]] = [
     ("/api/receiving", "receiving_log"),
+    ("/api/lab/inventory", "lab_inventory"),
+    ("/api/compliance", "compliance"),
+    ("/api/safety", "safety"),
 ]
 
 
