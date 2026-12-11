@@ -228,7 +228,7 @@
                                     <label class="form-label text-dark fw-bold mb-1" style="font-size: 0.85rem;" id="labVocLabel">Measured VOC (ppm)</label>
                                     <div class="row g-2">
                                         <div class="col-8">
-                                            <input type="number" inputmode="decimal" step="0.1" min="0" class="form-control border-secondary-subtle fw-bold" name="measured_voc" id="labMeasuredVoc" placeholder="e.g. 12.5" oninput="checkUnifiedVocPassFail()">
+                                            <input type="number" inputmode="decimal" step="any" min="0" class="form-control border-secondary-subtle fw-bold" name="measured_voc" id="labMeasuredVoc" placeholder="e.g. 12.5" oninput="checkUnifiedVocPassFail()">
                                         </div>
                                         <div class="col-4">
                                             <select class="form-select border-secondary-subtle fw-bold" name="voc_pass_fail" id="labVocPassFail" onchange="evaluateChemistSpecs()">

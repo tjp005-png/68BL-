@@ -429,5 +429,70 @@ class TestYellowEntryDesign(unittest.TestCase):
                 conn.execute("DELETE FROM profiles WHERE profile_number IN ('ZZFAST-01', 'ZZFAST-02', 'MID-ZZFAST-03')")
                 conn.commit()
 
+    def test_11_voc_inputs_accept_multi_decimal_values(self):
+        """Yellow Entry add/edit VOC inputs allow multi-decimal ppm values like 0.133 via step='any' and persist cleanly."""
+        import re
+        from database import get_db_connection
+
+        html = self.client.get('/yellow_entry').get_data(as_text=True)
+        add_tag = re.search(r'<input[^>]*id="voc_percentage"[^>]*>', html)
+        edit_tag = re.search(r'<input[^>]*id="edit_voc_percentage"[^>]*>', html)
+        self.assertIsNotNone(add_tag)
+        self.assertIsNotNone(edit_tag)
+        self.assertIn('step="any"', add_tag.group(0))
+        self.assertIn('step="any"', edit_tag.group(0))
+
+        prof = 'ZZDEC-VOC-01'
+        test_date = '2026-12-22'
+        try:
+            with get_db_connection() as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) "
+                    "VALUES (?, 'Decimal Liquid Gen', 'ACTIVE', 'CNOS', 0.133)",
+                    (prof,)
+                )
+                conn.commit()
+
+            res_add = self.client.post('/submit_yellow_entry', data={
+                'date_received': test_date,
+                'ticket_number': 'T-DEC-133',
+                'manifest_number': 'M-DEC-133',
+                'profile_number': prof,
+                'weight': '42000',
+                'weight_unit': 'LBS',
+                'cell_location': '31',
+                'voc_percentage': '0.133',
+            })
+            self.assertIn(res_add.status_code, (200, 302))
+
+            with get_db_connection() as conn:
+                row = conn.execute(
+                    "SELECT id, measured_voc FROM truck_logs WHERE truck_id = 'T-DEC-133' AND date_received = ?",
+                    (test_date,)
+                ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertAlmostEqual(float(row['measured_voc']), 0.133, places=4)
+
+            res_edit = self.client.post(f"/edit_yellow_entry/{row['id']}", data={
+                'date_received': test_date,
+                'ticket_number': 'T-DEC-133',
+                'manifest_number': 'M-DEC-133',
+                'profile_number': prof,
+                'weight': '42000',
+                'weight_unit': 'LBS',
+                'cell_location': '31',
+                'voc_percentage': '0.245',
+            })
+            self.assertIn(res_edit.status_code, (200, 302))
+
+            with get_db_connection() as conn:
+                row2 = conn.execute("SELECT measured_voc FROM truck_logs WHERE id = ?", (row['id'],)).fetchone()
+            self.assertAlmostEqual(float(row2['measured_voc']), 0.245, places=4)
+        finally:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE truck_id = 'T-DEC-133' AND date_received = ?", (test_date,))
+                conn.execute("DELETE FROM profiles WHERE profile_number = ?", (prof,))
+                conn.commit()
+
 if __name__ == '__main__':
     unittest.main()

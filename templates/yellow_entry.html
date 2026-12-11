@@ -493,7 +493,7 @@
 
                                 <div class="mb-3">
                                     <label class="form-label text-dark small fw-bold mb-1">VOC PPM <span class="text-muted fw-normal">(Optional)</span></label>
-                                    <input type="number" inputmode="decimal" step="0.1" class="form-control border-secondary fw-bold mono-num" name="voc_percentage" id="voc_percentage" placeholder="Default: Master VOC">
+                                    <input type="number" inputmode="decimal" step="any" min="0" class="form-control border-secondary fw-bold mono-num" name="voc_percentage" id="voc_percentage" placeholder="Default: Master VOC">
                                 </div>
 
                                 <button type="submit" class="btn btn-crimson w-100 py-2 text-white fw-bold shadow-sm fs-6 mt-2">
@@ -810,7 +810,7 @@
                         <div class="row mb-3">
                             <div class="col-6">
                                 <label class="form-label text-dark small fw-bold mb-1">VOC PPM</label>
-                                <input type="number" step="0.1" class="form-control border-secondary fw-bold mono-num" name="voc_percentage" id="edit_voc_percentage">
+                                <input type="number" inputmode="decimal" step="any" min="0" class="form-control border-secondary fw-bold mono-num" name="voc_percentage" id="edit_voc_percentage">
                             </div>
                             <div class="col-6">
                                 <label class="form-label text-dark small fw-bold mb-1">SPECIFIC GRAVITY (SG)</label>
