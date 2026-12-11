@@ -1255,6 +1255,11 @@ if __name__ == '__main__':
     print("[DEBUG] 5. Starting backup scheduler...")
     start_backup_scheduler(app)
     print("[DEBUG] 6. Backup scheduler initialized.")
+    try:
+        from database import start_master_excel_watcher
+        start_master_excel_watcher(poll_interval_seconds=60.0)
+    except Exception as _xl_watch_err:
+        print(f"  [PERF] Could not start Master Excel background watcher: {_xl_watch_err}")
     
     # Launch network compliance uploads sync asynchronously in background to keep server startup instant
     def _async_startup_upload_sync():

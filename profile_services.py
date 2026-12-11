@@ -141,9 +141,9 @@ def parse_ph_range(ph_range):
     if len(m) == 1:
         try:
             val = float(m[0])
-            if re.search(r'(?:<=|<|UNDER|BELOW)\s*\d', ph_str):
+            if re.search(r'(?:<=|≤|<|UNDER|BELOW)\s*\.?\d', ph_str):
                 return 0.0, min(14.0, val)
-            if re.search(r'(?:>=|>|OVER|ABOVE)\s*\d', ph_str):
+            if re.search(r'(?:>=|≥|>|OVER|ABOVE)\s*\.?\d', ph_str):
                 return max(0.0, val), 14.0
             return val, val
         except (ValueError, TypeError):

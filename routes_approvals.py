@@ -6,6 +6,7 @@ from datetime import date, datetime
 from contextlib import closing
 import pdfplumber
 import re
+import threading
 import time
 from database import get_db_connection
 from shared_state import SCHEDULE_UPDATES
@@ -1200,7 +1201,7 @@ def add_master_profile():
 
     import time
     from database import get_excel_baseline_snapshot
-    excel_mtime, xl_status_raw, xl_exp_date = get_excel_baseline_snapshot(profile_number)
+    excel_mtime, xl_status_raw, xl_exp_date = get_excel_baseline_snapshot(profile_number, allow_blocking_load=False)
     now_epoch = time.time()
 
     with closing(get_db_connection()) as conn:
@@ -1291,14 +1292,20 @@ def add_master_profile():
         
     return redirect(url_for('approvals_bp.approvals_portal', selected_profile=profile_number))
 
+_AUTO_SYNC_LOCK = threading.Lock()
+_AUTO_SYNC_LAST_TS = {}
+_AUTO_SYNC_COOLDOWN_SECONDS = 15.0
+
+
 @approvals_bp.route('/api/auto_sync_profiles', methods=['POST'])
 def auto_sync_profiles():
     date_str = request.form.get('schedule_date')
+    is_forced = str(request.form.get('force', '')).strip().lower() in ('1', 'true', 'yes')
     updates_made = False
     synced_count = 0
     
     import shared_state
-    from database import ensure_profile_exists
+    from database import ensure_profile_exists, _load_excel_dataframe, _is_unit_test_runtime
     
     # Rely on _load_excel_dataframe's mtime check so we only re-parse MASTERPROFILE.xlsx when it actually changed on disk
     excel_path = shared_state.get_master_excel_path()
@@ -1306,102 +1313,152 @@ def auto_sync_profiles():
     is_live = bool(excel_path and os.path.exists(excel_path) and os.path.abspath(excel_path) != os.path.abspath(local_app_excel))
     
     if date_str:
-        excel_mtime = None
+        is_test_rt = _is_unit_test_runtime()
+        now_mono = time.monotonic()
+        if not is_forced and not is_test_rt:
+            last_ts = _AUTO_SYNC_LAST_TS.get(date_str)
+            if last_ts is not None and (now_mono - last_ts) < _AUTO_SYNC_COOLDOWN_SECONDS:
+                return jsonify({
+                    'updated': False,
+                    'synced_count': 0,
+                    'excel_path': excel_path,
+                    'is_live_onedrive': is_live,
+                    'throttled': True
+                })
+            if not _AUTO_SYNC_LOCK.acquire(blocking=False):
+                return jsonify({
+                    'updated': False,
+                    'synced_count': 0,
+                    'excel_path': excel_path,
+                    'is_live_onedrive': is_live,
+                    'busy': True
+                })
+        else:
+            _AUTO_SYNC_LOCK.acquire()
+
         try:
-            if excel_path and os.path.exists(excel_path):
-                excel_mtime = os.path.getmtime(excel_path)
-        except Exception:
-            pass
+            excel_mtime = None
+            try:
+                if excel_path and os.path.exists(excel_path):
+                    excel_mtime = os.path.getmtime(excel_path)
+            except Exception:
+                pass
 
-        def _norm_voc(v, is_cnia_flag=False):
-            if v is not None and str(v).strip().upper() not in ['', 'NONE', 'NAN', 'NULL', 'TBD', '?']:
-                try:
-                    return str(int(round(float(v))))
-                except (ValueError, TypeError):
-                    return '0' if is_cnia_flag else 'TBD'
-            return '0' if is_cnia_flag else 'TBD'
-
-        with closing(get_db_connection()) as conn:
-            schedules = conn.execute('SELECT id, profile_number, voc_level, generator, routing_code FROM daily_schedule WHERE schedule_date = ?', (date_str,)).fetchall()
-            
-            distinct_profiles = {str(s['profile_number']).strip().upper() for s in schedules if s['profile_number'] and str(s['profile_number']).strip().upper() != 'BLCBPNONEB'}
-            prof_cache = {}
-            status_changed_profiles = set()
-            needs_commit = False
-            for prof_num in distinct_profiles:
-                prof_row = conn.execute('''
-                    SELECT voc_percentage, generator, win_code, status, expiration_date, last_synced_mtime 
-                    FROM profiles 
-                    WHERE TRIM(UPPER(profile_number)) = ?
-                    ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1
-                ''', (prof_num,)).fetchone()
-                
-                if not prof_row or (excel_mtime and prof_row['last_synced_mtime'] != excel_mtime):
-                    old_status = str(prof_row['status'] or '').strip().upper() if prof_row else ''
-                    old_exp = str(prof_row['expiration_date'] or '').strip() if prof_row else ''
+            def _norm_voc(v, is_cnia_flag=False):
+                if v is not None and str(v).strip().upper() not in ['', 'NONE', 'NAN', 'NULL', 'TBD', '?']:
                     try:
-                        ensure_profile_exists(conn, prof_num, force_refresh=False, commit=False)
-                        needs_commit = True
-                    except Exception:
-                        pass
-                    prof_row = conn.execute('''
+                        return str(int(round(float(v))))
+                    except (ValueError, TypeError):
+                        return '0' if is_cnia_flag else 'TBD'
+                return '0' if is_cnia_flag else 'TBD'
+
+            # Pre-check which scheduled profiles need Excel sync BEFORE acquiring any SQLite write lock
+            with closing(get_db_connection()) as conn:
+                schedules = conn.execute('SELECT id, profile_number, voc_level, generator, routing_code FROM daily_schedule WHERE schedule_date = ?', (date_str,)).fetchall()
+                distinct_profiles = {str(s['profile_number']).strip().upper() for s in schedules if s['profile_number'] and str(s['profile_number']).strip().upper() != 'BLCBPNONEB'}
+                initial_rows = {}
+                needs_excel_preload = False
+                for prof_num in distinct_profiles:
+                    p_row = conn.execute('''
                         SELECT voc_percentage, generator, win_code, status, expiration_date, last_synced_mtime 
                         FROM profiles 
                         WHERE TRIM(UPPER(profile_number)) = ?
                         ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1
                     ''', (prof_num,)).fetchone()
-                    if prof_row and (
-                        str(prof_row['status'] or '').strip().upper() != old_status
-                        or str(prof_row['expiration_date'] or '').strip() != old_exp
-                    ):
-                        status_changed_profiles.add(prof_num)
-                if prof_row and prof_row['status'] != 'NOT FOUND':
-                    prof_cache[prof_num] = prof_row
+                    initial_rows[prof_num] = p_row
+                    if not p_row or (excel_mtime and p_row['last_synced_mtime'] != excel_mtime):
+                        needs_excel_preload = True
 
-            for s in schedules:
-                prof_num = str(s['profile_number']).strip().upper()
-                prof = prof_cache.get(prof_num)
-                
-                if prof:
-                    prof_win = str(prof['win_code'] or '').strip().upper()
-                    prof_gen = str(prof['generator'] or '').strip().upper()
-                    if 'HISTORIC' in prof_gen:
-                        continue
-                    is_cnia = ('CNIA' in prof_win) or ('CNIA' in prof_num)
-                    new_voc = _norm_voc(prof['voc_percentage'], is_cnia)
-                    cur_voc = _norm_voc(s['voc_level'], is_cnia)
-                    cur_gen = str(s['generator'] or '').strip().upper()
-                    cur_win = str(s['routing_code'] or '').strip().upper()
-                    target_gen = prof_gen or cur_gen
-                    target_win = prof_win or cur_win
+            # Parse MASTERPROFILE.xlsx outside any SQLite connection/transaction so DB writers never stall
+            if needs_excel_preload and excel_path and os.path.exists(excel_path):
+                try:
+                    _load_excel_dataframe(excel_path)
+                except Exception:
+                    pass
 
-                    # Only update daily_schedule IF normalized schedule display values actually changed
-                    if new_voc != cur_voc or target_gen != cur_gen or target_win != cur_win:
-                        conn.execute('''
-                            UPDATE daily_schedule 
-                            SET voc_level = ?, generator = ?, routing_code = ?
-                            WHERE id = ?
-                        ''', (new_voc, target_gen, target_win, s['id']))
-                        updates_made = True
-                        needs_commit = True
-                        synced_count += 1
-                    elif prof_num in status_changed_profiles:
-                        updates_made = True
-                        synced_count += 1
-                        
-            if needs_commit:
-                conn.commit()
-                
-        # Broadcast real-time update to all connected users
-        if updates_made:
-            now_ts = time.time()
-            SCHEDULE_UPDATES[date_str] = now_ts
-            SCHEDULE_UPDATES['GLOBAL'] = now_ts
-            try:
-                from shared_state import socketio
-                socketio.emit('schedule_update', {'date': date_str})
-            except Exception:
-                pass
+            with closing(get_db_connection()) as conn:
+                prof_cache = {}
+                status_changed_profiles = set()
+                needs_commit = False
+                for prof_num in distinct_profiles:
+                    prof_row = initial_rows.get(prof_num)
+                    
+                    if not prof_row or (excel_mtime and prof_row['last_synced_mtime'] != excel_mtime):
+                        old_status = str(prof_row['status'] or '').strip().upper() if prof_row else ''
+                        old_exp = str(prof_row['expiration_date'] or '').strip() if prof_row else ''
+                        try:
+                            ensure_profile_exists(
+                                conn,
+                                prof_num,
+                                force_refresh=False,
+                                commit=False,
+                                allow_network_stat=is_forced,
+                            )
+                            needs_commit = True
+                        except Exception:
+                            pass
+                        prof_row = conn.execute('''
+                            SELECT voc_percentage, generator, win_code, status, expiration_date, last_synced_mtime 
+                            FROM profiles 
+                            WHERE TRIM(UPPER(profile_number)) = ?
+                            ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1
+                        ''', (prof_num,)).fetchone()
+                        if prof_row and (
+                            str(prof_row['status'] or '').strip().upper() != old_status
+                            or str(prof_row['expiration_date'] or '').strip() != old_exp
+                        ):
+                            status_changed_profiles.add(prof_num)
+                    if prof_row and prof_row['status'] != 'NOT FOUND':
+                        prof_cache[prof_num] = prof_row
+
+                for s in schedules:
+                    prof_num = str(s['profile_number']).strip().upper()
+                    prof = prof_cache.get(prof_num)
+                    
+                    if prof:
+                        prof_win = str(prof['win_code'] or '').strip().upper()
+                        prof_gen = str(prof['generator'] or '').strip().upper()
+                        if 'HISTORIC' in prof_gen:
+                            continue
+                        is_cnia = ('CNIA' in prof_win) or ('CNIA' in prof_num)
+                        new_voc = _norm_voc(prof['voc_percentage'], is_cnia)
+                        cur_voc = _norm_voc(s['voc_level'], is_cnia)
+                        cur_gen = str(s['generator'] or '').strip().upper()
+                        cur_win = str(s['routing_code'] or '').strip().upper()
+                        target_gen = prof_gen or cur_gen
+                        target_win = prof_win or cur_win
+
+                        # Only update daily_schedule IF normalized schedule display values actually changed
+                        if new_voc != cur_voc or target_gen != cur_gen or target_win != cur_win:
+                            conn.execute('''
+                                UPDATE daily_schedule 
+                                SET voc_level = ?, generator = ?, routing_code = ?
+                                WHERE id = ?
+                            ''', (new_voc, target_gen, target_win, s['id']))
+                            updates_made = True
+                            needs_commit = True
+                            synced_count += 1
+                        elif prof_num in status_changed_profiles:
+                            updates_made = True
+                            synced_count += 1
+                            
+                if needs_commit:
+                    conn.commit()
+                    
+            _AUTO_SYNC_LAST_TS[date_str] = time.monotonic()
+
+            # Broadcast real-time update to all connected users
+            if updates_made:
+                now_ts = time.time()
+                SCHEDULE_UPDATES[date_str] = now_ts
+                SCHEDULE_UPDATES['GLOBAL'] = now_ts
+                try:
+                    from shared_state import socketio
+                    socketio.emit('schedule_update', {'date': date_str})
+                except Exception:
+                    pass
+        finally:
+            _AUTO_SYNC_LOCK.release()
             
     return jsonify({
         'updated': updates_made,
@@ -1470,7 +1527,7 @@ def api_profile_search():
         # If no direct match in SQLite and query looks like a profile number, attempt lazy-load from Master Excel
         if not rows and len(query) >= 3:
             try:
-                lazy_row = ensure_profile_exists(conn, query.upper())
+                lazy_row = ensure_profile_exists(conn, query.upper(), allow_network_stat=False)
                 if lazy_row:
                     rows = conn.execute(f'''
                         {_WORKSPACE_PROFILE_SELECT}
@@ -1479,15 +1536,27 @@ def api_profile_search():
             except Exception:
                 pass
 
-        # On-demand WVI check/enrichment for exact & top search results so legacy/XLSX WVI updates appear immediately
+        # On-demand WVI check/enrichment for exact & top search results so legacy/XLSX WVI updates appear immediately.
+        # Non-exact prefix rows avoid synchronous SMB stat on I:\ so interactive search stays snappy (< 25 ms).
         if rows and len(query) >= 3:
             refreshed = False
             for idx_r, r in enumerate(rows):
                 p_num = str(r['profile_number'] or '').strip().upper()
-                if idx_r >= 5 and p_num != exact_query:
+                is_exact = (p_num == exact_query)
+                if idx_r >= 5 and not is_exact:
                     continue
-                if not r['wvi_is_synced'] or wvi_needs_refresh(p_num, r['wvi_filename'], r['wvi_file_mtime'], r['wvi_is_synced']):
-                    enrich_profile_from_wvi(conn, p_num, commit=False)
+                if is_exact:
+                    needs_wvi = (not r['wvi_is_synced']) or wvi_needs_refresh(
+                        p_num, r['wvi_filename'], r['wvi_file_mtime'], r['wvi_is_synced'],
+                        allow_network_stat=True,
+                    )
+                else:
+                    needs_wvi = wvi_needs_refresh(
+                        p_num, r['wvi_filename'], r['wvi_file_mtime'], r['wvi_is_synced'],
+                        allow_network_stat=False,
+                    )
+                if needs_wvi:
+                    enrich_profile_from_wvi(conn, p_num, commit=False, allow_network_stat=is_exact)
                     refreshed = True
             if refreshed:
                 conn.commit()
@@ -2712,10 +2781,15 @@ def release_las_truck():
         profile_number = truck['profile_number']
         received_date = truck['date_received'] or date.today().isoformat()
 
-        # Find the profile details
-        from database import ensure_profile_exists
-        ensure_profile_exists(conn, profile_number)
+        # Find the profile details (SQLite-first, refresh asynchronously if already cached)
         profile = conn.execute('SELECT win_code FROM profiles WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?))', (profile_number,)).fetchone()
+        if not profile:
+            from database import ensure_profile_exists
+            ensure_profile_exists(conn, profile_number, allow_network_stat=False)
+            profile = conn.execute('SELECT win_code FROM profiles WHERE TRIM(UPPER(profile_number)) = TRIM(UPPER(?))', (profile_number,)).fetchone()
+        else:
+            from routes_receiving import _schedule_bg_profile_refresh
+            _schedule_bg_profile_refresh(str(profile_number or '').strip().upper())
         
         is_ccs = False
         if profile_number and 'CCS' in profile_number.upper():
@@ -2848,6 +2922,20 @@ def update_waste_acceptance_log():
         try:
             now_epoch = time.time()
             status_changed = status is not None
+            has_status_or_exp_edit = bool(status_changed or (expiration_date is not None and str(expiration_date).strip() != ''))
+
+            # Resolve prof_key and Excel baseline BEFORE starting any SQLite write transaction
+            prof_key = str(profile_number or '').strip().upper()
+            if not prof_key:
+                row_prof = conn.execute('SELECT profile_number FROM waste_acceptance_log WHERE id = ?', (log_id,)).fetchone()
+                prof_key = str(row_prof['profile_number'] if row_prof else '').strip().upper()
+
+            if prof_key and has_status_or_exp_edit:
+                from database import get_excel_baseline_snapshot
+                excel_mtime, xl_status_raw, xl_exp_date = get_excel_baseline_snapshot(prof_key, allow_blocking_load=False)
+            else:
+                excel_mtime, xl_status_raw, xl_exp_date = None, None, None
+
             conn.execute('''
                 UPDATE waste_acceptance_log 
                 SET status = COALESCE(?, status),
@@ -2862,16 +2950,7 @@ def update_waste_acceptance_log():
                 WHERE id = ?
             ''', (status, assigned_to, notes, generator_requestor, profile_number, expiration_date, status_changed, status_changed, now_epoch, log_id))
             
-            row_prof = conn.execute('SELECT profile_number FROM waste_acceptance_log WHERE id = ?', (log_id,)).fetchone()
-            prof_key = str(row_prof['profile_number'] if row_prof else profile_number or '').strip().upper()
             if prof_key:
-                has_status_or_exp_edit = bool(status_changed or (expiration_date is not None and str(expiration_date).strip() != ''))
-                if has_status_or_exp_edit:
-                    from database import get_excel_baseline_snapshot
-                    excel_mtime, xl_status_raw, xl_exp_date = get_excel_baseline_snapshot(prof_key)
-                else:
-                    excel_mtime, xl_status_raw, xl_exp_date = None, None, None
-
                 conn.execute('''
                     UPDATE profiles 
                     SET expiration_date = CASE WHEN ? IS NOT NULL AND TRIM(?) != '' THEN ? ELSE expiration_date END,

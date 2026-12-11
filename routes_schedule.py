@@ -651,9 +651,14 @@ def add_schedule():
     special_notes = request.form.get('special_notes', '').strip().upper()
 
     with closing(get_db_connection()) as conn:
-        from database import ensure_profile_exists
-        ensure_profile_exists(conn, profile_number)
         profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1', (profile_number,)).fetchone()
+        if not profile or profile['status'] == 'NOT FOUND':
+            from database import ensure_profile_exists
+            ensure_profile_exists(conn, profile_number, allow_network_stat=False)
+            profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1', (profile_number,)).fetchone()
+        else:
+            from routes_receiving import _schedule_bg_profile_refresh
+            _schedule_bg_profile_refresh(profile_number)
         
         if not profile or profile['status'] == 'NOT FOUND':
             return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400
@@ -841,13 +846,22 @@ def edit_schedule(id):
     except: load_count = 1
 
     with closing(get_db_connection()) as conn:
-        from database import ensure_profile_exists
-        ensure_profile_exists(conn, profile_number)
         profile = conn.execute(
             'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
             'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
             (profile_number,),
         ).fetchone()
+        if not profile or profile['status'] == 'NOT FOUND':
+            from database import ensure_profile_exists
+            ensure_profile_exists(conn, profile_number, allow_network_stat=False)
+            profile = conn.execute(
+                'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+                'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+                (profile_number,),
+            ).fetchone()
+        else:
+            from routes_receiving import _schedule_bg_profile_refresh
+            _schedule_bg_profile_refresh(profile_number)
         
         if not profile or profile['status'] == 'NOT FOUND':
             return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400

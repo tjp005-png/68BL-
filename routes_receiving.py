@@ -515,7 +515,7 @@ def determine_wap_parameters(profile_number, received_date, conn):
     ).fetchone()
     if existing_prof is None:
         from database import ensure_profile_exists
-        ensure_profile_exists(conn, profile_number, commit=False)
+        ensure_profile_exists(conn, profile_number, commit=False, allow_network_stat=False)
         existing_prof = conn.execute(
             'SELECT win_code, physical_appearance, special_handling, waste_description '
             'FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
@@ -643,7 +643,7 @@ def submit_truck():
         ).fetchone()
         if profile is None:
             from database import ensure_profile_exists
-            ensure_profile_exists(conn, profile_number, commit=False)
+            ensure_profile_exists(conn, profile_number, commit=False, allow_network_stat=False)
             profile = conn.execute(
                 'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
                 'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
@@ -833,10 +833,22 @@ def edit_truck(log_id):
                 shipping_mode = shipping_mode_req if shipping_mode_req else 'Solid'
                 job_type = job_type_req if job_type_req else 'Standard'
             
-            # Re-evaluate WAP logic for test_assigned
-            from database import ensure_profile_exists
-            ensure_profile_exists(conn, profile_number, commit=False)
-            profile = conn.execute('SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?', (profile_number,)).fetchone()
+            # Re-evaluate WAP logic for test_assigned (SQLite-first, refresh asynchronously if cached)
+            profile = conn.execute(
+                'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+                'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+                (profile_number,)
+            ).fetchone()
+            if not profile or profile['status'] == 'NOT FOUND':
+                from database import ensure_profile_exists
+                ensure_profile_exists(conn, profile_number, commit=False, allow_network_stat=False)
+                profile = conn.execute(
+                    'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
+                    'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
+                    (profile_number,)
+                ).fetchone()
+            else:
+                _schedule_bg_profile_refresh(profile_number)
             
             if not profile or profile['status'] == 'NOT FOUND':
                 return f"Error: Profile {profile_number} is not an approved profile in the Master Profile list.", 400

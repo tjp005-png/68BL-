@@ -14,10 +14,18 @@ _excel_cache_mtime = None
 _excel_row_index = None
 _excel_row_index_df_id = None
 _excel_cache_lock = threading.Lock()
+_excel_load_lock = threading.Lock()
+_excel_prewarm_inflight = False
+_excel_watcher_started = False
 
 _WVI_DIR_CACHE = {}
+_WVI_SINGLE_STAT_CACHE = {}
+_WVI_DIR_ONLINE_CACHE = {}
 _WVI_DIR_LOCK = threading.Lock()
-_WVI_DIR_TTL_SECONDS = 60.0
+_WVI_DIR_TTL_SECONDS = 600.0
+_WVI_SINGLE_STAT_TTL_SECONDS = 300.0
+_WVI_ONLINE_OK_TTL_SECONDS = 120.0
+_WVI_ONLINE_ERR_TTL_SECONDS = 30.0
 
 import shared_state
 from shared_state import MASTER_EXCEL_PATH
@@ -243,19 +251,113 @@ def _get_wvi_dir_map(wvi_dir=None, force_rescan=False):
     return scanned_map
 
 
-def wvi_needs_refresh(profile_number, cached_filename=None, cached_mtime=None, cached_is_synced=1):
+def _is_wvi_dir_reachable(target_dir, is_net):
+    """Check whether WVI directory is reachable, caching network checks briefly to avoid repeated SMB calls."""
+    import time as _wvi_time
+    if not target_dir:
+        return False
+    if not is_net:
+        try:
+            return os.path.isdir(target_dir)
+        except OSError:
+            return False
+
+    now_mono = _wvi_time.monotonic()
+    with _WVI_DIR_LOCK:
+        cached = _WVI_DIR_ONLINE_CACHE.get(target_dir)
+        if cached:
+            ttl = _WVI_ONLINE_OK_TTL_SECONDS if cached[1] else _WVI_ONLINE_ERR_TTL_SECONDS
+            if (now_mono - cached[0]) < ttl:
+                return cached[1]
+    try:
+        reachable = os.path.isdir(target_dir)
+    except OSError:
+        reachable = False
+    with _WVI_DIR_LOCK:
+        _WVI_DIR_ONLINE_CACHE[target_dir] = (now_mono, reachable)
+    return reachable
+
+
+def _find_single_wvi_file(profile_number, wvi_dir=None, allow_network_stat=True):
+    """Look up a single profile's WVI file (.xlsx/.xls) directly without scanning the full WVI directory.
+
+    Returns (dir_reachable: bool, candidate: (file_path, filename, mtime) | None).
+    - Uses warm full directory map if already cached (O(1)).
+    - On network drives, uses per-profile stat cache (5 min TTL) and honors allow_network_stat=False
+      by deferring without SMB I/O (returning (False, None)).
+    - On local drives, stats only <PROFILE>.xlsx and <PROFILE>.xls directly (~0.05 ms).
+    """
+    import stat as _stat
+    import time as _wvi_time
+
+    prof_up = str(profile_number or '').strip().upper()
+    if not prof_up:
+        return (True, None)
+
+    target_dir = wvi_dir or os.environ.get("WVI_DIR", r"I:\Buttonwillow\WAP\WVI")
+    is_net = _is_network_drive(target_dir)
+    now_mono = _wvi_time.monotonic()
+
+    with _WVI_DIR_LOCK:
+        cached_dir = _WVI_DIR_CACHE.get(target_dir)
+        if cached_dir and (now_mono - cached_dir[0]) < _WVI_DIR_TTL_SECONDS:
+            if cached_dir[1] is None:
+                return (False, None)
+            return (True, cached_dir[1].get(prof_up))
+        if is_net:
+            cached_single = _WVI_SINGLE_STAT_CACHE.get((target_dir, prof_up))
+            if cached_single and (now_mono - cached_single[0]) < _WVI_SINGLE_STAT_TTL_SECONDS:
+                return (True, cached_single[1])
+
+    if is_net and not allow_network_stat:
+        return (False, None)
+
+    if not _is_wvi_dir_reachable(target_dir, is_net):
+        return (False, None)
+
+    best = None
+    for ext in ('.xlsx', '.xls'):
+        fname = f"{prof_up}{ext}"
+        fpath = os.path.join(target_dir, fname)
+        try:
+            st = os.stat(fpath)
+            if not _stat.S_ISREG(st.st_mode):
+                continue
+            mtime = float(st.st_mtime)
+            if best is None:
+                best = (fpath, fname, mtime)
+            else:
+                prev_mtime = best[2]
+                # Pick newer file; on tie prefer .xlsx over .xls
+                if (mtime > prev_mtime + 1e-6) or (
+                    abs(mtime - prev_mtime) <= 1e-6 and ext == '.xlsx' and not best[1].lower().endswith('.xlsx')
+                ):
+                    best = (fpath, fname, mtime)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            if is_net:
+                with _WVI_DIR_LOCK:
+                    _WVI_DIR_ONLINE_CACHE[target_dir] = (now_mono, False)
+                return (False, None)
+            continue
+
+    if is_net:
+        with _WVI_DIR_LOCK:
+            _WVI_SINGLE_STAT_CACHE[(target_dir, prof_up)] = (now_mono, best)
+    return (True, best)
+
+
+def wvi_needs_refresh(profile_number, cached_filename=None, cached_mtime=None, cached_is_synced=1, allow_network_stat=True):
     """Return True if a WVI file on disk is newer or different from the cached profile_wvi row."""
     prof_up = str(profile_number or '').strip().upper()
     if not prof_up:
         return False
-    dir_map = _get_wvi_dir_map()
-    if dir_map is None:
-        return False
-    candidate = dir_map.get(prof_up)
-    if not candidate:
+    reachable, candidate = _find_single_wvi_file(prof_up, allow_network_stat=allow_network_stat)
+    if not reachable or not candidate:
         return False
     _, found_filename, found_mtime = candidate
-    if not cached_is_synced or not cached_filename or str(cached_filename).strip() != found_filename:
+    if not cached_is_synced or not cached_filename or str(cached_filename).strip().upper() != str(found_filename).strip().upper():
         return True
     if cached_mtime is None:
         return True
@@ -265,7 +367,7 @@ def wvi_needs_refresh(profile_number, cached_filename=None, cached_mtime=None, c
         return True
 
 
-def sync_profile_from_wvi_file(conn, profile_number, commit=True):
+def sync_profile_from_wvi_file(conn, profile_number, commit=True, allow_network_stat=True):
     r"""
     On-demand WVI File Sync (Per-Profile).
     Reads from I:\Buttonwillow\WAP\WVI\<PROFILE>.xls / .xlsx (newest mtime wins).
@@ -283,12 +385,11 @@ def sync_profile_from_wvi_file(conn, profile_number, commit=True):
     except Exception:
         w_row = None
 
-    dir_map = _get_wvi_dir_map()
-    if dir_map is None:
-        # Network WVI folder is temporarily offline/unreachable: do NOT poison is_synced = 1
+    reachable, candidate = _find_single_wvi_file(profile_clean, allow_network_stat=allow_network_stat)
+    if not reachable:
+        # Network WVI folder is temporarily offline/unreachable or deferred: do NOT poison is_synced = 1
         return dict(w_row) if w_row else None
 
-    candidate = dir_map.get(profile_clean)
     if not candidate:
         if w_row and w_row['is_synced'] == 1 and not w_row['filename']:
             return dict(w_row)
@@ -302,10 +403,20 @@ def sync_profile_from_wvi_file(conn, profile_number, commit=True):
         return dict(w_row) if w_row else None
 
     file_path, found_filename, found_mtime = candidate
-    if w_row and w_row['is_synced'] == 1 and not wvi_needs_refresh(
-        profile_clean, w_row['filename'], w_row['file_mtime'] if 'file_mtime' in w_row.keys() else None, w_row['is_synced']
+    cached_fn = w_row['filename'] if w_row else None
+    cached_mt = w_row['file_mtime'] if (w_row and 'file_mtime' in w_row.keys()) else None
+    if (
+        w_row
+        and w_row['is_synced'] == 1
+        and cached_fn
+        and str(cached_fn).strip().upper() == str(found_filename).strip().upper()
+        and cached_mt is not None
     ):
-        return dict(w_row)
+        try:
+            if abs(float(cached_mt) - float(found_mtime)) < 1.0:
+                return dict(w_row)
+        except (TypeError, ValueError):
+            pass
 
     try:
         import pandas as pd
@@ -462,7 +573,7 @@ def sync_profile_from_wvi_file(conn, profile_number, commit=True):
                         data['sample_procedures'] = v_str
                     elif lbl in ('HANDLING INSTRUCTIONS', 'HANDLING INSTRUCTION') and has_val:
                         data['handling_instruction'] = v_str
-                    elif lbl == 'UNLOADING INSTRUCTIONS' and has_val:
+                    elif lbl in ('UNLOADING INSTRUCTIONS', 'UNLOADING & HANDLING INSTRUCTIONS', 'UNLOADING AND HANDLING INSTRUCTIONS') and has_val:
                         data['unloading_instructions'] = v_str
                     elif lbl == 'TREATMENT INFORMATION' and has_val:
                         data['treatment_information'] = v_str
@@ -580,13 +691,13 @@ def sync_profile_from_wvi_file(conn, profile_number, commit=True):
         return dict(w_row) if w_row else None
 
 
-def enrich_profile_from_wvi(conn, clean_profile, commit=True):
+def enrich_profile_from_wvi(conn, clean_profile, commit=True, allow_network_stat=True):
     """Enriches a profile in the 'profiles' table with WVI specs (pH, color, sulfides, cyanide, etc.)."""
     try:
         from profile_services import normalize_profile_sulfide_choice
 
         # Trigger on-demand sync from WVI file if not already cached / stale
-        sync_profile_from_wvi_file(conn, clean_profile, commit=commit)
+        sync_profile_from_wvi_file(conn, clean_profile, commit=commit, allow_network_stat=allow_network_stat)
 
         p_row = conn.execute("SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ?", (clean_profile,)).fetchone()
         w_row = conn.execute("SELECT * FROM profile_wvi WHERE TRIM(UPPER(profile)) = ?", (clean_profile,)).fetchone()
@@ -747,6 +858,18 @@ def sync_all_wvi_files_from_folder(conn, limit=None):
         'enriched_profiles': enriched_cnt,
     }
 
+def invalidate_single_wvi_cache(profile_number=None):
+    """Evict cached single-profile WVI stat entry (or all entries when profile_number is None)."""
+    prof_up = str(profile_number or '').strip().upper()
+    with _WVI_DIR_LOCK:
+        if not prof_up:
+            _WVI_SINGLE_STAT_CACHE.clear()
+        else:
+            stale_keys = [k for k in _WVI_SINGLE_STAT_CACHE if k[1] == prof_up]
+            for k in stale_keys:
+                _WVI_SINGLE_STAT_CACHE.pop(k, None)
+
+
 def clear_excel_cache():
     global _excel_cache, _excel_cache_path, _excel_cache_mtime, _excel_row_index, _excel_row_index_df_id
     with _excel_cache_lock:
@@ -757,6 +880,13 @@ def clear_excel_cache():
         _excel_row_index_df_id = None
     with _WVI_DIR_LOCK:
         _WVI_DIR_CACHE.clear()
+        _WVI_SINGLE_STAT_CACHE.clear()
+        _WVI_DIR_ONLINE_CACHE.clear()
+
+
+def _is_unit_test_runtime():
+    import sys as _sys
+    return os.environ.get('TESTING', '').strip().lower() == 'true' or ('unittest' in _sys.modules)
 
 def _build_excel_row_index(df):
     idx_map = {}
@@ -769,8 +899,11 @@ def _build_excel_row_index(df):
 def _find_excel_profile_matches(df, clean_profile, prof_col=None):
     if df is None:
         return df
-    if _excel_row_index is not None and _excel_row_index_df_id == id(df):
-        positions = _excel_row_index.get(clean_profile)
+    with _excel_cache_lock:
+        idx_ref = _excel_row_index
+        idx_df_id = _excel_row_index_df_id
+    if idx_ref is not None and idx_df_id == id(df):
+        positions = idx_ref.get(clean_profile)
         if not positions:
             return df.iloc[0:0]
         return df.iloc[positions]
@@ -783,12 +916,100 @@ def _find_excel_profile_matches(df, clean_profile, prof_col=None):
     normalized_col = df[prof_col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
     return df[normalized_col == clean_profile]
 
+def _read_excel_fast_openpyxl(file_bytes):
+    """Fast read_only openpyxl loader (~3x faster than pd.read_excel on large .xlsx workbooks)."""
+    import openpyxl
+    import pandas as pd
+
+    _PROF_HEADERS = {'PROFILE', 'PROFILE #', 'PROFILE_NUMBER', 'PROFILE NUMBER'}
+    file_bytes.seek(0)
+    wb = openpyxl.load_workbook(file_bytes, read_only=True, data_only=True)
+    try:
+        sheet_names = list(wb.sheetnames)
+        if not sheet_names:
+            return pd.DataFrame()
+
+        sheet_to_use = 'Data' if 'Data' in sheet_names else None
+        if sheet_to_use is None and len(sheet_names) > 1:
+            for sname in sheet_names:
+                ws_probe = wb[sname]
+                first_row = next(ws_probe.iter_rows(min_row=1, max_row=1, values_only=True), None)
+                if first_row:
+                    for col in first_row:
+                        if col is not None and str(col).strip().upper() in _PROF_HEADERS:
+                            sheet_to_use = sname
+                            break
+                if sheet_to_use is not None:
+                    break
+        if sheet_to_use is None:
+            sheet_to_use = sheet_names[0]
+
+        ws = wb[sheet_to_use]
+        header_raw = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), None)
+        if not header_raw:
+            return pd.DataFrame()
+
+        # Trim trailing blank ghost columns (Excel sheets often carry dozens of formatted empty columns)
+        last_named_idx = -1
+        for idx, h in enumerate(header_raw):
+            if h is not None and str(h).strip() != '':
+                last_named_idx = idx
+        if last_named_idx < 0:
+            return pd.DataFrame()
+        header_trimmed = header_raw[:last_named_idx + 1]
+
+        cols = []
+        seen_cols = {}
+        for idx, h in enumerate(header_trimmed):
+            if h is None or str(h).strip() == '':
+                base = f"Unnamed: {idx}"
+            else:
+                base = str(h)
+            if base in seen_cols:
+                seen_cols[base] += 1
+                cols.append(f"{base}.{seen_cols[base]}")
+            else:
+                seen_cols[base] = 0
+                cols.append(base)
+
+        n_cols = len(cols)
+        data_rows = []
+        for r in ws.iter_rows(min_row=2, max_col=n_cols, values_only=True):
+            if not r:
+                continue
+            r_len = len(r)
+            if r_len == n_cols:
+                if any(v is not None for v in r):
+                    data_rows.append(r)
+            elif r_len < n_cols:
+                if any(v is not None for v in r):
+                    data_rows.append(r + (None,) * (n_cols - r_len))
+            else:
+                trimmed = r[:n_cols]
+                if any(v is not None for v in trimmed):
+                    data_rows.append(trimmed)
+
+        loaded_df = pd.DataFrame(data_rows, columns=cols)
+        for col in loaded_df.columns:
+            if str(col).strip().upper() in _PROF_HEADERS:
+                loaded_df['_NORM_PROF_'] = (
+                    loaded_df[col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True).str.upper()
+                )
+                break
+        return loaded_df
+    finally:
+        try:
+            wb.close()
+        except Exception:
+            pass
+
+
 def _load_excel_dataframe(excel_path):
     global _excel_cache, _excel_cache_path, _excel_cache_mtime, _excel_row_index, _excel_row_index_df_id
     import pandas as pd
     import shutil
     import io
-    
+
     abs_path = os.path.abspath(excel_path) if excel_path else None
     try:
         mtime = os.path.getmtime(excel_path)
@@ -801,10 +1022,16 @@ def _load_excel_dataframe(excel_path):
     with _excel_cache_lock:
         if _excel_cache is not None and _excel_cache_path == abs_path and _excel_cache_mtime == mtime:
             return _excel_cache
-        
+
     def _read_file(target_path):
         with open(target_path, 'rb') as f:
             file_bytes = io.BytesIO(f.read())
+        ext = os.path.splitext(target_path)[1].lower()
+        if ext in ('.xlsx', '.xlsm', '.xltx', '.xltm'):
+            try:
+                return _read_excel_fast_openpyxl(file_bytes)
+            except Exception:
+                file_bytes.seek(0)
         with pd.ExcelFile(file_bytes, engine='openpyxl') as xl:
             sheet_to_use = 'Data' if 'Data' in xl.sheet_names else 0
             if sheet_to_use == 0 and len(xl.sheet_names) > 1:
@@ -823,34 +1050,133 @@ def _load_excel_dataframe(excel_path):
                     break
             return loaded_df
 
-    try:
+    # Single-flight lock so concurrent requests never parse the large Excel workbook simultaneously
+    with _excel_load_lock:
         try:
-            df = _read_file(excel_path)
-        except PermissionError:
-            fd, temp_copy = tempfile.mkstemp(suffix=".xlsx", prefix="masterprofile_")
-            os.close(fd)
-            try:
-                shutil.copy2(excel_path, temp_copy)
-                df = _read_file(temp_copy)
-            finally:
-                if os.path.exists(temp_copy):
-                    try:
-                        os.remove(temp_copy)
-                    except OSError:
-                        pass
-        idx_map = _build_excel_row_index(df)
+            mtime = os.path.getmtime(excel_path)
+        except Exception:
+            with _excel_cache_lock:
+                if _excel_cache is not None and _excel_cache_path == abs_path:
+                    return _excel_cache
+            raise
+
         with _excel_cache_lock:
-            _excel_cache = df
-            _excel_cache_path = abs_path
-            _excel_cache_mtime = mtime
-            _excel_row_index = idx_map
-            _excel_row_index_df_id = id(df)
-        return df
-    except Exception as e:
-        with _excel_cache_lock:
-            if _excel_cache is not None and _excel_cache_path == abs_path:
+            if _excel_cache is not None and _excel_cache_path == abs_path and _excel_cache_mtime == mtime:
                 return _excel_cache
-        raise e
+
+        try:
+            try:
+                df = _read_file(excel_path)
+            except PermissionError:
+                fd, temp_copy = tempfile.mkstemp(suffix=".xlsx", prefix="masterprofile_")
+                os.close(fd)
+                try:
+                    shutil.copy2(excel_path, temp_copy)
+                    df = _read_file(temp_copy)
+                finally:
+                    if os.path.exists(temp_copy):
+                        try:
+                            os.remove(temp_copy)
+                        except OSError:
+                            pass
+            idx_map = _build_excel_row_index(df)
+            with _excel_cache_lock:
+                _excel_cache = df
+                _excel_cache_path = abs_path
+                _excel_cache_mtime = mtime
+                _excel_row_index = idx_map
+                _excel_row_index_df_id = id(df)
+            return df
+        except Exception as e:
+            with _excel_cache_lock:
+                if _excel_cache is not None and _excel_cache_path == abs_path:
+                    return _excel_cache
+            raise e
+
+
+def prewarm_master_excel_cache_async(excel_path=None):
+    """Trigger a single-flight background load of MASTERPROFILE.xlsx if cold or stale."""
+    global _excel_prewarm_inflight
+    if _is_unit_test_runtime():
+        return False
+    target_path = excel_path or (
+        shared_state.get_master_excel_path() if hasattr(shared_state, 'get_master_excel_path') else shared_state.MASTER_EXCEL_PATH
+    )
+    if not target_path or not os.path.exists(target_path):
+        return False
+    abs_path = os.path.abspath(target_path)
+    try:
+        cur_mtime = os.path.getmtime(target_path)
+    except OSError:
+        return False
+
+    with _excel_cache_lock:
+        if _excel_cache is not None and _excel_cache_path == abs_path and _excel_cache_mtime == cur_mtime:
+            return False
+        if _excel_prewarm_inflight:
+            return False
+        _excel_prewarm_inflight = True
+
+    def _run_prewarm():
+        global _excel_prewarm_inflight
+        import time as _t
+        t0 = _t.perf_counter()
+        try:
+            df = _load_excel_dataframe(target_path)
+            dt_s = _t.perf_counter() - t0
+            print(f"[Perf] Pre-warmed MASTERPROFILE.xlsx ({len(df)} rows) in {dt_s:.2f}s", flush=True)
+        except Exception as ex:
+            print(f"[Perf] Background MASTERPROFILE.xlsx pre-warm failed: {ex}", flush=True)
+        finally:
+            with _excel_cache_lock:
+                _excel_prewarm_inflight = False
+
+    threading.Thread(target=_run_prewarm, name='master_excel_prewarm', daemon=True).start()
+    return True
+
+
+def start_master_excel_watcher(poll_interval_seconds=60.0):
+    """Start a single background daemon thread that pre-warms MASTERPROFILE.xlsx on boot and reloads on mtime changes."""
+    global _excel_watcher_started
+    if _is_unit_test_runtime():
+        return False
+    with _excel_cache_lock:
+        if _excel_watcher_started:
+            return False
+        _excel_watcher_started = True
+
+    def _watcher_loop():
+        import time as _t
+        first_run = True
+        while True:
+            try:
+                target_path = (
+                    shared_state.get_master_excel_path()
+                    if hasattr(shared_state, 'get_master_excel_path')
+                    else shared_state.MASTER_EXCEL_PATH
+                )
+                if target_path and os.path.exists(target_path):
+                    abs_path = os.path.abspath(target_path)
+                    cur_mtime = os.path.getmtime(target_path)
+                    with _excel_cache_lock:
+                        needs_load = (
+                            _excel_cache is None
+                            or _excel_cache_path != abs_path
+                            or _excel_cache_mtime != cur_mtime
+                        )
+                    if needs_load:
+                        t0 = _t.perf_counter()
+                        df = _load_excel_dataframe(target_path)
+                        dt_s = _t.perf_counter() - t0
+                        verb = "Pre-warmed" if first_run else "Reloaded updated"
+                        print(f"[Perf] {verb} MASTERPROFILE.xlsx ({len(df)} rows) in {dt_s:.2f}s", flush=True)
+            except Exception as ex:
+                print(f"[Perf] MASTERPROFILE.xlsx watcher check skipped: {ex}", flush=True)
+            first_run = False
+            _t.sleep(poll_interval_seconds)
+
+    threading.Thread(target=_watcher_loop, name='master_excel_watcher', daemon=True).start()
+    return True
 
 PENDING_LAS_WA_STATUSES = ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS')
 WA_ACTIVE_STATUS_SET = {'Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE'}
@@ -1041,15 +1367,19 @@ def parse_excel_profile_row(row_data, col_map, clean_profile):
     }
 
 
-def get_excel_baseline_snapshot(profile_number, excel_path=None):
+def get_excel_baseline_snapshot(profile_number, excel_path=None, allow_blocking_load=True):
     """Return (excel_mtime, excel_status_raw, excel_exp_date) for a profile at save time.
 
     Used by Hub write endpoints so later saves to OTHER rows in MASTERPROFILE.xlsx
     do not falsely overwrite a Hub edit as long as this profile's row in Excel is unchanged.
+    When allow_blocking_load=False (e.g., interactive Approval/Save clicks), never blocks the
+    HTTP request to parse a large Excel file on disk: uses warm or slightly stale in-memory cache
+    and kicks off a background pre-warm if stale/cold.
     """
     import time
     clean_profile = normalize_profile_code(profile_number)
     excel_path = excel_path or (shared_state.get_master_excel_path() if hasattr(shared_state, 'get_master_excel_path') else shared_state.MASTER_EXCEL_PATH)
+    abs_path = os.path.abspath(excel_path) if excel_path else None
     excel_mtime = None
     try:
         if excel_path and os.path.exists(excel_path):
@@ -1060,15 +1390,39 @@ def get_excel_baseline_snapshot(profile_number, excel_path=None):
     if not excel_mtime or not clean_profile:
         return (excel_mtime or time.time(), None, None)
 
-    try:
-        df = _load_excel_dataframe(excel_path)
-        matching = _find_excel_profile_matches(df, clean_profile)
+    def _extract_from_df(df_obj):
+        matching = _find_excel_profile_matches(df_obj, clean_profile)
         if matching.empty:
             return (excel_mtime, '__MISSING__', '__MISSING__')
-        row_data = select_excel_profile_row(matching, df.columns)
-        col_map = {str(c).strip().upper(): c for c in df.columns}
+        row_data = select_excel_profile_row(matching, df_obj.columns)
+        col_map = {str(c).strip().upper(): c for c in df_obj.columns}
         fields = parse_excel_profile_row(row_data, col_map, clean_profile)
         return (excel_mtime, fields['excel_status_raw'], fields['excel_exp_date'])
+
+    try:
+        cached_df = None
+        cached_is_fresh = False
+        with _excel_cache_lock:
+            if _excel_cache is not None and _excel_cache_path == abs_path:
+                cached_df = _excel_cache
+                cached_is_fresh = (_excel_cache_mtime == excel_mtime)
+
+        if cached_df is not None and cached_is_fresh:
+            return _extract_from_df(cached_df)
+
+        if not allow_blocking_load and not _is_unit_test_runtime():
+            try:
+                file_size = os.path.getsize(excel_path)
+            except OSError:
+                file_size = 0
+            if file_size >= 262144:
+                prewarm_master_excel_cache_async(excel_path)
+                if cached_df is not None:
+                    return _extract_from_df(cached_df)
+                return (excel_mtime, None, None)
+
+        df = _load_excel_dataframe(excel_path)
+        return _extract_from_df(df)
     except Exception:
         return (excel_mtime, None, None)
 
@@ -1317,11 +1671,13 @@ def promote_pending_las_log_on_active(conn, profile_number, expiration_date=None
     return cur.rowcount
 
 
-def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=False, commit=True, force_overwrite_user=False):
+def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=False, commit=True, force_overwrite_user=False, sync_wvi=True, allow_network_stat=True):
     if not profile_number or not str(profile_number).strip():
         return None
         
     clean_profile = normalize_profile_code(profile_number)
+    if force_refresh:
+        invalidate_single_wvi_cache(clean_profile)
     excel_path = excel_path or (shared_state.get_master_excel_path() if hasattr(shared_state, 'get_master_excel_path') else shared_state.MASTER_EXCEL_PATH)
     
     row = conn.execute(
@@ -1346,7 +1702,8 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
             pass
 
     if not force_refresh and row and last_mtime and excel_mtime and last_mtime == excel_mtime:
-        enrich_profile_from_wvi(conn, clean_profile, commit=commit)
+        if sync_wvi:
+            enrich_profile_from_wvi(conn, clean_profile, commit=commit, allow_network_stat=allow_network_stat)
         return conn.execute(
             'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '
             'ORDER BY COALESCE(is_user_modified, 0) DESC, rowid DESC LIMIT 1',
@@ -1355,7 +1712,8 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
 
     try:
         if not os.path.exists(excel_path):
-            enrich_profile_from_wvi(conn, clean_profile, commit=commit)
+            if sync_wvi:
+                enrich_profile_from_wvi(conn, clean_profile, commit=commit, allow_network_stat=allow_network_stat)
             return row
 
         df = _load_excel_dataframe(excel_path)
@@ -1367,7 +1725,8 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
                 break
                 
         if not prof_col:
-            enrich_profile_from_wvi(conn, clean_profile, commit=commit)
+            if sync_wvi:
+                enrich_profile_from_wvi(conn, clean_profile, commit=commit, allow_network_stat=allow_network_stat)
             return row
             
         matching = _find_excel_profile_matches(df, clean_profile, prof_col=prof_col)
@@ -1433,7 +1792,8 @@ def ensure_profile_exists(conn, profile_number, excel_path=None, force_refresh=F
             
         if commit:
             conn.commit()
-        enrich_profile_from_wvi(conn, clean_profile, commit=commit)
+        if sync_wvi:
+            enrich_profile_from_wvi(conn, clean_profile, commit=commit, allow_network_stat=allow_network_stat)
         
         return conn.execute(
             'SELECT * FROM profiles WHERE TRIM(UPPER(profile_number)) = ? '

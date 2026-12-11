@@ -4722,6 +4722,7 @@
             
             const formData = new FormData();
             formData.append('schedule_date', '{{ selected_date }}');
+            formData.append('force', '1');
             
             fetch('/api/auto_sync_profiles', {
                 method: 'POST',

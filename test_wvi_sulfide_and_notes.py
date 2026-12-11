@@ -294,6 +294,87 @@ class TestWviSulfideAndNotes(unittest.TestCase):
         self.assertIn('id="form-notes-revisions"', ws_html)
         self.assertIn('value="Not Specified"', ws_html)
 
+    def test_06_wvi_export_ph_inequality_and_conglomerated_unloading_handling(self):
+        import io
+        from database import enrich_profile_from_wvi, get_db_connection
+        from excel_exports import generate_wvi_excel
+
+        self._clear_wvi_dir()
+        prof_acid = "WVI-ACID-LT2"
+        prof_base = "WVI-BASE-GE125"
+        with closing(get_db_connection()) as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO profiles
+                    (profile_number, generator, waste_description, win_code, voc_percentage, ph_range,
+                     unloading_instructions, special_handling, is_user_modified, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE')
+                """,
+                (prof_acid, "ACID GEN", "ACIDIC LIQUID", "CBPS", 0.0, "<2.0", "DIRECT TO BAY 3", "DUST CONTROL"),
+            )
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO profiles
+                    (profile_number, generator, waste_description, win_code, voc_percentage, ph_range,
+                     unloading_instructions, special_handling, is_user_modified, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE')
+                """,
+                (prof_base, "BASE GEN", "CAUSTIC SOLID", "CBP", 0.0, ">=12.5", "", ""),
+            )
+            conn.commit()
+
+        # 1. Verify <2.0 pH exports as '<2.0' (NOT '2.0 - 2.0') and Unloading & Handling conglomerates on ONE row
+        buf, fname = generate_wvi_excel(prof_acid)
+        self.assertIsNotNone(buf)
+        wb = openpyxl.load_workbook(io.BytesIO(buf.getvalue()), data_only=True)
+        ws = wb.active
+
+        kv_map = {}
+        labels = []
+        for r in ws.iter_rows(values_only=True):
+            if r and r[0]:
+                lbl = str(r[0]).strip()
+                labels.append(lbl)
+                kv_map[lbl] = str(r[1] or "").strip() if len(r) > 1 else ""
+            if r and len(r) > 3 and r[2]:
+                lbl2 = str(r[2]).strip()
+                labels.append(lbl2)
+                kv_map[lbl2] = str(r[3] or "").strip()
+
+        self.assertEqual(kv_map.get("pH Range:"), "<2.0")
+        self.assertIn("Unloading & Handling Instructions:", kv_map)
+        self.assertEqual(kv_map["Unloading & Handling Instructions:"], "DIRECT TO BAY 3 (DUST CONTROL)")
+        self.assertNotIn("Handling Instructions:", labels)
+        self.assertNotIn("Unloading Instructions:", labels)
+
+        # Round-trip re-import via sync_profile_from_wvi_file parses '<2.0' -> (0.0, 2.0) and restores conglomerated line
+        xlsx_path = os.path.join(self.wvi_dir, fname)
+        with open(xlsx_path, "wb") as fh:
+            fh.write(buf.getvalue())
+        with closing(get_db_connection()) as conn:
+            conn.execute("DELETE FROM profile_wvi WHERE profile = ?", (prof_acid,))
+            conn.execute("UPDATE profiles SET is_user_modified = 0 WHERE profile_number = ?", (prof_acid,))
+            conn.commit()
+            self.db_mod.clear_excel_cache()
+            enrich_profile_from_wvi(conn, prof_acid, commit=True)
+            w_row = conn.execute("SELECT ph_min, ph_max, unloading_instructions FROM profile_wvi WHERE profile = ?", (prof_acid,)).fetchone()
+        self.assertEqual(w_row["ph_min"], 0.0)
+        self.assertEqual(w_row["ph_max"], 2.0)
+        self.assertEqual(w_row["unloading_instructions"], "DIRECT TO BAY 3 (DUST CONTROL)")
+
+        # 2. Verify >=12.5 pH and default CBP unloading instruction match data screen
+        buf2, _ = generate_wvi_excel(prof_base)
+        wb2 = openpyxl.load_workbook(io.BytesIO(buf2.getvalue()), data_only=True)
+        ws2 = wb2.active
+        kv2 = {}
+        for r in ws2.iter_rows(values_only=True):
+            if r and r[0]:
+                kv2[str(r[0]).strip()] = str(r[1] or "").strip() if len(r) > 1 else ""
+            if r and len(r) > 3 and r[2]:
+                kv2[str(r[2]).strip()] = str(r[3] or "").strip()
+        self.assertEqual(kv2.get("pH Range:"), ">=12.5")
+        self.assertEqual(kv2.get("Unloading & Handling Instructions:"), "DIRECT WASTE TO LANDFILL")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -108,38 +108,7 @@ def generate_wvi_excel(profile_number):
     lab_num_clean = str(p_row['lab_number'] if (p_row and p_row['lab_number']) else (wa_row['cp1_lab_number'] if (wa_row and 'cp1_lab_number' in wa_row.keys() and wa_row['cp1_lab_number']) else (w_row['lab_num'] if (w_row and w_row['lab_num']) else ''))).strip().upper()
     is_monolith = "MONOLITH" in lab_num_clean or "MONO" in lab_num_clean
         
-    # Helper to parse pH range (like "7.0 to 12.4" or "7.0-12.0")
-    def parse_ph_range(ph_range):
-        if not ph_range:
-            return None, None
-            
-        ph_str = str(ph_range).strip().upper()
-        if "7 (NEUTRAL)" in ph_str or ph_str == "7":
-            return 4.0, 10.0
-            
-        m = re.findall(r'(\d+\.?\d*)', str(ph_range))
-        if len(m) >= 2:
-            try:
-                return float(m[0]), float(m[1])
-            except (ValueError, TypeError):
-                pass
-        elif len(m) == 1:
-            try:
-                return float(m[0]), float(m[0])
-            except (ValueError, TypeError):
-                pass
-        return None, None
-
-    # Helper to convert/clean voc_percentage to voc_ppm
-    def get_voc_ppm(percentage):
-        if percentage is None:
-            return None
-        try:
-            val = float(percentage)
-            return val
-        except (ValueError, TypeError):
-            return None
-
+    # Uses canonical parse_ph_range & get_voc_ppm imported from profile_services (handles <2.0, <=2.0, >12.5, >=12.5, etc.)
     # Check if user modified in Hub
     is_user_mod = bool(p_row and ('is_user_modified' in p_row.keys()) and p_row['is_user_modified'])
 
@@ -165,6 +134,37 @@ def generate_wvi_excel(profile_number):
     p_fed = _clean_text_opt(p_row['federal_waste_code']) if (p_row and 'federal_waste_code' in p_row.keys()) else ''
     w_fed = _clean_text_opt(w_row['federal_waste_codes']) if (w_row and 'federal_waste_codes' in w_row.keys()) else ''
     resolved_fed = ((p_fed or w_fed) if is_user_mod else (w_fed or p_fed)) or 'NONE'
+
+    # Conglomerate Unloading & Handling Instructions identically to the Master Profile data screen (#dashUnloading)
+    raw_custom_unload = _clean_text_opt(p_row['unloading_instructions']) if (p_row and 'unloading_instructions' in p_row.keys()) else ''
+    raw_wvi_unload = _clean_text_opt(w_row['unloading_instructions']) if (w_row and 'unloading_instructions' in w_row.keys()) else ''
+    raw_custom_handling = _clean_text_opt(p_row['special_handling']) if (p_row and 'special_handling' in p_row.keys()) else ''
+    raw_wvi_handling = _clean_text_opt(w_row['handling_instruction']) if (w_row and 'handling_instruction' in w_row.keys()) else ''
+
+    resolved_unloading_and_handling = (
+        raw_custom_unload
+        or raw_wvi_unload
+        or raw_custom_handling
+        or ('' if is_user_mod else raw_wvi_handling)
+    )
+    if not resolved_unloading_and_handling:
+        if win_code == 'CNIA':
+            resolved_unloading_and_handling = "CONTAINS ASBESTOS DO NOT SAMPLE"
+        elif win_code == 'CNON':
+            resolved_unloading_and_handling = "DIRECT WASTE TO LANDFILL - FOLLOW NORM PROTOCOL"
+        elif win_code in ['CCS', 'CCSM'] or win_code.startswith('CCS'):
+            resolved_unloading_and_handling = "FOLLOW RED FOLDER"
+        else:
+            resolved_unloading_and_handling = "DIRECT WASTE TO LANDFILL"
+    elif (
+        raw_custom_unload
+        and raw_custom_handling
+        and raw_custom_unload.upper() != raw_custom_handling.upper()
+        and raw_custom_handling.upper() not in raw_custom_unload.upper()
+    ):
+        resolved_unloading_and_handling = f"{raw_custom_unload} ({raw_custom_handling})"
+
+    raw_ph_text = _clean_text_opt(p_row['ph_range']) if (p_row and 'ph_range' in p_row.keys()) else ''
 
     # Combine data from tables (Prioritize p_row when profile was user-modified in Hub)
     combined = {
@@ -204,14 +204,7 @@ def generate_wvi_excel(profile_number):
         'cyanide': (p_row['cyanide'] if (p_row and p_row['cyanide']) else (w_row['cyanide'] if w_row else '')) if is_user_mod else (w_row['cyanide'] if (w_row and w_row['cyanide']) else (p_row['cyanide'] if p_row else '')),
         'free_liquids': (p_row['free_liquids'] if (p_row and p_row['free_liquids']) else (w_row['free_liquids'] if w_row else '')) if is_user_mod else (w_row['free_liquids'] if (w_row and w_row['free_liquids']) else (p_row['free_liquids'] if p_row else '')),
         'flashpoint': (p_row['flash_point'] if (p_row and p_row['flash_point']) else (w_row['flashpoint'] if w_row else '')) if is_user_mod else (w_row['flashpoint'] if (w_row and w_row['flashpoint']) else (p_row['flash_point'] if p_row else '')),
-        'unloading_instructions': (
-            str(p_row['unloading_instructions']).strip() if (p_row and 'unloading_instructions' in p_row.keys() and p_row['unloading_instructions'] and str(p_row['unloading_instructions']).strip() != '')
-            else (str(w_row['unloading_instructions']).strip() if (w_row and w_row['unloading_instructions'] is not None and str(w_row['unloading_instructions']).strip() != "")
-            else (str(p_row['special_handling']).strip() if (p_row and p_row['special_handling'] is not None and str(p_row['special_handling']).strip() != "")
-            else ("Follow Red Folder" if (win_code in ['CCS', 'CCSM'] or win_code.startswith('CCS'))
-            else ("NO SPECIAL HANDLING REQUIRED UNLOAD TO LANDFILL NORMALLY - FOLLOW NORM PROTOCOL" if win_code == 'CNON'
-            else "NO SPECIAL HANDLING REQUIRED UNLOAD TO LANDFILL NORMALLY"))))
-        ),
+        'unloading_instructions': resolved_unloading_and_handling,
         'special_instructions': (
             str(p_row['special_instructions']).strip() if (p_row and 'special_instructions' in p_row.keys() and p_row['special_instructions'] and str(p_row['special_instructions']).strip() != '')
             else ("FOLLOW NORM PROTOCOL - TR TO ATTACH RAD READING TO WEIGHT TICKET" if win_code == 'CNON' else '')
@@ -454,7 +447,21 @@ def generate_wvi_excel(profile_number):
     sec1.fill = section_fill
     sec1.alignment = Alignment(horizontal='left', vertical='center')
     
-    ph_str = f"{combined['ph_min']} - {combined['ph_max']}" if combined['ph_min'] and combined['ph_max'] else (combined['ph_min'] or combined['ph_max'] or "")
+    ph_ineq_re = re.compile(r'^(?:PH\s*)?(?:<=|>=|<|>|≤|≥|UNDER|BELOW|OVER|ABOVE)\s*\.?\d+', re.IGNORECASE)
+    if raw_ph_text and ph_ineq_re.match(raw_ph_text) and (
+        is_user_mod
+        or (combined['ph_min'] is None and combined['ph_max'] is None)
+        or parse_ph_range(raw_ph_text) == (combined['ph_min'], combined['ph_max'])
+    ):
+        ph_str = raw_ph_text.upper()
+    elif combined['ph_min'] is not None and combined['ph_max'] is not None:
+        ph_str = f"{combined['ph_min']} - {combined['ph_max']}"
+    elif combined['ph_min'] is not None:
+        ph_str = str(combined['ph_min'])
+    elif combined['ph_max'] is not None:
+        ph_str = str(combined['ph_max'])
+    else:
+        ph_str = raw_ph_text.upper() if raw_ph_text else ""
 
     properties = [
         ("Physical Description:", combined['physical_description'], "pH Range:", ph_str),
@@ -547,15 +554,6 @@ def generate_wvi_excel(profile_number):
     else:
         disposal_loc = f"DISPOSAL LOCATION DETERMINED BY WIN ID: {win_code}" if win_code else "TBD"
         
-    handling_inst = str(combined.get('handling_instruction') or '').strip().upper()
-    if not handling_inst or win_code == 'CNON':
-        if win_code == 'CNIA':
-            handling_inst = "CONTAINS ASBESTOS DO NOT SAMPLE"
-        elif win_code == 'CNON':
-            handling_inst = "FOLLOW NORM PROTOCOL (TR TO ATTACH RAD READING TO WEIGHT TICKET)"
-        else:
-            handling_inst = "A MINIMUM OF SAFETY GLASSES, GLOVES, BOOTS, TYVEK, & RESPIRATOR"
-            
     treatment_info = str(combined.get('treatment_information') or '').strip().upper()
     if not treatment_info or treatment_info in ['NONE', 'NOT APPLICABLE', 'SEE TREATMENT INFORMATION']:
         if p_row and 'treatment_recipe' in p_row.keys() and p_row['treatment_recipe'] is not None and str(p_row['treatment_recipe']).strip():
@@ -578,8 +576,7 @@ def generate_wvi_excel(profile_number):
     proc_info = [
         ("Disposal Location:", disposal_loc),
         ("Sample Procedures:", sample_proc),
-        ("Handling Instructions:", handling_inst),
-        ("Unloading Instructions:", combined['unloading_instructions']),
+        ("Unloading & Handling Instructions:", combined['unloading_instructions']),
         ("Special Instructions:", combined.get('special_instructions') or 'NONE'),
         ("Treatment Information:", treatment_info),
         ("Verification Procedures:", combined['verification_procedures']),
@@ -593,7 +590,7 @@ def generate_wvi_excel(profile_number):
         ws.merge_cells(f'B{row}:D{row}')
         
         ws[f'A{row}'].font = label_font
-        ws[f'A{row}'].alignment = Alignment(vertical='top')
+        ws[f'A{row}'].alignment = Alignment(wrap_text=True, vertical='top')
         ws[f'B{row}'].font = data_font
         ws[f'B{row}'].alignment = Alignment(wrap_text=True, vertical='top')
         
@@ -608,10 +605,10 @@ def generate_wvi_excel(profile_number):
         row += 1
         
     # Column Widths & Print Setup
-    ws.column_dimensions['A'].width = 25
-    ws.column_dimensions['B'].width = 51
-    ws.column_dimensions['C'].width = 25
-    ws.column_dimensions['D'].width = 32
+    ws.column_dimensions['A'].width = 33
+    ws.column_dimensions['B'].width = 47
+    ws.column_dimensions['C'].width = 23
+    ws.column_dimensions['D'].width = 30
     
     ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
     ws.page_setup.fitToWidth = False
@@ -2356,7 +2353,7 @@ def generate_profile_audit_response(profile_number, export_format='html'):
     # Chemical / Physical specs
     phys_state = p.get('physical_appearance') or w.get('physical_description') or '---'
     color = p.get('color') or w.get('color') or '---'
-    ph_range = p.get('ph_range') or (f"{w.get('ph_min', '')} - {w.get('ph_max', '')}".strip(" -") if (w.get('ph_min') or w.get('ph_max')) else '---')
+    ph_range = p.get('ph_range') or (f"{w.get('ph_min', '')} - {w.get('ph_max', '')}".strip(" -") if (w.get('ph_min') is not None or w.get('ph_max') is not None) else '---')
     flash_point = p.get('flash_point') or w.get('flashpoint') or '---'
     cyanide = p.get('cyanide') or w.get('cyanide') or 'NEG'
     sulfide = p.get('sulfide') or w.get('sulfides') or 'NEG'
