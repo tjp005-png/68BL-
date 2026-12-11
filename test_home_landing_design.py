@@ -86,8 +86,8 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
 
-        # Weather panel
-        self.assertIn('instrument-panel weather-accent', html)
+        # Weather panel (C1 neutral card styling — blue accent intentionally removed)
+        self.assertIn('class="instrument-panel"', html)
         self.assertIn('SITE WEATHER &bull; BUTTONWILLOW, CA (35.40&deg;N, -119.47&deg;W)', html)
         self.assertIn('id="wTemp"', html)
         self.assertIn('id="wWind"', html)
@@ -132,7 +132,7 @@ class TestHomeLandingDesign(unittest.TestCase):
         # Filter toggle JS must match light subcard header (never white-on-white btn-outline-light)
         sched_fn = html[html.index('function filterHomeSchedule'):]
         self.assertNotIn('btn-outline-light', sched_fn)
-        self.assertIn("'btn btn-xs btn-dark fw-bold'", sched_fn)
+        self.assertIn("'btn btn-xs btn-slate-active fw-bold'", sched_fn)
         self.assertIn("'btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold'", sched_fn)
         self.assertIn('homeScheduleFilterEmptyRow', sched_fn)
 
@@ -210,6 +210,89 @@ class TestHomeLandingDesign(unittest.TestCase):
                 link_res.status_code, 500,
                 f"Server error on link {href}: returned HTTP {link_res.status_code}"
             )
+
+    def test_06_home_kpi_unit35_vocs_and_drums_received(self):
+        """Verifies Unit 35 weighted VOCs and Drums Received KPIs in Today's Inbound Schedule & Tonnage Progress."""
+        from datetime import date
+        from contextlib import closing
+        from database import get_db_connection
+        from app import _build_home_schedule_snapshot
+
+        today_str = date.today().isoformat()
+        with closing(get_db_connection()) as conn:
+            # Seed profiles & tickets on today's date:
+            # - U35 load 1: 20 t @ 100 ppm
+            # - U35 load 2: 20 t @ 0 ppm -> weighted avg = (20*100 + 20*0)/40 = 50.00 ppm
+            # - U31 load: 20 t @ 999 ppm (must be excluded from U35 VOC)
+            # - VOID U35 load: 20 t @ 800 ppm (must be excluded)
+            conn.execute("DELETE FROM truck_logs WHERE truck_id LIKE 'HOME-KPI-%'")
+            conn.execute("DELETE FROM drum_receipt_history WHERE track_no LIKE 'HOME-DRM-%'")
+            conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'HOME-DRM-%'")
+            conn.execute(
+                "INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) "
+                "VALUES ('HOME-U35-VOC', 'Gen A', 'ACTIVE', 'CBP', 100.0)"
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) "
+                "VALUES ('HOME-U35-ZERO', 'Gen B', 'ACTIVE', 'CBP', 0.0)"
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) "
+                "VALUES ('HOME-U31-LIQ', 'Gen C', 'ACTIVE', 'CNOS', 999.0)"
+            )
+            conn.executemany(
+                """INSERT INTO truck_logs
+                   (truck_id, manifest_number, profile_number, cell_location, net_weight, gross_weight, exit_weight, measured_voc, date_received, test_status)
+                   VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)""",
+                [
+                    ('HOME-KPI-1', 'M-HK-1', 'HOME-U35-VOC', '35', 20.0, 40000.0, 100.0, today_str, 'COMPLETED'),
+                    ('HOME-KPI-2', 'M-HK-2', 'HOME-U35-ZERO', '35', 20.0, 40000.0, 0.0, today_str, 'COMPLETED'),
+                    ('HOME-KPI-3', 'M-HK-3', 'HOME-U31-LIQ', '31', 20.0, 40000.0, 999.0, today_str, 'COMPLETED'),
+                    ('HOME-KPI-4', 'M-HK-4', 'HOME-U35-VOC', '35', 20.0, 40000.0, 800.0, today_str, 'VOID'),
+                ]
+            )
+            # Seed drums received today:
+            # - 2 in drum_receipt_history for today (job J-HOME-1)
+            # - 1 newly scanned in drum_inventory for today not yet in history (job J-HOME-2)
+            # - 1 re-imported in drum_inventory today whose receipt history date was yesterday (must NOT double count!)
+            conn.executemany(
+                """INSERT OR REPLACE INTO drum_receipt_history
+                   (track_no, inb_prof, job_id, weight_lbs, received_date, status)
+                   VALUES (?, 'P-DRM', ?, 400.0, ?, 'PLANT RECEIVED')""",
+                [
+                    ('HOME-DRM-1', 'J-HOME-1', today_str),
+                    ('HOME-DRM-2', 'J-HOME-1', today_str),
+                    ('HOME-DRM-OLD', 'J-HOME-OLD', '2026-01-01'),
+                ]
+            )
+            conn.executemany(
+                """INSERT INTO drum_inventory
+                   (track_no, inb_prof, job_id, weight, import_date, status)
+                   VALUES (?, 'P-DRM', ?, 400.0, ?, 'PLANT RECEIVED')""",
+                [
+                    ('HOME-DRM-3', 'J-HOME-2', today_str),
+                    ('HOME-DRM-OLD', 'J-HOME-OLD', today_str),
+                ]
+            )
+            conn.commit()
+
+            _, summary, _, _ = _build_home_schedule_snapshot(conn, today_str)
+            self.assertAlmostEqual(summary['u35_weighted_voc_ppm'], 50.0, places=2)
+            self.assertEqual(summary['u35_loads'], 2)
+            self.assertAlmostEqual(summary['u35_tons'], 40.0, places=1)
+            self.assertAlmostEqual(summary['u35_voc_tons'], 20.0, places=1)
+            self.assertEqual(summary['drums_received_count'], 3)
+            self.assertEqual(summary['drums_received_jobs'], 2)
+
+        res = self.client.get('/')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn('id="homeTodayKpiStrip"', html)
+        self.assertIn('Unit 35 VOCs', html)
+        self.assertIn('50.00', html)
+        self.assertIn('Drums Received', html)
+        self.assertIn('3 Drums', html)
+        self.assertIn('2 Jobs', html)
 
 
 if __name__ == '__main__':

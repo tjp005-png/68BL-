@@ -1647,6 +1647,10 @@ def submit_yellow_entry():
 
     form_data['container_type'] = request.form.get('container_type', 'End Dump')
 
+    cell_loc_norm = re.sub(r'\s+', '', str(form_data.get('cell_location', '')).strip().upper())
+    if cell_loc_norm in ('31', 'U31', 'UNIT31'):
+        form_data['grid_location'] = '-'
+
     request.form = form_data
 
     res = submit_truck()
@@ -1781,6 +1785,8 @@ def edit_yellow_entry(log_id):
     cell_location = request.form.get('cell_location', '').strip().upper()
 
     grid_location = request.form.get('grid_location', '').strip().upper()
+    if re.sub(r'\s+', '', cell_location) in ('31', 'U31', 'UNIT31'):
+        grid_location = '-'
 
     specific_gravity_val = request.form.get('specific_gravity', '').strip()
 

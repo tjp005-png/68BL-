@@ -494,5 +494,67 @@ class TestYellowEntryDesign(unittest.TestCase):
                 conn.execute("DELETE FROM profiles WHERE profile_number = ?", (prof,))
                 conn.commit()
 
+    def test_12_unit_31_locks_grid_in_ui_and_clears_grid_on_backend(self):
+        """Unit 31 ('31', 'U31', 'UNIT 31') greys out/locks Grid in Yellow Entry UI and forces '-' on submit/edit."""
+        from database import get_db_connection
+
+        html = self.client.get('/yellow_entry').get_data(as_text=True)
+        self.assertIn('function isNoGridUnit(', html)
+        self.assertIn("val === '31' || val === 'U31' || val === 'UNIT31'", html)
+
+        prof = 'ZZU31-NOGRID'
+        test_date = '2026-12-23'
+        try:
+            with get_db_connection() as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO profiles (profile_number, generator, status, win_code, voc_percentage) "
+                    "VALUES (?, 'Liquid Gen', 'ACTIVE', 'CNOS', 0.133)",
+                    (prof,)
+                )
+                conn.commit()
+
+            res_add = self.client.post('/submit_yellow_entry', data={
+                'date_received': test_date,
+                'ticket_number': 'T-U31-GRID',
+                'manifest_number': 'M-U31-GRID',
+                'profile_number': prof,
+                'weight': '40000',
+                'weight_unit': 'LBS',
+                'cell_location': '31',
+                'grid_location': 'A-4',
+                'voc_percentage': '0.133',
+            })
+            self.assertIn(res_add.status_code, (200, 302))
+
+            with get_db_connection() as conn:
+                row = conn.execute(
+                    "SELECT id, cell_location, grid_location FROM truck_logs WHERE truck_id = 'T-U31-GRID' AND date_received = ?",
+                    (test_date,)
+                ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row['grid_location'], '-')
+
+            res_edit = self.client.post(f"/edit_yellow_entry/{row['id']}", data={
+                'date_received': test_date,
+                'ticket_number': 'T-U31-GRID',
+                'manifest_number': 'M-U31-GRID',
+                'profile_number': prof,
+                'weight': '40000',
+                'weight_unit': 'LBS',
+                'cell_location': 'UNIT 31',
+                'grid_location': 'B-9',
+                'voc_percentage': '0.133',
+            })
+            self.assertIn(res_edit.status_code, (200, 302))
+
+            with get_db_connection() as conn:
+                row2 = conn.execute("SELECT grid_location FROM truck_logs WHERE id = ?", (row['id'],)).fetchone()
+            self.assertEqual(row2['grid_location'], '-')
+        finally:
+            with get_db_connection() as conn:
+                conn.execute("DELETE FROM truck_logs WHERE truck_id = 'T-U31-GRID' AND date_received = ?", (test_date,))
+                conn.execute("DELETE FROM profiles WHERE profile_number = ?", (prof,))
+                conn.commit()
+
 if __name__ == '__main__':
     unittest.main()

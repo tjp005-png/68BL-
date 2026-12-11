@@ -532,16 +532,62 @@ def _build_home_schedule_snapshot(conn, today_str):
                gross_weight,
                exit_weight,
                net_weight,
-               test_status
+               test_status,
+               cell_location,
+               measured_voc,
+               shipping_mode,
+               container_type,
+               job_type
         FROM truck_logs
         WHERE date_received = ?
           AND UPPER(COALESCE(test_status, '')) NOT IN ('REJECTED', 'VOID', 'VOIDED')
         ORDER BY id ASC
     ''', (today_str,)).fetchall()
 
+    # Batch-fetch profile win_code / VOC and WVI VOC for today's received tickets (matches Yellow Entry Unit 35 VOC logic)
+    recv_prof_set = {r['norm_prof'] for r in received_rows if r['norm_prof']}
+    recv_prof_meta = {}
+    recv_wvi_voc = {}
+    if recv_prof_set:
+        ph_r = ','.join('?' for _ in recv_prof_set)
+        for pr in conn.execute(
+            f'''SELECT TRIM(UPPER(profile_number)) AS p_key, win_code, voc_percentage
+                FROM profiles
+                WHERE TRIM(UPPER(profile_number)) IN ({ph_r})
+                ORDER BY COALESCE(is_user_modified, 0) ASC, rowid ASC''',
+            tuple(recv_prof_set),
+        ).fetchall():
+            recv_prof_meta[pr['p_key']] = {'win_code': pr['win_code'], 'voc_percentage': pr['voc_percentage']}
+        for wr in conn.execute(
+            f'''SELECT TRIM(UPPER(profile)) AS p_key, voc_ppm
+                FROM profile_wvi
+                WHERE TRIM(UPPER(profile)) IN ({ph_r}) AND voc_ppm IS NOT NULL
+                ORDER BY rowid ASC''',
+            tuple(recv_prof_set),
+        ).fetchall():
+            recv_wvi_voc[wr['p_key']] = wr['voc_ppm']
+
+    def _parse_voc_num(val):
+        if val is None:
+            return None
+        s = str(val).strip().upper()
+        if s in ('', '?', 'NONE', 'TBD', 'NAN', 'NULL'):
+            return None
+        try:
+            return float(s)
+        except (ValueError, TypeError):
+            return None
+
     tickets_by_profile = {}
     actual_tons_total = 0.0
     in_yard_count = 0
+    u35_loads = 0
+    u35_tons = 0.0
+    u35_voc_x_tons = 0.0
+    u35_voc_tons = 0.0
+    u35_voc_loads = 0
+    u35_non_voc_tons = 0.0
+    drum_scale_loads = 0
 
     for r in received_rows:
         p_num = r['norm_prof'] or ''
@@ -571,6 +617,36 @@ def _build_home_schedule_snapshot(conn, today_str):
             'so': r['norm_so'] or '',
             'claimed': False,
         })
+
+        # Unit 35 VOC & drum-load classification (exact parity with Yellow Entry / Reports)
+        p_meta = recv_prof_meta.get(p_num, {})
+        cell = str(r['cell_location'] or '').strip().upper()
+        win = str(p_meta.get('win_code') or '').strip().upper()
+        mode = str(r['shipping_mode'] or r['container_type'] or r['job_type'] or '').strip().upper()
+
+        prof_voc_raw = p_meta.get('voc_percentage')
+        prof_voc_parsed = _parse_voc_num(prof_voc_raw)
+        if prof_voc_parsed is None and str(prof_voc_raw or '').strip().upper() not in ('TBD', '?'):
+            prof_voc_parsed = _parse_voc_num(recv_wvi_voc.get(p_num))
+        meas_voc_parsed = _parse_voc_num(r['measured_voc'])
+        eff_voc = meas_voc_parsed if meas_voc_parsed is not None else (prof_voc_parsed if prof_voc_parsed is not None else 0.0)
+
+        if 'DRUM' in cell or 'DRUM' in p_num or 'DRUM' in win or 'DRUM' in mode or 'TOTE' in mode or 'BOX' in mode:
+            drum_scale_loads += 1
+        elif 'STU' in cell or cell.startswith('34') or 'CCS' in p_num or 'CSS' in p_num or 'CCS' in win or 'CSS' in win:
+            pass
+        elif ('31' in cell) or ('U31' in cell) or ('CNOS' in p_num) or ('CBPS' in p_num) or ('CNOS' in win) or ('CBPS' in win) or ('TANKER' in mode) or ('VAC' in mode):
+            pass
+        else:
+            u35_loads += 1
+            u35_tons += tons
+            if tons > 0:
+                u35_voc_x_tons += (eff_voc * tons)
+                if eff_voc > 0:
+                    u35_voc_tons += tons
+                    u35_voc_loads += 1
+                else:
+                    u35_non_voc_tons += tons
 
     prof_sched_counts = {}
     sched_so_by_prof = {}
@@ -735,6 +811,62 @@ def _build_home_schedule_snapshot(conn, today_str):
     rem_loads_total = max(0, sched_loads_total - sched_recv_loads)
     loads_pct = min(100, int(round((recv_loads_total / sched_loads_total) * 100))) if sched_loads_total > 0 else (100 if recv_loads_total > 0 else 0)
     tons_pct = min(100, int(round((actual_tons_total / est_tons_total) * 100))) if est_tons_total > 0 else (100 if actual_tons_total > 0 else 0)
+    u35_weighted_voc_ppm = round(u35_voc_x_tons / u35_tons, 2) if u35_tons > 0 else 0.0
+
+    # Drums received today: authoritative drum_receipt_history (received_date = today) + any new drum_inventory rows not yet in history
+    drums_received_count = 0
+    drums_received_jobs = 0
+    drums_received_tons = 0.0
+    try:
+        drum_tbls = {
+            r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('drum_receipt_history', 'drum_inventory')"
+            ).fetchall()
+        }
+        seen_tracks = {}
+        if 'drum_receipt_history' in drum_tbls:
+            for dr in conn.execute('''
+                SELECT TRIM(UPPER(track_no)) AS tno,
+                       TRIM(COALESCE(job_id, '')) AS jid,
+                       COALESCE(NULLIF(weight_lbs, 0), label_weight, 0) AS wt_lbs
+                FROM drum_receipt_history
+                WHERE SUBSTR(TRIM(COALESCE(received_date, '')), 1, 10) = ?
+                  AND UPPER(COALESCE(status, '')) NOT IN ('DELETED', 'VOID', 'VOIDED')
+            ''', (today_str,)).fetchall():
+                tno = dr['tno'] or f"HIST_{len(seen_tracks)}"
+                seen_tracks[tno] = (dr['jid'], float(dr['wt_lbs'] or 0.0))
+        if 'drum_inventory' in drum_tbls:
+            has_hist_tbl = 'drum_receipt_history' in drum_tbls
+            inv_sql = '''
+                SELECT TRIM(UPPER(di.track_no)) AS tno,
+                       TRIM(COALESCE(di.job_id, '')) AS jid,
+                       COALESCE(NULLIF(di.weight, 0), di.label_weight, 0) AS wt_lbs
+                FROM drum_inventory di
+                WHERE SUBSTR(TRIM(COALESCE(di.import_date, '')), 1, 10) = ?
+                  AND UPPER(COALESCE(di.status, '')) NOT IN ('DELETED', 'VOID', 'VOIDED')
+            '''
+            if has_hist_tbl:
+                inv_sql += '''
+                  AND NOT EXISTS (
+                      SELECT 1 FROM drum_receipt_history h
+                      WHERE TRIM(UPPER(h.track_no)) = TRIM(UPPER(di.track_no))
+                  )
+                '''
+            for dr in conn.execute(inv_sql, (today_str,)).fetchall():
+                tno = dr['tno'] or f"INV_{len(seen_tracks)}"
+                if tno not in seen_tracks:
+                    seen_tracks[tno] = (dr['jid'], float(dr['wt_lbs'] or 0.0))
+        drums_received_count = len(seen_tracks)
+        drums_received_jobs = len({j for j, _ in seen_tracks.values() if j})
+        drums_received_tons = round(sum(wt for _, wt in seen_tracks.values()) / 2000.0, 1)
+    except Exception:
+        pass
+
+    drum_loads_sched = sum(
+        int(sr.get('load_count') or 0)
+        for sr in schedule_rows
+        if sr.get('load_bucket') == 'DRUM' or 'DRUM' in str(sr.get('profile_number') or '').upper()
+    )
 
     summary = {
         'sched_loads': sched_loads_total,
@@ -745,6 +877,17 @@ def _build_home_schedule_snapshot(conn, today_str):
         'recv_tons': round(actual_tons_total, 1),
         'rem_tons': round(rem_tons_total, 1),
         'tons_pct': tons_pct,
+        'u35_weighted_voc_ppm': u35_weighted_voc_ppm,
+        'u35_tons': round(u35_tons, 1),
+        'u35_loads': u35_loads,
+        'u35_voc_tons': round(u35_voc_tons, 1),
+        'u35_voc_loads': u35_voc_loads,
+        'u35_non_voc_tons': round(u35_non_voc_tons, 1),
+        'drums_received_count': drums_received_count,
+        'drums_received_jobs': drums_received_jobs,
+        'drums_received_tons': drums_received_tons,
+        'drum_loads_sched': drum_loads_sched,
+        'drum_loads_recv': drum_scale_loads,
         'las_flagged_count': las_flagged_count,
         'in_yard_count': in_yard_count,
         'line_items_count': len(schedule_rows),

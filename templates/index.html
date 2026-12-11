@@ -255,8 +255,20 @@
             border-bottom: 1px solid #CBD5E1;
             background-color: #F8FAFC;
         }
+        .home-kpi-strip.home-kpi-strip-6 {
+            grid-template-columns: repeat(6, 1fr);
+        }
+        @media (max-width: 1199.98px) {
+            .home-kpi-strip.home-kpi-strip-6 {
+                grid-template-columns: repeat(3, 1fr);
+            }
+            .home-kpi-strip.home-kpi-strip-6 .home-kpi-cell {
+                border-bottom: 1px solid #E2E8F0;
+            }
+        }
         @media (max-width: 767.98px) {
-            .home-kpi-strip {
+            .home-kpi-strip,
+            .home-kpi-strip.home-kpi-strip-6 {
                 grid-template-columns: repeat(2, 1fr);
             }
         }
@@ -730,9 +742,11 @@
 
                         <!-- TODAY VIEW (Default) -->
                         <div id="homeScheduleTodayView" class="d-flex flex-column flex-grow-1">
-                        <!-- 4-Cell Summary KPI Bar -->
-                        {% set s_sum = schedule_summary or {'sched_loads': 0, 'recv_loads': 0, 'rem_loads': 0, 'loads_pct': 0, 'est_tons': 0.0, 'recv_tons': 0.0, 'rem_tons': 0.0, 'tons_pct': 0, 'las_flagged_count': 0, 'in_yard_count': 0} %}
-                        <div class="home-kpi-strip">
+                        <!-- 6-Cell Summary KPI Bar -->
+                        {% set s_sum = schedule_summary or {'sched_loads': 0, 'recv_loads': 0, 'rem_loads': 0, 'loads_pct': 0, 'est_tons': 0.0, 'recv_tons': 0.0, 'rem_tons': 0.0, 'tons_pct': 0, 'u35_weighted_voc_ppm': 0.0, 'u35_tons': 0.0, 'u35_loads': 0, 'u35_voc_tons': 0.0, 'u35_voc_loads': 0, 'drums_received_count': 0, 'drums_received_jobs': 0, 'drums_received_tons': 0.0, 'drum_loads_sched': 0, 'drum_loads_recv': 0, 'las_flagged_count': 0, 'in_yard_count': 0} %}
+                        {% set home_u35_voc = s_sum.u35_weighted_voc_ppm|default(0.0) %}
+                        {% set home_u35_tons = s_sum.u35_tons|default(0.0) %}
+                        <div class="home-kpi-strip home-kpi-strip-6" id="homeTodayKpiStrip">
                             <div class="home-kpi-cell">
                                 <div class="home-kpi-label">Loads (Recv / Sched)</div>
                                 <div class="d-flex align-items-baseline justify-content-between">
@@ -757,6 +771,30 @@
                                 <div class="home-kpi-label">Remaining Expected</div>
                                 <div class="home-kpi-value mono-num">{{ s_sum.rem_loads }} Loads</div>
                                 <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">~{{ s_sum.rem_tons }} Tons Est.</div>
+                            </div>
+                            <div class="home-kpi-cell" id="homeKpiU35Voc" title="Unit 35 Only — Weighted Avg VOC across {{ '%.1f'|format(home_u35_tons) }} t ({{ s_sum.u35_loads|default(0) }} load(s): {{ s_sum.u35_voc_loads|default(0) }} VOC / {{ '%.1f'|format(s_sum.u35_voc_tons|default(0.0)) }} t). Excludes Unit 31, STU, Drums, and VOID/REJECTED; matches Yellow Entry &amp; Reports.">
+                                <div class="home-kpi-label">Unit 35 VOCs</div>
+                                <div class="d-flex align-items-baseline justify-content-between">
+                                    <span id="homeKpiU35VocValue"
+                                          class="mono-num fw-bold {% if home_u35_tons > 0 and home_u35_voc >= 50 %}badge px-2 py-0.5{% else %}home-kpi-value{% endif %}"
+                                          style="{% if home_u35_tons > 0 and home_u35_voc >= 500 %}background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; font-size: 0.92rem;{% elif home_u35_tons > 0 and home_u35_voc >= 50 %}background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; font-size: 0.92rem;{% endif %}">
+                                        {{ '%.2f'|format(home_u35_voc) }} <span class="{% if not (home_u35_tons > 0 and home_u35_voc >= 50) %}text-muted fw-normal{% endif %}" style="font-size: 0.78rem;">ppm</span>
+                                    </span>
+                                </div>
+                                <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">{{ '%.1f'|format(s_sum.u35_voc_tons|default(0.0)) }} t VOC / {{ '%.1f'|format(home_u35_tons) }} t U35</div>
+                            </div>
+                            <div class="home-kpi-cell" id="homeKpiDrumsRecv" title="Containers received today (drum_receipt_history / drum_inventory) and scheduled drum trailer loads.">
+                                <div class="home-kpi-label"><span class="weekly-unit-dot" style="background-color: #7C3AED;"></span>Drums Received</div>
+                                <div class="home-kpi-value mono-num" id="homeKpiDrumsRecvValue">{{ s_sum.drums_received_count|default(0) }} Drums</div>
+                                <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">
+                                    {% if s_sum.drums_received_jobs|default(0) > 0 %}
+                                        {{ s_sum.drums_received_jobs }} Job{{ '' if s_sum.drums_received_jobs == 1 else 's' }}{% if s_sum.drums_received_tons|default(0) > 0 %} &bull; {{ '%.1f'|format(s_sum.drums_received_tons) }} t{% endif %}{% if s_sum.drum_loads_sched|default(0) > 0 %} &bull; {{ s_sum.drum_loads_recv|default(0) }}/{{ s_sum.drum_loads_sched }} Ld{% endif %}
+                                    {% elif s_sum.drum_loads_sched|default(0) > 0 or s_sum.drum_loads_recv|default(0) > 0 %}
+                                        Trailers: {{ s_sum.drum_loads_recv|default(0) }} / {{ s_sum.drum_loads_sched|default(0) }} Sched
+                                    {% else %}
+                                        0 Jobs Today
+                                    {% endif %}
+                                </div>
                             </div>
                             <div class="home-kpi-cell">
                                 <div class="home-kpi-label">LAS / Flagged Streams</div>

@@ -1044,22 +1044,39 @@
     {{ render_sidebar_pin_script('yellowNavOffcanvas', 'yellowDockedSidebar') | indent(4) }}
     <script>
         // --- 1. Unit and Grid Toggle Logic ---
+        function isNoGridUnit(unitVal) {
+            const val = String(unitVal || '').trim().toUpperCase().replace(/\s+/g, '');
+            return val === 'STU' || val === 'DRUM' || val === 'DRUMS' || val === '31' || val === 'U31' || val === 'UNIT31';
+        }
+
         function toggleGridForUnit(unitInputId, gridInputId) {
             const unitInput = document.getElementById(unitInputId);
             const gridInput = document.getElementById(gridInputId);
             if (!unitInput || !gridInput) return;
 
-            const val = unitInput.value.trim().toUpperCase();
-            if (val === 'STU' || val === 'DRUM' || val === 'U31') {
+            if (isNoGridUnit(unitInput.value)) {
+                const curVal = (gridInput.value || '').trim();
+                if (curVal && curVal !== '-' && !gridInput.readOnly) {
+                    gridInput.dataset.prevVal = curVal;
+                }
                 gridInput.value = '-';
                 gridInput.readOnly = true;
-                gridInput.classList.add('bg-light');
+                gridInput.tabIndex = -1;
+                gridInput.classList.add('bg-secondary-subtle', 'text-muted');
+                gridInput.style.backgroundColor = '#E9ECEF';
+                gridInput.style.cursor = 'not-allowed';
+                gridInput.title = 'Grid not applicable for this unit';
             } else {
                 if (gridInput.value === '-') {
-                    gridInput.value = gridInput.dataset.prevVal || '';
+                    const prev = (gridInput.dataset.prevVal || '').trim();
+                    gridInput.value = (prev && prev !== '-') ? prev : '';
                 }
                 gridInput.readOnly = false;
-                gridInput.classList.remove('bg-light');
+                gridInput.tabIndex = 0;
+                gridInput.classList.remove('bg-secondary-subtle', 'text-muted', 'bg-light');
+                gridInput.style.backgroundColor = '';
+                gridInput.style.cursor = '';
+                gridInput.title = '';
             }
         }
 
@@ -1494,19 +1511,19 @@
             }
 
             const unitInput = document.querySelector('input[name="cell_location"]');
+            const copiedUnitVal = (log.cell_location || '').trim();
             if (unitInput) {
-                const unitVal = (log.cell_location || '').trim();
-                unitInput.value = (unitVal && unitVal !== '-') ? unitVal : '';
+                unitInput.value = (copiedUnitVal && copiedUnitVal !== '-') ? copiedUnitVal : '';
                 unitInput.dataset.autoFilled = '0';
             }
 
             const gridInput = document.querySelector('input[name="grid_location"]');
             if (gridInput) {
                 const gridVal = (log.grid_location || '').trim();
-                if (gridVal && gridVal !== '-') {
+                if (!isNoGridUnit(copiedUnitVal) && gridVal && gridVal !== '-') {
                     gridInput.value = gridVal;
                     gridInput.dataset.prevVal = gridVal;
-                } else {
+                } else if (!isNoGridUnit(copiedUnitVal)) {
                     gridInput.value = '';
                 }
             }
@@ -1595,7 +1612,7 @@
                     unitInput.dataset.autoFilled = '0';
                 }
             }
-            if (prevGrid && prevGrid !== '-') {
+            if (!isNoGridUnit(prevUnit) && prevGrid && prevGrid !== '-') {
                 const gridInput = document.querySelector('input[name="grid_location"]');
                 if (gridInput) {
                     gridInput.value = prevGrid;
@@ -1729,6 +1746,11 @@
             setVal('edit_profile_number', log.profile_number || '');
             setVal('edit_weight', log.gross_weight || log.net_weight || 0);
             setVal('edit_cell_location', log.cell_location || '');
+            const editGridEl = document.getElementById('edit_grid_location');
+            if (editGridEl) {
+                editGridEl.readOnly = false;
+                editGridEl.dataset.prevVal = (!isNoGridUnit(log.cell_location) && log.grid_location && log.grid_location !== '-') ? log.grid_location : '';
+            }
             setVal('edit_grid_location', log.grid_location || '');
             toggleGridForUnit('edit_cell_location', 'edit_grid_location');
 
@@ -2335,8 +2357,9 @@
                     if (match) {
                         localStorage.setItem('yellow_ticket_prefix', match[0]);
                     }
-                    const gVal = (document.getElementById('grid_location')?.value || '').trim();
-                    if (gVal) {
+                    const gInput = document.getElementById('grid_location');
+                    const gVal = (gInput?.value || '').trim();
+                    if (gVal && gVal !== '-' && !gInput?.readOnly) {
                         localStorage.setItem('yellow_last_grid', gVal);
                     }
                 });
@@ -2344,18 +2367,19 @@
 
             const gridInput = document.getElementById('grid_location');
             if (gridInput) {
-                if (gridInput.value) {
-                    gridInput.dataset.prevVal = gridInput.value;
+                if (gridInput.value && gridInput.value.trim() !== '-') {
+                    gridInput.dataset.prevVal = gridInput.value.trim();
                 } else {
-                    const storedGrid = localStorage.getItem('yellow_last_grid') || '{{ default_grid or "" }}';
-                    if (storedGrid) {
+                    const storedGrid = (localStorage.getItem('yellow_last_grid') || '{{ default_grid or "" }}').trim();
+                    if (storedGrid && storedGrid !== '-') {
                         gridInput.value = storedGrid;
                         gridInput.dataset.prevVal = storedGrid;
                     }
                 }
                 gridInput.addEventListener('input', function() {
-                    if (this.value) {
-                        this.dataset.prevVal = this.value;
+                    const v = (this.value || '').trim();
+                    if (v && v !== '-' && !this.readOnly) {
+                        this.dataset.prevVal = v;
                     }
                 });
             }
