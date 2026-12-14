@@ -149,7 +149,7 @@ DRUM_WVI_TEMPLATES = [
         "category": "NON_RCRA_LIQUIDS",
         "label": "CBPS — HHW 612 CA Code pH < 2.0 (No D002)",
         "win_codes": ["CBPS", "CNOS"],
-        "template": "**** HHW 612 CA Code ****. BLWVI: Exp {EXP}. Sample: Coliwassa; Testing: Visual: OK; Color: Various; Flashpoint: >140 F; pH: 1.0-4; Sulfide: Neg; Cyanide: Neg; Free Liquids: Yes; LDR: None; Unloading: STU; Treatment: standard stabilization recipe for Caustic liquid wastes, VOC: 0.{CP1_SUFFIX}",
+        "template": "**** HHW 612 CA Code ****. BLWVI: Exp {EXP}. Sample: Coliwassa; Testing: Visual: OK; Color: Various; Flashpoint: >140 F; pH: 1.0-4; Sulfide: Neg; Cyanide: Neg; Free Liquids: Yes; LDR: None; Unloading: STU; Treatment: standard stabilization recipe for Caustic liquid wastes, VOC: {VOC}.{CP1_SUFFIX}",
     },
 
     # =========================================================================
@@ -209,7 +209,7 @@ DRUM_WVI_TEMPLATES = [
         "category": "NON_RCRA_SOLIDS",
         "label": "CBP — Mercury (Cartridges / StabSolids14)",
         "win_codes": ["CBP", "CNO"],
-        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: 0. Special Handling Notes: Sampler and persons working with this material require to wear Mercury cartridges; Lab: work w/ under hood. Final code as StabSolids14. Take to landfill as a group and coordinate with Landfill to cover immediately with clean soil.{CP1_SUFFIX}",
+        "template": "BLWVI: Exp {EXP}. Sample: Scoop; Testing: Visual: OK; Color: Various; pH: 3-12; Sulfide: Neg; Cyanide: Neg; Free Liquids: No; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: {VOC}. Special Handling Notes: Sampler and persons working with this material require to wear Mercury cartridges; Lab: work w/ under hood. Final code as StabSolids14. Take to landfill as a group and coordinate with Landfill to cover immediately with clean soil.{CP1_SUFFIX}",
     },
     {
         "key": "nrs_cbp_corn_cob_sawdust",
@@ -230,7 +230,7 @@ DRUM_WVI_TEMPLATES = [
         "category": "NON_RCRA_SOLIDS",
         "label": "CBP — Empty Drums (Inspect 10%)",
         "win_codes": ["CBP", "CNO"],
-        "template": "BLWVI: Exp {EXP}. Sample: N/A, Monolith; Testing: Visual: OK; Color: Various; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: 0. SPECIAL NOTES: inspect 10% of the empty drums to confirm they are empty. In the event there are drums containing free liquids, we will have to inspect all drums to identify which drums are empty and which are not. Drums with free liquids will be OFFC and require further testing.{CP1_SUFFIX}",
+        "template": "BLWVI: Exp {EXP}. Sample: N/A, Monolith; Testing: Visual: OK; Color: Various; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: {VOC}. SPECIAL NOTES: inspect 10% of the empty drums to confirm they are empty. In the event there are drums containing free liquids, we will have to inspect all drums to identify which drums are empty and which are not. Drums with free liquids will be OFFC and require further testing.{CP1_SUFFIX}",
     },
     {
         "key": "nrs_cbp_cbps_borderline",
@@ -363,28 +363,28 @@ DRUM_WVI_TEMPLATES = [
         "category": "NON_RCRA_SOLIDS",
         "label": "Asbestos — Non-Friable / 612 Coded (CNIA)",
         "win_codes": ["CNIA"],
-        "template": "BLWVI: Exp {EXP}. Sample: N/A; Testing: (visual) Must be double bagged & wet; LDR: N/A; Unloading: Landfill; Treatment: N/A, VOC: 0",
+        "template": "BLWVI: Exp {EXP}. Sample: N/A; Testing: (visual) Must be double bagged & wet; LDR: N/A; Unloading: Landfill; Treatment: N/A, VOC: {VOC}",
     },
     {
         "key": "nrs_asbestos_151",
         "category": "NON_RCRA_SOLIDS",
         "label": "Asbestos — 151 Code (CNIA — LDR CA II-2/III-6)",
         "win_codes": ["CNIA"],
-        "template": "BLWVI: Exp {EXP}. Sample: N/A; Testing: (visual) Must be double bagged & wet; LDR: CA, II-2/III-6; Unloading: Landfill; Treatment: N/A, VOC: 0",
+        "template": "BLWVI: Exp {EXP}. Sample: N/A; Testing: (visual) Must be double bagged & wet; LDR: CA, II-2/III-6; Unloading: Landfill; Treatment: N/A, VOC: {VOC}",
     },
     {
         "key": "nrs_d80l_visual",
         "category": "NON_RCRA_SOLIDS",
         "label": "D80L — Visual Only / No Sample Required",
         "win_codes": ["D80L"],
-        "template": "BLWVI: Exp {EXP}. Sample: N/A (Visual Only — D80L); Testing: Visual: OK; Color: Various; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: 0",
+        "template": "BLWVI: Exp {EXP}. Sample: N/A (Visual Only — D80L); Testing: Visual: OK; Color: Various; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: {VOC}",
     },
     {
         "key": "nrs_monolith_ballasts",
         "category": "NON_RCRA_SOLIDS",
         "label": "Monolith — Ballasts (N/A Sample)",
         "win_codes": ["CBP", "CNO"],
-        "template": "BLWVI: Exp {EXP}. Sample: N/A, Monolith; Testing: Visual: OK; Color: Various; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: 0",
+        "template": "BLWVI: Exp {EXP}. Sample: N/A, Monolith; Testing: Visual: OK; Color: Various; LDR: None; Unloading: Landfill; Treatment: N/A, VOC: {VOC}",
     },
     {
         "key": "nrs_cbp_ca_ash_meets",
@@ -539,7 +539,7 @@ DRUM_WVI_TEMPLATES = [
         "category": "RCRA_SOLIDS",
         "label": "CCSM — Monolith Profiled pH 7 (Stabsolids13)",
         "win_codes": ["CCSM"],
-        "template": "BLWVI: Exp {EXP}. Sample: N/A, Monolith; Testing: Visual: OK; Color: Various; LDR: RCRA NOTIFICATION, NWW, DEBRIS, TOXICITY; Unloading: STU; Treatment: If acceptable, final code as Stabsolids13 for shipment to GM as CCSM waste, VOC: 0.{CP1_SUFFIX}",
+        "template": "BLWVI: Exp {EXP}. Sample: N/A, Monolith; Testing: Visual: OK; Color: Various; LDR: RCRA NOTIFICATION, NWW, DEBRIS, TOXICITY; Unloading: STU; Treatment: If acceptable, final code as Stabsolids13 for shipment to GM as CCSM waste, VOC: {VOC}.{CP1_SUFFIX}",
     },
     {
         "key": "rs_ccsm_ph_lt2",
@@ -574,7 +574,7 @@ DRUM_WVI_TEMPLATES = [
         "category": "RCRA_SOLIDS",
         "label": "CCS — Monolith Profiled pH 7",
         "win_codes": ["CCS"],
-        "template": "BLWVI: Exp {EXP}. Sample: N/A, Monolith; Testing: Visual: OK; Color: Various; LDR: RCRA NOTIFICATION, NWW; Unloading: STU; Treatment: standard treatment recipe for nonsoil waste, VOC: 0.{CP1_SUFFIX}",
+        "template": "BLWVI: Exp {EXP}. Sample: N/A, Monolith; Testing: Visual: OK; Color: Various; LDR: RCRA NOTIFICATION, NWW; Unloading: STU; Treatment: standard treatment recipe for nonsoil waste, VOC: {VOC}.{CP1_SUFFIX}",
     },
     {
         "key": "rs_ccs_crushed_bulbs",
@@ -705,6 +705,20 @@ def format_exp_date_for_wvi(raw_date):
     return s if (s and s.lower() not in ("none", "null", "nan", "no date", "tbd", "n/a")) else "XX/XX/XX"
 
 
+# Templates where a blank/unknown VOC should print as 0 (no sample taken / monolith / empty drums)
+ZERO_DEFAULT_VOC_TEMPLATE_KEYS = (
+    "nrs_asbestos_612",
+    "nrs_asbestos_151",
+    "nrs_d80l_visual",
+    "nrs_monolith_ballasts",
+    "nrs_cbp_empty_drums",
+    "rs_ccsm_monolith",
+    "rs_ccs_monolith",
+    "nrl_cbps_hhw612_lt2",
+    "nrs_cbp_mercury",
+)
+
+
 def format_voc_for_wvi(raw_voc, is_zero_default=False):
     """Format VOC ppm value cleanly for BLWVI text."""
     if raw_voc is None or str(raw_voc).strip().upper() in ("", "NONE", "NAN", "NULL", "TBD"):
@@ -713,7 +727,9 @@ def format_voc_for_wvi(raw_voc, is_zero_default=False):
         val = float(raw_voc)
         if val < 0:
             return "0" if is_zero_default else "XXX"
-        return str(int(round(val)))
+        # Preserve meaningful decimals (e.g. 0.133 ppm) while keeping whole numbers clean (278.0 -> 278)
+        txt = f"{round(val, 3):.3f}".rstrip("0").rstrip(".")
+        return txt or "0"
     except (ValueError, TypeError):
         return str(raw_voc).strip()
 
@@ -971,7 +987,7 @@ def render_drum_wvi_text(
     """Interpolate placeholders and append any enabled standard SPECIAL INSTRUCTIONS."""
     tpl = DRUM_WVI_TEMPLATE_MAP.get(template_key) or DRUM_WVI_TEMPLATE_MAP["nrs_cbp_ph7_neutral"]
     exp_fmt = format_exp_date_for_wvi(exp_date)
-    is_zero_tpl = template_key in ("nrs_asbestos_612", "nrs_asbestos_151", "nrs_d80l_visual", "nrs_monolith_ballasts")
+    is_zero_tpl = template_key in ZERO_DEFAULT_VOC_TEMPLATE_KEYS
     voc_fmt = format_voc_for_wvi(voc, is_zero_default=is_zero_tpl)
     cp1_clean = str(cp1_lab or "").strip()
     if cp1_clean.lower() in ("none", "null", "nan", "-", "n/a"):

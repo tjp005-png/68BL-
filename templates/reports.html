@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daily Reports</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
+    <link rel="stylesheet" href="/static/css/workbench.css?v={{ wb_asset_v }}">
     <script src="/static/vendor/chartjs-4.4.1/chart.umd.min.js"></script>
     <script src="/static/vendor/html2pdf-0.10.1/html2pdf.bundle.min.js"></script>
     <style>
@@ -1204,7 +1204,7 @@
 
     <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
     <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
-    <script src="/static/js/workbench.js"></script>
+    <script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
     {{ render_sidebar_pin_script('reportsNavOffcanvas', 'reportsDockedSidebar') | indent(4) }}
 
     

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ dept_title }} &mdash; 68BL Facility Operations</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
+    <link rel="stylesheet" href="/static/css/workbench.css?v={{ wb_asset_v }}">
     <style>
         :root {
             --ch-red: var(--wb-accent, #970000);
@@ -269,7 +269,7 @@
     </div>
 
     <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
-    <script src="/static/js/workbench.js"></script>
+    <script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
     {{ render_sidebar_pin_script('deptNavOffcanvas', 'deptDockedSidebar') | indent(4) }}
     {% block dept_scripts %}{% endblock %}
 </body>

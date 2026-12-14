@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daily Scheduling Portal</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
+    <link rel="stylesheet" href="/static/css/workbench.css?v={{ wb_asset_v }}">
     <link href="/static/vendor/tom-select-2.2.2/tom-select.bootstrap5.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/vendor/flatpickr-4.6.13/flatpickr.min.css">
     <script src="/static/vendor/sortablejs-1.15.2/Sortable.min.js"></script>
@@ -2395,7 +2395,7 @@
     <script src="/static/vendor/tom-select-2.2.2/tom-select.complete.min.js"></script>
     <script src="/static/vendor/flatpickr-4.6.13/flatpickr.min.js"></script>
     <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
-    <script src="/static/js/workbench.js"></script>
+    <script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
     {{ render_sidebar_pin_script('scheduleNavOffcanvas', 'scheduleDockedSidebar') | indent(4) }}
 
     

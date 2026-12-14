@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Yellow Entry Log - 68BL Operations</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
+    <link rel="stylesheet" href="/static/css/workbench.css?v={{ wb_asset_v }}">
     <link href="/static/vendor/tom-select-2.2.2/tom-select.bootstrap5.min.css" rel="stylesheet">
     <style>
         /* 68BL Industrial Workbench Typography & Layout */
@@ -1071,7 +1071,7 @@
     <!-- Scripts -->
     <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
     <script src="/static/vendor/tom-select-2.2.2/tom-select.complete.min.js"></script>
-    <script src="/static/js/workbench.js"></script>
+    <script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
     {{ render_sidebar_pin_script('yellowNavOffcanvas', 'yellowDockedSidebar') | indent(4) }}
     <script>
         // --- 1. Unit and Grid Toggle Logic ---

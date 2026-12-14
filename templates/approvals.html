@@ -7,7 +7,7 @@
     <title>Waste Acceptance &amp; Master Profiles | 68BL Enterprise</title>
     <!-- 68BL Industrial Typography -->
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
+    <link rel="stylesheet" href="/static/css/workbench.css?v={{ wb_asset_v }}">
     <style>
         :root {
             --bg-canvas: #FFFFFF;
@@ -2042,7 +2042,7 @@
     </div>
 
 <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
-<script src="/static/js/workbench.js"></script>
+<script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
 {{ render_sidebar_pin_script('approvalsNavOffcanvas', 'approvalsDockedSidebar') }}
     <script>
 
@@ -4381,6 +4381,7 @@
             document.getElementById('form-voc').addEventListener('input', () => {
                 toggleConditionalLogCards();
                 syncSpecsDashboardFromForm();
+                syncDrumWviVocFromProfileForm();
             });
         }
         if (document.getElementById('form-sulfide')) {
@@ -5002,6 +5003,29 @@
             }
         }
 
+        // Format profile VOC for BLWVI text: keep meaningful decimals (0.133), trim whole numbers (278.0 -> 278)
+        function formatDrumWviVoc(v) {
+            if (v === null || v === undefined) return '';
+            const raw = String(v).trim();
+            if (!raw || ['NONE', 'NAN', 'NULL', 'TBD'].includes(raw.toUpperCase())) return '';
+            const n = Number(raw);
+            if (!isFinite(n)) return raw;
+            if (n < 0) return '';
+            return String(parseFloat(n.toFixed(3)));
+        }
+
+        // Keep the Drum WVI builder's VOC in step with the Profile Management VOC field
+        function syncDrumWviVocFromProfileForm() {
+            const formVoc = document.getElementById('form-voc');
+            const dwviVoc = document.getElementById('dwviVocInput');
+            if (!formVoc || !dwviVoc) return;
+            const next = formatDrumWviVoc(formVoc.value);
+            if (dwviVoc.value === next) return;
+            dwviVoc.value = next;
+            // Only auto-rebuild when the WVI text hasn't been hand-edited (rebuild warns otherwise)
+            if (typeof rebuildDrumWviFromTemplate === 'function') rebuildDrumWviFromTemplate(false);
+        }
+
         let dwviManuallyEdited = false;
         (function attachDwviManualEditListener() {
             const ta = document.getElementById('dwviOutputText');
@@ -5020,7 +5044,8 @@
             if (!tplObj) return;
 
             const expVal = (document.getElementById('dwviExpInput')?.value || '').trim() || 'XX/XX/XX';
-            const vocVal = (document.getElementById('dwviVocInput')?.value || '').trim() || 'XXX';
+            const zeroVocTpls = ['nrs_asbestos_612', 'nrs_asbestos_151', 'nrs_d80l_visual', 'nrs_monolith_ballasts', 'nrs_cbp_empty_drums', 'rs_ccsm_monolith', 'rs_ccs_monolith', 'nrl_cbps_hhw612_lt2', 'nrs_cbp_mercury'];
+            const vocVal = (document.getElementById('dwviVocInput')?.value || '').trim() || (zeroVocTpls.includes(tplKey) ? '0' : 'XXX');
             const cp1Val = (document.getElementById('dwviCp1Input')?.value || '').trim();
             const analVal = (document.getElementById('dwviAnalyticalDateInput')?.value || '').trim() || 'XX/XX/XX';
             const cp1Suffix = cp1Val ? ` CP-1: ${cp1Val}` : '';
@@ -5121,7 +5146,7 @@
                 const vocEl = document.getElementById('dwviVocInput');
                 if (vocEl) {
                     const v = prof.voc_percentage !== null && prof.voc_percentage !== undefined ? prof.voc_percentage : prof.voc_ppm;
-                    vocEl.value = (v !== null && v !== undefined && String(v).trim() !== '') ? String(Math.round(Number(v))) : '';
+                    vocEl.value = formatDrumWviVoc(v);
                 }
                 const cp1El = document.getElementById('dwviCp1Input');
                 if (cp1El) cp1El.value = prof.lab_number || prof.lab_num || '';

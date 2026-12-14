@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clean Harbors 68BL — Administrator Portal</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
+    <link rel="stylesheet" href="/static/css/workbench.css?v={{ wb_asset_v }}">
     {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
         :root {
@@ -827,7 +827,7 @@
     </div>
 
     <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
-    <script src="/static/js/workbench.js"></script>
+    <script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
     {{ render_sidebar_pin_script('adminNavOffcanvas', 'adminDockedSidebar') | indent(4) }}
     <script>
         const PAD_STATUS_META = {{ pad_status_meta|tojson }};

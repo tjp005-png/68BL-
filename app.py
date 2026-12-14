@@ -274,7 +274,30 @@ def inject_server_mode():
         'enabled_modules': enabled_map,
         'effective_home_url': get_effective_home_url(nav_cfg),
         'hidden_module_preview': bool(getattr(g, 'hidden_module_preview', False)),
+        'wb_asset_v': get_workbench_asset_version(),
     }
+
+_WB_ASSET_VERSION_CACHE = {}
+
+def get_workbench_asset_version():
+    """Short content hash of the shared hub CSS/JS. Changes automatically on every deploy so
+    browsers fetch fresh files instead of reusing a stale cached copy (no Ctrl+F5 needed)."""
+    if 'v' in _WB_ASSET_VERSION_CACHE:
+        return _WB_ASSET_VERSION_CACHE['v']
+    import hashlib
+    h = hashlib.md5()
+    try:
+        static_dir = app.static_folder or os.path.join(os.path.dirname(__file__), 'static')
+        for rel in ('css/workbench.css', 'js/workbench.js'):
+            fp = os.path.join(static_dir, rel)
+            if os.path.exists(fp):
+                with open(fp, 'rb') as fh:
+                    h.update(fh.read())
+        ver = h.hexdigest()[:10]
+    except Exception:
+        ver = str(int(time.time()))
+    _WB_ASSET_VERSION_CACHE['v'] = ver
+    return ver
 
 @app.url_defaults
 def hashed_url_for_static_file(endpoint, values):

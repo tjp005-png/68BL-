@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Truck Receiving Log — Clean Harbors 68BL</title>
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
+    <link rel="stylesheet" href="/static/css/workbench.css?v={{ wb_asset_v }}">
     <link href="/static/vendor/tom-select-2.2.2/tom-select.bootstrap5.min.css" rel="stylesheet">
     {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
@@ -672,7 +672,7 @@
     <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
     <script src="/static/vendor/tom-select-2.2.2/tom-select.complete.min.js"></script>
     <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
-    <script src="/static/js/workbench.js"></script>
+    <script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
     {{ render_sidebar_pin_script('receivingNavOffcanvas', 'receivingDockedSidebar') | indent(4) }}
 
     

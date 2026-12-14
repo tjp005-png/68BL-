@@ -11,7 +11,7 @@
     <title>Drum Lab Queue — Clean Harbors 68BL</title>
 
     <link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/workbench.css?v=20261207-2">
+    <link rel="stylesheet" href="/static/css/workbench.css?v={{ wb_asset_v }}">
     {% from 'macros/_workbench_nav.html' import render_workbench_sidebar_styles, render_docked_sidebar_header, render_offcanvas_drawer_header, render_workbench_nav, render_workbench_sidebar_footer, render_sidebar_pin_script %}
     <style>
         :root {
@@ -286,7 +286,7 @@
 
 
     <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
-    <script src="/static/js/workbench.js"></script>
+    <script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
     {{ render_sidebar_pin_script('chemistDrumsNavOffcanvas', 'chemistDrumsDockedSidebar') | indent(4) }}
 
     <script>
