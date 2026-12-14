@@ -44,7 +44,7 @@ class TestYellowEntryDesign(unittest.TestCase):
 
         # Offcanvas Navigation Drawer
         self.assertIn('id="yellowNavOffcanvas"', html)
-        self.assertIn('linear-gradient(135deg, #970000 0%, #6B0000 100%)', html)
+        self.assertIn('linear-gradient(135deg, var(--wb-accent, #970000) 0%, var(--wb-accent-dark, #6B0000) 100%)', html)
         self.assertIn('CLEAN HARBORS', html)
         self.assertIn('68BL Buttonwillow Ops', html)
         self.assertIn('toggleSidebarPin(true)', html)

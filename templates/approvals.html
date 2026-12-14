@@ -320,6 +320,19 @@
             padding: 2px 7px;
             white-space: nowrap;
         }
+        .wa-tag-blue {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background-color: #EFF6FF;
+            color: #1D4ED8;
+            border: 1px solid #BFDBFE;
+            border-radius: 4px;
+            font-size: 0.71rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            white-space: nowrap;
+        }
         .wa-tag-red {
             display: inline-flex;
             align-items: center;
@@ -597,6 +610,7 @@
         tr.wa-row-wa-status-rejected td:first-child { box-shadow: inset 3px 0 0 #DC2626; }
         .wa-status-text-active { color: #15803D !important; font-weight: 700; }
         .wa-status-text-pending-las { color: #B45309 !important; font-weight: 700; }
+        .wa-status-text-under-review { color: #1D4ED8 !important; font-weight: 700; }
         .wa-status-text-expired,
         .wa-status-text-rejected { color: #B91C1C !important; font-weight: 700; }
         .wa-status-text-muted { color: #475569 !important; font-weight: 600; }
@@ -882,6 +896,10 @@
                                 <div class="instrument-label">Pending LAS</div>
                                 <div class="mono-num fw-bold" style="font-size: 0.88rem; color: #B45309;" id="kpiPendingProfilesVal">{{ '{:,}'.format(kpis.pending_las) if kpis and kpis.pending_las is defined else '0' }}</div>
                             </button>
+                            <button type="button" id="kpiUnderReviewProfiles" class="instrument-btn border-start px-2 py-1" data-kpi="UNDER REVIEW" data-active="false" onclick="selectRegistryKpiFilter('UNDER REVIEW')" title="Filter by Under Review status">
+                                <div class="instrument-label">Under Review</div>
+                                <div class="mono-num fw-bold" style="font-size: 0.88rem; color: #1D4ED8;" id="kpiUnderReviewProfilesVal">{{ '{:,}'.format(kpis.under_review) if kpis and kpis.under_review is defined else '0' }}</div>
+                            </button>
                             <button type="button" id="kpiExpiredProfiles" class="instrument-btn border-start px-2 py-1" data-kpi="EXPIRED" data-active="false" onclick="selectRegistryKpiFilter('EXPIRED')" title="Filter by Expired status">
                                 <div class="instrument-label">Expired</div>
                                 <div class="mono-num fw-bold text-danger" style="font-size: 0.88rem;" id="kpiExpiredProfilesVal">{{ '{:,}'.format(kpis.expired) if kpis and kpis.expired is defined else '0' }}</div>
@@ -900,10 +918,11 @@
                                 <input type="text" id="registryFilterSearch" class="form-control form-control-sm border flush-search-input" placeholder="Profile #, generator, EPA, WIN..." oninput="applyRegistryFilters()">
                             </div>
 
-                            <select id="registryFilterStatus" class="form-select form-select-sm fw-semibold border" style="width: 122px; height: 30px; font-size: 0.76rem; border-color: #CBD5E1 !important;" onchange="applyRegistryFilters()">
+                            <select id="registryFilterStatus" class="form-select form-select-sm fw-semibold border" style="width: 130px; height: 30px; font-size: 0.76rem; border-color: #CBD5E1 !important;" onchange="applyRegistryFilters()">
                                 <option value="ALL">All Statuses</option>
                                 <option value="ACTIVE">Active</option>
                                 <option value="S">Pending LAS (S)</option>
+                                <option value="UNDER REVIEW">Under Review</option>
                                 <option value="EXPIRED">Expired</option>
                                 <option value="NOT APPROVED">Not Approved</option>
                             </select>
@@ -1369,6 +1388,7 @@
                                         <select class="form-select px-2" id="form-status" name="status" required>
                                             <option value="ACTIVE">Active</option>
                                             <option value="S" selected>Pending LAS (S)</option>
+                                            <option value="UNDER REVIEW">Under Review</option>
                                             <option value="NOT APPROVED">Not Approved</option>
                                             <option value="EXPIRED">Expired</option>
                                         </select>
@@ -2175,8 +2195,8 @@
                                     ? `<span class="wa-neutral-pill ms-2">Drum Profile</span>`
                                     : `<span class="wa-neutral-pill bg-white text-muted ms-2">${cType}</span>`;
 
-                                const statusClass = p.status === 'ACTIVE' ? 'wa-status-text-active' : (p.status === 'S' ? 'wa-status-text-pending-las' : (p.status === 'EXPIRED' ? 'wa-status-text-expired' : (p.status === 'NOT APPROVED' ? 'wa-status-text-rejected' : 'wa-status-text-muted')));
-                                const statusLabel = p.status === 'S' ? 'PENDING LAS (S)' : (p.status === 'EXPIRED' ? 'EXPIRED' : (p.status || 'UNKNOWN'));
+                                const statusClass = p.status === 'ACTIVE' ? 'wa-status-text-active' : (p.status === 'S' ? 'wa-status-text-pending-las' : (p.status === 'UNDER REVIEW' ? 'wa-status-text-under-review' : (p.status === 'EXPIRED' ? 'wa-status-text-expired' : (p.status === 'NOT APPROVED' ? 'wa-status-text-rejected' : 'wa-status-text-muted'))));
+                                const statusLabel = p.status === 'S' ? 'PENDING LAS (S)' : (p.status === 'UNDER REVIEW' ? 'UNDER REVIEW' : (p.status === 'EXPIRED' ? 'EXPIRED' : (p.status || 'UNKNOWN')));
 
                                 const escH = (typeof window.escapeHtml === 'function')
                                     ? window.escapeHtml
@@ -2236,6 +2256,9 @@
             const kpiPendingVal = document.getElementById('kpiPendingProfilesVal');
             if (kpiPendingVal) kpiPendingVal.innerText = (kpis.pending_las || 0).toLocaleString();
 
+            const kpiUnderReviewVal = document.getElementById('kpiUnderReviewProfilesVal');
+            if (kpiUnderReviewVal) kpiUnderReviewVal.innerText = (kpis.under_review || 0).toLocaleString();
+
             const kpiExpVal = document.getElementById('kpiExpiredProfilesVal');
             if (kpiExpVal) kpiExpVal.innerText = (kpis.expired || 0).toLocaleString();
 
@@ -2253,7 +2276,7 @@
             let activeKey = '';
             if (sourceVal === 'HUB' && statusVal === 'ALL') {
                 activeKey = 'HUB';
-            } else if (sourceVal === 'ALL' && ['ACTIVE', 'S', 'EXPIRED'].includes(statusVal)) {
+            } else if (sourceVal === 'ALL' && ['ACTIVE', 'S', 'UNDER REVIEW', 'EXPIRED'].includes(statusVal)) {
                 activeKey = statusVal;
             } else if (statusVal === 'ALL' && sourceVal === 'ALL') {
                 activeKey = 'ALL';
@@ -2490,6 +2513,8 @@
                     statusHtml = `<span class="wa-tag-quiet-active"><span class="wa-dot-green"></span>Active</span>`;
                 } else if (p.status === 'S' || (p.status || '').includes('PENDING')) {
                     statusHtml = `<span class="wa-tag-amber">Pending LAS</span>`;
+                } else if (p.status === 'UNDER REVIEW' || p.status === 'IN REVIEW') {
+                    statusHtml = `<span class="wa-tag-blue">Under Review</span>`;
                 } else if (p.status === 'EXPIRED') {
                     statusHtml = `<span class="wa-tag-red">Expired</span>`;
                 } else if (p.status === 'NOT APPROVED' || p.status === 'REJECTED') {
@@ -2746,12 +2771,14 @@
             let statusText = p.status || 'UNKNOWN';
             if (p.status === 'S') statusText = 'PENDING LAS (S)';
             else if (p.status === 'ACTIVE') statusText = 'ACTIVE';
+            else if (p.status === 'UNDER REVIEW' || p.status === 'IN REVIEW') statusText = 'UNDER REVIEW';
             else if (p.status === 'NOT APPROVED') statusText = 'NOT APPROVED';
             else if (p.status === 'EXPIRED') statusText = 'EXPIRED';
 
             let statusCls = 'wa-neutral-pill';
             if (p.status === 'ACTIVE') statusCls = 'wa-tag-quiet-active';
             else if (p.status === 'S') statusCls = 'wa-tag-amber';
+            else if (p.status === 'UNDER REVIEW' || p.status === 'IN REVIEW') statusCls = 'wa-tag-blue';
             else if (p.status === 'NOT APPROVED' || p.status === 'EXPIRED') statusCls = 'wa-tag-red';
 
             document.getElementById('dashStatus').innerText = statusText;
@@ -2866,6 +2893,8 @@
             let normalizedFormStatus = 'S';
             if (rawStatusUp === 'ACTIVE' || rawStatusUp === 'A' || rawStatusUp === 'ACT') {
                 normalizedFormStatus = 'ACTIVE';
+            } else if (rawStatusUp === 'UNDER REVIEW' || rawStatusUp === 'IN REVIEW') {
+                normalizedFormStatus = 'UNDER REVIEW';
             } else if (rawStatusUp === 'EXPIRED' || rawStatusUp === 'EXP' || rawStatusUp === 'RECERTIFICATION') {
                 normalizedFormStatus = 'EXPIRED';
             } else if (rawStatusUp === 'NOT APPROVED' || rawStatusUp === 'REJECTED' || rawStatusUp === 'INACTIVE') {

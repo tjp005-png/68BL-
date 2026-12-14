@@ -1442,6 +1442,95 @@ def yellow_entry():
         from deleted_bin_services import count_deleted_records
         deleted_yellow_count = count_deleted_records(conn, 'truck_logs')
 
+        # Build today's scheduled profiles list for 1-click Yellow Entry picker & TomSelect pre-seed
+        logged_counts_by_prof = {}
+        for _lg in logs:
+            _st = str(_lg.get('test_status') or '').strip().upper()
+            if _st in ('VOID', 'VOIDED', 'REJECTED'):
+                continue
+            _pk = str(_lg.get('profile_number') or '').strip().upper()
+            if _pk and _pk != 'N/A':
+                logged_counts_by_prof[_pk] = logged_counts_by_prof.get(_pk, 0) + 1
+
+        today_scheduled_profiles = []
+        try:
+            sched_raw = conn.execute('''
+                SELECT profile_number, generator, routing_code, voc_level,
+                       COALESCE(load_count, 1) AS load_count
+                FROM daily_schedule
+                WHERE schedule_date = ?
+                  AND TRIM(COALESCE(profile_number, '')) != ''
+                ORDER BY COALESCE(is_pinned, 0) DESC, COALESCE(order_index, 999999) ASC, id ASC
+            ''', (selected_date,)).fetchall()
+            sched_agg = {}
+            sched_order = []
+            for _sr in sched_raw:
+                _p_orig = str(_sr['profile_number'] or '').strip()
+                _p_up = _p_orig.upper()
+                if not _p_up or _p_up == 'N/A':
+                    continue
+                if _p_up not in sched_agg:
+                    sched_order.append(_p_up)
+                    sched_agg[_p_up] = {
+                        'profile_number': _p_orig,
+                        'generator': str(_sr['generator'] or '').strip(),
+                        'routing_code': str(_sr['routing_code'] or '').strip().upper(),
+                        'voc_level': str(_sr['voc_level'] or '').strip(),
+                        'sched_loads': 0,
+                    }
+                try:
+                    sched_agg[_p_up]['sched_loads'] += max(1, int(_sr['load_count'] or 1))
+                except (TypeError, ValueError):
+                    sched_agg[_p_up]['sched_loads'] += 1
+                if not sched_agg[_p_up]['generator'] and _sr['generator']:
+                    sched_agg[_p_up]['generator'] = str(_sr['generator']).strip()
+                if not sched_agg[_p_up]['routing_code'] and _sr['routing_code']:
+                    sched_agg[_p_up]['routing_code'] = str(_sr['routing_code']).strip().upper()
+
+            missing_sched_profs = [p for p in sched_order if p not in profile_map]
+            sched_prof_meta = {}
+            if missing_sched_profs:
+                _ph = ','.join(['?'] * len(missing_sched_profs))
+                for _pr in conn.execute(
+                    f'SELECT UPPER(TRIM(profile_number)) AS pkey, generator, win_code, voc_percentage '
+                    f'FROM profiles WHERE UPPER(TRIM(profile_number)) IN ({_ph})',
+                    missing_sched_profs,
+                ).fetchall():
+                    sched_prof_meta[_pr['pkey']] = dict(_pr)
+
+            for _p_up in sched_order:
+                _item = sched_agg[_p_up]
+                _pm = profile_map.get(_p_up) or sched_prof_meta.get(_p_up) or {}
+                _win = (_item['routing_code'] or str(_pm.get('win_code') or '').strip().upper())
+                _gen = _item['generator'] or str(_pm.get('generator') or '').strip()
+                _voc = _pm.get('voc_percentage')
+                if _voc is None or str(_voc).strip() == '':
+                    _voc = _item['voc_level']
+                if 'DRUM' in _p_up or 'DRUM' in _win:
+                    _unit = 'DRUM'
+                elif 'CCS' in _p_up or 'CSS' in _p_up or 'CCS' in _win or 'CSS' in _win:
+                    _unit = 'STU'
+                elif 'CNOS' in _p_up or 'CBPS' in _p_up or 'CNOS' in _win or 'CBPS' in _win:
+                    _unit = '31'
+                else:
+                    _unit = '35'
+                _recv = logged_counts_by_prof.get(_p_up, 0)
+                today_scheduled_profiles.append({
+                    'value': _item['profile_number'],
+                    'text': _item['profile_number'],
+                    'generator': _gen,
+                    'win_code': _win,
+                    'voc_percentage': _voc,
+                    'sched_loads': _item['sched_loads'],
+                    'recv_loads': _recv,
+                    'suggested_unit': _unit,
+                    'optgroup': 'scheduled',
+                })
+            # Put profiles with remaining loads first while preserving schedule order inside each group
+            today_scheduled_profiles.sort(key=lambda x: 0 if x['recv_loads'] < x['sched_loads'] else 1)
+        except Exception:
+            today_scheduled_profiles = []
+
     error_msg = request.args.get('error', '').strip()
 
     try:
@@ -1556,7 +1645,8 @@ def yellow_entry():
                            u31_count=u31_count,
                            drum_count=drum_count,
                            missing_lab_count=missing_lab_count,
-                           deleted_yellow_count=deleted_yellow_count)
+                           deleted_yellow_count=deleted_yellow_count,
+                           today_scheduled_profiles=today_scheduled_profiles)
 @chemist_bp.route('/api/check_ticket_duplicate')
 
 def check_ticket_duplicate():

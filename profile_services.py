@@ -20,7 +20,7 @@ _W_TS_SQL = "COALESCE(w.status_updated_epoch, CAST(strftime('%s', COALESCE(w.sta
 _HUB_BEATS_WA_SQL = (
     f"(COALESCE(p.is_user_modified, 0) = 1 AND ("
     f"({_P_TS_SQL} IS NOT NULL AND ({_W_TS_SQL} IS NULL OR {_P_TS_SQL} >= {_W_TS_SQL})) "
-    f"OR ({_P_TS_SQL} IS NULL AND p.status IN ('S', 'PENDING', 'NOT APPROVED', 'EXPIRED'))"
+    f"OR ({_P_TS_SQL} IS NULL AND p.status IN ('S', 'PENDING', 'UNDER REVIEW', 'NOT APPROVED', 'EXPIRED'))"
     f"))"
 )
 
@@ -32,6 +32,7 @@ EFFECTIVE_PROFILE_STATUS_SQL = f"""CASE
         END
     WHEN w.status IN ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS') THEN 'S'
     WHEN w.status IN ('Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE'
+    WHEN w.status IN ('Under Review', 'UNDER REVIEW', 'In Review') THEN 'UNDER REVIEW'
     WHEN w.status IN ('Expired', 'Needs Review', 'Rejected', 'INACTIVE') THEN 'INACTIVE'
     WHEN TRIM(UPPER(COALESCE(p.status, ''))) IN ('A', 'ACTIVE') THEN 'ACTIVE'
     ELSE p.status 
@@ -45,6 +46,7 @@ EFFECTIVE_EXPIRATION_DATE_SQL = (
 
 WA_ACTIVE_STATUSES = {'Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE'}
 WA_PENDING_LAS_STATUSES = {'Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS'}
+WA_UNDER_REVIEW_STATUSES = {'Under Review', 'UNDER REVIEW', 'In Review'}
 WA_HOLD_STATUSES = {'Expired', 'Needs Review', 'Rejected', 'INACTIVE'}
 
 
@@ -63,7 +65,7 @@ def _hub_profile_beats_wa_log(p_dict, wa_dict):
     )
     if p_ts is not None:
         return wa_ts is None or p_ts >= wa_ts
-    return str(p_dict.get('status') or '').strip().upper() in ('S', 'PENDING', 'NOT APPROVED', 'EXPIRED')
+    return str(p_dict.get('status') or '').strip().upper() in ('S', 'PENDING', 'UNDER REVIEW', 'NOT APPROVED', 'EXPIRED')
 
 
 def resolve_effective_profile_state(p_dict, wa_dict=None):
@@ -94,6 +96,8 @@ def resolve_effective_profile_state(p_dict, wa_dict=None):
         effective_status = 'S'
     elif wa_status in WA_ACTIVE_STATUSES:
         effective_status = 'ACTIVE'
+    elif wa_status in WA_UNDER_REVIEW_STATUSES:
+        effective_status = 'UNDER REVIEW'
     elif wa_status in WA_HOLD_STATUSES:
         effective_status = 'EXPIRED' if wa_status == 'Expired' else 'INACTIVE'
     elif p_upper in ('A', 'ACTIVE'):
@@ -528,7 +532,7 @@ def assign_wap_sample_type(conn, profile_number, received_date, shipping_mode, j
         eval_date = resolve_las_evaluation_date(reference_date=received_date)
         exp_date = _parse_iso_or_flex_date(raw_exp)
 
-        if prof_status in ['INACTIVE', 'EXPIRED', 'REJECTED', 'PENDING', 'S', 'NEEDS REVIEW', 'NOT APPROVED', 'RECERTIFICATION', 'EXP']:
+        if prof_status in ['INACTIVE', 'EXPIRED', 'REJECTED', 'PENDING', 'S', 'NEEDS REVIEW', 'UNDER REVIEW', 'IN REVIEW', 'NOT APPROVED', 'RECERTIFICATION', 'EXP']:
             is_las_profile = True
         elif exp_date is not None and exp_date < eval_date:
             is_las_profile = True

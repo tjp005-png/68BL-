@@ -1180,6 +1180,7 @@ def start_master_excel_watcher(poll_interval_seconds=60.0):
 
 PENDING_LAS_WA_STATUSES = ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS')
 WA_ACTIVE_STATUS_SET = {'Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE'}
+WA_UNDER_REVIEW_STATUS_SET = {'Under Review', 'UNDER REVIEW', 'In Review'}
 WA_HOLD_STATUS_SET = {'Needs Review', 'Expired', 'INACTIVE', 'Rejected'}
 
 
@@ -1432,6 +1433,8 @@ def _map_wa_override_status(wa_status):
         return 'S'
     if wa_status in WA_ACTIVE_STATUS_SET:
         return 'ACTIVE'
+    if wa_status in WA_UNDER_REVIEW_STATUS_SET:
+        return 'UNDER REVIEW'
     if wa_status in WA_HOLD_STATUS_SET:
         return 'EXPIRED' if wa_status == 'Expired' else 'INACTIVE'
     return None
@@ -1605,7 +1608,7 @@ def resolve_profile_sync_state(existing_row, excel_fields, excel_mtime, wa_overr
             status_val = xl_status_raw
         elif exp_changed_in_xl and row_status.upper() in ('', 'A', 'ACTIVE', 'EXPIRED', 'EXP', 'EXPIRED (AUTO)') and xl_status_raw == 'ACTIVE' and not _is_exp_date_past(exp_date):
             status_val = 'ACTIVE'
-        if _is_exp_date_past(exp_date) and str(status_val or '').strip().upper() not in ('S', 'PENDING', 'NOT APPROVED', 'INACTIVE', 'REJECTED'):
+        if _is_exp_date_past(exp_date) and str(status_val or '').strip().upper() not in ('S', 'PENDING', 'UNDER REVIEW', 'IN REVIEW', 'NOT APPROVED', 'INACTIVE', 'REJECTED'):
             status_val = 'EXPIRED'
         next_last_mod_epoch = excel_mtime
         next_last_mod_date = format_utc_datetime(excel_mtime)
@@ -1615,7 +1618,7 @@ def resolve_profile_sync_state(existing_row, excel_fields, excel_mtime, wa_overr
         status_val = row_status or xl_eff_status
         exp_date = row_exp
         wa_beats_hub = bool(wa_dict and wa_ts is not None and hub_ts is not None and wa_ts > hub_ts)
-        legacy_wa_override = bool(wa_dict and hub_ts is None and row_status.upper() not in ('S', 'PENDING', 'NOT APPROVED', 'EXPIRED'))
+        legacy_wa_override = bool(wa_dict and hub_ts is None and row_status.upper() not in ('S', 'PENDING', 'UNDER REVIEW', 'IN REVIEW', 'NOT APPROVED', 'EXPIRED'))
         if wa_beats_hub or legacy_wa_override:
             status_val, exp_date, lab_number = _apply_wa(status_val, exp_date, lab_number, allow_cp1=False)
         action = 'preserve_hub'

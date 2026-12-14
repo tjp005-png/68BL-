@@ -25,10 +25,10 @@
             background-color: #dbeafe !important; 
         }
 
-        /* 🖨️ HIGH-DENSITY PRINT STYLES */
+        /* 🖨️ HIGH-DENSITY COMPACT PRINT STYLES (Maximizes Rows Per Page) */
         @media print {
-            @page { size: portrait; margin: 0.5in; }
-            body { background-color: white !important; color: black !important; font-size: 10pt !important; }
+            @page { size: portrait; margin: 0.32in 0.35in; }
+            body { background-color: white !important; color: black !important; font-size: 7.8pt !important; line-height: 1.15 !important; }
             
             /* Hide UI Elements */
             .d-print-none, .col-md-3, .toast-container, .toast { display: none !important; }
@@ -39,37 +39,37 @@
             .table-responsive { max-height: none !important; overflow: visible !important; height: auto !important; }
             .sticky-top { position: static !important; top: auto !important; }
             
-            /* Clean Print Header with Daily Est. Tonnage & VOC Summary */
+            /* Clean Compact Print Header with Daily Est. Tonnage & VOC Summary */
             .schedule-print-header {
                 display: block !important;
-                margin-bottom: 10px;
+                margin-bottom: 5px;
                 color: #000000 !important;
             }
             .schedule-print-title-row {
                 display: flex !important;
                 justify-content: space-between;
                 align-items: baseline;
-                font-size: 13pt;
+                font-size: 10.5pt;
                 font-weight: 800;
                 letter-spacing: 0.01em;
-                padding-bottom: 4px;
-                border-bottom: 2px solid #000000;
+                padding-bottom: 2px;
+                border-bottom: 1.5px solid #000000;
             }
             .schedule-print-metrics-row {
                 display: flex !important;
                 justify-content: space-between;
                 align-items: baseline;
                 flex-wrap: nowrap;
-                gap: 10px;
-                padding: 5px 2px;
+                gap: 8px;
+                padding: 3px 2px;
                 border-bottom: 1px solid #000000;
-                font-size: 8.2pt;
+                font-size: 7.2pt;
                 color: #000000 !important;
             }
             .schedule-print-metric {
                 display: inline-flex;
                 align-items: baseline;
-                gap: 3px;
+                gap: 2px;
                 white-space: nowrap;
             }
             .schedule-print-metric-lbl {
@@ -77,19 +77,20 @@
                 color: #222222 !important;
             }
             .schedule-print-sub {
-                font-size: 7.6pt;
+                font-size: 6.8pt;
                 color: #333333 !important;
                 font-weight: normal;
             }
 
-            /* Table Formatting for Print */
+            /* Compact Table Formatting for High-Density Print */
             .table { width: 100% !important; border-collapse: collapse !important; table-layout: auto !important; }
             .table thead th { 
                 background-color: transparent !important; 
                 color: black !important; 
-                border-bottom: 2px solid black !important; 
-                padding: 4px !important;
-                font-size: 9pt !important;
+                border-bottom: 1.5px solid black !important; 
+                padding: 2.5px 4px !important;
+                font-size: 7.4pt !important;
+                line-height: 1.15 !important;
             }
             .table tbody tr { page-break-inside: avoid; }
             
@@ -97,38 +98,53 @@
             .pinned-row > td { background-color: transparent !important; }
 
             .table tbody td { 
-                padding: 4px !important; 
+                padding: 2px 4px !important; 
                 border-bottom: 1px solid #ccc !important; 
                 color: black !important; 
-                font-size: 9pt !important;
+                font-size: 7.6pt !important;
+                line-height: 1.15 !important;
                 vertical-align: top !important;
             }
+            .table tbody td .fs-5,
+            .table tbody td .inline-loads-val {
+                font-size: 8.5pt !important;
+                line-height: 1.1 !important;
+                padding: 0 !important;
+            }
+            .table tbody td .mb-1 { margin-bottom: 1px !important; }
+            .table tbody td .gap-1,
+            .table tbody td .gap-2 { gap: 2px !important; }
 
-            /* Keep badges legible in B&W */
+            /* Keep badges legible & compact in B&W */
             .badge {
                 background-color: transparent !important;
                 color: black !important;
                 border: 1px solid black !important;
-                padding: 2px 4px !important;
-                font-size: 8pt !important;
+                padding: 1px 3px !important;
+                font-size: 6.8pt !important;
+                line-height: 1.1 !important;
             }
 
             /* Hide pending SOs from security printout (except Intercompany transfers & Drum loads) */
             .so-pending-row:not([data-unit="DRUM"]):not(.blcb-row) { display: none !important; }
 
             /* Nest Requestor Print Display Rules */
-            .print-nested-requestor { display: block !important; font-size: 8.5pt; color: #444 !important; font-weight: normal !important; margin-top: 2px; }
+            .print-nested-requestor { display: block !important; font-size: 6.9pt !important; color: #333 !important; font-weight: normal !important; margin-top: 1px !important; line-height: 1.1 !important; }
             .print-nested-requestor::before { content: "Req: "; font-weight: bold; }
             
             /* Print Badge & Auto NORM Protocol Note Visibility Overrides */
             .print-badge { display: inline-block !important; }
-            .print-norm-protocol-note { display: block !important; font-weight: 700 !important; font-size: 8.5pt !important; color: black !important; margin-top: 2px; }
+            .print-norm-protocol-note { display: block !important; font-weight: 700 !important; font-size: 7pt !important; color: black !important; margin-top: 1px !important; line-height: 1.1 !important; }
+
+            /* Compact intercompany transfers header */
+            #blcbTransfersCard { margin-top: 6px !important; margin-bottom: 0 !important; }
+            #blcbTransfersCard .card-header { padding: 3px 4px !important; font-size: 8pt !important; }
 
             /* Omit Scheduled-vs-Received tracking pills & restore compact Loads header on print */
             .sched-recv-pill, .sched-recv-meter { display: none !important; }
             .schedule-sidebar, .schedule-sidebar-docked, .offcanvas, #addScheduleOffcanvas, .btn-crimson, #topCommandBar, #topTelemetryRibbon, #topWorkbenchHeader { display: none !important; }
             .schedule-app-container, .schedule-main { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; display: block !important; }
-            .col-loads-header { min-width: 0 !important; width: 65px !important; }
+            .col-loads-header { min-width: 0 !important; width: 46px !important; }
         }
 
         /* Screen defaults for print elements */
@@ -191,13 +207,13 @@
 
         /* Master Profile Styles */
         .btn-crimson {
-            background-color: #970000 !important;
-            color: #ffffff !important;
-            border-color: #7a0000 !important;
+            background-color: var(--wb-accent, #970000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
+            border-color: var(--wb-accent-dark, #7a0000) !important;
         }
         .btn-crimson:hover {
-            background-color: #7a0000 !important;
-            color: #ffffff !important;
+            background-color: var(--wb-accent-dark, #7a0000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
         }
         .btn-xs {
             padding: 0.2rem 0.45rem;
@@ -239,7 +255,13 @@
             width: 100%;
         }
         /* Docked Sidebar migrated to canonical macro styles below */
-        /* Add Schedule Offcanvas & Pinned Side Panel */
+        /* Add Schedule Offcanvas & Pinned Side Panel (Right Default or Left via WorkbenchPrefs) */
+        #scheduleDockedSidebar {
+            order: 0;
+        }
+        .schedule-app-container > main.schedule-main {
+            order: 2;
+        }
         #addScheduleOffcanvas {
             width: 380px !important;
             background-color: #FFFFFF !important;
@@ -248,23 +270,127 @@
             position: static !important;
             transform: none !important;
             visibility: visible !important;
-            width: 360px !important;
-            min-width: 360px !important;
-            max-width: 360px !important;
+            width: 350px !important;
+            min-width: 350px !important;
+            max-width: 350px !important;
             flex-shrink: 0 !important;
             height: auto !important;
             min-height: 100vh !important;
+            order: 3;
             border-left: 1px solid #D1D5DB !important;
+            border-right: 0 !important;
             box-shadow: -2px 0 10px rgba(0,0,0,0.06) !important;
             z-index: 10 !important;
             background-color: #FFFFFF !important;
             transition: none !important;
+        }
+        #addScheduleOffcanvas.is-pinned.wb-side-left {
+            order: 1 !important;
+            border-left: 0 !important;
+            border-right: 1px solid #D1D5DB !important;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.06) !important;
         }
         #addScheduleOffcanvas.is-pinned .offcanvas-header {
             position: sticky;
             top: 0;
             z-index: 15;
         }
+
+        /* Responsive Schedule Table Column Widths (Fits cleanly at 1280px even with pinned sidebar) */
+        .schedule-table .sched-col-lock { width: 46px; }
+        .schedule-table .sched-col-loads { min-width: 124px; }
+        .schedule-table .sched-col-profile { min-width: 150px; }
+        .schedule-table .sched-col-generator { min-width: 205px; }
+        .schedule-table .sched-col-requestor { min-width: 122px; }
+        .schedule-table .sched-col-so { min-width: 105px; }
+        .schedule-table .sched-col-win { width: 84px; }
+        .schedule-table .sched-col-voc { width: 60px; }
+        .schedule-table .sched-col-init { width: 58px; }
+        .schedule-table .sched-col-notes { min-width: 110px; }
+        .schedule-table .sched-col-tons { width: 142px; }
+
+        @media (max-width: 1519.98px) {
+            #topCommandBar {
+                padding-left: 0.65rem !important;
+                padding-right: 0.65rem !important;
+                gap: 0.35rem !important;
+            }
+            #topCommandBar #viewScheduleDate {
+                width: 118px !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.25rem !important;
+                font-size: 0.75rem !important;
+            }
+            #topCommandBar #viewDayOfWeekBadge {
+                min-width: 44px !important;
+                padding-left: 0.3rem !important;
+                padding-right: 0.3rem !important;
+                font-size: 0.7rem !important;
+            }
+            #scheduleUnitFilterTabs .btn {
+                padding: 0.18rem 0.42rem !important;
+                font-size: 0.71rem !important;
+            }
+            .schedule-table thead th {
+                padding: 7px 6px !important;
+                font-size: 0.68rem !important;
+            }
+            .schedule-table tbody td {
+                padding-left: 6px !important;
+                padding-right: 6px !important;
+                font-size: 0.8rem;
+            }
+            .schedule-table .sched-col-lock { width: 38px; min-width: 38px; }
+            .schedule-table .sched-col-loads { min-width: 96px; }
+            .schedule-table .sched-col-profile { min-width: 116px; }
+            .schedule-table .sched-col-generator { min-width: 132px; max-width: 190px; }
+            .schedule-table .sched-col-requestor { min-width: 82px; max-width: 120px; }
+            .schedule-table .sched-col-so { min-width: 78px; }
+            .schedule-table .sched-col-win { width: 64px; min-width: 60px; }
+            .schedule-table .sched-col-voc { width: 48px; min-width: 46px; }
+            .schedule-table .sched-col-init { width: 42px; min-width: 40px; }
+            .schedule-table .sched-col-notes { min-width: 85px; }
+            .schedule-table .sched-col-tons { width: 114px; min-width: 108px; }
+            .schedule-table .sched-recv-meter { width: 44px !important; }
+            .schedule-table .inline-loads-val { font-size: 0.96rem !important; }
+        }
+        html[data-wb-sidebar-pinned="true"] .schedule-table thead th,
+        html[data-wb-add-pinned="true"] .schedule-table thead th {
+            padding: 7px 5px !important;
+            font-size: 0.67rem !important;
+        }
+        html[data-wb-sidebar-pinned="true"] .schedule-table tbody td,
+        html[data-wb-add-pinned="true"] .schedule-table tbody td {
+            padding-left: 5px !important;
+            padding-right: 5px !important;
+            font-size: 0.79rem;
+        }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-lock,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-lock { width: 36px; min-width: 36px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-loads,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-loads { min-width: 90px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-profile,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-profile { min-width: 110px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-generator,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-generator { min-width: 120px; max-width: 175px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-requestor,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-requestor { min-width: 76px; max-width: 112px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-so,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-so { min-width: 72px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-win,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-win { width: 60px; min-width: 56px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-voc,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-voc { width: 46px; min-width: 44px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-init,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-init { width: 40px; min-width: 38px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-notes,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-notes { min-width: 76px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-col-tons,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-col-tons { width: 108px; min-width: 102px; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .sched-recv-meter,
+        html[data-wb-add-pinned="true"] .schedule-table .sched-recv-meter { width: 42px !important; }
+        html[data-wb-sidebar-pinned="true"] .schedule-table .inline-loads-val,
+        html[data-wb-add-pinned="true"] .schedule-table .inline-loads-val { font-size: 0.94rem !important; }
 
         .schedule-main {
             background-color: #FFFFFF;
@@ -708,8 +834,12 @@
                             </button>
                         </div>
 
-                        <!-- Right Group: Consolidated Tools Dropdown + Primary Crimson CTA -->
+                        <!-- Right Group: Break-Out Print Button + Tools Dropdown + Primary Crimson CTA -->
                         <div class="d-flex align-items-center gap-2 flex-nowrap">
+                            <button type="button" id="btnPrintScheduleTop" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-2 py-1 d-inline-flex align-items-center gap-1 text-nowrap" onclick="window.print()" title="Print Daily Schedule (compact high-density layout)" style="font-size: 0.76rem; border-color: #CBD5E1;">
+                                <span>Print</span>
+                            </button>
+
                             <div class="dropdown">
                                 <button class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold px-2 px-xl-3 py-1 dropdown-toggle d-inline-flex align-items-center gap-1 text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.76rem; border-color: #CBD5E1;">
                                     <span>Tools</span>
@@ -907,17 +1037,17 @@
                         <table class="table align-middle mb-0 table-fixed-layout schedule-table" id="scheduleTable">
                             <thead class="sticky-top">
                                 <tr>
-                                    <th class="d-print-none text-center" style="width: 48px;">Lock</th>
-                                    <th class="text-center col-loads-header" style="min-width: 128px;" title="Scheduled Loads vs Actually Received (click load count to edit inline)">Loads<span class="d-print-none"> (Sched/Recv)</span></th>
-                                    <th style="min-width: 158px;">Profile</th>
-                                    <th style="min-width: 220px;">Generator</th>
-                                    <th class="d-print-none" style="min-width: 130px;">Requestor</th>
-                                    <th style="min-width: 110px;">SO #</th>
-                                    <th class="d-print-none" style="width: 90px;">WIN</th>
-                                    <th style="width: 65px;">VOC</th>
-                                    <th class="d-print-none" style="width: 65px;">Init</th>
-                                    <th>Notes / Flags</th>
-                                    <th class="d-print-none text-end pe-3" style="width: 150px;" title="Actual Net Tonnage Received vs. Estimated Scheduled Tonnage (click estimate or ✏️ to enter sales expected tons/load)">Tons (Recv / Est)</th>
+                                    <th class="d-print-none text-center sched-col-lock">Lock</th>
+                                    <th class="text-center col-loads-header sched-col-loads" title="Scheduled Loads vs Actually Received (click load count to edit inline)">Loads<span class="d-print-none d-none d-xxl-inline"> (Sched/Recv)</span></th>
+                                    <th class="sched-col-profile">Profile</th>
+                                    <th class="sched-col-generator">Generator</th>
+                                    <th class="d-print-none sched-col-requestor">Requestor</th>
+                                    <th class="sched-col-so">SO #</th>
+                                    <th class="d-print-none sched-col-win">WIN</th>
+                                    <th class="sched-col-voc">VOC</th>
+                                    <th class="d-print-none sched-col-init">Init</th>
+                                    <th class="sched-col-notes">Notes / Flags</th>
+                                    <th class="d-print-none text-end pe-2 sched-col-tons" title="Actual Net Tonnage Received vs. Estimated Scheduled Tonnage (click estimate or ✏️ to enter sales expected tons/load)">Tons <span class="d-none d-xxl-inline">(Recv/Est)</span></th>
                                 </tr>
                             </thead>
 
@@ -1131,17 +1261,17 @@
                                 <table class="table align-middle mb-0 table-fixed-layout border-bottom schedule-table">
                                     <thead class="sticky-top">
                                         <tr>
-                                            <th class="d-print-none" style="width: 48px;"></th>
-                                            <th class="text-center col-loads-header" style="min-width: 128px;">Loads</th>
-                                            <th style="min-width: 158px;">Profile</th>
-                                            <th style="min-width: 220px;">Generator</th>
-                                            <th class="d-print-none" style="min-width: 130px;">Requestor</th>
-                                            <th style="min-width: 110px;">SO #</th>
-                                            <th class="d-print-none" style="width: 90px;">WIN</th>
-                                            <th style="width: 65px;">VOC</th>
-                                            <th class="d-print-none" style="width: 65px;">Init</th>
-                                            <th>Notes / Flags</th>
-                                            <th class="d-print-none text-end pe-3" style="width: 150px;" title="Actual Net Tonnage Received vs. Estimated Scheduled Tonnage">Tons (Recv / Est)</th>
+                                            <th class="d-print-none sched-col-lock"></th>
+                                            <th class="text-center col-loads-header sched-col-loads">Loads</th>
+                                            <th class="sched-col-profile">Profile</th>
+                                            <th class="sched-col-generator">Generator</th>
+                                            <th class="d-print-none sched-col-requestor">Requestor</th>
+                                            <th class="sched-col-so">SO #</th>
+                                            <th class="d-print-none sched-col-win">WIN</th>
+                                            <th class="sched-col-voc">VOC</th>
+                                            <th class="d-print-none sched-col-init">Init</th>
+                                            <th class="sched-col-notes">Notes / Flags</th>
+                                            <th class="d-print-none text-end pe-2 sched-col-tons" title="Actual Net Tonnage Received vs. Estimated Scheduled Tonnage">Tons <span class="d-none d-xxl-inline">(Recv/Est)</span></th>
                                         </tr>
                                     </thead>
                                     <tbody id="blcb-schedule" class="bg-light">
@@ -1363,6 +1493,7 @@
                                 <option value="ALL">All Statuses</option>
                                 <option value="ACTIVE">ACTIVE</option>
                                 <option value="S">PENDING LAS (S)</option>
+                                <option value="UNDER REVIEW">UNDER REVIEW</option>
                                 <option value="EXPIRED">EXPIRED</option>
                                 <option value="NOT APPROVED">NOT APPROVED</option>
                             </select>
@@ -1593,7 +1724,7 @@
 
         <!-- 3. ADD SCHEDULE FORM (Slide-Over Drawer or Pinned Side Panel) -->
         <div class="offcanvas offcanvas-end shadow-lg d-print-none" tabindex="-1" id="addScheduleOffcanvas" aria-labelledby="addScheduleOffcanvasLabel">
-            <div class="offcanvas-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232832 100%); border-bottom: 2px solid #970000;">
+            <div class="offcanvas-header text-white" style="background: linear-gradient(135deg, #15181E 0%, #232832 100%); border-bottom: 3px solid var(--wb-accent, #970000);">
                 <div class="d-flex align-items-center gap-2">
                     <span class="fs-5">📋</span>
                     <div>
@@ -1601,8 +1732,11 @@
                         <small class="text-light opacity-75" style="font-size: 0.72rem;">Clean Harbors 68BL &bull; Scheduled Inbound</small>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" id="btnAddFormPin" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="toggleAddFormPin(true)" title="Pin form to the right side of the screen">
+                <div class="d-flex align-items-center gap-1">
+                    <button type="button" id="btnAddFormFlipSide" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="if(window.WorkbenchPrefs)window.WorkbenchPrefs.toggleScheduleSide();" title="Move Schedule Inbound Load drawer between Left and Right side">
+                        &#8644;
+                    </button>
+                    <button type="button" id="btnAddFormPin" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="toggleAddFormPin(true)" title="Pin form beside the schedule table">
                         📌 Pin
                     </button>
                     <button type="button" id="btnAddFormUnpin" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold d-none" style="font-size: 0.72rem;" onclick="toggleAddFormPin(false)" title="Unpin form back to slide-out drawer">
@@ -4765,7 +4899,37 @@
         let registryTotalPages = 1;
 
                 // Navigation Drawer & Sidebar Pin Management
-                // Add Load Form Pin Management
+                // Add Load Form Pin & Left/Right Side Management
+        function applyScheduleAddDrawerSide(side) {
+            const offcanvasEl = document.getElementById('addScheduleOffcanvas');
+            if (!offcanvasEl) return;
+            const isLeft = (side === 'left');
+            const wasPinned = offcanvasEl.classList.contains('is-pinned');
+            const wasOpen = !wasPinned && offcanvasEl.classList.contains('show');
+            if (wasOpen && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+                const inst = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                if (inst) inst.hide();
+                document.querySelectorAll('.offcanvas-backdrop').forEach(b => b.remove());
+                document.body.style.overflow = '';
+            }
+            offcanvasEl.classList.toggle('wb-side-left', isLeft);
+            offcanvasEl.classList.toggle('offcanvas-start', isLeft);
+            offcanvasEl.classList.toggle('offcanvas-end', !isLeft);
+            const flipBtn = document.getElementById('btnAddFormFlipSide');
+            if (flipBtn) {
+                flipBtn.title = isLeft ? 'Currently on Left — click to move to Right side' : 'Currently on Right — click to move to Left side';
+            }
+            const pinBtn = document.getElementById('btnAddFormPin');
+            if (pinBtn) {
+                pinBtn.title = isLeft ? 'Pin form to the left side of the schedule' : 'Pin form to the right side of the schedule';
+            }
+            if (wasOpen && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+                setTimeout(() => {
+                    bootstrap.Offcanvas.getOrCreateInstance(offcanvasEl).show();
+                }, 40);
+            }
+        }
+
         function toggleAddFormPin(shouldPin) {
             const offcanvasEl = document.getElementById('addScheduleOffcanvas');
             const pinBtn = document.getElementById('btnAddFormPin');
@@ -4784,6 +4948,7 @@
 
                 offcanvasEl.classList.add('is-pinned');
                 localStorage.setItem('schedule_add_form_pinned', 'true');
+                document.documentElement.dataset.wbAddPinned = 'true';
 
                 if (pinBtn) pinBtn.classList.add('d-none');
                 if (unpinBtn) unpinBtn.classList.remove('d-none');
@@ -4792,6 +4957,7 @@
                 offcanvasEl.classList.remove('is-pinned');
                 offcanvasEl.classList.remove('show');
                 localStorage.setItem('schedule_add_form_pinned', 'false');
+                document.documentElement.dataset.wbAddPinned = 'false';
 
                 if (pinBtn) pinBtn.classList.remove('d-none');
                 if (unpinBtn) unpinBtn.classList.add('d-none');
@@ -4806,7 +4972,7 @@
             if (offcanvasEl.classList.contains('is-pinned')) {
                 offcanvasEl.scrollIntoView({ behavior: 'smooth' });
                 offcanvasEl.style.transition = 'box-shadow 0.3s ease';
-                offcanvasEl.style.boxShadow = '-2px 0 20px rgba(166, 25, 46, 0.4)';
+                offcanvasEl.style.boxShadow = '0 0 20px rgba(var(--wb-accent-rgb, 151, 0, 0), 0.45)';
                 setTimeout(() => {
                     offcanvasEl.style.boxShadow = '';
                 }, 1200);
@@ -4822,9 +4988,17 @@
             }
         }
 
-        // On document ready: check if add form was pinned
+        // On document ready: apply saved Left/Right side and pinned state
         document.addEventListener('DOMContentLoaded', function() {
+            const savedSide = (window.WorkbenchPrefs && window.WorkbenchPrefs.get().scheduleDrawerSide) || 'right';
+            applyScheduleAddDrawerSide(savedSide);
+            window.addEventListener('wb:prefs-changed', function(ev) {
+                if (ev && ev.detail && ev.detail.scheduleDrawerSide) {
+                    applyScheduleAddDrawerSide(ev.detail.scheduleDrawerSide);
+                }
+            });
             const isAddPinned = localStorage.getItem('schedule_add_form_pinned') === 'true';
+            document.documentElement.dataset.wbAddPinned = isAddPinned ? 'true' : 'false';
             if (isAddPinned) {
                 toggleAddFormPin(true);
             }
@@ -5041,6 +5215,9 @@
                 } else if (p.status === 'S' || (p.status || '').includes('PENDING')) {
                     statusBadge = 'bg-warning text-dark';
                     statusText = 'PENDING LAS';
+                } else if (p.status === 'UNDER REVIEW' || p.status === 'IN REVIEW') {
+                    statusBadge = 'bg-primary text-white';
+                    statusText = 'UNDER REVIEW';
                 } else if (p.status === 'EXPIRED') {
                     statusBadge = 'bg-danger';
                     statusText = 'EXPIRED';

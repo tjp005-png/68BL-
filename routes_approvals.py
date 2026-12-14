@@ -21,6 +21,7 @@ def get_profile_registry_kpis():
                     COUNT(*) AS total,
                     SUM(CASE WHEN UPPER(TRIM(status)) IN ('ACTIVE', 'A', 'ACT') THEN 1 ELSE 0 END) AS active,
                     SUM(CASE WHEN UPPER(TRIM(status)) IN ('S', 'PENDING') OR UPPER(status) LIKE '%PENDING%' THEN 1 ELSE 0 END) AS pending_las,
+                    SUM(CASE WHEN UPPER(TRIM(status)) IN ('UNDER REVIEW', 'IN REVIEW') THEN 1 ELSE 0 END) AS under_review,
                     SUM(CASE WHEN UPPER(TRIM(status)) IN ('EXPIRED', 'EXP') THEN 1 ELSE 0 END) AS expired,
                     SUM(CASE WHEN COALESCE(is_user_modified, 0) = 1 THEN 1 ELSE 0 END) AS hub_managed
                 FROM profiles
@@ -30,12 +31,13 @@ def get_profile_registry_kpis():
                 'total': kpi_row['total'] if kpi_row and kpi_row['total'] else 0,
                 'active': kpi_row['active'] if kpi_row and kpi_row['active'] else 0,
                 'pending_las': kpi_row['pending_las'] if kpi_row and kpi_row['pending_las'] else 0,
+                'under_review': kpi_row['under_review'] if kpi_row and kpi_row['under_review'] else 0,
                 'expired': kpi_row['expired'] if kpi_row and kpi_row['expired'] else 0,
                 'hub_managed': kpi_row['hub_managed'] if kpi_row and kpi_row['hub_managed'] else 0
             }
     except Exception as e:
         print(f"[ERROR] Failed to fetch profile registry KPIs: {e}")
-        return {'total': 0, 'active': 0, 'pending_las': 0, 'expired': 0, 'hub_managed': 0}
+        return {'total': 0, 'active': 0, 'pending_las': 0, 'under_review': 0, 'expired': 0, 'hub_managed': 0}
 
 @approvals_bp.route('/approvals')
 def approvals_portal():
@@ -1191,6 +1193,8 @@ def add_master_profile():
     status = request.form.get('status', 'ACTIVE').strip().upper()
     if status in ['A', 'ACT', 'APPROVED']:
         status = 'ACTIVE'
+    elif status in ['IN REVIEW', 'UNDER_REVIEW']:
+        status = 'UNDER REVIEW'
     treatment_recipe = request.form.get('treatment_recipe', '').strip()
     sample_procedures = request.form.get('sample_procedures', '').strip()
     verification_procedures = request.form.get('verification_procedures', '').strip()
@@ -2278,6 +2282,8 @@ def api_master_profile_registry():
             where_clauses.append("UPPER(TRIM(p.status)) IN ('ACTIVE', 'A', 'ACT')")
         elif status_filter == 'S':
             where_clauses.append("(UPPER(TRIM(p.status)) IN ('S', 'PENDING') OR UPPER(p.status) LIKE '%PENDING%')")
+        elif status_filter == 'UNDER REVIEW':
+            where_clauses.append("UPPER(TRIM(p.status)) IN ('UNDER REVIEW', 'IN REVIEW')")
         elif status_filter == 'EXPIRED':
             where_clauses.append("UPPER(TRIM(p.status)) IN ('EXPIRED', 'EXP')")
         elif status_filter == 'NOT APPROVED':
@@ -2309,6 +2315,7 @@ def api_master_profile_registry():
                 COUNT(*) AS total,
                 SUM(CASE WHEN UPPER(TRIM(status)) IN ('ACTIVE', 'A', 'ACT') THEN 1 ELSE 0 END) AS active,
                 SUM(CASE WHEN UPPER(TRIM(status)) IN ('S', 'PENDING') OR UPPER(status) LIKE '%PENDING%' THEN 1 ELSE 0 END) AS pending_las,
+                SUM(CASE WHEN UPPER(TRIM(status)) IN ('UNDER REVIEW', 'IN REVIEW') THEN 1 ELSE 0 END) AS under_review,
                 SUM(CASE WHEN UPPER(TRIM(status)) IN ('EXPIRED', 'EXP') THEN 1 ELSE 0 END) AS expired,
                 SUM(CASE WHEN COALESCE(is_user_modified, 0) = 1 THEN 1 ELSE 0 END) AS hub_managed
             FROM profiles
@@ -2319,6 +2326,7 @@ def api_master_profile_registry():
             'total': kpi_row['total'] if kpi_row else 0,
             'active': kpi_row['active'] if kpi_row else 0,
             'pending_las': kpi_row['pending_las'] if kpi_row else 0,
+            'under_review': kpi_row['under_review'] if kpi_row else 0,
             'expired': kpi_row['expired'] if kpi_row else 0,
             'hub_managed': kpi_row['hub_managed'] if kpi_row else 0
         }
@@ -2957,6 +2965,7 @@ def update_waste_acceptance_log():
                         status = CASE 
                             WHEN ? IN ('Approved (Pending LAS)', 'Approved - Pending LAS', 'Pending LAS') THEN 'S'
                             WHEN ? IN ('Approved', 'Approved (Active)', 'Recertified', 'Complete', 'Released', 'ACTIVE') THEN 'ACTIVE' 
+                            WHEN ? IN ('Under Review', 'UNDER REVIEW', 'In Review') THEN 'UNDER REVIEW'
                             WHEN ? = 'Expired' THEN 'EXPIRED'
                             WHEN ? IN ('Needs Review', 'INACTIVE', 'Rejected') THEN 'INACTIVE'
                             ELSE status 
@@ -2970,7 +2979,7 @@ def update_waste_acceptance_log():
                     WHERE TRIM(UPPER(profile_number)) = ?
                 ''', (
                     expiration_date, expiration_date, expiration_date,
-                    status, status, status, status,
+                    status, status, status, status, status,
                     excel_mtime,
                     has_status_or_exp_edit,
                     has_status_or_exp_edit, now_epoch,
@@ -3427,7 +3436,7 @@ def _query_drum_wvi_queue(conn, job_id='', scope='recent_loads', search='', limi
         (COALESCE(drum_wvi_winweb_synced, 0) != 1 AND (
             COALESCE(drum_wvi_winweb_synced, 0) = -1
             OR TRIM(COALESCE(drum_wvi_text, '')) != ''
-            OR UPPER(TRIM(COALESCE(status, ''))) IN ('EXPIRED', 'EXP', 'INACTIVE', 'RECERTIFICATION', 'S', 'PENDING', 'NOT APPROVED')
+            OR UPPER(TRIM(COALESCE(status, ''))) IN ('EXPIRED', 'EXP', 'INACTIVE', 'RECERTIFICATION', 'S', 'PENDING', 'UNDER REVIEW', 'IN REVIEW', 'NOT APPROVED')
             OR UPPER(COALESCE(status, '')) LIKE '%EXPIRED%'
             OR UPPER(COALESCE(status, '')) LIKE '%PENDING%'
             OR (LENGTH(TRIM(COALESCE(expiration_date, ''))) >= 10

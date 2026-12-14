@@ -14,13 +14,13 @@
             font-variant-numeric: tabular-nums !important;
         }
         .btn-crimson {
-            background-color: #970000 !important;
-            color: #ffffff !important;
-            border-color: #7a0000 !important;
+            background-color: var(--wb-accent, #970000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
+            border-color: var(--wb-accent-dark, #7a0000) !important;
         }
         .btn-crimson:hover {
-            background-color: #7a0000 !important;
-            color: #ffffff !important;
+            background-color: var(--wb-accent-dark, #7a0000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
         }
         .btn-slate-active {
             background-color: #1E293B !important;
@@ -126,9 +126,9 @@
             transition: background-color 0.12s ease;
         }
         .forecast-day-card.today {
-            border-color: #970000;
-            background-color: #FFF8F8;
-            box-shadow: 0 1px 3px rgba(151, 0, 0, 0.12);
+            border-color: var(--wb-accent, #970000);
+            background-color: rgba(var(--wb-accent-rgb, 151, 0, 0), 0.05);
+            box-shadow: 0 1px 3px rgba(var(--wb-accent-rgb, 151, 0, 0), 0.14);
         }
         .forecast-day-name {
             font-weight: 800;
@@ -527,6 +527,10 @@
                     </div>
 
                     <div class="d-flex align-items-center gap-2 flex-nowrap">
+                        <button type="button" id="btnHomeCustomizeDisplay" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold d-inline-flex align-items-center gap-1 px-2 py-1" style="font-size: 0.72rem; border-color: #CBD5E1;" onclick="if(window.WorkbenchPrefs)window.WorkbenchPrefs.openCustomize();" title="Customize theme colors, pinned shortcuts, and layout">
+                            <span class="wb-theme-swatch-dot" style="width: 8px; height: 8px; border-color: #94A3B8;" aria-hidden="true"></span>
+                            <span class="d-none d-sm-inline">Display</span>
+                        </button>
                         {% if is_admin_logged_in %}
                         <a href="/admin" class="badge bg-danger text-white text-decoration-none fw-bold mono-num px-2 py-1" style="font-size: 0.7rem;" title="Signed in as Administrator — click to open Admin Portal">ADMIN ACTIVE</a>
                         {% endif %}
@@ -586,7 +590,7 @@
                                     </div>
                                 </div>
 
-                                <div class="d-flex align-items-center justify-content-between pt-2 mt-2 border-top" style="border-color: #E2E8F0 !important; font-size: 0.8rem;">
+                                <div class="d-flex align-items-center justify-content-between pt-2 mt-2 border-top wb-declutter-hide" style="border-color: #E2E8F0 !important; font-size: 0.8rem;">
                                     <span>Cal/OSHA Trigger: <strong id="wHeat" class="text-dark">Standard (&lt;80&deg;F)</strong></span>
                                     <span>Cell 35 Dust: <strong id="wDust" class="text-dark">Low Risk</strong></span>
                                 </div>
@@ -599,7 +603,7 @@
                                 {% endif %}
 
                                 {% if pad_conditions and pad_conditions.zone_list %}
-                                <div id="homePadZonesStrip" class="pt-2 mt-2 border-top" style="border-color: #E2E8F0 !important;">
+                                <div id="homePadZonesStrip" class="pt-2 mt-2 border-top wb-declutter-hide" style="border-color: #E2E8F0 !important;">
                                     <div class="d-flex align-items-center justify-content-between mb-1">
                                         <span class="instrument-label" style="color: #475569; font-size: 0.68rem;">FACILITY CONDITIONS &bull; SITE ZONES</span>
                                         <a href="/admin?tab=pad" class="text-decoration-none fw-semibold" style="font-size: 0.7rem; color: #475569;" title="Manage Facility Conditions in Administrator Portal">
@@ -628,7 +632,7 @@
                             </div>
 
                             <!-- 7-DAY FORECAST FOR THE WEEK -->
-                            <div class="pt-3 mt-3 border-top" style="border-color: #E2E8F0 !important;">
+                            <div class="pt-3 mt-3 border-top wb-declutter-hide" style="border-color: #E2E8F0 !important;">
                                 <div class="d-flex align-items-center justify-content-between mb-2">
                                     <span class="instrument-label" style="color: #475569; font-size: 0.72rem;">7-DAY BUTTONWILLOW FORECAST</span>
                                     <span class="text-muted mono-num" style="font-size: 0.68rem;">Open-Meteo &bull; High / Low &bull; Max Wind</span>
@@ -667,12 +671,12 @@
                                     <div id="safetyTitle" class="fw-bold text-dark" style="font-size: 1.12rem; line-height: 1.35;">
                                         {{ tailgate_topics[0].title if tailgate_topics else '4-Gas / H2S & VOC Personal Monitor Bump Check Before Entering STU & Unloading Bays' }}
                                     </div>
-                                    <div id="safetyBody" class="text-secondary mt-2" style="font-size: 0.9rem; line-height: 1.55;">
+                                    <div id="safetyBody" class="text-secondary mt-2 wb-declutter-hide" style="font-size: 0.9rem; line-height: 1.55;">
                                         {{ tailgate_topics[0].body if tailgate_topics else 'Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays.' }}
                                     </div>
                                 </div>
 
-                                <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top" style="border-color: #F1F5F9 !important;">
+                                <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top wb-declutter-hide" style="border-color: #F1F5F9 !important;">
                                     {% for chip in (safety_ppe_chips or ['PPE: Hard Hat • Glasses • Steel Toes', 'Multi-Gas Bump Tested', 'Hydration Station Ready']) %}
                                     <span class="badge bg-light text-dark border mono-num py-1 px-2" style="font-size: 0.72rem;">{{ chip }}</span>
                                     {% endfor %}
@@ -710,6 +714,31 @@
                     </div>
                 </div>
             </div>
+
+            {% if enabled_modules.get('stu_hub', true) and drum_alerts and drum_alerts.total_alerts > 0 %}
+            <!-- Compact STU / Drum Storage Clock & Action Alert Strip -->
+            <div id="homeDrumAlertsStrip" class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2 mb-3 rounded border d-print-none" style="background: #F8FAFC; border-color: #CBD5E1 !important; border-left: 4px solid {{ '#DC2626' if (drum_alerts.aging_90_plus > 0 or drum_alerts.area3_open > 0 or drum_alerts.missed_in_win > 0) else '#D97706' }} !important;">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <span class="fw-bold text-uppercase text-dark" style="font-size: 0.72rem; letter-spacing: 0.05em;">STU / Drum Storage Clock:</span>
+                    {% if drum_alerts.aging_90_plus > 0 %}
+                    <a href="/stu/hub?view=inventory&alert=AGING_90" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-size: 0.71rem;">Age &ge; 90d: {{ drum_alerts.aging_90_plus }}</a>
+                    {% endif %}
+                    {% if drum_alerts.aging_60_plus > 0 %}
+                    <a href="/stu/hub?view=inventory&alert=AGING_60" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; font-size: 0.71rem;">Age &ge; 60d: {{ drum_alerts.aging_60_plus }}</a>
+                    {% endif %}
+                    {% if drum_alerts.uncoded_3_plus > 0 %}
+                    <a href="/stu/hub?view=inventory&alert=UNCODED_3" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FFF7ED; color: #9A3412; border: 1px solid #FDBA74; font-size: 0.71rem;">Uncoded &ge; 3d: {{ drum_alerts.uncoded_3_plus }}</a>
+                    {% endif %}
+                    {% if drum_alerts.area3_open > 0 %}
+                    <a href="/stu/hub?view=inventory&alert=AREA3_OPEN" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-size: 0.71rem;">Area-3 Open: {{ drum_alerts.area3_open }}</a>
+                    {% endif %}
+                    {% if drum_alerts.missed_in_win > 0 %}
+                    <a href="/stu/hub?view=inventory&alert=MISSED_IN_WIN" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-size: 0.71rem;">Missed in WIN: {{ drum_alerts.missed_in_win }}</a>
+                    {% endif %}
+                </div>
+                <a href="/stu/hub?view=inventory" class="text-decoration-none fw-semibold small" style="font-size: 0.73rem; color: #334155;">Open STU Hub &rarr;</a>
+            </div>
+            {% endif %}
 
             <!-- Full-Width At-a-Glance Workbench: Today's Inbound Schedule & Tonnage Progress -->
             <div class="row g-3">
@@ -767,7 +796,7 @@
                                     <div class="progress-bar bg-success" role="progressbar" style="width: {{ s_sum.tons_pct }}%;"></div>
                                 </div>
                             </div>
-                            <div class="home-kpi-cell">
+                            <div class="home-kpi-cell wb-declutter-kpi">
                                 <div class="home-kpi-label">Remaining Expected</div>
                                 <div class="home-kpi-value mono-num">{{ s_sum.rem_loads }} Loads</div>
                                 <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">~{{ s_sum.rem_tons }} Tons Est.</div>
@@ -783,7 +812,7 @@
                                 </div>
                                 <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">{{ '%.1f'|format(s_sum.u35_voc_tons|default(0.0)) }} t VOC / {{ '%.1f'|format(home_u35_tons) }} t U35</div>
                             </div>
-                            <div class="home-kpi-cell" id="homeKpiDrumsRecv" title="Containers received today (drum_receipt_history / drum_inventory) and scheduled drum trailer loads.">
+                            <div class="home-kpi-cell wb-declutter-kpi" id="homeKpiDrumsRecv" title="Containers received today (drum_receipt_history / drum_inventory) and scheduled drum trailer loads.">
                                 <div class="home-kpi-label"><span class="weekly-unit-dot" style="background-color: #7C3AED;"></span>Drums Received</div>
                                 <div class="home-kpi-value mono-num" id="homeKpiDrumsRecvValue">{{ s_sum.drums_received_count|default(0) }} Drums</div>
                                 <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">
@@ -796,7 +825,7 @@
                                     {% endif %}
                                 </div>
                             </div>
-                            <div class="home-kpi-cell">
+                            <div class="home-kpi-cell wb-declutter-kpi">
                                 <div class="home-kpi-label">LAS / Flagged Streams</div>
                                 <div class="home-kpi-value mono-num {% if s_sum.las_flagged_count > 0 %}text-warning-emphasis{% endif %}">{{ s_sum.las_flagged_count }} Streams</div>
                                 <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">Active Yard Trucks: {{ s_sum.in_yard_count }}</div>
@@ -845,6 +874,13 @@
                                                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.68rem;">NEW</span>
                                                         {% if row.is_las %}
                                                             {% for tag in row.las_tags[:2] %}
+                                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">{{ tag }}</span>
+                                                            {% endfor %}
+                                                        {% endif %}
+                                                    {% elif row.profile_status in ('UNDER REVIEW', 'IN REVIEW') %}
+                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.68rem;">UNDER REVIEW</span>
+                                                        {% if row.is_las %}
+                                                            {% for tag in row.las_tags[:1] %}
                                                                 <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">{{ tag }}</span>
                                                             {% endfor %}
                                                         {% endif %}
@@ -1562,12 +1598,19 @@
                 });
         }
 
-        // Allow deep-linking directly to Weekly view via /?view=weekly
+        // Allow deep-linking directly to Weekly view via /?view=weekly or user Display preference
         try {
             const urlView = new URLSearchParams(window.location.search).get('view');
             if (urlView && urlView.toLowerCase() === 'weekly') {
                 switchHomeScheduleView('weekly');
+            } else if (!urlView && window.WorkbenchPrefs && window.WorkbenchPrefs.get().homeDefaultView === 'weekly') {
+                switchHomeScheduleView('weekly');
             }
+            window.addEventListener('wb:prefs-changed', function(ev) {
+                if (!urlView && ev && ev.detail && (ev.detail.homeDefaultView === 'weekly' || ev.detail.homeDefaultView === 'today')) {
+                    switchHomeScheduleView(ev.detail.homeDefaultView);
+                }
+            });
         } catch (e) {}
     </script>
 </body>

@@ -295,13 +295,13 @@
             font-variant-numeric: tabular-nums !important;
         }
         .btn-crimson {
-            background-color: #970000 !important;
-            color: #ffffff !important;
-            border-color: #7a0000 !important;
+            background-color: var(--wb-accent, #970000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
+            border-color: var(--wb-accent-dark, #7a0000) !important;
         }
         .btn-crimson:hover {
-            background-color: #7a0000 !important;
-            color: #ffffff !important;
+            background-color: var(--wb-accent-dark, #7a0000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
         }
         .schedule-app-container {
             background-color: #FFFFFF;
@@ -2335,6 +2335,12 @@
                             <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill fw-semibold group-pill" onclick="setGroupPill('Hold / Offsite', this)" title="Stab 13 (Offsite Grassy Mountain) &amp; Stab 15 (Quarantine Hold)">Hold / Offsite</button>
                             <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill fw-semibold group-pill" onclick="setGroupPill('Decon', this)">Decon / Asbestos</button>
                             <button type="button" class="btn btn-xs btn-outline-danger rounded-pill fw-semibold group-pill" onclick="setGroupPill('AGING_30', this)">Age &gt; 30 Days</button>
+                            <button type="button" id="pill-uncoded-3-btn" class="btn btn-xs btn-outline-warning text-dark rounded-pill fw-bold group-pill" onclick="setGroupPill('UNCODED_3', this)" title="Uncoded / Pending Sampling drums aged 3+ days">Uncoded &ge; 3d ({{ drum_alerts.uncoded_3_plus if drum_alerts else 0 }})</button>
+                            <button type="button" id="pill-aging-60-btn" class="btn btn-xs btn-outline-warning text-dark rounded-pill fw-bold group-pill" onclick="setGroupPill('AGING_60', this)" title="Containers aged 60+ days">Age &ge; 60d ({{ drum_alerts.aging_60_plus if drum_alerts else 0 }})</button>
+                            <button type="button" id="pill-aging-90-btn" class="btn btn-xs btn-outline-danger rounded-pill fw-bold group-pill" onclick="setGroupPill('AGING_90', this)" title="Containers aged 90+ days">Age &ge; 90d ({{ drum_alerts.aging_90_plus if drum_alerts else 0 }})</button>
+                            {% if drum_alerts and drum_alerts.area3_open > 0 %}
+                            <button type="button" id="pill-area3-open-btn" class="btn btn-xs btn-outline-danger rounded-pill fw-bold group-pill" onclick="setGroupPill('AREA3_OPEN', this)" title="Area-3 / Rejected containers awaiting an outbound manifest">Area-3 Open ({{ drum_alerts.area3_open }})</button>
+                            {% endif %}
                             {% if missed_in_win_inv_count and missed_in_win_inv_count > 0 %}
                             <button type="button" id="pill-missed-win-btn" class="btn btn-xs btn-outline-danger rounded-pill fw-bold group-pill" onclick="setGroupPill('MISSED_IN_WIN', this)" title="Drums coded in the portal that are still UNCODED in the latest VPI file">Missed in WIN ({{ missed_in_win_inv_count }})</button>
                             {% endif %}
@@ -2390,6 +2396,7 @@
                                             data-process="{{ drum.process_type|upper }}"
                                             data-location="{{ drum.location or '' }}"
                                             data-status="{{ status }}"
+                                            data-outgoing-manifest="{{ (drum.outgoing_manifest or '')|upper }}"
                                             data-win-sync="{{ (drum.win_sync_flag or '')|upper }}"
                                             data-weight="{{ drum.weight or 0 }}"
                                             data-voc-ppm="{{ drum.voc_ppm or 0 }}"
@@ -2399,7 +2406,18 @@
                                             <td class="text-center">
                                                 <input class="form-check-input drum-checkbox" type="checkbox" name="selected_drums" value="{{ drum.id }}" id="chk-{{ drum.id }}" onclick="handleCheckboxClick(event, this)">
                                             </td>
-                                            <td class="fw-bold mono-code {% if drum.age > 30 %}text-danger{% endif %}">{{ drum.age }}</td>
+                                            <td class="fw-bold mono-code">
+                                                {% set d_age_int = (drum.age or 0)|int %}
+                                                {% if d_age_int >= 90 %}
+                                                    <span class="badge bg-danger mono-code" title="90+ day storage alert">{{ d_age_int }}d</span>
+                                                {% elif d_age_int >= 60 %}
+                                                    <span class="badge mono-code" style="background-color: #FEF3C7; color: #92400E; border: 1px solid #F59E0B;" title="60+ day storage warning">{{ d_age_int }}d</span>
+                                                {% elif d_age_int > 30 %}
+                                                    <span class="text-danger">{{ d_age_int }}</span>
+                                                {% else %}
+                                                    {{ d_age_int }}
+                                                {% endif %}
+                                            </td>
                                             <td>
                                                 {% if drum.days_since_scanned != 'N/A' %}
                                                     <span class="fw-bold text-dark mono-code">{{ drum.days_since_scanned }} days</span>
@@ -2480,22 +2498,24 @@
                                             </td>
                                             <td class="text-nowrap">
                                                 <div class="d-flex flex-column gap-0.5" style="font-size: 0.7rem; line-height: 1.25;">
-                                                {% if drum.ph == 0 %}
+                                                {% set d_ph = drum.ph if drum.ph is not none else 0 %}
+                                                {% set d_voc = drum.voc_ppm if drum.voc_ppm is not none else 0 %}
+                                                {% if d_ph == 0 %}
                                                     <span class="text-muted fst-italic">pH N/A</span>
-                                                {% elif drum.ph < 2 %}
-                                                    <span class="badge wb-voc-red mono-code px-1.5 py-0">pH {{ drum.ph }}</span>
-                                                {% elif drum.ph > 12 %}
-                                                    <span class="badge wb-voc-amber mono-code px-1.5 py-0">pH {{ drum.ph }}</span>
+                                                {% elif d_ph < 2 %}
+                                                    <span class="badge wb-voc-red mono-code px-1.5 py-0">pH {{ d_ph }}</span>
+                                                {% elif d_ph > 12 %}
+                                                    <span class="badge wb-voc-amber mono-code px-1.5 py-0">pH {{ d_ph }}</span>
                                                 {% else %}
-                                                    <span class="text-muted fw-semibold mono-code">pH {{ drum.ph }}</span>
+                                                    <span class="text-muted fw-semibold mono-code">pH {{ d_ph }}</span>
                                                 {% endif %}
 
-                                                {% if drum.voc_ppm >= 500 %}
-                                                    <span class="badge wb-voc-red mono-code px-1.5 py-0">VOC {{ drum.voc_ppm }}</span>
-                                                {% elif drum.voc_ppm >= 50 %}
-                                                    <span class="badge wb-voc-amber mono-code px-1.5 py-0">VOC {{ drum.voc_ppm }}</span>
-                                                {% elif drum.voc_ppm > 0 %}
-                                                    <span class="text-dark fw-semibold mono-code">VOC {{ drum.voc_ppm }}</span>
+                                                {% if d_voc >= 500 %}
+                                                    <span class="badge wb-voc-red mono-code px-1.5 py-0">VOC {{ d_voc }}</span>
+                                                {% elif d_voc >= 50 %}
+                                                    <span class="badge wb-voc-amber mono-code px-1.5 py-0">VOC {{ d_voc }}</span>
+                                                {% elif d_voc > 0 %}
+                                                    <span class="text-dark fw-semibold mono-code">VOC {{ d_voc }}</span>
                                                 {% else %}
                                                     <span class="text-muted mono-code">VOC 0.0</span>
                                                 {% endif %}
@@ -2720,12 +2740,17 @@
             return proc.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
         }
 
+        const SPECIAL_ALERT_PILLS = ['AGING_30', 'AGING_60', 'AGING_90', 'UNCODED_3', 'AREA3_OPEN', 'MISSED_IN_WIN'];
+
         function resetPillButtonsToAll() {
             activePill = 'ALL';
             document.querySelectorAll('.group-pill').forEach(b => {
-                b.classList.remove('active', 'btn-dark', 'btn-danger');
-                if (b.getAttribute('onclick') && b.getAttribute('onclick').includes('AGING_30')) {
+                b.classList.remove('active', 'btn-dark', 'btn-danger', 'btn-warning');
+                const oc = b.getAttribute('onclick') || '';
+                if (oc.includes('AGING_30') || oc.includes('AGING_90') || oc.includes('AREA3_OPEN') || oc.includes('MISSED_IN_WIN')) {
                     b.classList.add('btn-outline-danger');
+                } else if (oc.includes('AGING_60') || oc.includes('UNCODED_3')) {
+                    b.classList.add('btn-outline-warning', 'text-dark');
                 } else {
                     b.classList.add('btn-outline-secondary');
                 }
@@ -2740,24 +2765,32 @@
         function setGroupPill(pillName, btn) {
             activePill = pillName;
             document.querySelectorAll('.group-pill').forEach(b => {
-                b.classList.remove('active', 'btn-dark', 'btn-danger');
+                b.classList.remove('active', 'btn-dark', 'btn-danger', 'btn-warning');
                 const oc = b.getAttribute('onclick') || '';
-                if (oc.includes('AGING_30') || oc.includes('MISSED_IN_WIN')) {
+                if (oc.includes('AGING_30') || oc.includes('AGING_90') || oc.includes('AREA3_OPEN') || oc.includes('MISSED_IN_WIN')) {
                     b.classList.add('btn-outline-danger');
+                } else if (oc.includes('AGING_60') || oc.includes('UNCODED_3')) {
+                    b.classList.add('btn-outline-warning', 'text-dark');
                 } else {
                     b.classList.add('btn-outline-secondary');
                 }
             });
 
             if (btn) {
-                btn.classList.remove('btn-outline-secondary', 'btn-outline-danger');
-                btn.classList.add('active', (pillName === 'AGING_30' || pillName === 'MISSED_IN_WIN') ? 'btn-danger' : 'btn-dark');
+                btn.classList.remove('btn-outline-secondary', 'btn-outline-danger', 'btn-outline-warning');
+                if (pillName === 'AGING_30' || pillName === 'AGING_90' || pillName === 'AREA3_OPEN' || pillName === 'MISSED_IN_WIN') {
+                    btn.classList.add('active', 'btn-danger');
+                } else if (pillName === 'AGING_60' || pillName === 'UNCODED_3') {
+                    btn.classList.add('active', 'btn-warning', 'text-dark');
+                } else {
+                    btn.classList.add('active', 'btn-dark');
+                }
             }
 
             const procAll = document.getElementById('proc-all');
             const procCheckboxes = document.querySelectorAll('.process-filter-checkbox:not(#proc-all)');
 
-            if (pillName === 'ALL' || pillName === 'AGING_30' || pillName === 'MISSED_IN_WIN') {
+            if (pillName === 'ALL' || SPECIAL_ALERT_PILLS.includes(pillName)) {
                 if (procAll) procAll.checked = true;
                 procCheckboxes.forEach(chk => { chk.checked = false; });
             } else {
@@ -2775,7 +2808,7 @@
             const checkedProcessBoxes = document.querySelectorAll('.process-filter-checkbox:checked');
             let selectedProcesses = Array.from(checkedProcessBoxes).map(chk => chk.value.toUpperCase());
 
-            const isGroupPillActive = (activePill !== 'ALL' && activePill !== 'AGING_30' && activePill !== 'MISSED_IN_WIN');
+            const isGroupPillActive = (activePill !== 'ALL' && !SPECIAL_ALERT_PILLS.includes(activePill));
             const matchAllProcesses = !isGroupPillActive && (selectedProcesses.includes('ALL') || selectedProcesses.length === 0);
             const statusFilter = document.getElementById('statusFilter') ? document.getElementById('statusFilter').value.toUpperCase() : 'ACTIVE';
             const locationFilter = document.getElementById('locationFilter') ? document.getElementById('locationFilter').value.toUpperCase() : 'ALL';
@@ -2787,6 +2820,7 @@
             rows.forEach(row => {
                 const process = (row.getAttribute('data-process') || '').toUpperCase();
                 const status = (row.getAttribute('data-status') || '').toUpperCase();
+                const outManifest = (row.getAttribute('data-outgoing-manifest') || '').trim();
                 const winSync = (row.getAttribute('data-win-sync') || '').toUpperCase();
                 const track = (row.getAttribute('data-track') || '').toUpperCase();
                 const profile = (row.getAttribute('data-profile') || '').toUpperCase();
@@ -2810,7 +2844,7 @@
                 if (statusFilter === 'ALL') {
                     statusMatch = (status !== 'DELETED');
                 } else if (statusFilter === 'ACTIVE') {
-                    statusMatch = (status === 'FINAL CODED' || status === 'PLANT RECEIVED' || status === 'ACTIVE' || (locationFilter === 'AREA-3' && status === 'REJECTED'));
+                    statusMatch = (status === 'FINAL CODED' || status === 'PLANT RECEIVED' || status === 'ACTIVE' || ((locationFilter === 'AREA-3' || activePill === 'AREA3_OPEN') && status === 'REJECTED'));
                 } else {
                     statusMatch = (status === statusFilter);
                 }
@@ -2834,10 +2868,19 @@
                                   winSync.includes(searchQuery);
                 }
 
-                // 5. Aging & Missed-in-WIN Pill Match
+                // 5. Aging, Uncoded, Area-3 Open & Missed-in-WIN Pill Match
                 let pillMatch = true;
                 if (activePill === 'AGING_30') {
                     pillMatch = (age > 30);
+                } else if (activePill === 'AGING_60') {
+                    pillMatch = (age >= 60);
+                } else if (activePill === 'AGING_90') {
+                    pillMatch = (age >= 90);
+                } else if (activePill === 'UNCODED_3') {
+                    pillMatch = ((process === 'UNCODED' || process === 'PENDING SAMPLING' || process === '') && age >= 3);
+                } else if (activePill === 'AREA3_OPEN') {
+                    const isArea3OrRej = (status === 'REJECTED' || location.includes('AREA-3') || location.includes('AREA 3') || location === 'A-3');
+                    pillMatch = (isArea3OrRej && !outManifest);
                 } else if (activePill === 'MISSED_IN_WIN') {
                     pillMatch = (winSync === 'MISSED_IN_WIN');
                 }
@@ -2882,6 +2925,16 @@
                 let categoryName = 'Inventory Export';
                 if (activePill === 'AGING_30') {
                     categoryName = 'Aging Drums (>30 Days)';
+                } else if (activePill === 'AGING_60') {
+                    categoryName = 'Aging Drums (60+ Days)';
+                } else if (activePill === 'AGING_90') {
+                    categoryName = 'Aging Drums (90+ Days)';
+                } else if (activePill === 'UNCODED_3') {
+                    categoryName = 'Uncoded Drums (3+ Days)';
+                } else if (activePill === 'AREA3_OPEN') {
+                    categoryName = 'Area-3 Open Rejects';
+                } else if (activePill === 'MISSED_IN_WIN') {
+                    categoryName = 'Missed in WIN Drums';
                 } else if (isGroupPillActive) {
                     categoryName = activePill.replace(/[^A-Za-z0-9 _-]/g, '').trim();
                 } else if (!matchAllProcesses) {
@@ -3518,6 +3571,22 @@
                     });
                 });
             }
+            // Support deep-link alert filter from Facility Overview (/stu/hub?view=inventory&alert=...)
+            try {
+                const urlAlert = (new URLSearchParams(window.location.search).get('alert') || '').trim().toUpperCase();
+                const alertBtnMap = {
+                    'UNCODED_3': 'pill-uncoded-3-btn',
+                    'AGING_60': 'pill-aging-60-btn',
+                    'AGING_90': 'pill-aging-90-btn',
+                    'AREA3_OPEN': 'pill-area3-open-btn',
+                    'MISSED_IN_WIN': 'pill-missed-win-btn'
+                };
+                if (urlAlert && alertBtnMap[urlAlert]) {
+                    const targetBtn = document.getElementById(alertBtnMap[urlAlert]);
+                    setGroupPill(urlAlert, targetBtn);
+                    return;
+                }
+            } catch (_) {}
             applyFilters();
         });
 

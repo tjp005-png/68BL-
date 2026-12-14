@@ -3,8 +3,13 @@
    ========================================================================== */
 
 :root {
-    --primary-crimson: #970000;
-    --dark-crimson: #7A0000;
+    --wb-accent: #970000;
+    --wb-accent-dark: #7A0000;
+    --wb-accent-rgb: 151, 0, 0;
+    --wb-accent-contrast: #FFFFFF;
+    --wb-banner-tint: 0.075;
+    --primary-crimson: var(--wb-accent);
+    --dark-crimson: var(--wb-accent-dark);
     --header-dark: #1B202A;
     --subheader-bg: #F8F9FA;
     --bg-canvas: #FFFFFF;
@@ -30,25 +35,25 @@ body {
 }
 
 .btn-crimson {
-    background-color: var(--primary-crimson) !important;
-    color: #ffffff !important;
-    border-color: var(--dark-crimson) !important;
+    background-color: var(--wb-accent) !important;
+    color: var(--wb-accent-contrast) !important;
+    border-color: var(--wb-accent-dark) !important;
 }
 
 .btn-crimson:hover {
-    background-color: var(--dark-crimson) !important;
-    color: #ffffff !important;
+    background-color: var(--wb-accent-dark) !important;
+    color: var(--wb-accent-contrast) !important;
 }
 
 .btn-outline-crimson {
-    color: var(--primary-crimson) !important;
-    border-color: var(--primary-crimson) !important;
+    color: var(--wb-accent) !important;
+    border-color: var(--wb-accent) !important;
     background-color: transparent !important;
 }
 
 .btn-outline-crimson:hover {
-    background-color: var(--primary-crimson) !important;
-    color: #ffffff !important;
+    background-color: var(--wb-accent) !important;
+    color: var(--wb-accent-contrast) !important;
 }
 
 .btn-xs {
@@ -132,9 +137,9 @@ header#topWorkbenchHeader {
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    background: linear-gradient(135deg, #970000 0%, #7A0000 100%);
-    color: #FFFFFF;
-    border: 1px solid #7A0000;
+    background: linear-gradient(135deg, var(--wb-accent) 0%, var(--wb-accent-dark) 100%);
+    color: var(--wb-accent-contrast);
+    border: 1px solid var(--wb-accent-dark);
     white-space: nowrap;
     line-height: 1.3;
 }
@@ -284,7 +289,7 @@ header#topWorkbenchHeader {
 .wb-ul-tab.active {
     color: #111827 !important;
     font-weight: 700 !important;
-    border-bottom: 2px solid #970000 !important;
+    border-bottom: 2px solid var(--wb-accent) !important;
     background: transparent !important;
 }
 
@@ -296,7 +301,7 @@ header#topWorkbenchHeader {
 }
 
 .wb-ul-tab.active .cnt {
-    color: #970000;
+    color: var(--wb-accent);
 }
 
 /* Flatten Admin / Compliance / Safety Tab Bars to Flush Underline Strips */
@@ -344,7 +349,7 @@ header#topWorkbenchHeader {
     color: #111827 !important;
     font-weight: 700 !important;
     background: transparent !important;
-    border-bottom: 2px solid #970000 !important;
+    border-bottom: 2px solid var(--wb-accent) !important;
 }
 
 /* Architectural Flat Sheets & Edge-to-Edge Ledger Tables */
@@ -486,14 +491,14 @@ header#topWorkbenchHeader {
     }
 }
 
-/* Variant C1: Clean Harbors Crimson Left Bar + Subtle Crimson-to-White Fade for Sub-Cards & Secondary Panels */
+/* Variant C1: Clean Harbors Accent Left Bar + Subtle Accent-to-White Fade for Sub-Cards & Secondary Panels */
 .workbench-card-header,
 .workbench-card-header.wb-subcard-header,
 .workbench-dept-header.wb-subcard-header,
 .wb-subcard-header {
-    background: linear-gradient(90deg, rgba(151, 0, 0, 0.075) 0%, #F8FAFC 52%, #FFFFFF 100%) !important;
+    background: linear-gradient(90deg, rgba(var(--wb-accent-rgb), var(--wb-banner-tint)) 0%, #F8FAFC 52%, #FFFFFF 100%) !important;
     color: var(--text-primary) !important;
-    border-left: 4px solid var(--primary-crimson) !important;
+    border-left: 4px solid var(--wb-accent) !important;
     border-bottom: 1px solid var(--border-color) !important;
     font-size: 0.74rem !important;
     font-weight: 800 !important;
@@ -623,4 +628,567 @@ header#topWorkbenchHeader {
     background-color: #FEE2E2 !important;
     color: #B91C1C !important;
     border: 1px solid #FECACA !important;
+}
+
+/* ==========================================================================
+   Per-User Hub Customization Themes, Ergonomics, Shortcuts & Drawers
+   ========================================================================== */
+
+html[data-wb-theme="ocean"] {
+    --wb-accent: #1D4ED8;
+    --wb-accent-dark: #1E40AF;
+    --wb-accent-rgb: 29, 78, 216;
+    --wb-accent-contrast: #FFFFFF;
+}
+
+html[data-wb-theme="emerald"] {
+    --wb-accent: #047857;
+    --wb-accent-dark: #065F46;
+    --wb-accent-rgb: 4, 120, 87;
+    --wb-accent-contrast: #FFFFFF;
+}
+
+/* Department Color-Coded & Vibrant Bold Themes (per-page accent mapping) */
+html[data-wb-theme="department"][data-wb-page="home"],
+html[data-wb-theme="vivid"][data-wb-page="home"] {
+    --wb-accent: #970000; --wb-accent-dark: #7A0000; --wb-accent-rgb: 151, 0, 0; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="schedule"],
+html[data-wb-theme="vivid"][data-wb-page="schedule"] {
+    --wb-accent: #1D4ED8; --wb-accent-dark: #1E40AF; --wb-accent-rgb: 29, 78, 216; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="yellow_entry"],
+html[data-wb-theme="vivid"][data-wb-page="yellow_entry"] {
+    --wb-accent: #D97706; --wb-accent-dark: #B45309; --wb-accent-rgb: 217, 119, 6; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="receiving_log"],
+html[data-wb-theme="department"][data-wb-page="receiving"],
+html[data-wb-theme="vivid"][data-wb-page="receiving_log"],
+html[data-wb-theme="vivid"][data-wb-page="receiving"] {
+    --wb-accent: #059669; --wb-accent-dark: #047857; --wb-accent-rgb: 5, 150, 105; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="approvals"],
+html[data-wb-theme="department"][data-wb-page="waste_acceptance"],
+html[data-wb-theme="vivid"][data-wb-page="approvals"],
+html[data-wb-theme="vivid"][data-wb-page="waste_acceptance"] {
+    --wb-accent: #4F46E5; --wb-accent-dark: #3730A3; --wb-accent-rgb: 79, 70, 229; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="chemist"],
+html[data-wb-theme="department"][data-wb-page="chemist_drums"],
+html[data-wb-theme="department"][data-wb-page="chemist_drums_bulk"],
+html[data-wb-theme="department"][data-wb-page="lab"],
+html[data-wb-theme="department"][data-wb-page="lab_inventory"],
+html[data-wb-theme="vivid"][data-wb-page="chemist"],
+html[data-wb-theme="vivid"][data-wb-page="chemist_drums"],
+html[data-wb-theme="vivid"][data-wb-page="chemist_drums_bulk"],
+html[data-wb-theme="vivid"][data-wb-page="lab"],
+html[data-wb-theme="vivid"][data-wb-page="lab_inventory"] {
+    --wb-accent: #0D9488; --wb-accent-dark: #0F766E; --wb-accent-rgb: 13, 148, 136; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="stu_hub"],
+html[data-wb-theme="department"][data-wb-page="stu_sampling"],
+html[data-wb-theme="department"][data-wb-page="stu_audit_trail"],
+html[data-wb-theme="vivid"][data-wb-page="stu_hub"],
+html[data-wb-theme="vivid"][data-wb-page="stu_sampling"],
+html[data-wb-theme="vivid"][data-wb-page="stu_audit_trail"] {
+    --wb-accent: #7C3AED; --wb-accent-dark: #5B21B6; --wb-accent-rgb: 124, 58, 237; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="compliance"],
+html[data-wb-theme="vivid"][data-wb-page="compliance"] {
+    --wb-accent: #0F766E; --wb-accent-dark: #115E59; --wb-accent-rgb: 15, 118, 110; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="reports"],
+html[data-wb-theme="vivid"][data-wb-page="reports"] {
+    --wb-accent: #334155; --wb-accent-dark: #1E293B; --wb-accent-rgb: 51, 65, 85; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="safety"],
+html[data-wb-theme="vivid"][data-wb-page="safety"] {
+    --wb-accent: #B45309; --wb-accent-dark: #92400E; --wb-accent-rgb: 180, 83, 9; --wb-accent-contrast: #FFFFFF;
+}
+html[data-wb-theme="department"][data-wb-page="admin"],
+html[data-wb-theme="department"][data-wb-page="backups"],
+html[data-wb-theme="vivid"][data-wb-page="admin"],
+html[data-wb-theme="vivid"][data-wb-page="backups"] {
+    --wb-accent: #991B1B; --wb-accent-dark: #7F1D1D; --wb-accent-rgb: 153, 27, 27; --wb-accent-contrast: #FFFFFF;
+}
+
+/* Vibrant Bold Banners: colored top command bar + stronger sub-card tint */
+html[data-wb-theme="vivid"] {
+    --wb-banner-tint: 0.15;
+}
+html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar,
+html[data-wb-theme="vivid"] header#topWorkbenchHeader {
+    background: linear-gradient(135deg, var(--wb-accent) 0%, var(--wb-accent-dark) 100%) !important;
+    color: var(--wb-accent-contrast) !important;
+    border-bottom-color: var(--wb-accent-dark) !important;
+}
+html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar .text-dark,
+html[data-wb-theme="vivid"] header#topWorkbenchHeader .text-dark,
+html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar .workbench-title,
+html[data-wb-theme="vivid"] header#topWorkbenchHeader .workbench-title {
+    color: var(--wb-accent-contrast) !important;
+}
+html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar .text-muted,
+html[data-wb-theme="vivid"] header#topWorkbenchHeader .text-muted,
+html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar .workbench-eyebrow,
+html[data-wb-theme="vivid"] header#topWorkbenchHeader .workbench-eyebrow {
+    color: rgba(255, 255, 255, 0.82) !important;
+}
+html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar .wb-domain-pill,
+html[data-wb-theme="vivid"] header#topWorkbenchHeader .wb-domain-pill {
+    background: rgba(0, 0, 0, 0.28) !important;
+    color: #FFFFFF !important;
+    border-color: rgba(255, 255, 255, 0.3) !important;
+}
+html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar .btn-crimson,
+html[data-wb-theme="vivid"] header#topWorkbenchHeader .btn-crimson {
+    background-color: #FFFFFF !important;
+    color: var(--wb-accent-dark) !important;
+    border-color: #FFFFFF !important;
+}
+html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar .badge.bg-light,
+html[data-wb-theme="vivid"] header#topWorkbenchHeader .badge.bg-light {
+    background-color: rgba(255, 255, 255, 0.92) !important;
+    color: #0F172A !important;
+}
+
+/* Soft Tinted Canvas */
+html[data-wb-canvas="soft"] {
+    --bg-canvas: #EEF2F6;
+}
+html[data-wb-canvas="soft"] body,
+html[data-wb-canvas="soft"] .schedule-app-container,
+html[data-wb-canvas="soft"] .schedule-main {
+    background-color: #EEF2F6 !important;
+}
+html[data-wb-canvas="soft"] .workbench-card,
+html[data-wb-canvas="soft"] .wb-flush-sheet,
+html[data-wb-canvas="soft"] .instrument-panel,
+html[data-wb-canvas="soft"] .dept-portal-card {
+    background-color: #FFFFFF !important;
+}
+
+/* Opt-in Table Row Density */
+html[data-wb-density="compact"] .table td,
+html[data-wb-density="compact"] .table th {
+    padding-top: 0.24rem !important;
+    padding-bottom: 0.24rem !important;
+    font-size: 0.78rem;
+}
+html[data-wb-density="comfortable"] .table td,
+html[data-wb-density="comfortable"] .table th {
+    padding-top: 0.68rem !important;
+    padding-bottom: 0.68rem !important;
+}
+
+/* Opt-in Text Scale */
+html[data-wb-scale="large"] body {
+    font-size: 1.05rem;
+}
+
+/* Theme Swatch Indicator Dot */
+.wb-theme-swatch-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: var(--wb-accent);
+    border: 2px solid rgba(255, 255, 255, 0.8);
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+/* Personal Pinned Header Shortcuts Bar (Flush Below #topWorkbenchHeader) */
+.wb-shortcuts-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 5px 14px;
+    background: #F8FAFC;
+    border-bottom: 1px solid #D1D5DB;
+    font-size: 0.75rem;
+    line-height: 1.25;
+}
+.wb-shortcuts-bar.d-none {
+    display: none !important;
+}
+.wb-shortcuts-list {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+}
+.wb-shortcuts-eyebrow {
+    font-size: 0.64rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #64748B;
+    margin-right: 3px;
+}
+.wb-shortcut-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #1E293B;
+    border: 1px solid #CBD5E1;
+    font-size: 0.73rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+    white-space: nowrap;
+}
+.wb-shortcut-pill:hover {
+    border-color: var(--wb-accent);
+    color: var(--wb-accent);
+    background: rgba(var(--wb-accent-rgb), 0.06);
+}
+.wb-shortcut-pill.active {
+    background: var(--wb-accent);
+    border-color: var(--wb-accent-dark);
+    color: var(--wb-accent-contrast);
+}
+.wb-shortcut-pill.is-peek {
+    background: #EFF6FF;
+    border-color: #93C5FD;
+    color: #1D4ED8;
+}
+.wb-shortcut-pill.is-peek:hover {
+    background: #DBEAFE;
+    border-color: #2563EB;
+    color: #1E40AF;
+}
+.wb-shortcut-edit-btn {
+    background: transparent;
+    border: 1px dashed #CBD5E1;
+    color: #64748B;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.wb-shortcut-edit-btn:hover {
+    border-color: var(--wb-accent);
+    color: var(--wb-accent);
+}
+
+/* Global Customize & Quick-Peek Slide-Over Drawers */
+.wb-overlay-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.42);
+    z-index: 10820;
+    display: none;
+}
+.wb-overlay-backdrop.show {
+    display: block;
+}
+.wb-slide-drawer {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    width: 420px;
+    max-width: 95vw;
+    background: #FFFFFF;
+    color: #0F172A;
+    z-index: 10840;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 14px 40px rgba(15, 23, 42, 0.3);
+    transition: transform 0.2s ease;
+    font-family: var(--font-sans);
+}
+.wb-slide-drawer.wb-drawer-right {
+    right: 0;
+    border-left: 2px solid var(--wb-accent);
+    transform: translateX(106%);
+}
+.wb-slide-drawer.wb-drawer-left {
+    left: 0;
+    border-right: 2px solid var(--wb-accent);
+    transform: translateX(-106%);
+}
+.wb-slide-drawer.open {
+    transform: translateX(0);
+}
+.wb-slide-drawer-hdr {
+    background: linear-gradient(135deg, #15181E 0%, #232832 100%);
+    border-bottom: 3px solid var(--wb-accent);
+    color: #FFFFFF;
+    padding: 11px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.wb-slide-drawer-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+}
+.wb-slide-drawer-ftr {
+    padding: 10px 14px;
+    border-top: 1px solid #E5E7EB;
+    background: #F8FAFC;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.wb-cust-sec {
+    padding: 12px 15px;
+    border-bottom: 1px solid #E5E7EB;
+}
+.wb-cust-sec-title {
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #475569;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.wb-theme-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+}
+.wb-theme-card {
+    border: 2px solid #E2E8F0;
+    border-radius: 6px;
+    padding: 7px 8px;
+    background: #FFFFFF;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.wb-theme-card:hover {
+    border-color: #94A3B8;
+}
+.wb-theme-card.active {
+    border-color: var(--wb-accent);
+    background: rgba(var(--wb-accent-rgb), 0.05);
+}
+.wb-swatch-bar {
+    height: 14px;
+    border-radius: 3px;
+    margin-bottom: 5px;
+    display: flex;
+    overflow: hidden;
+}
+.wb-custom-hex-row {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    background: #F8FAFC;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.wb-custom-hex-row.active {
+    border-color: var(--wb-accent);
+    background: rgba(var(--wb-accent-rgb), 0.06);
+}
+.wb-seg-group {
+    display: flex;
+    border: 1px solid #CBD5E1;
+    border-radius: 5px;
+    overflow: hidden;
+}
+.wb-seg-btn {
+    flex: 1;
+    background: #FFFFFF;
+    border: 0;
+    border-right: 1px solid #CBD5E1;
+    padding: 6px 8px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #334155;
+    cursor: pointer;
+}
+.wb-seg-btn:last-child {
+    border-right: 0;
+}
+.wb-seg-btn.active {
+    background: var(--wb-accent);
+    color: var(--wb-accent-contrast);
+}
+.wb-shortcut-picker-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+}
+.wb-shortcut-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid #E2E8F0;
+    border-radius: 4px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    background: #FFFFFF;
+    color: #1E293B;
+    cursor: pointer;
+}
+.wb-shortcut-opt.checked {
+    border-color: var(--wb-accent);
+    background: rgba(var(--wb-accent-rgb), 0.06);
+}
+.wb-order-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+.wb-order-chip button {
+    border: 0;
+    background: transparent;
+    color: #475569;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0 2px;
+    line-height: 1;
+}
+.wb-order-chip button:hover {
+    color: var(--wb-accent);
+}
+.wb-peek-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: #F8FAFC;
+    border-bottom: 1px solid #CBD5E1;
+    text-align: center;
+}
+.wb-peek-kpi-cell {
+    padding: 7px 6px;
+    border-right: 1px solid #E2E8F0;
+}
+.wb-peek-kpi-cell:last-child {
+    border-right: 0;
+}
+.wb-peek-row-card {
+    border: 1px solid #E2E8F0;
+    border-radius: 5px;
+    padding: 8px 10px;
+    background: #FFFFFF;
+    margin-bottom: 7px;
+}
+
+.wb-simplified-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #F59E0B;
+    font-size: 0.7rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.wb-simplified-pill:hover {
+    background: #FDE68A;
+    border-color: #D97706;
+    color: #78350F;
+}
+
+/* ==========================================================================
+   Per-User Decluttered Mode (Screen Only — Never Affects @media print)
+   ========================================================================== */
+@media screen {
+    html[data-wb-simplified="true"] .wb-declutter-hide {
+        display: none !important;
+    }
+
+    /* Facility Overview (/): Condense 6-KPI strip to 3 core cells + trim 2 secondary table columns */
+    html[data-wb-simplified="true"] #homeTodayKpiStrip.home-kpi-strip-6 {
+        grid-template-columns: repeat(3, 1fr) !important;
+    }
+    html[data-wb-simplified="true"] #homeTodayKpiStrip .wb-declutter-kpi {
+        display: none !important;
+    }
+    html[data-wb-simplified="true"] #homeScheduleTable thead tr > th:nth-child(3),
+    html[data-wb-simplified="true"] #homeScheduleTable thead tr > th:nth-child(7),
+    html[data-wb-simplified="true"] #homeScheduleTable tbody tr > td:not([colspan]):nth-child(3),
+    html[data-wb-simplified="true"] #homeScheduleTable tbody tr > td:not([colspan]):nth-child(7) {
+        display: none !important;
+    }
+
+    /* Daily Schedule (/schedule): Hide telemetry sub-ribbon + 4 secondary cols (Lock, Requestor, WIN, Init) */
+    html[data-wb-simplified="true"][data-wb-page="schedule"] #topTelemetryRibbon {
+        display: none !important;
+    }
+    html[data-wb-simplified="true"] #scheduleTable thead tr > th:nth-child(1),
+    html[data-wb-simplified="true"] #scheduleTable thead tr > th:nth-child(5),
+    html[data-wb-simplified="true"] #scheduleTable thead tr > th:nth-child(7),
+    html[data-wb-simplified="true"] #scheduleTable thead tr > th:nth-child(9),
+    html[data-wb-simplified="true"] #scheduleTable tbody tr > td:not([colspan]):nth-child(1),
+    html[data-wb-simplified="true"] #scheduleTable tbody tr > td:not([colspan]):nth-child(5),
+    html[data-wb-simplified="true"] #scheduleTable tbody tr > td:not([colspan]):nth-child(7),
+    html[data-wb-simplified="true"] #scheduleTable tbody tr > td:not([colspan]):nth-child(9),
+    html[data-wb-simplified="true"] #blcbTransfersCard table thead tr > th:nth-child(1),
+    html[data-wb-simplified="true"] #blcbTransfersCard table thead tr > th:nth-child(5),
+    html[data-wb-simplified="true"] #blcbTransfersCard table thead tr > th:nth-child(7),
+    html[data-wb-simplified="true"] #blcbTransfersCard table thead tr > th:nth-child(9),
+    html[data-wb-simplified="true"] #blcbTransfersCard table tbody tr > td:not([colspan]):nth-child(1),
+    html[data-wb-simplified="true"] #blcbTransfersCard table tbody tr > td:not([colspan]):nth-child(5),
+    html[data-wb-simplified="true"] #blcbTransfersCard table tbody tr > td:not([colspan]):nth-child(7),
+    html[data-wb-simplified="true"] #blcbTransfersCard table tbody tr > td:not([colspan]):nth-child(9) {
+        display: none !important;
+    }
+
+    /* Yellow Entry (/yellow_entry): Hide top duplicate scrollbar + Bulk Checkbox & Net lbs columns */
+    html[data-wb-simplified="true"][data-wb-page="yellow_entry"] #topScrollWrapper {
+        display: none !important;
+    }
+    html[data-wb-simplified="true"] #yellowLogTable thead tr > th:nth-child(1),
+    html[data-wb-simplified="true"] #yellowLogTable thead tr > th:nth-child(6),
+    html[data-wb-simplified="true"] #yellowLogTable tbody tr > td:not([colspan]):nth-child(1),
+    html[data-wb-simplified="true"] #yellowLogTable tbody tr > td:not([colspan]):nth-child(6) {
+        display: none !important;
+    }
+
+    /* STU & Drum Hub (/stu/hub): Hide top KPI instrument strip + Last Scanned column (col 3) */
+    html[data-wb-simplified="true"][data-wb-page="stu_hub"] .instrument-strip {
+        display: none !important;
+    }
+    html[data-wb-simplified="true"] #inventoryTable thead tr > th:nth-child(3),
+    html[data-wb-simplified="true"] #inventoryTable tbody tr > td:not([colspan]):nth-child(3) {
+        display: none !important;
+    }
+}
+
+@media print {
+    #wbPinnedShortcutsBar,
+    #wbCustomizeDrawer,
+    #wbQuickPeekDrawer,
+    #wbOverlayBackdrop {
+        display: none !important;
+    }
+    html[data-wb-theme="vivid"] #topWorkbenchHeader #topCommandBar,
+    html[data-wb-theme="vivid"] header#topWorkbenchHeader {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+    }
 }

@@ -490,6 +490,67 @@ def _build_pipeline_context(conn, pipeline_tab: str = 'active'):
     return selected_loads, active_kpis, buckets
 
 
+def compute_drum_aging_alerts(conn):
+    """Compute read-only STU/Drum storage clock and action alert counts (3d uncoded, 60d/90d aging, Area-3 open, Missed in WIN)."""
+    alerts = {
+        'aging_60_89': 0,
+        'aging_60_plus': 0,
+        'aging_90_plus': 0,
+        'uncoded_3_plus': 0,
+        'area3_open': 0,
+        'missed_in_win': 0,
+        'total_alerts': 0,
+    }
+    try:
+        tbl_exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='drum_inventory'"
+        ).fetchone()
+        if not tbl_exists:
+            return alerts
+        rows = conn.execute('''
+            SELECT age, process_type, status, location, outgoing_manifest, win_sync_flag
+            FROM drum_inventory
+            WHERE UPPER(TRIM(COALESCE(status, ''))) NOT IN ('DELETED', 'VOID', 'VOIDED', 'DISPOSED')
+        ''').fetchall()
+        for r in rows:
+            try:
+                age_val = int(float(r['age'] or 0))
+            except (TypeError, ValueError):
+                age_val = 0
+            pt = _normalize_vpi_process_type(r['process_type'])
+            st = str(r['status'] or '').strip().upper()
+            loc = str(r['location'] or '').strip().upper()
+            out_m = str(r['outgoing_manifest'] or '').strip()
+            win_sync = str(r['win_sync_flag'] or '').strip().upper()
+
+            if age_val >= 90:
+                alerts['aging_90_plus'] += 1
+                alerts['aging_60_plus'] += 1
+            elif age_val >= 60:
+                alerts['aging_60_89'] += 1
+                alerts['aging_60_plus'] += 1
+
+            if pt in ('UNCODED', 'PENDING SAMPLING') and age_val >= 3:
+                alerts['uncoded_3_plus'] += 1
+
+            is_area3_or_rej = (st == 'REJECTED') or ('AREA-3' in loc) or ('AREA 3' in loc) or (loc == 'A-3')
+            if is_area3_or_rej and not out_m:
+                alerts['area3_open'] += 1
+
+            if win_sync == 'MISSED_IN_WIN':
+                alerts['missed_in_win'] += 1
+
+        alerts['total_alerts'] = (
+            alerts['aging_60_plus']
+            + alerts['uncoded_3_plus']
+            + alerts['area3_open']
+            + alerts['missed_in_win']
+        )
+    except Exception:
+        pass
+    return alerts
+
+
 @stu_bp.route('/stu/hub')
 def stu_hub():
     view = request.args.get('view', 'inventory')  # 'inventory', 'pipeline', 'disposals', or 'put_piles'
@@ -510,6 +571,15 @@ def stu_hub():
     drums_count = 0
     pipeline_count = 0
     missed_in_win_inv_count = 0
+    drum_alerts = {
+        'aging_60_89': 0,
+        'aging_60_plus': 0,
+        'aging_90_plus': 0,
+        'uncoded_3_plus': 0,
+        'area3_open': 0,
+        'missed_in_win': 0,
+        'total_alerts': 0,
+    }
     pipeline_kpis = {
         'active_loads': 0, 'staged_containers': 0, 'pending_labs': 0, 'completed_labs': 0,
         'total_labs': 0, 'ready_for_win': 0, 'missed_in_win_loads': 0, 'missed_in_win_drums': 0,
@@ -563,6 +633,7 @@ def stu_hub():
         if view != 'inventory':
             drums_count = int(conn.execute("SELECT COUNT(1) FROM drum_inventory").fetchone()[0] or 0)
 
+        drum_alerts = compute_drum_aging_alerts(conn)
         selected_pipe_loads, pipeline_kpis, _pipe_buckets = _build_pipeline_context(conn, pipeline_tab=pipeline_tab)
         pipeline_count = pipeline_kpis['active_loads']
 
@@ -786,7 +857,8 @@ def stu_hub():
                            show_archived=show_archived,
                            pipeline_tab=pipeline_tab,
                            pipeline_kpis=pipeline_kpis,
-                           missed_in_win_inv_count=missed_in_win_inv_count)
+                           missed_in_win_inv_count=missed_in_win_inv_count,
+                           drum_alerts=drum_alerts)
 
 @stu_bp.route('/stu/put_piles')
 def stu_put_piles_redirect():

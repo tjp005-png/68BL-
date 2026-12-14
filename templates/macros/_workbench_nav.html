@@ -44,7 +44,8 @@
     line-height: 1.35;
 }
 .workbench-docked-header {
-    background: linear-gradient(135deg, #970000 0%, #6B0000 100%);
+    background: linear-gradient(135deg, var(--wb-accent, #970000) 0%, var(--wb-accent-dark, #6B0000) 100%);
+    color: var(--wb-accent-contrast, #FFFFFF);
     border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     padding: 8px 12px;
 }
@@ -85,7 +86,7 @@
     background-color: #1E232D;
     color: #FFFFFF !important;
     font-weight: 700;
-    border-left: 3px solid #970000;
+    border-left: 3px solid var(--wb-accent, #970000);
     padding-left: 7px;
 }
 .dept-nav-header-btn {
@@ -163,7 +164,7 @@
     color: #FFFFFF !important;
     font-weight: 700;
     background-color: #1E232D;
-    border-left-color: #970000;
+    border-left-color: var(--wb-accent, #970000);
 }
 @media (max-width: 991.98px) {
     .schedule-sidebar-docked {
@@ -221,25 +222,25 @@
 <div class="workbench-docked-header">
     <div class="d-flex align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-1 flex-nowrap" style="min-width: 0;">
-            <span class="fw-bold text-white text-nowrap" style="font-size: 13px; letter-spacing: 0.35px;">CLEAN HARBORS</span>
-            <span class="badge" style="background: rgba(0, 0, 0, 0.35); color: #FCA5A5; font-family: ui-monospace, monospace; font-size: 10.5px; padding: 2px 5px;">68BL</span>
+            <span class="fw-bold text-nowrap" style="color: var(--wb-accent-contrast, #FFFFFF); font-size: 13px; letter-spacing: 0.35px;">CLEAN HARBORS</span>
+            <span class="badge" style="background: rgba(0, 0, 0, 0.32); color: #FFFFFF; font-family: ui-monospace, monospace; font-size: 10.5px; padding: 2px 5px;">68BL</span>
         </div>
-        <button type="button" class="btn btn-sm btn-outline-light fw-semibold text-nowrap flex-shrink-0" style="font-size: 11px; padding: 1px 7px; line-height: 1.35;" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
+        <button type="button" class="btn btn-sm fw-semibold text-nowrap flex-shrink-0" style="font-size: 11px; padding: 1px 7px; line-height: 1.35; border: 1px solid rgba(255,255,255,0.45); color: var(--wb-accent-contrast, #FFFFFF); background: rgba(0,0,0,0.16);" onclick="toggleSidebarPin(false)" title="Unpin sidebar back to hamburger menu">
             Unpin
         </button>
     </div>
-    <div style="color: #FECACA; font-size: 11px; line-height: 1.2; margin-top: 2px;">Buttonwillow Ops</div>
+    <div style="color: var(--wb-accent-contrast, #FFFFFF); opacity: 0.82; font-size: 11px; line-height: 1.2; margin-top: 2px;">Buttonwillow Ops</div>
 </div>
 {% endmacro %}
 
 {% macro render_offcanvas_drawer_header(label_id='') %}
-<div class="offcanvas-header p-3" style="background: linear-gradient(135deg, #970000 0%, #6B0000 100%); border-bottom: 1px solid rgba(255,255,255,0.15);">
+<div class="offcanvas-header p-3" style="background: linear-gradient(135deg, var(--wb-accent, #970000) 0%, var(--wb-accent-dark, #6B0000) 100%); color: var(--wb-accent-contrast, #FFFFFF); border-bottom: 1px solid rgba(255,255,255,0.15);">
     <div>
-        <div{% if label_id %} id="{{ label_id }}"{% endif %} class="fw-bold tracking-tight text-white" style="font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
-        <div class="small text-white-50" style="font-size: 0.72rem;">68BL Buttonwillow Ops</div>
+        <div{% if label_id %} id="{{ label_id }}"{% endif %} class="fw-bold tracking-tight" style="color: var(--wb-accent-contrast, #FFFFFF); font-size: 0.9rem; letter-spacing: 0.5px;">CLEAN HARBORS</div>
+        <div class="small" style="color: var(--wb-accent-contrast, #FFFFFF); opacity: 0.82; font-size: 0.72rem;">68BL Buttonwillow Ops</div>
     </div>
     <div class="d-flex align-items-center gap-1 flex-shrink-0">
-        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold text-nowrap" style="font-size: 0.7rem;" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
+        <button type="button" class="btn btn-sm py-0 px-2 fw-semibold text-nowrap" style="font-size: 0.7rem; border: 1px solid rgba(255,255,255,0.45); color: var(--wb-accent-contrast, #FFFFFF); background: rgba(0,0,0,0.16);" onclick="toggleSidebarPin(true)" title="Pin sidebar permanently to the left">
             Pin
         </button>
         <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="Close"></button>
@@ -375,7 +376,7 @@
 {% set _req_path = nav_request_path() if nav_request_path is defined else '' %}
 {% set _is_admin = is_admin_logged_in or (nav_is_admin_logged_in() if nav_is_admin_logged_in is defined else false) %}
 {% set _subview_mod_keys = ['schedule', 'stu_hub', 'approvals', 'compliance', 'reports', 'safety'] %}
-<nav class="{{ 'p-2' if is_docked else 'p-3' }} d-flex flex-column gap-1" style="font-size: {{ '0.82rem' if is_docked else '0.85rem' }};">
+<nav class="{{ 'p-2' if is_docked else 'p-3' }} d-flex flex-column gap-1" data-wb-active-page="{{ active_page }}" style="font-size: {{ '0.82rem' if is_docked else '0.85rem' }};">
 
     {# 1. Top-Level Modules (e.g. Facility Overview) #}
     {% for mod in _enabled_mods if mod.department == 'top' %}
@@ -454,6 +455,16 @@
 {% macro render_workbench_sidebar_footer(is_docked=false, is_test_server=false, active_git_branch='testing') %}
 <div class="workbench-sidebar-footer {{ 'p-2' if is_docked else 'p-3' }} border-top d-flex flex-column gap-2" style="border-color: #252A35 !important; background-color: #0F1217; font-size: {{ '0.75rem' if is_docked else '0.78rem' }};">
     {% if caller is defined %}{{ caller() }}{% endif %}
+    <div class="d-flex flex-column gap-1">
+        <button type="button" class="btn btn-sm text-start fw-semibold d-flex align-items-center justify-content-between w-100 wb-sidebar-quick-peek-btn" onclick="if(typeof closeNavDrawer==='function')closeNavDrawer();if(window.WorkbenchPrefs)window.WorkbenchPrefs.openQuickPeek();" style="background-color: #161C26; color: #CBD5E1; border: 1px solid #2A3342; font-size: {{ '0.72rem' if is_docked else '0.75rem' }};" title="Pop out Today's Inbound Schedule without leaving this page">
+            <span>Today's Schedule Peek</span>
+            <span class="mono-num" style="color: #60A5FA; font-size: 0.66rem;">PEEK</span>
+        </button>
+        <button type="button" class="btn btn-sm text-start fw-semibold d-flex align-items-center justify-content-between w-100 wb-sidebar-customize-btn" onclick="if(typeof closeNavDrawer==='function')closeNavDrawer();if(window.WorkbenchPrefs)window.WorkbenchPrefs.openCustomize();" style="background-color: #161C26; color: #CBD5E1; border: 1px solid #2A3342; font-size: {{ '0.72rem' if is_docked else '0.75rem' }};" title="Customize colors, pinned header shortcuts, and layout">
+            <span>Customize Display</span>
+            <span class="wb-theme-swatch-dot" aria-hidden="true"></span>
+        </button>
+    </div>
     {% if is_test_server %}
     <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded" style="background-color: #26190B; border: 1px solid #78350F; color: #FCD34D; font-size: {{ '0.7rem' if is_docked else '0.72rem' }}; font-family: ui-monospace, monospace;">
         <span class="fw-bold">TEST :5002</span>
@@ -464,7 +475,22 @@
 {% endmacro %}
 
 {% macro render_sidebar_pin_script(offcanvas_id, docked_id) %}
+{% set _sc_cfg = get_portal_nav_config() if get_portal_nav_config is defined else {'modules': []} %}
+{% set _sc_enabled = _sc_cfg.get('modules', []) | selectattr('enabled') | list %}
 <script>
+    window.__WB_SHORTCUT_CATALOG = [
+        {% for _m in _sc_enabled if _m.key != 'admin' %}
+        { key: {{ _m.key | tojson }}, label: {{ _m.label | tojson }}, href: {{ _m.href | tojson }}, pages: {{ (_m.active_pages or [_m.key]) | tojson }} },
+        {% if _m.key == 'approvals' %}
+        { key: "master_profile", label: "Master Profile", href: "/approvals?view=registry", pages: ["approvals"] },
+        {% elif _m.key == 'compliance' %}
+        { key: "compliance_search", label: "Compliance Search", href: "/compliance?tab=search", pages: ["compliance"] },
+        {% elif _m.key == 'stu_hub' %}
+        { key: "stu_put_piles", label: "Put Pile Map", href: "/stu/hub?view=put_piles", pages: ["stu_hub"] },
+        {% endif %}
+        {% endfor %}
+        { key: "quick_peek", label: "Schedule Peek", href: "#quick-peek", isPeek: true }
+    ];
     function closeNavDrawer() {
         const offcanvasEl = document.getElementById('{{ offcanvas_id }}');
         if (offcanvasEl && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
@@ -497,15 +523,24 @@
             }
             if (btnMenu) btnMenu.classList.remove('d-none');
         }
+        document.documentElement.dataset.wbSidebarPinned = shouldPin ? 'true' : 'false';
+        try {
+            window.dispatchEvent(new CustomEvent('wb:sidebar-pin-changed', { detail: { pinned: !!shouldPin } }));
+        } catch (_) {}
     }
     (function initSidebarPin() {
         const applyPin = () => {
-            if (localStorage.getItem('schedule_sidebar_pinned') === 'true') {
+            const pinned = localStorage.getItem('schedule_sidebar_pinned') === 'true';
+            document.documentElement.dataset.wbSidebarPinned = pinned ? 'true' : 'false';
+            if (pinned) {
                 toggleSidebarPin(true);
             }
         };
         applyPin();
         document.addEventListener('DOMContentLoaded', applyPin);
+        if (window.WorkbenchPrefs && typeof window.WorkbenchPrefs.init === 'function') {
+            window.WorkbenchPrefs.init();
+        }
     })();
 </script>
 {% endmacro %}

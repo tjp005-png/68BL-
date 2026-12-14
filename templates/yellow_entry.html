@@ -21,13 +21,13 @@
             font-variant-numeric: tabular-nums !important;
         }
         .btn-crimson {
-            background-color: #970000 !important;
-            color: #ffffff !important;
-            border-color: #7a0000 !important;
+            background-color: var(--wb-accent, #970000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
+            border-color: var(--wb-accent-dark, #7a0000) !important;
         }
         .btn-crimson:hover {
-            background-color: #7a0000 !important;
-            color: #ffffff !important;
+            background-color: var(--wb-accent-dark, #7a0000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
         }
         .btn-xs {
             padding: 0.2rem 0.45rem;
@@ -276,7 +276,7 @@
                 <!-- Row 2: Scalar Telemetry & Status Ribbon (Matches Schedule & Reports) -->
                 {% set u35_voc_val = unit35_weighted_voc_ppm|default(0.0) %}
                 {% set u35_tons_val = unit35_tons|default(0.0) %}
-                <div class="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="background-color: #F8FAFC;">
+                <div class="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 wb-declutter-hide" style="background-color: #F8FAFC;">
                     <div class="d-flex flex-wrap align-items-center gap-3">
                         <!-- 1. Tickets Logged -->
                         <div>
@@ -461,8 +461,39 @@
                                 </div>
 
                                 <div class="mb-3">
-                                    <label class="form-label text-dark small fw-bold mb-1">PROFILE # <span class="text-danger">*</span></label>
-                                    <select id="profile-search" name="profile_number" placeholder="Search or type Profile..." required></select>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label text-dark small fw-bold mb-0">PROFILE # <span class="text-danger">*</span></label>
+                                        {% if today_scheduled_profiles %}
+                                        <span class="text-muted mono-num" style="font-size: 0.67rem;">{{ today_scheduled_profiles|length }} scheduled today</span>
+                                        {% endif %}
+                                    </div>
+                                    <select id="profile-search" name="profile_number" placeholder="Search or pick Today's Scheduled Profile..." required></select>
+                                    {% if today_scheduled_profiles %}
+                                    <div id="yellowScheduledChipsWrap" class="mt-2 p-2 rounded border" style="background-color: #F8FAFC; border-color: #E2E8F0 !important;">
+                                        <div class="d-flex align-items-center justify-content-between mb-1">
+                                            <span class="fw-bold text-uppercase text-muted" style="font-size: 0.63rem; letter-spacing: 0.05em;">Today's Schedule &mdash; 1-Click Pick</span>
+                                            {% if today_scheduled_profiles|length > 8 %}
+                                            <span class="text-muted" style="font-size: 0.63rem;">All {{ today_scheduled_profiles|length }} in dropdown</span>
+                                            {% endif %}
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            {% for sp in today_scheduled_profiles[:8] %}
+                                            {% set sp_done = sp.recv_loads >= sp.sched_loads %}
+                                            <button type="button"
+                                                    class="btn btn-xs mono-num fw-bold yellow-sched-chip d-inline-flex align-items-center gap-1"
+                                                    style="font-size: 0.69rem; padding: 2px 7px; border: 1px solid {{ '#BBF7D0' if sp_done else '#CBD5E1' }}; background: {{ '#F0FDF4' if sp_done else '#FFFFFF' }}; color: {{ '#166534' if sp_done else '#0F172A' }};"
+                                                    data-sched-profile="{{ sp.value }}"
+                                                    data-sched-unit="{{ sp.suggested_unit }}"
+                                                    onclick="pickScheduledYellowProfile(this.dataset.schedProfile, this.dataset.schedUnit)"
+                                                    title="{{ sp.value }} — {{ sp.generator or 'Scheduled Load' }} (Unit {{ sp.suggested_unit }} • {{ sp.recv_loads }}/{{ sp.sched_loads }} recv)">
+                                                <span>{{ sp.value }}</span>
+                                                <span class="badge" style="font-size: 0.59rem; padding: 1px 4px; background: {{ '#16A34A' if sp_done else '#1D4ED8' }}; color: #FFFFFF;">{{ sp.recv_loads }}/{{ sp.sched_loads }}</span>
+                                                <span style="font-size: 0.6rem; color: #64748B;">{{ 'U' ~ sp.suggested_unit if sp.suggested_unit in ('35','31') else sp.suggested_unit }}</span>
+                                            </button>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endif %}
                                 </div>
 
                                 <div id="profile_info_badge" class="alert alert-warning py-2 px-3 small mb-3 d-none shadow-sm text-uppercase">
@@ -2444,13 +2475,16 @@
                     else if (data.status === 'ACTIVE' && lasTags.length === 0) statusClass = 'alert-success';
 
                     const lasPillsHtml = lasTags.map(t => `<span class="badge bg-danger ms-1">${escapeHtml(t)}</span>`).join('');
+                    const statusBadgeCls = data.status === 'ACTIVE'
+                        ? 'bg-success'
+                        : ((data.status === 'UNDER REVIEW' || data.status === 'IN REVIEW') ? 'bg-primary' : 'bg-danger');
                     badge.className = `alert ${statusClass} py-2 px-3 small mb-3 shadow-sm text-uppercase`;
                     badge.classList.remove('d-none');
                     badge.innerHTML = `
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
                             <strong>${escapeHtml(data.profile_number || val)} — ${escapeHtml(data.generator || 'Unknown Generator')}</strong>
                             <div>
-                                <span class="badge ${data.status === 'ACTIVE' ? 'bg-success' : 'bg-danger'}">${escapeHtml(data.status || 'ACTIVE')}</span>
+                                <span class="badge ${statusBadgeCls}">${escapeHtml(data.status || 'ACTIVE')}</span>
                                 ${lasPillsHtml}
                             </div>
                         </div>
@@ -2493,9 +2527,14 @@
                 }
 
                 // Smart autofill cell/unit if blank or previously auto-filled
+                // Honor explicit non-35 scheduled routing (31 / STU / DRUM) from today's schedule first
                 const winInput = document.querySelector('input[name="cell_location"]');
+                const cleanProfKey = String(data.profile_number || val || '').trim().toUpperCase();
+                const schedSugUnit = (typeof scheduledUnitByProfile !== 'undefined' && scheduledUnitByProfile.get(cleanProfKey)) || '';
                 if (winInput && !preserveFields && (!winInput.value || winInput.dataset.autoFilled === '1' || winInput.value === '35' || winInput.value === 'U35')) {
-                    if (winCode.includes('CNOS') || winCode.includes('CBPS')) {
+                    if (schedSugUnit && schedSugUnit !== '35') {
+                        winInput.value = schedSugUnit;
+                    } else if (winCode.includes('CNOS') || winCode.includes('CBPS')) {
                         winInput.value = '31';
                     } else if (winCode.includes('CCS') || winCode.includes('CSS')) {
                         winInput.value = 'STU';
@@ -2553,28 +2592,65 @@
                 }
             });
 
-            // Pre-seed today's already-entered profiles so repeated lookups are instantaneous
+            // Pre-seed today's scheduled profiles FIRST, then already-logged profiles so 1-click lookups are instant
+            const scheduledProfileSeeds = {{ (today_scheduled_profiles or []) | tojson }};
+            const scheduledUnitByProfile = new Map();
             const initialProfileOptions = [];
             const seenInitialProfiles = new Set();
+
+            scheduledProfileSeeds.forEach(sp => {
+                const p = String(sp.value || '').trim();
+                const pUp = p.toUpperCase();
+                if (p && pUp !== 'N/A' && !seenInitialProfiles.has(pUp)) {
+                    seenInitialProfiles.add(pUp);
+                    if (sp.suggested_unit) scheduledUnitByProfile.set(pUp, sp.suggested_unit);
+                    initialProfileOptions.push(Object.assign({}, sp, { optgroup: 'scheduled' }));
+                }
+            });
+
             document.querySelectorAll('#yellowLogTable tbody tr.ticket-row').forEach(tr => {
                 const p = (tr.dataset.profile || '').trim();
                 const pUp = p.toUpperCase();
                 if (p && pUp !== 'N/A' && !seenInitialProfiles.has(pUp)) {
                     seenInitialProfiles.add(pUp);
-                    initialProfileOptions.push({ value: p, text: p });
+                    initialProfileOptions.push({ value: p, text: p, optgroup: 'logged' });
                 }
             });
+
+            window.pickScheduledYellowProfile = function(profNum, suggestedUnit) {
+                const cleanProf = String(profNum || '').trim();
+                if (!cleanProf) return;
+                if (globalTomSelect) {
+                    if (!globalTomSelect.options[cleanProf]) {
+                        globalTomSelect.addOption({ value: cleanProf, text: cleanProf, optgroup: 'scheduled', suggested_unit: suggestedUnit });
+                    }
+                    globalTomSelect.setValue(cleanProf, false);
+                }
+                const unitInput = document.getElementById('cell_location');
+                if (unitInput && suggestedUnit) {
+                    unitInput.value = suggestedUnit;
+                    unitInput.dataset.autoFilled = '1';
+                    toggleGridForUnit('cell_location', 'grid_location');
+                }
+                const wtInput = document.getElementById('net_weight');
+                if (wtInput) wtInput.focus();
+            };
 
             globalTomSelect = new TomSelect('#profile-search', {
                 valueField: 'value',
                 labelField: 'text',
-                searchField: ['text', 'generator'],
+                searchField: ['text', 'generator', 'win_code'],
+                optgroupField: 'optgroup',
+                optgroups: [
+                    { value: 'scheduled', label: "Today's Scheduled Loads" },
+                    { value: 'logged', label: "Logged Earlier Today" }
+                ],
                 options: initialProfileOptions,
                 create: true,
                 loadThrottle: 100,
-                maxOptions: 30,
+                maxOptions: 40,
                 preload: false,
-                placeholder: 'Search or type Profile...',
+                placeholder: "Search or pick Today's Scheduled Profile...",
                 render: {
                     option: function(data, escape) {
                         const metaParts = [];
@@ -2586,7 +2662,17 @@
                         const metaHtml = metaParts.length
                             ? `<div class="text-muted text-truncate" style="font-size: 0.7rem;">${metaParts.join(' &middot; ')}</div>`
                             : '';
-                        return `<div class="py-1"><div class="fw-bold mono-num" style="font-size: 0.82rem;">${escape(data.text || data.value)}</div>${metaHtml}</div>`;
+                        let schedBadgesHtml = '';
+                        if (data.sched_loads !== undefined && data.sched_loads !== null) {
+                            const done = Number(data.recv_loads || 0) >= Number(data.sched_loads || 0);
+                            const badgeBg = done ? '#16A34A' : '#1D4ED8';
+                            const unitDisp = (data.suggested_unit === '35' || data.suggested_unit === '31') ? `U${data.suggested_unit}` : (data.suggested_unit || '');
+                            schedBadgesHtml = `<span class="d-inline-flex align-items-center gap-1">` +
+                                (unitDisp ? `<span class="badge bg-light text-dark border mono-num" style="font-size:0.62rem;">${escape(unitDisp)}</span>` : '') +
+                                `<span class="badge mono-num" style="background:${badgeBg};color:#FFF;font-size:0.62rem;">${escape(String(data.recv_loads || 0))}/${escape(String(data.sched_loads))} recv</span>` +
+                            `</span>`;
+                        }
+                        return `<div class="py-1"><div class="d-flex align-items-center justify-content-between gap-2"><span class="fw-bold mono-num" style="font-size: 0.82rem;">${escape(data.text || data.value)}</span>${schedBadgesHtml}</div>${metaHtml}</div>`;
                     },
                     item: function(data, escape) {
                         return `<div>${escape(data.text || data.value)}</div>`;
@@ -2612,6 +2698,15 @@
                 onChange: function(val) {
                     const preserve = pendingCopyPreserveFields;
                     pendingCopyPreserveFields = false;
+                    if (!preserve && val) {
+                        const sugUnit = scheduledUnitByProfile.get(String(val).trim().toUpperCase());
+                        const unitInput = document.getElementById('cell_location');
+                        if (sugUnit && unitInput && (!unitInput.value || unitInput.dataset.autoFilled === '1' || unitInput.value === '35' || unitInput.value === 'U35')) {
+                            unitInput.value = sugUnit;
+                            unitInput.dataset.autoFilled = '1';
+                            toggleGridForUnit('cell_location', 'grid_location');
+                        }
+                    }
                     window.refreshYellowProfileBadge(val, { preserveFields: preserve });
                 }
             });

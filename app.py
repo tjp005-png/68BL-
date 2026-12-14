@@ -291,7 +291,9 @@ def hashed_url_for_static_file(endpoint, values):
 
 @app.after_request
 def add_header(response):
-    if request.path.startswith('/static/'):
+    if request.path in ('/static/css/workbench.css', '/static/js/workbench.js'):
+        response.headers['Cache-Control'] = 'public, no-cache'
+    elif request.path.startswith('/static/'):
         response.headers['Cache-Control'] = 'public, max-age=86400'
         if 'Pragma' in response.headers:
             del response.headers['Pragma']
@@ -1085,6 +1087,8 @@ def portal_hub():
 
         schedule_rows, schedule_summary, profile_specs_map, initial_profile = _build_home_schedule_snapshot(conn, today_str)
         weekly_schedule = _build_home_weekly_schedule(conn, today_str)
+        from routes_stu import compute_drum_aging_alerts
+        drum_alerts = compute_drum_aging_alerts(conn)
 
     return render_template('index.html', 
                            today_str=today_str,
@@ -1099,7 +1103,8 @@ def portal_hub():
                            schedule_summary=schedule_summary,
                            weekly_schedule=weekly_schedule,
                            profile_specs_map=profile_specs_map,
-                           initial_profile=initial_profile)
+                           initial_profile=initial_profile,
+                           drum_alerts=drum_alerts)
 
 
 @app.route('/api/home/weekly-schedule')
@@ -1108,6 +1113,51 @@ def api_home_weekly_schedule():
     with closing(get_db_connection()) as conn:
         payload = _build_home_weekly_schedule(conn, week_start or None)
     return jsonify({'success': True, **payload})
+
+
+@app.route('/api/quick-schedule')
+def api_quick_schedule():
+    req_date = (request.args.get('date') or '').strip()
+    target_date = date.today().isoformat()
+    if req_date:
+        try:
+            target_date = datetime.strptime(req_date[:10], '%Y-%m-%d').date().isoformat()
+        except ValueError:
+            target_date = date.today().isoformat()
+    try:
+        date_display = datetime.strptime(target_date, '%Y-%m-%d').strftime('%a, %b %d, %Y').upper()
+    except ValueError:
+        date_display = target_date
+
+    with closing(get_db_connection()) as conn:
+        schedule_rows, summary, _, _ = _build_home_schedule_snapshot(conn, target_date)
+
+    compact_rows = [
+        {
+            'id': r.get('id'),
+            'profile_number': r.get('profile_number') or '',
+            'generator': r.get('generator') or 'Unknown Generator',
+            'load_bucket': r.get('load_bucket') or 'UNIT35',
+            'routing_code': r.get('routing_code') or '',
+            'load_count': int(r.get('load_count') or 0),
+            'received_count': int(r.get('received_count') or 0),
+            'remaining_count': int(r.get('remaining_count') or 0),
+            'est_total_tons': float(r.get('est_total_tons') or 0.0),
+            'received_tons': float(r.get('received_tons') or 0.0),
+            'in_yard': bool(r.get('in_yard')),
+            'is_las': bool(r.get('is_las')),
+            'las_tags': r.get('las_tags') or [],
+            'clean_notes': r.get('clean_notes') or '',
+        }
+        for r in schedule_rows
+    ]
+    return jsonify({
+        'success': True,
+        'date': target_date,
+        'date_display': date_display,
+        'summary': summary,
+        'rows': compact_rows,
+    })
 
 @app.route('/api/home/safety-bulletin', methods=['POST'])
 def save_safety_bulletin():

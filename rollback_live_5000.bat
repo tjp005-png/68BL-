@@ -106,6 +106,7 @@ if /i not "!CONFIRM!"=="Y" (
 
 echo.
 echo [1/3] Stopping Live Port 5000 process cleanly...
+>"%LIVE_DIR%\.watchdog_paused" echo rollback_in_progress
 for /f "tokens=5" %%a in ('netstat -aon 2^>nul ^| findstr /C:":5000 " ^| findstr "LISTENING"') do (
     if not "%%a"=="" if not "%%a"=="0" (
         echo       Stopping PID %%a on Port 5000...
@@ -117,6 +118,7 @@ timeout /t 2 /nobreak >nul
 echo [2/3] Restoring Truck_Log_App.exe and _internal runtime from !RESTORE_NAME!...
 copy /y "!RESTORE_DIR!\Truck_Log_App.exe" "%LIVE_DIR%\Truck_Log_App.exe" >nul
 if errorlevel 1 (
+    if exist "%LIVE_DIR%\.watchdog_paused" del /f /q "%LIVE_DIR%\.watchdog_paused" >nul 2>&1
     echo [ERROR] Failed to restore Truck_Log_App.exe!
     pause
     exit /b 1
@@ -125,6 +127,7 @@ if errorlevel 1 (
 if exist "!RESTORE_DIR!\_internal" (
     robocopy "!RESTORE_DIR!\_internal" "%LIVE_DIR%\_internal" /MIR /NFL /NDL /NJH /NJS /R:2 /W:2 >nul
     if errorlevel 8 (
+        if exist "%LIVE_DIR%\.watchdog_paused" del /f /q "%LIVE_DIR%\.watchdog_paused" >nul 2>&1
         echo [ERROR] Failed to restore _internal folder!
         pause
         exit /b 1
@@ -133,6 +136,8 @@ if exist "!RESTORE_DIR!\_internal" (
 
 echo [3/3] Restarting rolled-back Live Server on Port 5000...
 start "Truck Log Live Server [Port 5000]" /D "%LIVE_DIR%" "%LIVE_DIR%\Truck_Log_App.exe"
+timeout /t 3 /nobreak >nul
+if exist "%LIVE_DIR%\.watchdog_paused" del /f /q "%LIVE_DIR%\.watchdog_paused" >nul 2>&1
 
 echo.
 echo ======================================================================
