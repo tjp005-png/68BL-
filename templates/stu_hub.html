@@ -17,19 +17,15 @@
             --text-primary: #111827;
             --text-secondary: #374151;
             --text-muted: #6b7280;
-            --ch-red: #970000;
-            --ch-red-dark: #6e0000;
+            --ch-red: var(--wb-accent, #970000);
+            --ch-red-dark: var(--wb-accent-dark, #6e0000);
             --accent-blue: #1d4ed8;
-            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         }
 
         body {
             background-color: var(--bg-canvas);
             color: var(--text-primary);
             font-family: var(--font-sans);
-            font-size: 0.875rem;
             margin: 0;
         }
 
@@ -218,16 +214,7 @@
 
         .status-select-dropdown {
             cursor: pointer;
-            -webkit-appearance: none;
-            -moz-appearance: none;
-            appearance: none;
-            text-align: center;
-            text-align-last: center;
-            font-family: var(--font-mono);
-        }
-
-        .status-select-dropdown::-ms-expand {
-            display: none;
+            font-family: var(--font-sans);
         }
 
         .mono-code {
@@ -247,17 +234,34 @@
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.04em;
-            padding: 0.48rem 0.42rem;
+            padding: 0.44rem 0.34rem;
             border-bottom: 2px solid #CBD5E1;
             white-space: nowrap;
             user-select: none;
         }
 
         #inventoryTable tbody td {
-            padding: 0.4rem 0.42rem;
+            padding: 0.36rem 0.34rem;
             vertical-align: middle;
-            font-size: 0.77rem;
+            font-size: 0.76rem;
             border-bottom: 1px solid var(--border-subtle);
+        }
+
+        @media (max-width: 1519.98px) {
+            #topCommandBar {
+                padding-left: 0.65rem !important;
+                padding-right: 0.65rem !important;
+                gap: 0.35rem !important;
+            }
+            #topCommandBar .wb-ul-tab {
+                padding: 0.32rem 0.45rem !important;
+                font-size: 0.74rem !important;
+            }
+            #inventoryTable thead th,
+            #inventoryTable tbody td {
+                padding-left: 0.26rem;
+                padding-right: 0.26rem;
+            }
         }
 
         #putPileSubTabs .nav-link {
@@ -275,19 +279,23 @@
         }
 
         /* Calm Status Select Palette for Flush Ledger Inventory Rows */
-        .st-sel { width: 110px; border-radius: 3px; padding: 2px 16px 2px 6px; font-size: 0.72rem; background-color: #F3F4F6; color: #374151; border: 1px solid transparent !important; text-align: left; text-align-last: left; }
+        .st-sel { min-width: 126px; width: 128px; border-radius: 3px; padding: 2px 22px 2px 6px; font-size: 0.73rem; font-family: var(--font-sans); background-color: #F3F4F6; color: #374151; border: 1px solid transparent !important; text-align: left; text-align-last: left; background-position: right 6px center; background-size: 10px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .st-sel:hover { border-color: #CBD5E1 !important; background-color: #F8F9FA; }
         .st-FINAL_CODED { background-color: transparent; color: #166534; font-weight: 600; }
+        .st-ON_PICKLIST { background-color: #ECFDF5; color: #0F766E; border-color: #99F6E4 !important; font-weight: 700; }
         .st-PLANT_RECEIVED { background-color: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE !important; }
+        .st-SAMPLED { background-color: #EEF2FF; color: #4338CA; border-color: #C7D2FE !important; }
+        .st-ON_HOLD { background-color: #FFF7ED; color: #C2410C; border-color: #FDBA74 !important; font-weight: 700; }
         .st-RESAMPLE { background-color: #FFFBEB; color: #B45309; border-color: #FDE68A !important; }
         .st-REJECTED { background-color: #FEF2F2; color: #B91C1C; border-color: #FECACA !important; }
         .st-PASS { background-color: #F0FDF4; color: #15803D; border-color: #BBF7D0 !important; }
         .st-FAIL { background-color: #1F2937; color: #FFFFFF; }
         .st-MISSING { background-color: #F3F4F6; color: #4B5563; border-color: #D1D5DB !important; }
         .st-DELETED { background-color: #F3F4F6; color: #6B7280; text-decoration: line-through; }
-        .loc-sel { width: 98px; border-radius: 3px; padding: 2px 16px 2px 6px; font-size: 0.72rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background-color: transparent; color: #334155; border: 1px solid transparent !important; text-align: left; }
+        .loc-sel { min-width: 68px; width: 76px; border-radius: 3px; padding: 2px 18px 2px 5px; font-size: 0.72rem; font-family: var(--font-mono); background-color: transparent; color: #334155; border: 1px solid transparent !important; text-align: left; background-position: right 4px center; background-size: 10px 8px; white-space: nowrap; }
         .loc-sel:hover { border-color: #CBD5E1 !important; background-color: #F8F9FA; }
         .loc-area3 { background-color: #FEF2F2 !important; color: #991B1B !important; border-color: #FECACA !important; font-weight: 700 !important; }
+        .wb-offc-badge { background-color: #FFF7ED; color: #C2410C; border: 1px solid #FDBA74; }
 
         /* 68BL Industrial Workbench App Layout */
         .mono-num {
@@ -554,7 +562,7 @@
                         </button>
 
                         <div class="d-flex align-items-center gap-2">
-                            <span class="wb-domain-pill">UNIT 34 STU</span>
+                            <span class="wb-domain-pill">DHSA STU</span>
                             <span class="fw-bold text-dark text-nowrap" style="font-size: 0.95rem; letter-spacing: -0.01em;">STU &amp; Drum Hub</span>
                             <span class="text-muted font-monospace fw-semibold d-none d-xxl-inline" style="font-size: 0.72rem;">68BL</span>
                         </div>
@@ -1132,9 +1140,13 @@
                     <div class="card-body p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <form action="/upload_vpi" method="POST" enctype="multipart/form-data" class="d-flex gap-2 align-items-center flex-wrap">
                             <input class="form-control form-control-sm border-secondary" style="max-width: 230px;" type="file" name="vpi_file" accept=".csv, .xlsx, .xls" required>
-                            <div class="d-flex align-items-center bg-light border border-secondary rounded px-2 py-1" title="Attribution date for removed drums &amp; put piles sent to landfill (defaults to prior facility operating day)">
+                            <div class="d-flex align-items-center bg-light border border-secondary rounded px-2 py-1" title="Attribution date for removed drums &amp; put piles sent to landfill (1st upload of day defaults to prior operating day; 2nd+ same-day upload defaults to today)">
                                 <label class="small fw-bold text-secondary me-1 mb-0" style="font-size: 0.78rem;">Landfill Date:</label>
+                                <input type="hidden" name="auto_default_date" value="{{ default_processed_date }}">
                                 <input type="date" name="processed_date" value="{{ default_processed_date }}" class="form-control form-control-sm border-0 bg-transparent p-0 text-dark fw-bold" style="width: 115px; font-size: 0.8rem;">
+                                {% if vpi_uploaded_today %}
+                                <span class="badge bg-info-subtle text-primary-emphasis border border-info-subtle ms-1" style="font-size: 0.66rem;" title="A VPI upload already ran earlier today, so same-day removals default to Today instead of stacking onto the prior operating day">Same-day &rarr; Today</span>
+                                {% endif %}
                             </div>
                             <div class="form-check form-check-inline mb-0 ms-1">
                                 <input class="form-check-input" type="checkbox" name="preserve_pipeline" value="1" id="preservePipelineDispChk" checked>
@@ -1189,8 +1201,11 @@
                                         <td class="text-muted small mono-code">
                                             {{ b.upload_timestamp[:16].replace('T', ' ') if b.upload_timestamp else '---' }}
                                         </td>
-                                        <td class="text-truncate" style="max-width: 200px;" title="{{ b.vpi_filename }}">
+                                        <td class="text-truncate" style="max-width: 240px;" title="{{ b.vpi_filename }}">
                                             <span class="badge bg-light text-dark border mono-code">{{ b.vpi_filename or 'WIN Feed' }}</span>
+                                            {% if b.is_superseded_by_report %}
+                                            <span class="badge bg-secondary-subtle text-secondary border ms-1" style="font-size: 0.66rem;" title="Official Tonnage Report STU->35 covers this date; this VPI estimate is excluded from MTD and Daily Report totals so it is never double-counted">Superseded by Report</span>
+                                            {% endif %}
                                         </td>
                                         <td class="text-center">
                                             <span class="fw-bold">{{ b.drum_count }}</span> drums
@@ -1241,6 +1256,9 @@
                         </div>
                         <button type="button" class="btn btn-xs wb-btn-nav" onclick="document.getElementById('batchDetailsSection').classList.add('d-none');">Hide Containers</button>
                     </div>
+                    <div id="batchPutPileRetreatNotice" class="d-none px-3 py-2 border-bottom small" style="background-color: #FFFBEB; color: #92400E; font-size: 0.78rem;">
+                        <strong>Retreated Put Pile?</strong> If any Put Pile below was retreated back into the STU instead of landfilled in Unit 35, click <strong>Retreat / Exclude</strong> on that row to remove just that pile from Unit 35 totals and log it to the Retreat Audit Trail.
+                    </div>
                     <div class="card-body p-0">
                         <div class="table-responsive" style="max-height: 450px; overflow-y: auto;">
                             <table class="table table-sm table-striped table-hover align-middle mb-0" style="font-size: 0.81rem;">
@@ -1254,7 +1272,8 @@
                                         <th class="text-end">Weight (lbs)</th>
                                         <th class="text-end">Estimated Tonnage</th>
                                         <th class="text-center">VOC (ppm)</th>
-                                        <th class="pe-3">Last Yard Location</th>
+                                        <th>Last Yard Location</th>
+                                        <th class="text-end pe-3" style="width: 145px;">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody id="batchDetailsTbody" class="bg-white">
@@ -2161,13 +2180,22 @@
                         <span class="badge bg-success mono-code">{{ vpi_summary.total_active }} Total Active in Yard</span>
                         {% if vpi_summary.disposed_total_tons and vpi_summary.disposed_total_tons > 0 %}
                         <a href="/stu/hub?view=disposals" class="badge bg-danger text-white text-decoration-none mono-code" title="Open Landfill Disposals tab for {{ vpi_summary.processed_date }}">
-                            ~{{ "%.2f"|format(vpi_summary.disposed_total_tons) }} t Est. Credited to Unit 35 ({{ vpi_summary.disposed_drums_count }} Drums, {{ vpi_summary.disposed_piles_count }} Put Piles) on {{ vpi_summary.processed_date }} &rarr;
+                            ~{{ "%.2f"|format(vpi_summary.disposed_total_tons) }} t Est. Credited to Unit 35 ({{ vpi_summary.disposed_drums_count }} Drums, {{ vpi_summary.disposed_piles_count }} Put Piles) on {{ vpi_summary.processed_date }}{% if vpi_summary.auto_shifted_to_today %} [Same-Day &rarr; Today]{% endif %} &rarr;
                         </a>
+                        {% elif vpi_summary.same_day_refresh %}
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle mono-code" title="Same-day VPI refresh completed with no additional drums removed">
+                            0 New Disposals (No Duplicates)
+                        </span>
                         {% endif %}
 
                         {% if vpi_summary.reconciled_returned and vpi_summary.reconciled_returned > 0 %}
                         <span class="badge bg-primary text-white mono-code" title="Containers that reappeared on WIN VPI were removed from disposal log">
                             {{ vpi_summary.reconciled_returned }} Container(s) Reconciled & Returned
+                        </span>
+                        {% endif %}
+                        {% if vpi_summary.skipped_retreat_piles and vpi_summary.skipped_retreat_piles > 0 %}
+                        <span class="badge bg-warning text-dark mono-code" title="Put Piles marked FAIL/RETREAT were excluded from Unit 35 landfill totals">
+                            {{ vpi_summary.skipped_retreat_piles }} Retreated Pile(s) Auto-Excluded
                         </span>
                         {% endif %}
                         {% if vpi_summary.missed_in_win_count and vpi_summary.missed_in_win_count > 0 %}
@@ -2235,9 +2263,13 @@
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <form action="/upload_vpi" method="POST" enctype="multipart/form-data" class="d-flex gap-2 align-items-center flex-wrap">
                                     <input class="form-control form-control-sm border-secondary" style="max-width: 220px;" type="file" name="vpi_file" accept=".csv, .xlsx, .xls" required>
-                                    <div class="d-flex align-items-center bg-light border border-secondary rounded px-2 py-1" title="Attribution date for removed drums & put piles sent to landfill (defaults to prior facility operating day)">
+                                    <div class="d-flex align-items-center bg-light border border-secondary rounded px-2 py-1" title="Attribution date for removed drums &amp; put piles sent to landfill (1st upload of day defaults to prior operating day; 2nd+ same-day upload defaults to today)">
                                         <label class="small fw-bold text-secondary me-1 mb-0" style="font-size: 0.76rem;">Landfill Date:</label>
+                                        <input type="hidden" name="auto_default_date" value="{{ default_processed_date }}">
                                         <input type="date" name="processed_date" value="{{ default_processed_date }}" class="form-control form-control-sm border-0 bg-transparent p-0 text-dark fw-bold" style="width: 112px; font-size: 0.78rem;">
+                                        {% if vpi_uploaded_today %}
+                                        <span class="badge bg-info-subtle text-primary-emphasis border border-info-subtle ms-1" style="font-size: 0.64rem;" title="A VPI upload already ran earlier today, so same-day removals default to Today instead of stacking onto the prior operating day">Same-day &rarr; Today</span>
+                                        {% endif %}
                                     </div>
                                     <div class="form-check form-check-inline mb-0 ms-1" title="Keep recently received label-imported loads that have not yet appeared on the WIN VPI export">
                                         <input class="form-check-input" type="checkbox" name="preserve_pipeline" value="1" id="preservePipelineChk" checked>
@@ -2302,22 +2334,45 @@
                                 </div>
 
                                 <select id="statusFilter" class="form-select form-select-sm border-secondary-subtle fw-semibold" style="width: auto; font-size: 0.76rem;" onchange="applyFilters()">
-                                    <option value="ACTIVE" selected>Status: Active (Coded &amp; Received)</option>
+                                    <option value="ACTIVE" selected>Status: Active Yard</option>
                                     <option value="ALL">Status: All Statuses</option>
-                                    <option value="FINAL CODED">Final Coded</option>
                                     <option value="PLANT RECEIVED">Plant Received</option>
+                                    <option value="SAMPLED">Sampled / In Lab</option>
+                                    <option value="ON HOLD">On Hold (OffC)</option>
                                     <option value="RESAMPLE">Resample</option>
+                                    <option value="FINAL CODED">Final Coded</option>
+                                    <option value="ON PICKLIST">On Picklist</option>
                                     <option value="REJECTED">Rejected</option>
-                                    <option value="PASS">Pass (Put Pile)</option>
-                                    <option value="FAIL">Fail (Put Pile)</option>
                                     <option value="MISSING">Missing</option>
-                                    <option value="DELETED">Deleted</option>
+                                    <option value="PASS">Passed (Put Pile)</option>
+                                    <option value="FAIL">Failed (Put Pile)</option>
                                 </select>
 
                                 <div class="d-flex align-items-center gap-1 border-start ps-2 ms-1">
                                     <button type="button" class="btn btn-sm wb-btn-nav px-2 py-1" data-bs-toggle="collapse" data-bs-target="#vpiUploadCollapse" aria-expanded="false" aria-controls="vpiUploadCollapse" title="Open Daily VPI Upload &amp; Sync Bar">VPI Upload ▾</button>
-                                    <button type="button" onclick="toggleBulkResample()" class="btn btn-sm btn-outline-warning bg-white text-dark fw-semibold px-2 py-1" style="font-size: 0.76rem;" title="Batch resample selected containers">Bulk Resample</button>
-                                    <button type="submit" form="exportForm" onclick="document.getElementById('exportForm').action='/export_stu'" class="btn btn-sm wb-btn-nav px-2 py-1" title="Export filtered inventory to Excel">Export .xlsx</button>
+                                    <div class="dropdown">
+                                        <button type="button" id="bulkStatusDropdownBtn" class="btn btn-sm btn-outline-warning bg-white text-dark fw-semibold dropdown-toggle px-2 py-1" style="font-size: 0.76rem;" data-bs-toggle="dropdown" aria-expanded="false" title="Change status for all checked drums">Bulk Status</button>
+                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.78rem; min-width: 195px; z-index: 1060;">
+                                            <li><h6 class="dropdown-header text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.05em;">Apply to Checked Drums</h6></li>
+                                            <li><button type="button" class="dropdown-item py-1 fw-semibold text-warning-emphasis" onclick="applyBulkStatus('ON HOLD')">Set On Hold (OffC)</button></li>
+                                            <li><button type="button" class="dropdown-item py-1 fw-semibold" onclick="applyBulkStatus('RESAMPLE')">Toggle Resample</button></li>
+                                            <li><button type="button" class="dropdown-item py-1 fw-semibold text-primary" onclick="applyBulkStatus('SAMPLED')">Set Sampled / In Lab</button></li>
+                                            <li><button type="button" class="dropdown-item py-1 fw-semibold text-success" onclick="applyBulkStatus('ON PICKLIST')">Set On Picklist</button></li>
+                                            <li><button type="button" class="dropdown-item py-1 fw-semibold" onclick="applyBulkStatus('FINAL CODED')">Set Final Coded</button></li>
+                                            <li><hr class="dropdown-divider my-1"></li>
+                                            <li><button type="button" class="dropdown-item py-1 text-secondary" onclick="applyBulkStatus('MISSING')">Set Missing</button></li>
+                                        </ul>
+                                    </div>
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" id="btnExportPicklist" onclick="exportStuExcel(true)" class="btn btn-sm wb-btn-nav px-2 py-1" title="Export selected drums to Excel and mark Final Coded drums as On Picklist">Export Picklist .xlsx</button>
+                                        <button type="button" class="btn btn-sm wb-btn-nav dropdown-toggle dropdown-toggle-split px-1.5" data-bs-toggle="dropdown" aria-expanded="false" title="More export options">
+                                            <span class="visually-hidden">Export options</span>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.78rem; min-width: 210px; z-index: 1060;">
+                                            <li><button type="button" class="dropdown-item py-1 fw-semibold" onclick="exportStuExcel(true)">Export Picklist (.xlsx) &amp; Mark On Picklist</button></li>
+                                            <li><button type="button" class="dropdown-item py-1" onclick="exportStuExcel(false)">Export Only (.xlsx &mdash; Read-Only)</button></li>
+                                        </ul>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2338,6 +2393,9 @@
                             <button type="button" id="pill-uncoded-3-btn" class="btn btn-xs btn-outline-warning text-dark rounded-pill fw-bold group-pill" onclick="setGroupPill('UNCODED_3', this)" title="Uncoded / Pending Sampling drums aged 3+ days">Uncoded &ge; 3d ({{ drum_alerts.uncoded_3_plus if drum_alerts else 0 }})</button>
                             <button type="button" id="pill-aging-60-btn" class="btn btn-xs btn-outline-warning text-dark rounded-pill fw-bold group-pill" onclick="setGroupPill('AGING_60', this)" title="Containers aged 60+ days">Age &ge; 60d ({{ drum_alerts.aging_60_plus if drum_alerts else 0 }})</button>
                             <button type="button" id="pill-aging-90-btn" class="btn btn-xs btn-outline-danger rounded-pill fw-bold group-pill" onclick="setGroupPill('AGING_90', this)" title="Containers aged 90+ days">Age &ge; 90d ({{ drum_alerts.aging_90_plus if drum_alerts else 0 }})</button>
+                            <button type="button" id="pill-offc-hold-btn" class="btn btn-xs btn-outline-warning text-dark rounded-pill fw-bold group-pill" onclick="setGroupPill('OFFC_HOLD', this)" title="Drums marked On Hold / OffC">OffC / On Hold (<span id="chip-cnt-offc-hold">{{ drum_alerts.offc_hold if drum_alerts else 0 }}</span>)</button>
+                            <button type="button" id="pill-on-picklist-btn" class="btn btn-xs btn-outline-success rounded-pill fw-bold group-pill" onclick="setGroupPill('ON_PICKLIST', this)" title="Final Coded drums exported onto an active STU Picklist">On Picklist (<span id="chip-cnt-on-picklist">{{ drum_alerts.on_picklist if drum_alerts else 0 }}</span>)</button>
+                            <button type="button" id="pill-rejected-btn" class="btn btn-xs btn-outline-danger rounded-pill fw-bold group-pill" onclick="setGroupPill('REJECTED_ONLY', this)" title="Rejected drums (includes Area-3 rejects hidden from default Active Yard view)">Rejected (<span id="chip-cnt-rejected">{{ drum_alerts.rejected_cnt if drum_alerts else 0 }}</span>)</button>
                             {% if drum_alerts and drum_alerts.area3_open > 0 %}
                             <button type="button" id="pill-area3-open-btn" class="btn btn-xs btn-outline-danger rounded-pill fw-bold group-pill" onclick="setGroupPill('AREA3_OPEN', this)" title="Area-3 / Rejected containers awaiting an outbound manifest">Area-3 Open ({{ drum_alerts.area3_open }})</button>
                             {% endif %}
@@ -2443,13 +2501,17 @@
                                                     <div class="small text-muted text-truncate" style="max-width: 125px; font-size: 0.68rem;" title="{{ drum.generator }}">{{ drum.generator }}</div>
                                                 {% endif %}
                                             </td>
-                                            <td class="text-uppercase small fw-bold">
+                                            <td id="proc-cell-{{ drum.id }}" class="text-uppercase small fw-bold">
                                                 {% set wsync = (drum.win_sync_flag or '')|upper %}
+                                                <span class="proc-primary-display">
                                                 {% if (drum.process_type or '')|upper == 'UNCODED' %}
                                                     <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle mono-code" title="No Process Type assigned in WIN yet (Plant Received)">UNCODED</span>
+                                                {% elif (drum.process_type or '')|upper == 'OFFC' %}
+                                                    <span class="badge wb-offc-badge mono-code" title="Off-Spec / On Hold (flipped from UNCODED)">OFFC</span>
                                                 {% else %}
                                                     <span class="text-muted text-truncate d-inline-block" style="max-width: 105px; font-size: 0.72rem;" title="{{ drum.process_type }}">{{ drum.process_type }}</span>
                                                 {% endif %}
+                                                </span>
                                                 {% if wsync == 'MISSED_IN_WIN' %}
                                                     <div class="mt-0.5" onclick="event.stopPropagation();">
                                                         {% if drum.job_id %}
@@ -2477,15 +2539,17 @@
                                                 </select>
                                             </td>
                                             <td id="status-cell-{{ drum.id }}" onclick="event.stopPropagation();">
-                                                {% set st_labels = {'FINAL CODED': 'Final Coded', 'PLANT RECEIVED': 'Plant Received', 'RESAMPLE': 'Resample', 'REJECTED': 'Rejected', 'PASS': 'Passed', 'FAIL': 'Failed', 'MISSING': 'Missing', 'DELETED': 'Deleted'} %}
+                                                {% set is_put_pile_row = (drum.process_type or '')|upper == 'PUT PILE' %}
+                                                {% set st_labels = {'FINAL CODED': 'Final Coded', 'ON PICKLIST': 'On Picklist', 'PLANT RECEIVED': 'Plant Received', 'SAMPLED': 'Sampled / In Lab', 'ON HOLD': 'On Hold (OffC)', 'RESAMPLE': 'Resample', 'REJECTED': 'Rejected', 'PASS': 'Passed', 'FAIL': 'Failed (Retreat)', 'MISSING': 'Missing', 'DELETED': 'Deleted'} %}
                                                 <select class="form-select form-select-sm fw-bold border-0 status-select-dropdown st-sel st-{{ status|replace(' ', '_') }}"
                                                         data-drum-id="{{ drum.id }}"
                                                         data-old-status="{{ status }}"
+                                                        data-is-put-pile="{{ '1' if is_put_pile_row else '0' }}"
                                                         data-hydrated="0"
                                                         onchange="changeDrumStatus('{{ drum.id }}', this)">
                                                     <option value="{{ status }}" class="bg-white text-dark" selected>{{ st_labels.get(status, status|title) }}</option>
                                                 </select>
-                                                <div id="reject-note-display-{{ drum.id }}" class="small text-muted mt-1 {% if status != 'REJECTED' or not drum.get('reject_notes') %}d-none{% endif %}" style="max-width: 115px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ drum.get('reject_notes', '') }}">{{ drum.get('reject_notes', '') }}</div>
+                                                <div id="reject-note-display-{{ drum.id }}" class="small text-muted mt-1 {% if status != 'REJECTED' or not drum.get('reject_notes') %}d-none{% endif %}" style="max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ drum.get('reject_notes', '') }}">{{ drum.get('reject_notes', '') }}</div>
                                             </td>
                                             <td class="mono-code text-end text-nowrap">
                                                 {% if drum.weight and drum.weight > 0 %}
@@ -2735,22 +2799,24 @@
             if (['STABSOLIDS1', 'STAB1', 'STABSOLIDS2', 'STAB2'].includes(compact)) return 'T Drums';
             if (['STABSOLIDS3', 'STAB3', 'STABSOLIDS5', 'STAB5'].includes(compact)) return 'TL Drums';
             if (['STABSOLIDS11', 'STAB11', 'STABSOLIDS14', 'STAB14'].includes(compact)) return 'Special Handling';
-            if (['STABSOLIDS13', 'STAB13', 'STABSOLIDS15', 'STAB15'].includes(compact)) return 'Hold / Offsite';
+            if (['STABSOLIDS13', 'STAB13', 'STABSOLIDS15', 'STAB15', 'OFFC'].includes(compact)) return 'Hold / Offsite';
             if (proc.includes('PUT')) return 'Put Pile';
             return proc.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
         }
 
-        const SPECIAL_ALERT_PILLS = ['AGING_30', 'AGING_60', 'AGING_90', 'UNCODED_3', 'AREA3_OPEN', 'MISSED_IN_WIN'];
+        const SPECIAL_ALERT_PILLS = ['AGING_30', 'AGING_60', 'AGING_90', 'UNCODED_3', 'AREA3_OPEN', 'MISSED_IN_WIN', 'OFFC_HOLD', 'ON_PICKLIST', 'REJECTED_ONLY'];
 
         function resetPillButtonsToAll() {
             activePill = 'ALL';
             document.querySelectorAll('.group-pill').forEach(b => {
-                b.classList.remove('active', 'btn-dark', 'btn-danger', 'btn-warning');
+                b.classList.remove('active', 'btn-dark', 'btn-danger', 'btn-warning', 'btn-success');
                 const oc = b.getAttribute('onclick') || '';
-                if (oc.includes('AGING_30') || oc.includes('AGING_90') || oc.includes('AREA3_OPEN') || oc.includes('MISSED_IN_WIN')) {
+                if (oc.includes('AGING_30') || oc.includes('AGING_90') || oc.includes('AREA3_OPEN') || oc.includes('MISSED_IN_WIN') || oc.includes('REJECTED_ONLY')) {
                     b.classList.add('btn-outline-danger');
-                } else if (oc.includes('AGING_60') || oc.includes('UNCODED_3')) {
+                } else if (oc.includes('AGING_60') || oc.includes('UNCODED_3') || oc.includes('OFFC_HOLD')) {
                     b.classList.add('btn-outline-warning', 'text-dark');
+                } else if (oc.includes('ON_PICKLIST')) {
+                    b.classList.add('btn-outline-success');
                 } else {
                     b.classList.add('btn-outline-secondary');
                 }
@@ -2765,23 +2831,27 @@
         function setGroupPill(pillName, btn) {
             activePill = pillName;
             document.querySelectorAll('.group-pill').forEach(b => {
-                b.classList.remove('active', 'btn-dark', 'btn-danger', 'btn-warning');
+                b.classList.remove('active', 'btn-dark', 'btn-danger', 'btn-warning', 'btn-success');
                 const oc = b.getAttribute('onclick') || '';
-                if (oc.includes('AGING_30') || oc.includes('AGING_90') || oc.includes('AREA3_OPEN') || oc.includes('MISSED_IN_WIN')) {
+                if (oc.includes('AGING_30') || oc.includes('AGING_90') || oc.includes('AREA3_OPEN') || oc.includes('MISSED_IN_WIN') || oc.includes('REJECTED_ONLY')) {
                     b.classList.add('btn-outline-danger');
-                } else if (oc.includes('AGING_60') || oc.includes('UNCODED_3')) {
+                } else if (oc.includes('AGING_60') || oc.includes('UNCODED_3') || oc.includes('OFFC_HOLD')) {
                     b.classList.add('btn-outline-warning', 'text-dark');
+                } else if (oc.includes('ON_PICKLIST')) {
+                    b.classList.add('btn-outline-success');
                 } else {
                     b.classList.add('btn-outline-secondary');
                 }
             });
 
             if (btn) {
-                btn.classList.remove('btn-outline-secondary', 'btn-outline-danger', 'btn-outline-warning');
-                if (pillName === 'AGING_30' || pillName === 'AGING_90' || pillName === 'AREA3_OPEN' || pillName === 'MISSED_IN_WIN') {
+                btn.classList.remove('btn-outline-secondary', 'btn-outline-danger', 'btn-outline-warning', 'btn-outline-success');
+                if (pillName === 'AGING_30' || pillName === 'AGING_90' || pillName === 'AREA3_OPEN' || pillName === 'MISSED_IN_WIN' || pillName === 'REJECTED_ONLY') {
                     btn.classList.add('active', 'btn-danger');
-                } else if (pillName === 'AGING_60' || pillName === 'UNCODED_3') {
+                } else if (pillName === 'AGING_60' || pillName === 'UNCODED_3' || pillName === 'OFFC_HOLD') {
                     btn.classList.add('active', 'btn-warning', 'text-dark');
+                } else if (pillName === 'ON_PICKLIST') {
+                    btn.classList.add('active', 'btn-success');
                 } else {
                     btn.classList.add('active', 'btn-dark');
                 }
@@ -2839,12 +2909,20 @@
                     processMatch = matchAllProcesses || selectedProcesses.includes(process);
                 }
 
-                // 2. Status Match
+                // 2. Status Match (Active Yard keeps working statuses visible; hides only Rejected/Missing unless explicitly filtered)
                 let statusMatch = false;
-                if (statusFilter === 'ALL') {
+                const ACTIVE_YARD_STATUSES = ['FINAL CODED', 'ON PICKLIST', 'PLANT RECEIVED', 'SAMPLED', 'ON HOLD', 'RESAMPLE', 'PASS', 'FAIL', 'ACTIVE'];
+                if (activePill === 'REJECTED_ONLY') {
+                    statusMatch = (status === 'REJECTED');
+                } else if (activePill === 'OFFC_HOLD') {
+                    statusMatch = (status === 'ON HOLD' || process === 'OFFC');
+                } else if (activePill === 'ON_PICKLIST') {
+                    statusMatch = (status === 'ON PICKLIST');
+                } else if (statusFilter === 'ALL') {
                     statusMatch = (status !== 'DELETED');
                 } else if (statusFilter === 'ACTIVE') {
-                    statusMatch = (status === 'FINAL CODED' || status === 'PLANT RECEIVED' || status === 'ACTIVE' || ((locationFilter === 'AREA-3' || activePill === 'AREA3_OPEN') && status === 'REJECTED'));
+                    statusMatch = ACTIVE_YARD_STATUSES.includes(status)
+                        || ((locationFilter === 'AREA-3' || activePill === 'AREA3_OPEN') && status === 'REJECTED');
                 } else {
                     statusMatch = (status === statusFilter);
                 }
@@ -2868,7 +2946,7 @@
                                   winSync.includes(searchQuery);
                 }
 
-                // 5. Aging, Uncoded, Area-3 Open & Missed-in-WIN Pill Match
+                // 5. Aging, Uncoded, Area-3 Open, Missed-in-WIN & Status Chip Match
                 let pillMatch = true;
                 if (activePill === 'AGING_30') {
                     pillMatch = (age > 30);
@@ -2883,6 +2961,12 @@
                     pillMatch = (isArea3OrRej && !outManifest);
                 } else if (activePill === 'MISSED_IN_WIN') {
                     pillMatch = (winSync === 'MISSED_IN_WIN');
+                } else if (activePill === 'OFFC_HOLD') {
+                    pillMatch = (status === 'ON HOLD' || process === 'OFFC');
+                } else if (activePill === 'ON_PICKLIST') {
+                    pillMatch = (status === 'ON PICKLIST');
+                } else if (activePill === 'REJECTED_ONLY') {
+                    pillMatch = (status === 'REJECTED');
                 }
 
                 if (processMatch && statusMatch && locationMatch && searchMatch && pillMatch) {
@@ -2935,6 +3019,12 @@
                     categoryName = 'Area-3 Open Rejects';
                 } else if (activePill === 'MISSED_IN_WIN') {
                     categoryName = 'Missed in WIN Drums';
+                } else if (activePill === 'OFFC_HOLD') {
+                    categoryName = 'OffC & On Hold Drums';
+                } else if (activePill === 'ON_PICKLIST') {
+                    categoryName = 'On Picklist Drums';
+                } else if (activePill === 'REJECTED_ONLY') {
+                    categoryName = 'Rejected Drums';
                 } else if (isGroupPillActive) {
                     categoryName = activePill.replace(/[^A-Za-z0-9 _-]/g, '').trim();
                 } else if (!matchAllProcesses) {
@@ -3083,25 +3173,70 @@
             }
         }
 
-        function updateRowStatus(drumId, newStatus) {
+        function refreshStatusChips() {
+            let offcHold = 0;
+            let onPicklist = 0;
+            let rejected = 0;
+            document.querySelectorAll('.drum-row').forEach(r => {
+                const st = (r.getAttribute('data-status') || '').toUpperCase();
+                const pt = (r.getAttribute('data-process') || '').toUpperCase();
+                if (st === 'DELETED') return;
+                if (st === 'ON HOLD' || pt === 'OFFC') offcHold++;
+                if (st === 'ON PICKLIST') onPicklist++;
+                if (st === 'REJECTED') rejected++;
+            });
+            const elHold = document.getElementById('chip-cnt-offc-hold');
+            if (elHold) elHold.textContent = String(offcHold);
+            const elPick = document.getElementById('chip-cnt-on-picklist');
+            if (elPick) elPick.textContent = String(onPicklist);
+            const elRej = document.getElementById('chip-cnt-rejected');
+            if (elRej) elRej.textContent = String(rejected);
+        }
+
+        function updateRowProcessCell(drumId, newProcessType) {
+            if (!newProcessType) return;
+            const ptUp = String(newProcessType).trim().toUpperCase();
+            const row = document.getElementById('row-' + drumId);
+            if (row) row.setAttribute('data-process', ptUp);
+            const procCell = document.getElementById('proc-cell-' + drumId);
+            if (!procCell) return;
+            const host = procCell.querySelector('.proc-primary-display');
+            if (!host) return;
+            const esc = (typeof window.escapeHtml === 'function')
+                ? window.escapeHtml
+                : (s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+            if (ptUp === 'UNCODED') {
+                host.innerHTML = '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle mono-code" title="No Process Type assigned in WIN yet (Plant Received)">UNCODED</span>';
+            } else if (ptUp === 'OFFC') {
+                host.innerHTML = '<span class="badge wb-offc-badge mono-code" title="Off-Spec / On Hold (flipped from UNCODED)">OFFC</span>';
+            } else {
+                host.innerHTML = `<span class="text-muted text-truncate d-inline-block" style="max-width: 105px; font-size: 0.72rem;" title="${esc(ptUp)}">${esc(ptUp)}</span>`;
+            }
+        }
+
+        function updateRowStatus(drumId, newStatus, newProcessType) {
             const row = document.getElementById('row-' + drumId);
             if (!row) return;
 
             row.setAttribute('data-status', newStatus);
+            if (newProcessType) {
+                updateRowProcessCell(drumId, newProcessType);
+            }
 
             const statusCell = document.getElementById('status-cell-' + drumId);
             if (statusCell) {
                 const selectElem = statusCell.querySelector('select');
                 if (selectElem) {
-                    selectElem.value = newStatus;
-                    selectElem.setAttribute('data-old-status', newStatus);
                     updateSelectBgColor(selectElem, newStatus);
+                    selectElem.setAttribute('data-old-status', newStatus);
                 }
             }
 
             const resampleBtn = document.getElementById('btn-resample-' + drumId);
             if (resampleBtn) {
                 resampleBtn.classList.toggle('active', newStatus === 'RESAMPLE');
+                resampleBtn.classList.toggle('text-warning-emphasis', newStatus === 'RESAMPLE');
+                resampleBtn.classList.toggle('fw-bold', newStatus === 'RESAMPLE');
             }
 
             const passBtn = document.getElementById('btn-pass-' + drumId);
@@ -3114,26 +3249,38 @@
                 failBtn.classList.toggle('active', newStatus === 'FAIL');
             }
 
+            refreshStatusChips();
             applyFilters();
         }
 
         const DRUM_STATUS_OPTIONS = [
-            ['FINAL CODED', 'Final Coded'],
             ['PLANT RECEIVED', 'Plant Received'],
+            ['SAMPLED', 'Sampled / In Lab'],
+            ['ON HOLD', 'On Hold (OffC)'],
             ['RESAMPLE', 'Resample'],
-            ['REJECTED', 'Rejected'],
-            ['PASS', 'Passed'],
-            ['FAIL', 'Failed'],
+            ['FINAL CODED', 'Final Coded'],
+            ['ON PICKLIST', 'On Picklist'],
             ['MISSING', 'Missing'],
-            ['DELETED', 'Deleted'],
+            ['REJECTED', 'Rejected'],
+        ];
+
+        const PUT_PILE_STATUS_OPTIONS = [
+            ['FINAL CODED', 'Final Coded'],
+            ['PASS', 'Passed'],
+            ['FAIL', 'Failed (Retreat)'],
+            ['ON PICKLIST', 'On Picklist'],
+            ['ON HOLD', 'On Hold'],
+            ['MISSING', 'Missing'],
         ];
 
         function hydrateStatusSelect(selectElem) {
             if (!selectElem || selectElem.dataset.hydrated === '1') return;
             const curVal = selectElem.value || selectElem.getAttribute('data-old-status') || 'FINAL CODED';
+            const isPutPile = selectElem.dataset.isPutPile === '1';
+            const optsList = isPutPile ? PUT_PILE_STATUS_OPTIONS : DRUM_STATUS_OPTIONS;
             selectElem.innerHTML = '';
             let matched = false;
-            DRUM_STATUS_OPTIONS.forEach(([val, lbl]) => {
+            optsList.forEach(([val, lbl]) => {
                 const opt = document.createElement('option');
                 opt.value = val;
                 opt.className = 'bg-white text-dark';
@@ -3335,7 +3482,7 @@
                 btn.innerText = 'Reject Drum';
                 if (data.status === 'success') {
                     bootstrap.Modal.getInstance(document.getElementById('sharedRejectDrumModal')).hide();
-                    updateRowStatus(drumId, 'REJECTED');
+                    updateRowStatus(drumId, 'REJECTED', data.new_process_type);
                     if (data.location) {
                         updateRowLocationUI(drumId, data.location);
                     }
@@ -3431,13 +3578,10 @@
             .then(response => response.json())
             .then(data => {
                 if (data.status === 'success') {
-                    selectElem.setAttribute('data-old-status', newStatus);
-                    updateSelectBgColor(selectElem, newStatus);
-                    const row = document.getElementById('row-' + drumId);
-                    if (row) {
-                        row.setAttribute('data-status', newStatus);
+                    updateRowStatus(drumId, data.new_status || newStatus, data.new_process_type);
+                    if (data.new_process_type === 'OFFC' && typeof window.showWorkbenchToast === 'function') {
+                        window.showWorkbenchToast('Drum set On Hold — Process flipped from UNCODED to OFFC.', 'warning', 2600);
                     }
-                    applyFilters();
                 } else {
                     alert('Failed to update drum status.');
                     selectElem.value = oldStatus;
@@ -3463,7 +3607,7 @@
             .then(response => response.json())
             .then(data => {
                 if (data.status === 'success') {
-                    updateRowStatus(drumId, data.new_status);
+                    updateRowStatus(drumId, data.new_status, data.new_process_type);
                 } else {
                     alert('Error toggling resample status.');
                 }
@@ -3498,29 +3642,26 @@
             });
         }
 
-        function toggleBulkResample() {
+        function applyBulkStatus(targetStatus) {
             const checkboxes = document.querySelectorAll('.drum-checkbox:checked');
             if (checkboxes.length === 0) {
-                alert('Please select one or more drums to resample.');
+                alert('Please check one or more drums first.');
                 return;
             }
-
             const selectedIds = Array.from(checkboxes).map(chk => chk.value);
-
-            fetch('/stu/bulk_resample', {
+            fetch('/stu/bulk_status', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: JSON.stringify({ selected_drums: selectedIds })
+                body: JSON.stringify({ selected_drums: selectedIds, status: targetStatus })
             })
             .then(response => response.json())
             .then(data => {
                 if (data.status === 'success') {
-                    data.updated.forEach(item => {
-                        updateRowStatus(item.id, item.status);
-
+                    (data.updated || []).forEach(item => {
+                        updateRowStatus(item.id, item.new_status || item.status, item.new_process_type);
                         const chk = document.getElementById('chk-' + item.id);
                         if (chk) {
                             chk.checked = false;
@@ -3528,18 +3669,85 @@
                             if (row) row.classList.remove('table-active');
                         }
                     });
-
                     const selectAll = document.getElementById('selectAll');
                     if (selectAll) selectAll.checked = false;
+                    refreshStatusChips();
                     updateKPIs();
+                    if (typeof window.showWorkbenchToast === 'function') {
+                        window.showWorkbenchToast(`Updated ${(data.updated || []).length} drum(s) to ${targetStatus}.`, 'success', 2800);
+                    }
                 } else {
-                    alert('Error performing bulk resample: ' + (data.message || 'unknown error'));
+                    alert('Error updating bulk status: ' + (data.error || 'unknown error'));
                 }
             })
             .catch(error => {
                 console.error('Error:', error);
                 alert('Error connecting to the server.');
             });
+        }
+
+        function exportStuExcel(markPicklist) {
+            const checkboxes = document.querySelectorAll('.drum-checkbox:checked');
+            if (checkboxes.length === 0) {
+                alert('Please select one or more drums to export.');
+                return;
+            }
+            const formData = new FormData();
+            checkboxes.forEach(chk => formData.append('selected_drums', chk.value));
+            const catEl = document.getElementById('exportCategory');
+            formData.append('category_name', catEl ? catEl.value : 'Inventory Export');
+            formData.append('mark_picklist', markPicklist ? '1' : '0');
+
+            fetch('/export_stu', {
+                method: 'POST',
+                body: formData
+            })
+            .then(async resp => {
+                if (!resp.ok) {
+                    const msg = await resp.text();
+                    throw new Error(msg || 'Export failed');
+                }
+                const updatedHeader = resp.headers.get('X-Picklist-Updated-Ids') || '';
+                const updatedIds = updatedHeader ? updatedHeader.split(',').map(s => s.trim()).filter(Boolean) : [];
+                const disp = resp.headers.get('Content-Disposition') || '';
+                const fnMatch = disp.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+                const filename = fnMatch ? decodeURIComponent(fnMatch[1]) : 'STU_Picklist.xlsx';
+                const blob = await resp.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                window.URL.revokeObjectURL(url);
+
+                if (markPicklist && updatedIds.length > 0) {
+                    updatedIds.forEach(id => updateRowStatus(id, 'ON PICKLIST'));
+                    checkboxes.forEach(chk => {
+                        chk.checked = false;
+                        const row = chk.closest('tr');
+                        if (row) row.classList.remove('table-active');
+                    });
+                    const selectAll = document.getElementById('selectAll');
+                    if (selectAll) selectAll.checked = false;
+                    refreshStatusChips();
+                    updateKPIs();
+                    if (typeof window.showWorkbenchToast === 'function') {
+                        window.showWorkbenchToast(`Exported ${checkboxes.length} drum(s) — marked ${updatedIds.length} Final Coded drum(s) as On Picklist.`, 'success', 3600);
+                    }
+                } else if (typeof window.showWorkbenchToast === 'function') {
+                    window.showWorkbenchToast(`Exported ${checkboxes.length} drum(s) to Excel.`, 'info', 2600);
+                }
+            })
+            .catch(err => {
+                console.error('Export error:', err);
+                alert('Error exporting drums: ' + err.message);
+            });
+        }
+
+        function toggleBulkResample() {
+            applyBulkStatus('RESAMPLE');
         }
 
         document.addEventListener("DOMContentLoaded", function() {
@@ -3579,14 +3787,19 @@
                     'AGING_60': 'pill-aging-60-btn',
                     'AGING_90': 'pill-aging-90-btn',
                     'AREA3_OPEN': 'pill-area3-open-btn',
-                    'MISSED_IN_WIN': 'pill-missed-win-btn'
+                    'MISSED_IN_WIN': 'pill-missed-win-btn',
+                    'OFFC_HOLD': 'pill-offc-hold-btn',
+                    'ON_PICKLIST': 'pill-on-picklist-btn',
+                    'REJECTED_ONLY': 'pill-rejected-btn'
                 };
                 if (urlAlert && alertBtnMap[urlAlert]) {
                     const targetBtn = document.getElementById(alertBtnMap[urlAlert]);
                     setGroupPill(urlAlert, targetBtn);
+                    refreshStatusChips();
                     return;
                 }
             } catch (_) {}
+            refreshStatusChips();
             applyFilters();
         });
 
@@ -3810,38 +4023,107 @@
             }
         }
 
+        let activeDetailsBatchId = null;
+
+        function excludeDisposalItemFromBtn(btn) {
+            if (!btn) return;
+            excludeDisposalItem(
+                Number(btn.dataset.itemId || 0),
+                btn.dataset.trackNo || '',
+                btn.dataset.category || 'DRUM',
+                Number(btn.dataset.tons || 0)
+            );
+        }
+
+        async function excludeDisposalItem(itemId, trackNo, itemCategory, weightTons) {
+            const isPile = String(itemCategory || '').toUpperCase() === 'PUT_PILE';
+            const wtStr = Number(weightTons || 0).toFixed(2);
+            const promptMsg = isPile
+                ? `Exclude Put Pile ${trackNo} (~${wtStr} t) from Unit 35 landfill totals as a RETREAT?\n\nThis removes ONLY this pile from the disposal batch and logs it to the Put Pile Retreat Audit Trail.`
+                : `Exclude container ${trackNo} (~${wtStr} t) from this disposal batch?\n\nAll other drums and piles in the batch will remain intact.`;
+            if (!confirm(promptMsg)) return;
+
+            try {
+                const res = await fetch('/api/stu/vpi_disposals/exclude_item', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        item_id: itemId,
+                        reason: isPile ? 'Excluded from VPI Landfill Disposal (Retreat)' : 'Excluded from VPI Landfill Disposal',
+                        log_retreat: isPile
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (typeof window.showWorkbenchToast === 'function') {
+                        const msg = isPile
+                            ? `Excluded retreated Put Pile ${trackNo} (~${wtStr} t) and logged to Retreat Audit Trail.`
+                            : `Excluded ${trackNo} (~${wtStr} t) from disposal batch.`;
+                        window.showWorkbenchToast(msg, 'success', 3200);
+                    }
+                    window.location.reload();
+                } else {
+                    alert('Error excluding item: ' + (data.error || 'Server error'));
+                }
+            } catch (err) {
+                alert('Request failed: ' + err);
+            }
+        }
+
         async function loadBatchDetails(batchId) {
             const section = document.getElementById('batchDetailsSection');
             const tbody = document.getElementById('batchDetailsTbody');
+            const notice = document.getElementById('batchPutPileRetreatNotice');
             if (!section || !tbody) return;
+            activeDetailsBatchId = batchId;
             document.getElementById('detailsBatchId').textContent = batchId;
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-3 text-muted"><em>Loading batch containers...</em></td></tr>';
+            tbody.innerHTML = '<tr><td colspan="10" class="text-center py-3 text-muted"><em>Loading batch containers...</em></td></tr>';
+            if (notice) notice.classList.add('d-none');
             section.classList.remove('d-none');
+
+            const esc = (typeof window.escapeHtml === 'function')
+                ? window.escapeHtml
+                : (s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
 
             try {
                 const res = await fetch(`/api/stu/vpi_disposals/batch_details/${encodeURIComponent(batchId)}`);
                 const data = await res.json();
+                const isReportBatch = Boolean(data.is_tonnage_report);
                 if (data.items && data.items.length) {
                     document.getElementById('detailsBatchCount').textContent = `${data.items.length} containers`;
-                    tbody.innerHTML = data.items.map(item => `
-                        <tr>
-                            <td class="ps-3 fw-bold mono-code text-primary">${item.track_no || '---'}</td>
-                            <td><span class="badge ${item.item_category === 'PUT_PILE' ? 'bg-warning text-dark' : 'bg-primary'}">${item.item_category}</span></td>
-                            <td class="mono-code fw-semibold">${item.inb_prof || '---'}</td>
-                            <td class="mono-code text-muted">${item.manifest || '---'}</td>
-                            <td class="small fw-bold text-secondary">${item.process_type || '---'}</td>
+                    const hasPutPiles = !isReportBatch && data.items.some(it => String(it.item_category || '').toUpperCase() === 'PUT_PILE');
+                    if (notice) notice.classList.toggle('d-none', !hasPutPiles);
+
+                    tbody.innerHTML = data.items.map(item => {
+                        const isPile = String(item.item_category || '').toUpperCase() === 'PUT_PILE';
+                        const wtNum = Number(item.weight_tons || 0);
+                        let actionHtml = '<span class="text-muted small">Official Report</span>';
+                        if (!isReportBatch) {
+                            const btnAttrs = `data-item-id="${Number(item.id)}" data-track-no="${esc(item.track_no || '')}" data-category="${esc(item.item_category || 'DRUM')}" data-tons="${wtNum}" onclick="excludeDisposalItemFromBtn(this)"`;
+                            actionHtml = isPile
+                                ? `<button type="button" class="btn btn-xs btn-outline-warning text-dark fw-semibold" ${btnAttrs} title="Exclude retreated Put Pile from Unit 35 landfill totals and log to Retreat Audit Trail">Retreat / Exclude</button>`
+                                : `<button type="button" class="btn btn-xs btn-outline-secondary fw-semibold" ${btnAttrs} title="Exclude just this container from the disposal batch">Exclude</button>`;
+                        }
+                        return `
+                        <tr data-disp-item-id="${Number(item.id)}">
+                            <td class="ps-3 fw-bold mono-code text-primary">${esc(item.track_no || '---')}</td>
+                            <td><span class="badge ${isPile ? 'bg-warning text-dark' : 'bg-primary'}">${esc(item.item_category)}</span></td>
+                            <td class="mono-code fw-semibold">${esc(item.inb_prof || '---')}</td>
+                            <td class="mono-code text-muted">${esc(item.manifest || '---')}</td>
+                            <td class="small fw-bold text-secondary">${esc(item.process_type || '---')}</td>
                             <td class="text-end mono-code">${(item.weight_lbs || 0).toLocaleString()} lbs</td>
-                            <td class="text-end fw-bold mono-code text-danger">~${(item.weight_tons || 0).toFixed(2)} t Est.</td>
-                            <td class="text-center mono-code">${item.voc_ppm || 0}</td>
-                            <td class="pe-3 mono-code">${item.last_location || '---'}</td>
-                        </tr>
-                    `).join('');
+                            <td class="text-end fw-bold mono-code text-danger">~${wtNum.toFixed(2)} t Est.</td>
+                            <td class="text-center mono-code">${esc(item.voc_ppm || 0)}</td>
+                            <td class="mono-code">${esc(item.last_location || '---')}</td>
+                            <td class="text-end pe-3 text-nowrap">${actionHtml}</td>
+                        </tr>`;
+                    }).join('');
                 } else {
                     document.getElementById('detailsBatchCount').textContent = '0 containers';
-                    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-3 text-muted"><em>No containers found in this batch.</em></td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="10" class="text-center py-3 text-muted"><em>No containers found in this batch.</em></td></tr>';
                 }
             } catch (err) {
-                tbody.innerHTML = `<tr><td colspan="9" class="text-center py-3 text-danger">Failed to load items: ${err}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="10" class="text-center py-3 text-danger">Failed to load items: ${esc(err)}</td></tr>`;
             }
         }
 

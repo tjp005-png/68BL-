@@ -17,7 +17,45 @@ _re = re
 
 stu_bp = Blueprint('stu_bp', __name__)
 
-def _get_default_processed_date(conn, ref_date=None):
+def _has_vpi_upload_on_date(conn, iso_date: str) -> bool:
+    """Return True if a WIN VPI export has already been uploaded on `iso_date` (YYYY-MM-DD)."""
+    if conn is None or not iso_date:
+        return False
+    target = str(iso_date).strip()[:10]
+    if not target:
+        return False
+    try:
+        r_disp = conn.execute(
+            """
+            SELECT 1 FROM vpi_disposal_log
+            WHERE batch_id LIKE 'VPI_%'
+              AND SUBSTR(COALESCE(upload_timestamp, ''), 1, 10) = ?
+            LIMIT 1
+            """,
+            (target,),
+        ).fetchone()
+        if r_disp:
+            return True
+    except Exception:
+        pass
+    try:
+        r_inv = conn.execute(
+            """
+            SELECT 1 FROM drum_inventory
+            WHERE COALESCE(vpi_confirmed, 1) = 1
+              AND SUBSTR(COALESCE(import_date, ''), 1, 10) = ?
+            LIMIT 1
+            """,
+            (target,),
+        ).fetchone()
+        if r_inv:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _get_default_processed_date(conn, ref_date=None, check_same_day_upload=True):
     from datetime import date, timedelta, datetime
     from email_utils import get_facility_holidays
     if ref_date is None:
@@ -29,6 +67,12 @@ def _get_default_processed_date(conn, ref_date=None):
             cur = date.today()
     else:
         cur = ref_date
+
+    # If a VPI upload already ran earlier today, any containers disappearing in a 2nd+
+    # same-day upload were cleared in WIN today — default to today instead of stacking
+    # them back onto the prior operating day.
+    if check_same_day_upload and _has_vpi_upload_on_date(conn, cur.isoformat()):
+        return cur.isoformat()
 
     db_inc_sat = 0
     try:
@@ -118,10 +162,17 @@ _NON_LANDFILL_COMPACT_CODES = {
     'UNCODED',
     'PENDINGSAMPLING',
     'TESTED',
+    'OFFC',
     'STABSOLIDS13',
     'STAB13',
     'STABSOLIDS15',
     'STAB15',
+}
+
+_HOLD_COMPACT_CODES = {
+    'STABSOLIDS15',
+    'STAB15',
+    'OFFC',
 }
 
 
@@ -141,18 +192,19 @@ def _normalize_vpi_process_type(raw_val) -> str:
 
 
 def _default_status_for_process_type(raw_val) -> str:
-    """Uncoded, pending sampling, or lab-tested-pending-WIN drums default to PLANT RECEIVED."""
+    """Uncoded, pending sampling, OFFC, or lab-tested-pending-WIN drums default to PLANT RECEIVED."""
     pt = _normalize_vpi_process_type(raw_val)
-    if pt in ('UNCODED', 'PENDING SAMPLING', 'TESTED'):
+    if pt in ('UNCODED', 'PENDING SAMPLING', 'TESTED', 'OFFC'):
         return 'PLANT RECEIVED'
     return 'FINAL CODED'
 
 
 def _is_eligible_for_landfill_disposal(drum_dict: dict) -> bool:
     """
-    Return True only for VPI-confirmed Final Coded onsite drums & put piles with weight > 0.
+    Return True only for VPI-confirmed Final Coded / On Picklist / Passed onsite drums & put piles with weight > 0.
     Excludes pre-VPI / locally bridged rows (vpi_confirmed=0 or local_coded=1),
-    UNCODED / Plant Received, Stab 13 (Offsite), Stab 15 (Hold), Rejected, Deleted, Missing, Resample.
+    UNCODED / Plant Received, Sampled / In Lab, On Hold / OFFC, Stab 13 (Offsite), Stab 15 (Hold),
+    FAIL (Retreat), Rejected, Deleted, Missing, and Resample.
     """
     if 'vpi_confirmed' in drum_dict and drum_dict.get('vpi_confirmed') is not None:
         try:
@@ -163,7 +215,7 @@ def _is_eligible_for_landfill_disposal(drum_dict: dict) -> bool:
     if int(drum_dict.get('local_coded') or 0) == 1:
         return False
     status_val = str(drum_dict.get('status') or '').strip().upper()
-    if status_val not in ('FINAL CODED', 'PASS', 'FAIL'):
+    if status_val not in ('FINAL CODED', 'ON PICKLIST', 'PASS'):
         return False
     pt = _normalize_vpi_process_type(drum_dict.get('process_type'))
     pt_compact = _re.sub(r'[\s_-]+', '', pt)
@@ -181,8 +233,8 @@ def _should_preserve_absent_drum(drum_dict: dict, today_dt: date, active_job_ids
     Decide whether a drum absent from a newly uploaded VPI snapshot should be retained
     in drum_inventory when preserve_pipeline=1.
     - Pre-VPI drums (vpi_confirmed=0) stay bridged for up to `bridge_grace_days` (including locally coded drums).
-    - VPI-confirmed drums (vpi_confirmed=1) follow active pipeline / MISSING / RESAMPLE rules and never block
-      normal disposal diffing once FINAL CODED.
+    - VPI-confirmed drums (vpi_confirmed=1) follow active pipeline / MISSING / RESAMPLE / ON HOLD rules and never block
+      normal disposal diffing once FINAL CODED or ON PICKLIST.
     """
     status_val = str(drum_dict.get('status') or '').strip().upper()
     if status_val == 'DELETED':
@@ -200,7 +252,7 @@ def _should_preserve_absent_drum(drum_dict: dict, today_dt: date, active_job_ids
 
     local_coded = int(drum_dict.get('local_coded') or 0)
     job_id = drum_dict.get('job_id')
-    is_flagged_status = status_val in ('MISSING', 'RESAMPLE')
+    is_flagged_status = status_val in ('MISSING', 'RESAMPLE', 'ON HOLD')
 
     if vpi_conf == 0:
         within_window = True
@@ -215,16 +267,16 @@ def _should_preserve_absent_drum(drum_dict: dict, today_dt: date, active_job_ids
             return False
         return bool(
             local_coded == 1
-            or norm_pt in ('PENDING SAMPLING', 'UNCODED', 'TESTED')
+            or norm_pt in ('PENDING SAMPLING', 'UNCODED', 'TESTED', 'OFFC')
             or (job_id and job_id in active_job_ids)
             or is_flagged_status
         )
 
-    if status_val == 'FINAL CODED':
+    if status_val in ('FINAL CODED', 'ON PICKLIST'):
         return False
-    if norm_pt not in ('PENDING SAMPLING', 'UNCODED', 'TESTED') and not is_flagged_status and local_coded == 0:
+    if norm_pt not in ('PENDING SAMPLING', 'UNCODED', 'TESTED', 'OFFC') and not is_flagged_status and local_coded == 0:
         return False
-    is_pending_sampling = norm_pt in ('PENDING SAMPLING', 'UNCODED')
+    is_pending_sampling = norm_pt in ('PENDING SAMPLING', 'UNCODED', 'OFFC')
     is_active_pipeline = bool(is_pending_sampling or (job_id and job_id in active_job_ids))
     return bool(is_active_pipeline or is_flagged_status)
 
@@ -257,7 +309,7 @@ def _build_pipeline_context(conn, pipeline_tab: str = 'active'):
         SELECT job_id,
                COUNT(*) AS in_yard,
                SUM(CASE WHEN COALESCE(vpi_confirmed, 0) = 1 THEN 1 ELSE 0 END) AS vpi_cnt,
-               SUM(CASE WHEN UPPER(TRIM(COALESCE(process_type, ''))) IN ('UNCODED', 'PENDING SAMPLING', 'TESTED') THEN 1 ELSE 0 END) AS uncoded_cnt,
+               SUM(CASE WHEN UPPER(TRIM(COALESCE(process_type, ''))) IN ('UNCODED', 'PENDING SAMPLING', 'TESTED', 'OFFC') THEN 1 ELSE 0 END) AS uncoded_cnt,
                SUM(CASE WHEN UPPER(TRIM(COALESCE(process_type, ''))) = 'PENDING SAMPLING' THEN 1 ELSE 0 END) AS pend_samp_cnt,
                SUM(CASE WHEN UPPER(TRIM(COALESCE(win_sync_flag, ''))) = 'MISSED_IN_WIN' THEN 1 ELSE 0 END) AS inv_missed,
                MIN(NULLIF(TRIM(import_date), '')) AS min_imp_date,
@@ -499,6 +551,9 @@ def compute_drum_aging_alerts(conn):
         'uncoded_3_plus': 0,
         'area3_open': 0,
         'missed_in_win': 0,
+        'offc_hold': 0,
+        'on_picklist': 0,
+        'rejected_cnt': 0,
         'total_alerts': 0,
     }
     try:
@@ -540,6 +595,13 @@ def compute_drum_aging_alerts(conn):
             if win_sync == 'MISSED_IN_WIN':
                 alerts['missed_in_win'] += 1
 
+            if st == 'ON HOLD' or pt == 'OFFC':
+                alerts['offc_hold'] += 1
+            if st == 'ON PICKLIST':
+                alerts['on_picklist'] += 1
+            if st == 'REJECTED':
+                alerts['rejected_cnt'] += 1
+
         alerts['total_alerts'] = (
             alerts['aging_60_plus']
             + alerts['uncoded_3_plus']
@@ -567,6 +629,7 @@ def stu_hub():
     recent_vpi_batches = []
     last_upload = 'NO DATA'
     default_processed_date = ''
+    vpi_uploaded_today = False
     put_pile_ctx = None
     drums_count = 0
     pipeline_count = 0
@@ -597,20 +660,42 @@ def stu_hub():
 
     with closing(get_db_connection()) as conn:
         # Lightweight header tab counts needed across all STU Hub views
-        month_prefix = date.today().strftime('%Y-%m-') + '%'
+        # Use authoritative date precedence so official Tonnage Report STU->35 rows never
+        # double-count dates that also have VPI estimates.
+        today_dt_mtd = date.today()
+        month_start = today_dt_mtd.strftime('%Y-%m-01')
+        next_month_start = (
+            f"{today_dt_mtd.year + 1}-01-01"
+            if today_dt_mtd.month == 12
+            else f"{today_dt_mtd.year}-{today_dt_mtd.month + 1:02d}-01"
+        )
         try:
-            mtd_row = conn.execute('''
-                SELECT 
-                    COUNT(CASE WHEN item_category='DRUM' THEN 1 END) as drum_cnt,
-                    COALESCE(SUM(CASE WHEN item_category='DRUM' THEN weight_tons ELSE 0 END), 0.0) as drum_tons,
-                    COUNT(CASE WHEN item_category='PUT_PILE' THEN 1 END) as pile_cnt,
-                    COALESCE(SUM(CASE WHEN item_category='PUT_PILE' THEN weight_tons ELSE 0 END), 0.0) as pile_tons,
-                    COUNT(1) as total_cnt,
-                    COALESCE(SUM(weight_tons), 0.0) as total_tons
-                FROM vpi_disposal_log 
-                WHERE processed_date LIKE ?
-            ''', (month_prefix,)).fetchone()
-            mtd_disposals = dict(mtd_row) if mtd_row else {}
+            from tonnage_services import get_authoritative_vpi_disposals_by_date
+            auth_mtd = get_authoritative_vpi_disposals_by_date(
+                conn, month_start, next_month_start, end_exclusive=True
+            )
+            drum_cnt = 0
+            drum_tons = 0.0
+            pile_cnt = 0
+            pile_tons = 0.0
+            for _d_iso, info in auth_mtd.items():
+                for vr in info.get('rows', []):
+                    cat = str(vr.get('item_category') or '').strip().upper()
+                    wt = float(vr.get('weight_tons') or 0.0)
+                    if cat == 'PUT_PILE':
+                        pile_cnt += 1
+                        pile_tons += wt
+                    else:
+                        drum_cnt += 1
+                        drum_tons += wt
+            mtd_disposals = {
+                'drum_cnt': drum_cnt,
+                'drum_tons': round(drum_tons, 4),
+                'pile_cnt': pile_cnt,
+                'pile_tons': round(pile_tons, 4),
+                'total_cnt': drum_cnt + pile_cnt,
+                'total_tons': round(drum_tons + pile_tons, 4),
+            }
         except Exception as me:
             print(f"Warning loading mtd_disposals: {me}")
             mtd_disposals = {}
@@ -774,6 +859,8 @@ def stu_hub():
                 d['process_type'] = norm_pt
                 if norm_pt == 'UNCODED' and str(d.get('status') or '').strip().upper() in ('', 'FINAL CODED'):
                     d['status'] = 'PLANT RECEIVED'
+                elif norm_pt == 'OFFC' and str(d.get('status') or '').strip().upper() in ('', 'FINAL CODED'):
+                    d['status'] = 'ON HOLD'
                 d['generator'] = prof_gen_map.get(str(d.get('inb_prof') or '').strip().upper(), '')
                 d['last_scan_date_display'] = d.get('last_scan_date') or 'N/A'
                 d['days_since_scanned'] = 'N/A'
@@ -809,11 +896,22 @@ def stu_hub():
                 "SELECT COALESCE(MAX(CASE WHEN COALESCE(vpi_confirmed, 1) = 1 THEN import_date END), MAX(import_date)) FROM drum_inventory"
             ).fetchone()
             last_upload = last_upload_row[0] if last_upload_row and last_upload_row[0] else 'NO DATA'
+            vpi_uploaded_today = _has_vpi_upload_on_date(conn, date.today().isoformat())
             default_processed_date = _get_default_processed_date(conn)
 
         elif view == 'disposals':
+            vpi_uploaded_today = _has_vpi_upload_on_date(conn, date.today().isoformat())
             default_processed_date = _get_default_processed_date(conn)
             try:
+                from tonnage_services import is_tonnage_report_row
+                report_dates_rows = conn.execute(
+                    "SELECT DISTINCT processed_date, batch_id, inb_prof FROM vpi_disposal_log"
+                ).fetchall()
+                tonnage_report_dates = {
+                    r['processed_date']
+                    for r in report_dates_rows
+                    if r['processed_date'] and is_tonnage_report_row(r['batch_id'], r['inb_prof'])
+                }
                 recent_batches_raw = conn.execute('''
                     SELECT 
                         batch_id, processed_date, upload_timestamp, vpi_filename,
@@ -828,7 +926,13 @@ def stu_hub():
                     ORDER BY processed_date DESC, upload_timestamp DESC
                     LIMIT 50
                 ''').fetchall()
-                recent_vpi_batches = [dict(r) for r in recent_batches_raw]
+                recent_vpi_batches = []
+                for r in recent_batches_raw:
+                    bd = dict(r)
+                    is_rep = is_tonnage_report_row(bd.get('batch_id'), '')
+                    bd['is_tonnage_report'] = is_rep
+                    bd['is_superseded_by_report'] = (not is_rep) and (bd.get('processed_date') in tonnage_report_dates)
+                    recent_vpi_batches.append(bd)
             except Exception as be:
                 print(f"Warning loading recent_vpi_batches: {be}")
                 recent_vpi_batches = []
@@ -849,6 +953,7 @@ def stu_hub():
                            locations=locations,
                            vpi_summary=vpi_summary,
                            default_processed_date=default_processed_date,
+                           vpi_uploaded_today=vpi_uploaded_today,
                            mtd_disposals=mtd_disposals,
                            recent_vpi_batches=recent_vpi_batches,
                            put_pile_active_count=put_pile_active_count,
@@ -1360,6 +1465,11 @@ def upload_vpi():
             existing_map = {str(d['track_no']).strip().upper(): d for d in existing_drums if d.get('track_no')}
             existing_tracks_upper = set(existing_map.keys())
 
+            # Detect BEFORE overwriting drum_inventory whether a VPI export already ran earlier today
+            today_iso_pre = date.today().isoformat()
+            same_day_vpi_already_uploaded = _has_vpi_upload_on_date(conn, today_iso_pre)
+            prior_operating_date = _get_default_processed_date(conn, ref_date=today_iso_pre, check_same_day_upload=False)
+
             conn.execute('DELETE FROM drum_inventory')
             
             # Query ONLY profiles present in this VPI upload (ordered so is_user_modified wins)
@@ -1522,17 +1632,33 @@ def upload_vpi():
                             curr_pt = 'TESTED'
                             final_pt_str = 'TESTED'
 
-                    prev_status = p.get('status')
+                    prev_status = str(p.get('status') or '').strip().upper()
+                    curr_pt_compact = _re.sub(r'[\s_-]+', '', curr_pt)
                     if prev_status == 'REJECTED':
                         curr_status = 'REJECTED'
                         reject_notes_v = p.get('reject_notes')
                         outgoing_manifest_v = p.get('outgoing_manifest')
                     elif prev_status in ('PASS', 'FAIL', 'DELETED'):
                         curr_status = prev_status
+                    elif prev_status == 'ON PICKLIST':
+                        if not vpi_is_uncoded:
+                            curr_status = 'ON PICKLIST'
+                    elif prev_status == 'ON HOLD':
+                        if vpi_is_uncoded:
+                            curr_status = 'ON HOLD'
+                            curr_pt = 'OFFC'
+                            final_pt_str = 'OFFC'
+                        elif curr_pt_compact in _HOLD_COMPACT_CODES:
+                            curr_status = 'ON HOLD'
+                        # else: WIN assigned a non-hold official final code -> auto-graduate to FINAL CODED
+                    elif prev_status == 'SAMPLED':
+                        if vpi_is_uncoded:
+                            curr_status = 'SAMPLED'
+                        # else: WIN assigned an official process code -> auto-graduate to FINAL CODED
                     elif prev_status in ('RESAMPLE', 'MISSING'):
                         prev_pt_norm = _normalize_vpi_process_type(p.get('process_type'))
-                        was_uncoded = prev_pt_norm in ('PENDING SAMPLING', 'UNCODED', 'TESTED')
-                        is_now_coded = not vpi_is_uncoded and curr_pt != 'TESTED'
+                        was_uncoded = prev_pt_norm in ('PENDING SAMPLING', 'UNCODED', 'TESTED', 'OFFC')
+                        is_now_coded = not vpi_is_uncoded and curr_pt not in ('TESTED', 'OFFC')
                         if not (was_uncoded and is_now_coded):
                             curr_status = prev_status
 
@@ -1659,7 +1785,7 @@ def upload_vpi():
                         SELECT TRIM(UPPER(track_no)) FROM drum_inventory
                         WHERE COALESCE(vpi_confirmed, 1) = 1
                           AND COALESCE(local_coded, 0) = 0
-                          AND (status = 'FINAL CODED' OR UPPER(TRIM(COALESCE(process_type, ''))) NOT IN ('UNCODED', 'PENDING SAMPLING', 'TESTED'))
+                          AND (status IN ('FINAL CODED', 'ON PICKLIST') OR UPPER(TRIM(COALESCE(process_type, ''))) NOT IN ('UNCODED', 'PENDING SAMPLING', 'TESTED', 'OFFC'))
                     )
                 """)
                 conn.execute("""
@@ -1670,7 +1796,7 @@ def upload_vpi():
                         WHERE job_id IS NOT NULL AND TRIM(job_id) != ''
                         GROUP BY job_id
                         HAVING COUNT(1) > 0
-                           AND COUNT(CASE WHEN COALESCE(vpi_confirmed, 1) = 0 OR COALESCE(local_coded, 0) = 1 OR status != 'FINAL CODED' THEN 1 END) = 0
+                           AND COUNT(CASE WHEN COALESCE(vpi_confirmed, 1) = 0 OR COALESCE(local_coded, 0) = 1 OR status NOT IN ('FINAL CODED', 'ON PICKLIST') THEN 1 END) = 0
                     ) AND (status != 'FINAL CODED' OR COALESCE(win_sync_flag, '') != '')
                 """)
                 # 2. Propagate MISSED_IN_WIN flags onto matching lab queue rows
@@ -1794,7 +1920,24 @@ def upload_vpi():
 
             # VPI Landfill Disposal Logging & Reconciliation
             raw_proc_date = request.form.get('processed_date', '').strip()
-            processed_date = raw_proc_date if raw_proc_date else _get_default_processed_date(conn)
+            auto_default_date = request.form.get('auto_default_date', '').strip()
+            auto_shifted_to_today = False
+            if not raw_proc_date:
+                processed_date = today_iso_pre if same_day_vpi_already_uploaded else prior_operating_date
+                auto_shifted_to_today = bool(same_day_vpi_already_uploaded)
+            elif (
+                same_day_vpi_already_uploaded
+                and auto_default_date
+                and raw_proc_date == auto_default_date
+                and raw_proc_date == prior_operating_date
+                and today_iso_pre != prior_operating_date
+            ):
+                # Submitted from a stale morning tab still holding the prior operating day default;
+                # attribute same-day delta cleanly to today instead of stacking onto yesterday/Friday.
+                processed_date = today_iso_pre
+                auto_shifted_to_today = True
+            else:
+                processed_date = raw_proc_date
             batch_id = f"VPI_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
             now_iso = datetime.now().isoformat()
 
@@ -1848,13 +1991,26 @@ def upload_vpi():
                 print(f"Warning during VPI self-healing reconciliation: {rx}")
 
             try:
-                existing_green_tracks = {
+                existing_logged_tracks = {
                     r[0] for r in conn.execute(
-                        "SELECT TRIM(UPPER(track_no)) FROM vpi_disposal_log WHERE batch_id LIKE 'GREEN_MAP_%'"
+                        "SELECT TRIM(UPPER(track_no)) FROM vpi_disposal_log"
                     ).fetchall() if r[0]
                 }
             except Exception:
-                existing_green_tracks = set()
+                existing_logged_tracks = set()
+
+            try:
+                retreat_pile_tracks = {
+                    r[0] for r in conn.execute(
+                        """
+                        SELECT TRIM(UPPER(track_no)) FROM stu_put_piles
+                        WHERE track_no IS NOT NULL AND TRIM(track_no) != ''
+                          AND UPPER(TRIM(COALESCE(status, ''))) IN ('RETREAT', 'RELEASED_TO_STU')
+                        """
+                    ).fetchall() if r[0]
+                }
+            except Exception:
+                retreat_pile_tracks = set()
 
             # Capture qualifying removed containers and put piles
             removed_tracks = existing_tracks_upper - imported_tracks_upper
@@ -1863,17 +2019,27 @@ def upload_vpi():
             disposed_drums_tons = 0.0
             disposed_piles_count = 0
             disposed_piles_tons = 0.0
+            skipped_already_logged = 0
+            skipped_retreat_piles = 0
 
             for track_upper in removed_tracks:
-                if track_upper in existing_green_tracks:
-                    continue  # Already credited to Unit 35 via Green Map release
+                if track_upper in existing_logged_tracks:
+                    skipped_already_logged += 1
+                    continue  # Already credited to Unit 35 (Green Map or prior batch, case-insensitive)
                 p = existing_map[track_upper]
                 # Check if preserved in pipeline / pre-VPI bridge
                 if preserve_pipeline and _should_preserve_absent_drum(p, today_dt_vpi, active_job_ids):
                     continue  # Retained in facility drum inventory, not disposed
 
+                # Exclude retreated Put Piles (either marked FAIL in drum_inventory or RETREAT/RELEASED_TO_STU on Put Pile Map)
+                p_status_up = str(p.get('status') or '').strip().upper()
+                pt_norm_chk = _normalize_vpi_process_type(p.get('process_type'))
+                if track_upper in retreat_pile_tracks or (p_status_up == 'FAIL' and 'PUT' in pt_norm_chk):
+                    skipped_retreat_piles += 1
+                    continue
+
                 # Only VPI-confirmed Final Coded onsite drums & put piles with weight > 0 qualify for Unit 35 landfill estimation
-                # (Excludes pre-VPI / local_coded, UNCODED / Plant Received, Stab 13 Offsite, Stab 15 Hold, Rejected, Deleted, Missing, Resample)
+                # (Excludes pre-VPI / local_coded, UNCODED / Plant Received, Stab 13 Offsite, Stab 15 Hold, FAIL/Retreat, Rejected, Deleted, Missing, Resample)
                 if not _is_eligible_for_landfill_disposal(p):
                     continue
 
@@ -1893,7 +2059,7 @@ def upload_vpi():
 
                 disposed_records.append((
                     batch_id,
-                    str(p.get('track_no') or track_upper).strip(),
+                    track_upper,
                     processed_date,
                     now_iso,
                     p.get('inb_prof'),
@@ -1918,7 +2084,7 @@ def upload_vpi():
 
             if disposed_records:
                 conn.executemany('''
-                    INSERT OR REPLACE INTO vpi_disposal_log (
+                    INSERT OR IGNORE INTO vpi_disposal_log (
                         batch_id, track_no, processed_date, upload_timestamp,
                         inb_prof, manifest, job_id, process_type,
                         item_category, weight_lbs, weight_tons, voc_ppm,
@@ -1941,6 +2107,10 @@ def upload_vpi():
                 'disposed_total_tons': round(disposed_drums_tons + disposed_piles_tons, 2),
                 'processed_date': processed_date,
                 'reconciled_returned': reconciled_returned,
+                'skipped_already_logged': skipped_already_logged,
+                'skipped_retreat_piles': skipped_retreat_piles,
+                'same_day_refresh': same_day_vpi_already_uploaded,
+                'auto_shifted_to_today': auto_shifted_to_today,
                 'missed_in_win_count': len(missed_in_win_tracks),
                 'batch_id': batch_id
             }
@@ -1993,11 +2163,26 @@ def clear_stale_drums():
 def export_stu():
     selected_ids = request.form.getlist('selected_drums')
     category = request.form.get('category_name', 'Custom')
+    mark_picklist = str(request.form.get('mark_picklist', '0')).strip().lower() in ('1', 'true', 'yes', 'on')
     if not selected_ids: return "No drums selected for export", 400
         
     placeholders = ','.join('?' for _ in selected_ids)
+    picklist_updated_ids = []
     with closing(get_db_connection()) as conn:
         df = pd.read_sql_query(f"SELECT track_no, inb_prof, process_type, location, weight, ph, age, voc_ppm, voc_weight FROM drum_inventory WHERE id IN ({placeholders}) ORDER BY age DESC", conn, params=selected_ids)
+        if not df.empty and mark_picklist:
+            eligible_rows = conn.execute(
+                f"SELECT id FROM drum_inventory WHERE id IN ({placeholders}) AND UPPER(TRIM(COALESCE(status, ''))) = 'FINAL CODED'",
+                selected_ids,
+            ).fetchall()
+            picklist_updated_ids = [str(r['id']) for r in eligible_rows]
+            if picklist_updated_ids:
+                upd_ph = ','.join('?' for _ in picklist_updated_ids)
+                conn.execute(
+                    f"UPDATE drum_inventory SET status = 'ON PICKLIST' WHERE id IN ({upd_ph})",
+                    picklist_updated_ids,
+                )
+                conn.commit()
         
     if df.empty: return "No data found", 400
     df.rename(columns={'track_no': 'Track No', 'inb_prof': 'Inb Prof', 'process_type': 'Process Type', 'location': 'Location', 'weight': 'Weight', 'ph': 'pH', 'age': 'Age', 'voc_ppm': 'VOC', 'voc_weight': 'VOC Weight'}, inplace=True)
@@ -2067,7 +2252,74 @@ def export_stu():
 
     output.seek(0)
     export_filename = f"{clean_category} {date_str}.xlsx"
-    return send_file(output, as_attachment=True, download_name=export_filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resp = send_file(output, as_attachment=True, download_name=export_filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resp.headers['X-Picklist-Updated-Ids'] = ','.join(picklist_updated_ids)
+    resp.headers['X-Picklist-Updated-Count'] = str(len(picklist_updated_ids))
+    return resp
+
+
+def _apply_drum_status_update(conn, drum_id, target_status, notes='', manifest='', location_val=''):
+    """Apply a single drum status change, syncing UNCODED <-> OFFC automatically when moving on/off ON HOLD."""
+    target_up = str(target_status or '').strip().upper()
+    row = conn.execute("SELECT status, process_type FROM drum_inventory WHERE id = ?", (drum_id,)).fetchone()
+    if not row:
+        return target_up, None, (location_val or None)
+    cur_pt = _normalize_vpi_process_type(row['process_type'])
+    new_pt = None
+    updated_loc = None
+
+    if target_up == 'REJECTED':
+        if cur_pt == 'OFFC':
+            new_pt = 'UNCODED'
+        if location_val:
+            if new_pt:
+                conn.execute(
+                    "UPDATE drum_inventory SET status = 'REJECTED', process_type = ?, reject_notes = ?, outgoing_manifest = ?, location = ? WHERE id = ?",
+                    (new_pt, notes, manifest, location_val, drum_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE drum_inventory SET status = 'REJECTED', reject_notes = ?, outgoing_manifest = ?, location = ? WHERE id = ?",
+                    (notes, manifest, location_val, drum_id),
+                )
+            updated_loc = location_val
+        else:
+            if new_pt:
+                conn.execute(
+                    "UPDATE drum_inventory SET status = 'REJECTED', process_type = ?, reject_notes = ?, outgoing_manifest = ? WHERE id = ?",
+                    (new_pt, notes, manifest, drum_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE drum_inventory SET status = 'REJECTED', reject_notes = ?, outgoing_manifest = ? WHERE id = ?",
+                    (notes, manifest, drum_id),
+                )
+    elif target_up == 'ON HOLD':
+        if cur_pt in ('UNCODED', 'PENDING SAMPLING', ''):
+            new_pt = 'OFFC'
+            conn.execute(
+                "UPDATE drum_inventory SET status = 'ON HOLD', process_type = ?, reject_notes = NULL, outgoing_manifest = NULL WHERE id = ?",
+                (new_pt, drum_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE drum_inventory SET status = 'ON HOLD', reject_notes = NULL, outgoing_manifest = NULL WHERE id = ?",
+                (drum_id,),
+            )
+    else:
+        if cur_pt == 'OFFC':
+            new_pt = 'UNCODED'
+            conn.execute(
+                "UPDATE drum_inventory SET status = ?, process_type = ?, reject_notes = NULL, outgoing_manifest = NULL WHERE id = ?",
+                (target_up, new_pt, drum_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE drum_inventory SET status = ?, reject_notes = NULL, outgoing_manifest = NULL WHERE id = ?",
+                (target_up, drum_id),
+            )
+    return target_up, (new_pt if new_pt is not None else cur_pt), updated_loc
+
 
 @stu_bp.route('/drum_action', methods=['POST'])
 @stu_bp.route('/stu/drum_action', methods=['POST'])
@@ -2080,41 +2332,36 @@ def drum_action():
     location_val = request.form.get('location', '').strip()[:60] if has_location_field else ''
     
     new_status = None
+    new_process_type = None
     updated_location = None
     with closing(get_db_connection()) as conn:
         if action == 'RESAMPLE':
             drum = conn.execute("SELECT status, process_type FROM drum_inventory WHERE id = ?", (drum_id,)).fetchone()
             if drum:
+                cur_pt = _normalize_vpi_process_type(drum['process_type'])
                 if drum['status'] == 'RESAMPLE':
                     new_status = _default_status_for_process_type(drum['process_type'])
                 else:
                     new_status = 'RESAMPLE'
-                conn.execute("UPDATE drum_inventory SET status = ? WHERE id = ?", (new_status, drum_id))
+                if cur_pt == 'OFFC':
+                    new_process_type = 'UNCODED'
+                    conn.execute("UPDATE drum_inventory SET status = ?, process_type = ? WHERE id = ?", (new_status, new_process_type, drum_id))
+                else:
+                    new_process_type = cur_pt
+                    conn.execute("UPDATE drum_inventory SET status = ? WHERE id = ?", (new_status, drum_id))
         elif action == 'REJECT':
-            if location_val:
-                conn.execute("UPDATE drum_inventory SET status = 'REJECTED', reject_notes = ?, outgoing_manifest = ?, location = ? WHERE id = ?", (notes, manifest, location_val, drum_id))
-                updated_location = location_val
-            else:
-                conn.execute("UPDATE drum_inventory SET status = 'REJECTED', reject_notes = ?, outgoing_manifest = ? WHERE id = ?", (notes, manifest, drum_id))
-            new_status = 'REJECTED'
+            new_status, new_process_type, updated_location = _apply_drum_status_update(
+                conn, drum_id, 'REJECTED', notes=notes, manifest=manifest, location_val=location_val
+            )
         elif action == 'UPDATE_LOCATION':
             loc_to_save = location_val or None
             conn.execute("UPDATE drum_inventory SET location = ? WHERE id = ?", (loc_to_save, drum_id))
             updated_location = loc_to_save or ''
         elif action == 'UPDATE_STATUS':
             target_status = request.form.get('status')
-            if target_status == 'REJECTED':
-                if location_val:
-                    conn.execute("UPDATE drum_inventory SET status = 'REJECTED', reject_notes = ?, outgoing_manifest = ?, location = ? WHERE id = ?",
-                                 (notes, manifest, location_val, drum_id))
-                    updated_location = location_val
-                else:
-                    conn.execute("UPDATE drum_inventory SET status = 'REJECTED', reject_notes = ?, outgoing_manifest = ? WHERE id = ?", 
-                                 (notes, manifest, drum_id))
-            else:
-                conn.execute("UPDATE drum_inventory SET status = ?, reject_notes = NULL, outgoing_manifest = NULL WHERE id = ?", 
-                             (target_status, drum_id))
-            new_status = target_status
+            new_status, new_process_type, updated_location = _apply_drum_status_update(
+                conn, drum_id, target_status, notes=notes, manifest=manifest, location_val=location_val
+            )
         conn.commit()
         
     if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -2126,6 +2373,8 @@ def drum_action():
             "reject_notes": notes,
             "outgoing_manifest": manifest
         }
+        if new_process_type is not None:
+            resp_payload["new_process_type"] = new_process_type
         if updated_location is not None:
             resp_payload["location"] = updated_location
         return jsonify(resp_payload)
@@ -2219,6 +2468,56 @@ def bulk_resample():
     if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return jsonify({"status": "success", "updated": updated})
     return redirect(url_for('stu_bp.stu_hub', view='inventory'))
+
+
+_ALLOWED_BULK_STATUSES = {
+    'PLANT RECEIVED',
+    'SAMPLED',
+    'ON HOLD',
+    'RESAMPLE',
+    'FINAL CODED',
+    'ON PICKLIST',
+    'MISSING',
+}
+
+
+@stu_bp.route('/stu/bulk_status', methods=['POST'])
+def bulk_status():
+    """Update status for multiple checked drums at once, preserving ON HOLD <-> OFFC sync rules."""
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        drum_ids = data.get('selected_drums', [])
+        target_status = str(data.get('status') or '').strip().upper()
+    else:
+        drum_ids = request.form.getlist('selected_drums')
+        target_status = str(request.form.get('status') or '').strip().upper()
+
+    if target_status not in _ALLOWED_BULK_STATUSES:
+        return jsonify({"status": "error", "error": f"Unsupported bulk status: {target_status}"}), 400
+    if not drum_ids:
+        return jsonify({"status": "success", "updated": []})
+
+    updated = []
+    with closing(get_db_connection()) as conn:
+        for d_id in drum_ids:
+            row = conn.execute("SELECT status, process_type FROM drum_inventory WHERE id = ?", (d_id,)).fetchone()
+            if not row:
+                continue
+            if target_status == 'RESAMPLE':
+                eff_target = _default_status_for_process_type(row['process_type']) if str(row['status'] or '').strip().upper() == 'RESAMPLE' else 'RESAMPLE'
+            else:
+                eff_target = target_status
+            new_st, new_pt, _ = _apply_drum_status_update(conn, d_id, eff_target)
+            if new_st:
+                updated.append({
+                    "id": str(d_id),
+                    "status": new_st,
+                    "new_status": new_st,
+                    "new_process_type": new_pt,
+                })
+        conn.commit()
+
+    return jsonify({"status": "success", "updated": updated})
 
 @stu_bp.route('/stu/audit_trail')
 def stu_audit_trail():
@@ -2407,8 +2706,108 @@ def api_stu_vpi_disposals_delete_batch():
     return jsonify({'success': True, 'deleted_items': affected, 'batch_id': batch_id})
 
 
+@stu_bp.route('/api/stu/vpi_disposals/exclude_item', methods=['POST'])
+def api_stu_vpi_disposals_exclude_item():
+    """Remove a single retreated put pile or excluded container from a VPI disposal batch without undoing the whole batch."""
+    from tonnage_services import is_tonnage_report_row
+    data = request.get_json(silent=True) or request.form
+    raw_id = data.get('item_id') or data.get('id')
+    try:
+        item_id = int(raw_id)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Valid item_id is required'}), 400
+
+    reason = str(data.get('reason') or '').strip()
+    notes = str(data.get('notes') or '').strip()
+    raw_log_retreat = data.get('log_retreat')
+
+    with closing(get_db_connection()) as conn:
+        row = conn.execute(
+            """
+            SELECT id, batch_id, track_no, processed_date, inb_prof, process_type,
+                   item_category, weight_lbs, weight_tons, last_location
+            FROM vpi_disposal_log
+            WHERE id = ?
+            """,
+            (item_id,),
+        ).fetchone()
+        if not row:
+            return jsonify({'success': False, 'error': 'Disposal item not found'}), 404
+
+        item = dict(row)
+        if is_tonnage_report_row(item.get('batch_id'), item.get('inb_prof')):
+            return jsonify({'success': False, 'error': 'Official Tonnage Report rows cannot be excluded per-item.'}), 400
+
+        conn.execute("DELETE FROM vpi_disposal_log WHERE id = ?", (item_id,))
+
+        is_pile = str(item.get('item_category') or '').strip().upper() == 'PUT_PILE'
+        if raw_log_retreat is None:
+            should_log_retreat = is_pile
+        else:
+            should_log_retreat = str(raw_log_retreat).strip().lower() in ('1', 'true', 'yes', 'on')
+
+        logged_retreat = False
+        if is_pile and should_log_retreat:
+            track_u = str(item.get('track_no') or '').strip().upper()
+            retreat_dt = item.get('processed_date') or date.today().isoformat()
+            recipe_txt = reason or 'Excluded from VPI Landfill Disposal (Retreat)'
+            note_txt = notes or (
+                f"Removed from VPI batch {item.get('batch_id')} (~{float(item.get('weight_tons') or 0.0):.2f} t) "
+                f"so retreated pile is not counted as Unit 35 landfill disposal."
+            )
+            linked_pile = conn.execute(
+                "SELECT id, batch_label, retreat_count FROM stu_put_piles WHERE TRIM(UPPER(COALESCE(track_no, ''))) = ? ORDER BY id DESC LIMIT 1",
+                (track_u,),
+            ).fetchone()
+            pile_id_v = linked_pile['id'] if linked_pile else None
+            batch_lbl_v = linked_pile['batch_label'] if linked_pile else ''
+            cycle_v = (int(linked_pile['retreat_count'] or 0) + 1) if linked_pile else 1
+            conn.execute(
+                """
+                INSERT INTO put_pile_retreats (
+                    track_no, retreat_date, recipe, notes,
+                    pile_id, batch_label, retreat_cycle, action_type
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'RETREAT')
+                """,
+                (track_u, retreat_dt, recipe_txt, note_txt, pile_id_v, batch_lbl_v, cycle_v),
+            )
+            logged_retreat = True
+
+        rem_row = conn.execute(
+            "SELECT COUNT(1) AS cnt, COALESCE(SUM(weight_tons), 0.0) AS tons FROM vpi_disposal_log WHERE batch_id = ?",
+            (item['batch_id'],),
+        ).fetchone()
+        remaining_items = int(rem_row['cnt'] or 0) if rem_row else 0
+        remaining_tons = round(float(rem_row['tons'] or 0.0), 2) if rem_row else 0.0
+        conn.commit()
+
+    try:
+        from shared_state import socketio
+        socketio.emit('truck_update', {
+            'date': item.get('processed_date'),
+            'action': 'vpi_disposal_item_excluded',
+            'batch_id': item.get('batch_id'),
+            'track_no': item.get('track_no'),
+        })
+    except Exception:
+        pass
+
+    return jsonify({
+        'success': True,
+        'deleted_id': item_id,
+        'batch_id': item.get('batch_id'),
+        'track_no': item.get('track_no'),
+        'item_category': item.get('item_category'),
+        'processed_date': item.get('processed_date'),
+        'logged_retreat': logged_retreat,
+        'remaining_items': remaining_items,
+        'remaining_tons': remaining_tons,
+    })
+
+
 @stu_bp.route('/api/stu/vpi_disposals/batch_details/<batch_id>', methods=['GET'])
 def api_stu_vpi_disposals_batch_details(batch_id):
+    from tonnage_services import is_tonnage_report_row
     batch_id = (batch_id or '').strip()
     with closing(get_db_connection()) as conn:
         rows = conn.execute('''
@@ -2420,7 +2819,12 @@ def api_stu_vpi_disposals_batch_details(batch_id):
             ORDER BY item_category DESC, weight_lbs DESC
         ''', (batch_id,)).fetchall()
         items = [dict(r) for r in rows]
-    return jsonify({'batch_id': batch_id, 'total_items': len(items), 'items': items})
+    return jsonify({
+        'batch_id': batch_id,
+        'is_tonnage_report': is_tonnage_report_row(batch_id, ''),
+        'total_items': len(items),
+        'items': items,
+    })
 
 
 # ==============================================================================

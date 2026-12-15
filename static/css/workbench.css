@@ -20,16 +20,21 @@
     --text-secondary: #374151;
     --text-muted: #6B7280;
     --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-display: var(--font-sans);
+    --font-heading: var(--font-sans);
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
 body {
     font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.42;
     background-color: var(--bg-canvas) !important;
     color: var(--text-primary);
 }
 
-.mono-num {
+.mono-num,
+.mono-code {
     font-family: var(--font-mono) !important;
     font-variant-numeric: tabular-nums !important;
 }
@@ -83,9 +88,9 @@ body {
 }
 
 .workbench-title {
-    font-family: var(--font-sans);
-    font-size: 0.94rem;
-    font-weight: 700;
+    font-family: var(--font-sans) !important;
+    font-size: 0.95rem !important;
+    font-weight: 700 !important;
     letter-spacing: -0.01em;
     color: var(--text-primary);
 }
@@ -110,7 +115,8 @@ body {
 }
 
 .wb-header-card {
-    padding: 0.48rem 1rem !important;
+    padding: 0.42rem 1rem !important;
+    min-height: 46px;
 }
 
 #topWorkbenchHeader #topCommandBar {
@@ -119,12 +125,15 @@ body {
     border-radius: 0 !important;
     padding-top: 0.42rem !important;
     padding-bottom: 0.42rem !important;
+    min-height: 46px;
 }
 
 header#topWorkbenchHeader {
     background: #FFFFFF !important;
     border-bottom: 3px solid var(--primary-crimson) !important;
     border-radius: 0 !important;
+    padding: 0.42rem 1rem !important;
+    min-height: 46px;
 }
 
 .wb-domain-pill {
@@ -170,9 +179,11 @@ header#topWorkbenchHeader {
 }
 
 .kpi-label,
-.instrument-strip .instrument-label {
-    font-size: 0.66rem;
-    font-weight: 700;
+.instrument-strip .instrument-label,
+.home-kpi-label {
+    font-family: var(--font-sans) !important;
+    font-size: 0.67rem !important;
+    font-weight: 700 !important;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
@@ -181,16 +192,20 @@ header#topWorkbenchHeader {
 
 .kpi-val,
 .kpi-value,
-.instrument-strip .instrument-value {
-    font-size: 1.16rem !important;
+.instrument-strip .instrument-value,
+.home-kpi-value {
+    font-family: var(--font-mono) !important;
+    font-variant-numeric: tabular-nums !important;
+    font-size: 1.12rem !important;
     font-weight: 700 !important;
     line-height: 1.2 !important;
     color: var(--text-primary);
 }
 
 .kpi-subtext,
-.instrument-strip .instrument-sub {
-    font-size: 0.71rem;
+.instrument-strip .instrument-sub,
+.home-kpi-sub {
+    font-size: 0.71rem !important;
     color: var(--text-muted);
     margin-top: 0.1rem;
 }
@@ -327,10 +342,11 @@ header#topWorkbenchHeader {
     border-radius: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
-    padding: 0.48rem 0.55rem !important;
+    padding: 0.44rem 0.65rem !important;
     color: #4B5563 !important;
+    font-family: var(--font-sans) !important;
     font-weight: 600 !important;
-    font-size: 0.72rem !important;
+    font-size: 0.78rem !important;
     white-space: nowrap !important;
 }
 
@@ -510,9 +526,12 @@ header#topWorkbenchHeader {
 .workbench-dept-header.wb-subcard-header .workbench-dept-title,
 .wb-subcard-header .workbench-card-title,
 .wb-subcard-header .workbench-dept-title {
+    font-family: var(--font-sans) !important;
     color: var(--text-primary) !important;
     font-size: 0.78rem !important;
     font-weight: 800 !important;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
 }
 
 @media print {
@@ -781,9 +800,9 @@ html[data-wb-density="comfortable"] .table th {
     padding-bottom: 0.68rem !important;
 }
 
-/* Opt-in Text Scale */
-html[data-wb-scale="large"] body {
-    font-size: 1.05rem;
+/* Opt-in Text Scale (scales all rem units consistently across every hub) */
+html[data-wb-scale="large"] {
+    font-size: 108%;
 }
 
 /* Theme Swatch Indicator Dot */

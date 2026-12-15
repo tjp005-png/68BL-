@@ -21,12 +21,12 @@
         }
         body {
             background-color: var(--bg-canvas);
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: var(--font-sans);
             color: var(--text-primary);
-            font-size: 0.84rem;
+            margin: 0;
         }
         .mono-num {
-            font-family: 'JetBrains Mono', monospace;
+            font-family: var(--font-mono);
             font-variant-numeric: tabular-nums;
         }
         .workbench-topbar {
@@ -64,7 +64,7 @@
             margin-bottom: 0.25rem;
         }
         .inst-value {
-            font-family: 'JetBrains Mono', monospace;
+            font-family: var(--font-mono);
             font-size: 1.35rem;
             font-weight: 700;
             color: var(--text-primary);
@@ -105,7 +105,7 @@
             background-color: #F8FAFC;
         }
         .inline-cell-input {
-            font-family: 'JetBrains Mono', monospace;
+            font-family: var(--font-mono);
             font-size: 0.78rem;
             font-weight: 600;
             padding: 2px 6px;
@@ -126,7 +126,7 @@
             box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
         }
         .sample-pick-btn {
-            font-family: 'JetBrains Mono', monospace;
+            font-family: var(--font-mono);
             font-size: 0.74rem;
             font-weight: 700;
             padding: 3px 10px;
@@ -243,8 +243,8 @@
 
                         <div class="d-flex align-items-center gap-2">
                             <span class="wb-domain-pill">PDF SAMPLING</span>
-                            <span class="fw-bold text-dark" style="font-size: 0.96rem; letter-spacing: -0.01em;">Inbound Drum Sampling Workbench</span>
-                            <span class="text-muted font-monospace fw-semibold d-none d-xl-inline" style="font-size: 0.74rem;">68BL</span>
+                            <span class="fw-bold text-dark" style="font-size: 0.95rem; letter-spacing: -0.01em;">Inbound Drum Sampling Workbench</span>
+                            <span class="text-muted font-monospace fw-semibold d-none d-xl-inline" style="font-size: 0.72rem;">68BL</span>
                             {% if load_number %}
                             <span class="badge bg-danger mono-num ms-1" style="font-size: 0.72rem;">LOAD {{ load_number }}</span>
                             {% endif %}

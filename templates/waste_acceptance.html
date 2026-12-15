@@ -19,18 +19,16 @@
             --text-muted: #64748B;
             --primary-crimson: #970000;
             --dark-crimson: #6B0000;
-            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            --font-display: 'Space Grotesk', sans-serif;
-            --font-mono: 'JetBrains Mono', monospace;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --font-display: var(--font-sans);
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
         }
 
         body {
             font-family: var(--font-sans);
             background-color: #F8FAFC;
             color: var(--text-primary);
-            font-size: 0.85rem;
             margin: 0;
-            line-height: 1.4;
         }
 
         h1, h2, h3, h4, h5, h6, .font-heading {
@@ -280,7 +278,7 @@
                     </button>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span class="wb-domain-pill">ACCEPTANCE</span>
-                        <h1 class="h6 mb-0 workbench-title" style="font-size: 0.94rem;">WIN ENTRY CHECKLIST &amp; DRUM CODING &bull; LOAD: {{ job_id }}</h1>
+                        <h1 class="h6 mb-0 workbench-title" style="font-size: 0.95rem;">WIN ENTRY CHECKLIST &amp; DRUM CODING &bull; LOAD: {{ job_id }}</h1>
                         <span class="text-muted font-monospace fw-semibold d-none d-md-inline" style="font-size: 0.72rem;">68BL</span>
                     </div>
                 </div>

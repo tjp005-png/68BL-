@@ -17,13 +17,13 @@
             --ch-text: #0F172A;
             --ch-muted: #64748B;
         }
-        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
+        body { font-family: var(--font-sans); background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
         {{ render_workbench_sidebar_styles() }}
-        .mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
         .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
         .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
         #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid var(--ch-border); padding: 0.65rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
-        .workbench-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.02em; color: var(--ch-text); }
+        .workbench-title { font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
         .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-muted); }
         .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red); color: #FFFFFF !important; font-weight: 600; }
         .btn-crimson:hover { background-color: #7A0000; border-color: #7A0000; }
@@ -33,7 +33,7 @@
         .kpi-cell { padding: 0.72rem 1rem; border-right: 1px solid #E2E8F0; min-width: 0; }
         .kpi-cell:last-child { border-right: none; }
         .kpi-label { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 0.15rem; }
-        .kpi-val { font-family: 'Space Grotesk', sans-serif; font-size: 1.12rem; font-weight: 700; line-height: 1.2; color: var(--ch-text); }
+        .kpi-val { font-family: var(--font-mono); font-size: 1.12rem; font-weight: 700; line-height: 1.2; color: var(--ch-text); }
 
         .admin-tab-bar { background: #FFFFFF; border: 1px solid var(--ch-border); border-radius: 6px; padding: 0.35rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
         .admin-tab-btn { border: 1px solid transparent; background: transparent; color: #334155; font-weight: 600; font-size: 0.8rem; padding: 0.45rem 0.85rem; border-radius: 5px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; transition: all 0.14s ease; }
@@ -47,7 +47,7 @@
         .workbench-card-title { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; margin: 0; }
 
         .zone-edit-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 0.85rem; }
-        .log-terminal { background: #0F172A; color: #E2E8F0; font-family: 'JetBrains Mono', monospace; font-size: 0.73rem; line-height: 1.45; border-radius: 6px; padding: 0.85rem 1rem; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+        .log-terminal { background: #0F172A; color: #E2E8F0; font-family: var(--font-mono); font-size: 0.73rem; line-height: 1.45; border-radius: 6px; padding: 0.85rem 1rem; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
         .bulletin-card { border: 1px solid #CBD5E1; border-left-width: 5px; border-radius: 6px; padding: 0.75rem 0.9rem; background: #FFFFFF; }
         .bulletin-card.sev-INFO { border-left-color: #0284C7; }
         .bulletin-card.sev-CAUTION { border-left-color: #D97706; }

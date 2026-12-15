@@ -1473,5 +1473,277 @@ class TestSTURedesignFlow(unittest.TestCase):
         for tpl in catalog.get('templates', []):
             self.assertNotIn('"', tpl.get('template', ''), f"Template {tpl.get('key')} contains raw double quote")
 
+    def test_25_on_hold_flips_uncoded_to_offc_and_vpi_graduation(self):
+        """Setting ON HOLD flips UNCODED -> OFFC, keeps lab queue open, excludes from landfill disposal, and graduates when WIN codes it."""
+        import io
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'HOLDTEST%'")
+        conn.execute("DELETE FROM drum_lab_queue WHERE drum_id LIKE 'HOLDTEST%'")
+        conn.execute("DELETE FROM vpi_disposal_log WHERE track_no LIKE 'HOLDTEST%'")
+        conn.execute("""
+            INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, job_id, vpi_confirmed)
+            VALUES ('HOLDTEST01', 'P100', 'UNCODED', 420.0, 0, 2, 0, 0, '2026-12-10', 'PLANT RECEIVED', 'A-1', '2026-12-10', 'JOB-HOLD-1', 1),
+                   ('HOLDTEST02', 'P100', 'UNCODED', 450.0, 0, 2, 0, 0, '2026-12-10', 'PLANT RECEIVED', 'A-1', '2026-12-10', 'JOB-HOLD-1', 1)
+        """)
+        conn.execute("""
+            INSERT INTO drum_lab_queue (job_id, drum_id, profile, status, coded_in_win)
+            VALUES ('JOB-HOLD-1', 'HOLDTEST01', 'P100', 'PENDING', 0)
+        """)
+        conn.commit()
+        d1_id = conn.execute("SELECT id FROM drum_inventory WHERE track_no = 'HOLDTEST01'").fetchone()['id']
+        d2_id = conn.execute("SELECT id FROM drum_inventory WHERE track_no = 'HOLDTEST02'").fetchone()['id']
+        conn.close()
+
+        # 1. Set HOLDTEST01 and HOLDTEST02 -> ON HOLD: process_type must flip UNCODED -> OFFC
+        for did in (d1_id, d2_id):
+            r = self.client.post('/stu/drum_action', data={
+                'drum_id': str(did),
+                'action': 'UPDATE_STATUS',
+                'status': 'ON HOLD',
+            }, headers={'X-Requested-With': 'XMLHttpRequest'})
+            self.assertEqual(r.status_code, 200)
+            payload = r.get_json()
+            self.assertEqual(payload['new_status'], 'ON HOLD')
+            self.assertEqual(payload['new_process_type'], 'OFFC')
+
+        # 2. Next VPI still shows HOLDTEST01 UNCODED, drops HOLDTEST02 -> HOLDTEST01 stays ON HOLD/OFFC, lab queue stays open, HOLDTEST02 NOT logged as landfill disposal
+        csv_still_uncoded = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "HOLDTEST01,,420,0,P100,3,DM,A-1,12/11/2026\n"
+        )
+        r_vpi1 = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_still_uncoded.encode('utf-8')), 'vpi_hold1.csv'),
+            'processed_date': '2026-12-11',
+            'preserve_pipeline': '0',
+        }, content_type='multipart/form-data')
+        self.assertIn(r_vpi1.status_code, (200, 302))
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        row1 = dict(conn.execute("SELECT status, process_type FROM drum_inventory WHERE track_no = 'HOLDTEST01'").fetchone())
+        lq1 = dict(conn.execute("SELECT status, coded_in_win FROM drum_lab_queue WHERE drum_id = 'HOLDTEST01'").fetchone())
+        disp_cnt = conn.execute("SELECT COUNT(*) FROM vpi_disposal_log WHERE track_no = 'HOLDTEST02'").fetchone()[0]
+        conn.close()
+        self.assertEqual(row1['status'], 'ON HOLD')
+        self.assertEqual(row1['process_type'], 'OFFC')
+        self.assertEqual(lq1['status'], 'PENDING', "OFFC/ON HOLD drum must not prematurely close drum_lab_queue")
+        self.assertEqual(int(lq1['coded_in_win'] or 0), 0)
+        self.assertEqual(disp_cnt, 0, "OFFC/ON HOLD drum must never be logged as Unit 35 landfill disposal")
+
+        # 3. Taking HOLDTEST01 off ON HOLD back to PLANT RECEIVED reverts OFFC -> UNCODED
+        conn = original_connect(TEST_DB_PATH)
+        d1_new_id = conn.execute("SELECT id FROM drum_inventory WHERE track_no = 'HOLDTEST01'").fetchone()[0]
+        conn.close()
+        r_clear = self.client.post('/stu/drum_action', data={
+            'drum_id': str(d1_new_id),
+            'action': 'UPDATE_STATUS',
+            'status': 'PLANT RECEIVED',
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(r_clear.get_json()['new_process_type'], 'UNCODED')
+
+        # 4. Put back ON HOLD, then upload VPI with official non-hold code -> auto-graduates to FINAL CODED
+        self.client.post('/stu/drum_action', data={'drum_id': str(d1_new_id), 'action': 'UPDATE_STATUS', 'status': 'ON HOLD'}, headers={'X-Requested-With': 'XMLHttpRequest'})
+        csv_coded = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "HOLDTEST01,SOLIDIFY NORMAL,420,7,P100,4,DM,A-1,12/12/2026\n"
+        )
+        self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_coded.encode('utf-8')), 'vpi_hold2.csv'),
+            'processed_date': '2026-12-12',
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        row1_grad = dict(conn.execute("SELECT status, process_type FROM drum_inventory WHERE track_no = 'HOLDTEST01'").fetchone())
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'HOLDTEST%'")
+        conn.execute("DELETE FROM drum_lab_queue WHERE drum_id LIKE 'HOLDTEST%'")
+        conn.commit()
+        conn.close()
+        self.assertEqual(row1_grad['status'], 'FINAL CODED')
+        self.assertEqual(row1_grad['process_type'], 'SOLIDIFY NORMAL')
+
+    def test_26_chemist_lab_entry_promotes_sampled_and_vpi_graduation(self):
+        """Chemist check-in and lab result save promote PLANT RECEIVED -> SAMPLED; VPI preserves while uncoded and graduates once coded."""
+        import io
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'SAMPTEST%'")
+        conn.execute("DELETE FROM drum_lab_queue WHERE drum_id LIKE 'SAMPTEST%'")
+        conn.execute("""
+            INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, job_id, vpi_confirmed)
+            VALUES ('SAMPTEST01', 'P100', 'UNCODED', 390.0, 0, 1, 0, 0, '2026-12-10', 'PLANT RECEIVED', 'A-1', '2026-12-10', 'JOB-SAMP-1', 1),
+                   ('SAMPTEST02', 'P100', 'UNCODED', 410.0, 0, 1, 0, 0, '2026-12-10', 'PLANT RECEIVED', 'A-1', '2026-12-10', 'JOB-SAMP-1', 1)
+        """)
+        conn.execute("""
+            INSERT INTO drum_lab_queue (job_id, drum_id, profile, manifest, status, tests_required)
+            VALUES ('JOB-SAMP-1', 'SAMPTEST01', 'P100', 'MAN-S1', 'PENDING', 'pH, Visual'),
+                   ('JOB-SAMP-1', 'SAMPTEST02', 'P100', 'MAN-S1', 'RECEIVED', 'pH, Visual')
+        """)
+        conn.commit()
+        q2_id = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'SAMPTEST02'").fetchone()['id']
+        conn.close()
+
+        # 1. Chemist check-in promotes SAMPTEST01 -> SAMPLED
+        r_chk = self.client.post('/api/chemist/check_in_drum', json={'drum_id': 'SAMPTEST01'})
+        self.assertEqual(r_chk.status_code, 200)
+
+        # 2. Chemist single-drum save promotes SAMPTEST02 -> SAMPLED
+        r_save = self.client.post('/api/chemist/save_single_drum', json={
+            'drum_db_id': q2_id, 'status': 'COMPLETED', 'ph': '7.2', 'voc': '5', 'flashpoint': '>140',
+        })
+        self.assertEqual(r_save.status_code, 200)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        sts = {r['track_no']: r['status'] for r in conn.execute("SELECT track_no, status FROM drum_inventory WHERE track_no LIKE 'SAMPTEST%'").fetchall()}
+        conn.close()
+        self.assertEqual(sts.get('SAMPTEST01'), 'SAMPLED')
+        self.assertEqual(sts.get('SAMPTEST02'), 'SAMPLED')
+
+        # 3. VPI upload: SAMPTEST01 stays uncoded -> stays SAMPLED; SAMPTEST02 gets coded -> graduates to FINAL CODED
+        csv_mix = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "SAMPTEST01,,390,0,P100,2,DM,A-1,12/11/2026\n"
+            "SAMPTEST02,STABSOLIDS 1,410,7.2,P100,2,DM,A-1,12/11/2026\n"
+        )
+        self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_mix.encode('utf-8')), 'vpi_samp.csv'),
+            'processed_date': '2026-12-11',
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        sts_after = {r['track_no']: r['status'] for r in conn.execute("SELECT track_no, status FROM drum_inventory WHERE track_no LIKE 'SAMPTEST%'").fetchall()}
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'SAMPTEST%'")
+        conn.execute("DELETE FROM drum_lab_queue WHERE drum_id LIKE 'SAMPTEST%'")
+        conn.commit()
+        conn.close()
+        self.assertEqual(sts_after.get('SAMPTEST01'), 'SAMPLED')
+        self.assertEqual(sts_after.get('SAMPTEST02'), 'FINAL CODED')
+
+    def test_27_picklist_export_marks_final_coded_on_picklist_and_disposal_eligible(self):
+        """Export Picklist marks only FINAL CODED selected drums as ON PICKLIST, preserves across VPI, and credits Unit 35 on removal."""
+        import io
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'PICKTEST%'")
+        conn.execute("DELETE FROM vpi_disposal_log WHERE track_no LIKE 'PICKTEST%'")
+        conn.execute("""
+            INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, vpi_confirmed)
+            VALUES ('PICKTEST01', 'P100', 'SOLIDIFY NORMAL', 800.0, 7.0, 5, 10.0, 8000.0, '2026-12-10', 'FINAL CODED', 'A-2', '2026-12-10', 1),
+                   ('PICKTEST02', 'P100', 'UNCODED', 400.0, 0.0, 2, 0.0, 0.0, '2026-12-10', 'PLANT RECEIVED', 'A-2', '2026-12-10', 1)
+        """)
+        conn.commit()
+        ids = {r['track_no']: str(r['id']) for r in conn.execute("SELECT id, track_no FROM drum_inventory WHERE track_no LIKE 'PICKTEST%'").fetchall()}
+        conn.close()
+
+        # 1. Read-only export (mark_picklist=0) leaves statuses unchanged
+        r_ro = self.client.post('/export_stu', data={
+            'selected_drums': [ids['PICKTEST01'], ids['PICKTEST02']],
+            'category_name': 'ReadOnlyCheck',
+            'mark_picklist': '0',
+        })
+        self.assertEqual(r_ro.status_code, 200)
+        self.assertEqual(r_ro.headers.get('X-Picklist-Updated-Count'), '0')
+
+        # 2. Picklist export (mark_picklist=1) promotes ONLY FINAL CODED PICKTEST01 -> ON PICKLIST
+        r_pl = self.client.post('/export_stu', data={
+            'selected_drums': [ids['PICKTEST01'], ids['PICKTEST02']],
+            'category_name': 'Solidification',
+            'mark_picklist': '1',
+        })
+        self.assertEqual(r_pl.status_code, 200)
+        self.assertEqual(r_pl.headers.get('X-Picklist-Updated-Count'), '1')
+        self.assertEqual(r_pl.headers.get('X-Picklist-Updated-Ids'), ids['PICKTEST01'])
+
+        # 3. Next VPI still contains PICKTEST01 -> preserves ON PICKLIST
+        csv_stay = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "PICKTEST01,SOLIDIFY NORMAL,800,7,P100,6,DM,A-2,12/11/2026\n"
+            "PICKTEST02,,400,0,P100,3,DM,A-2,12/11/2026\n"
+        )
+        self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_stay.encode('utf-8')), 'vpi_pick_stay.csv'),
+            'processed_date': '2026-12-11',
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+
+        conn = original_connect(TEST_DB_PATH)
+        st_stay = conn.execute("SELECT status FROM drum_inventory WHERE track_no = 'PICKTEST01'").fetchone()[0]
+        conn.close()
+        self.assertEqual(st_stay, 'ON PICKLIST')
+
+        # 4. Subsequent VPI removes PICKTEST01 -> credited to vpi_disposal_log (Unit 35 landfill)
+        csv_gone = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "PICKTEST02,,400,0,P100,4,DM,A-2,12/12/2026\n"
+        )
+        self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_gone.encode('utf-8')), 'vpi_pick_gone.csv'),
+            'processed_date': '2026-12-12',
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+
+        conn = original_connect(TEST_DB_PATH)
+        disp_row = conn.execute("SELECT track_no, weight_tons FROM vpi_disposal_log WHERE track_no = 'PICKTEST01'").fetchone()
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'PICKTEST%'")
+        conn.execute("DELETE FROM vpi_disposal_log WHERE track_no LIKE 'PICKTEST%'")
+        conn.commit()
+        conn.close()
+        self.assertIsNotNone(disp_row, "ON PICKLIST drum leaving VPI must be credited to Unit 35 landfill")
+        self.assertAlmostEqual(float(disp_row[1]), 0.4, places=3)
+
+    def test_28_bulk_status_updates_and_offc_sync(self):
+        """POST /stu/bulk_status updates multiple drums at once and enforces ON HOLD <-> OFFC sync."""
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'BULKST%'")
+        conn.execute("""
+            INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, vpi_confirmed)
+            VALUES ('BULKST01', 'P100', 'UNCODED', 300.0, 0, 1, 0, 0, '2026-12-10', 'PLANT RECEIVED', 'A-1', '2026-12-10', 1),
+                   ('BULKST02', 'P100', 'SOLIDIFY NORMAL', 500.0, 7, 2, 0, 0, '2026-12-10', 'FINAL CODED', 'A-2', '2026-12-10', 1)
+        """)
+        conn.commit()
+        ids = [str(r['id']) for r in conn.execute("SELECT id FROM drum_inventory WHERE track_no LIKE 'BULKST%' ORDER BY track_no").fetchall()]
+        conn.close()
+
+        r = self.client.post('/stu/bulk_status', json={'selected_drums': ids, 'status': 'ON HOLD'})
+        self.assertEqual(r.status_code, 200)
+        upd = {u['id']: u for u in r.get_json()['updated']}
+        self.assertEqual(upd[ids[0]]['new_status'], 'ON HOLD')
+        self.assertEqual(upd[ids[0]]['new_process_type'], 'OFFC')
+        self.assertEqual(upd[ids[1]]['new_status'], 'ON HOLD')
+        self.assertEqual(upd[ids[1]]['new_process_type'], 'SOLIDIFY NORMAL')
+
+        # Unsupported bulk status returns 400
+        r_bad = self.client.post('/stu/bulk_status', json={'selected_drums': ids, 'status': 'DELETED'})
+        self.assertEqual(r_bad.status_code, 400)
+
+        conn = original_connect(TEST_DB_PATH)
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'BULKST%'")
+        conn.commit()
+        conn.close()
+
+    def test_29_drum_status_ui_banner_separated_dropdowns_and_chips(self):
+        """Verify DHSA STU pill, non-clipping .st-sel width, separated Drum/Put Pile lists, no Deleted option, Bulk Status, Export Picklist, and chips."""
+        resp = self.client.get('/stu/hub?view=inventory')
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn('DHSA STU', html)
+        self.assertNotIn('>UNIT 34 STU<', html)
+        self.assertIn('min-width: 126px; width: 128px;', html)
+        self.assertIn('PUT_PILE_STATUS_OPTIONS', html)
+        self.assertIn('DRUM_STATUS_OPTIONS', html)
+        self.assertNotIn('<option value="DELETED">', html)
+        self.assertIn('Bulk Status', html)
+        self.assertIn('Export Picklist .xlsx', html)
+        self.assertIn('pill-offc-hold-btn', html)
+        self.assertIn('pill-on-picklist-btn', html)
+        self.assertIn('pill-rejected-btn', html)
+        self.assertIn("'OFFC_HOLD', 'ON_PICKLIST', 'REJECTED_ONLY'", html)
+
 if __name__ == '__main__':
     unittest.main()

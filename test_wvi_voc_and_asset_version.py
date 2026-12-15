@@ -92,6 +92,47 @@ class TestHubAssetVersion(unittest.TestCase):
                 self.assertNotIn('/static/js/workbench.js"', s, fn)
                 self.assertNotIn('workbench.css?v=20261207-2', s, fn)
 
+    def test_consistent_hub_typography_no_unloaded_fonts_or_body_size_drift(self):
+        repo_root = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(repo_root, 'static', 'css', 'workbench.css'), encoding='utf-8') as fh:
+            wb_css = fh.read()
+        self.assertIn('font-size: 0.875rem;', wb_css)
+        self.assertIn('--font-display: var(--font-sans);', wb_css)
+        self.assertIn('.mono-num,\n.mono-code {', wb_css)
+        self.assertIn('html[data-wb-scale="large"] {\n    font-size: 108%;', wb_css)
+
+        tpl_root = os.path.join(repo_root, 'templates')
+        forbidden_fonts = ("Space Grotesk", "JetBrains Mono", "'Inter'", "IBM Plex")
+        for fn in os.listdir(tpl_root):
+            if not fn.endswith('.html') or fn == 'tonnage_dashboard.html':
+                continue
+            with open(os.path.join(tpl_root, fn), encoding='utf-8') as fh:
+                s = fh.read()
+            for bad in forbidden_fonts:
+                self.assertNotIn(bad, s, f"{fn} should inherit workbench.css fonts instead of {bad}")
+            css_blocks = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", s, re.S | re.I))
+            # Strip @media print { ... } blocks respecting nested braces (@page, body, etc.)
+            out_chars = []
+            i = 0
+            n_len = len(css_blocks)
+            while i < n_len:
+                mp = re.match(r"@media\s+print\b[^{]*\{", css_blocks[i:], re.I)
+                if mp:
+                    i += mp.end()
+                    depth = 1
+                    while i < n_len and depth > 0:
+                        if css_blocks[i] == '{':
+                            depth += 1
+                        elif css_blocks[i] == '}':
+                            depth -= 1
+                        i += 1
+                else:
+                    out_chars.append(css_blocks[i])
+                    i += 1
+            css_screen = "".join(out_chars)
+            for body_block in re.findall(r"(?:^|\n)\s*body\s*\{([^}]*)\}", css_screen):
+                self.assertNotRegex(body_block, r"font-size\s*:", f"{fn} should not override screen body font-size")
+
 
 if __name__ == '__main__':
     unittest.main()

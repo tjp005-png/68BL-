@@ -305,6 +305,13 @@ def api_chemist_check_in_drum():
 
         ''', (drum['id'],))
 
+        conn.execute('''
+            UPDATE drum_inventory
+            SET status = 'SAMPLED'
+            WHERE TRIM(UPPER(track_no)) = ?
+              AND UPPER(TRIM(COALESCE(status, ''))) IN ('', 'PLANT RECEIVED', 'RESAMPLE')
+        ''', (drum_id,))
+
         conn.commit()
 
         # Notify all connected clients that this drum job has been updated.
@@ -945,7 +952,8 @@ def api_chemist_save_single_drum():
                     discrepancy_warnings_json = ?,
                     coding_status = CASE WHEN coding_status = 'FINAL CODED' THEN coding_status ELSE 'DRAFT_CODED' END,
                     tag_code = COALESCE(final_tag_code, ?),
-                    process_description = COALESCE(final_process_desc, ?)
+                    process_description = COALESCE(final_process_desc, ?),
+                    status = CASE WHEN UPPER(TRIM(COALESCE(status, ''))) IN ('', 'PLANT RECEIVED', 'RESAMPLE') THEN 'SAMPLED' ELSE status END
                 WHERE TRIM(UPPER(track_no)) = ?
             ''', (auto_tag, auto_proc, rule_id, rule_expl, storage_sugg, has_warn, warn_json, auto_tag, auto_proc, str(row['drum_id']).strip().upper()))
 
@@ -1171,7 +1179,8 @@ def chemist_drums_bulk_submit():
                     SET auto_tag_code = ?, auto_process_desc = ?, rule_id_triggered = ?, rule_explanation = ?,
                         storage_location_suggested = ?, has_discrepancy_warning = ?, discrepancy_warnings_json = ?,
                         coding_status = CASE WHEN coding_status = 'FINAL CODED' THEN coding_status ELSE 'DRAFT_CODED' END,
-                        tag_code = COALESCE(final_tag_code, ?), process_description = COALESCE(final_process_desc, ?)
+                        tag_code = COALESCE(final_tag_code, ?), process_description = COALESCE(final_process_desc, ?),
+                        status = CASE WHEN UPPER(TRIM(COALESCE(status, ''))) IN ('', 'PLANT RECEIVED', 'RESAMPLE') THEN 'SAMPLED' ELSE status END
                     WHERE TRIM(UPPER(track_no)) = ?
                 ''', (auto_tag, auto_proc, rule_id, rule_expl, storage_sugg, has_warn, warn_json, auto_tag, auto_proc, str(existing_q['drum_id']).strip().upper()))
                 if voc_result is not None and status in ('COMPLETED', 'FINAL CODED'):

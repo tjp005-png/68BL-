@@ -17,13 +17,13 @@
             --ch-text: #0F172A;
             --ch-muted: #64748B;
         }
-        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
+        body { font-family: var(--font-sans); background-color: var(--ch-canvas); color: var(--ch-text); margin: 0; }
         {{ render_workbench_sidebar_styles() }}
-        .mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
         .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
         .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
         #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid var(--ch-border); padding: 0.65rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
-        .workbench-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.02em; color: var(--ch-text); }
+        .workbench-title { font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
         .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-muted); }
         .btn-crimson { background-color: var(--ch-red); border-color: var(--ch-red); color: #FFFFFF !important; font-weight: 600; }
         .btn-crimson:hover { background-color: #7A0000; border-color: #7A0000; }

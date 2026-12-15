@@ -249,7 +249,7 @@ class TestVpiLandfillEstimation(unittest.TestCase):
         self.assertIn("setGroupPill('Special Handling', this)", inv_html)
         self.assertIn("setGroupPill('Hold / Offsite', this)", inv_html)
         self.assertIn("['STABSOLIDS11', 'STAB11', 'STABSOLIDS14', 'STAB14'].includes(compact)) return 'Special Handling'", inv_html)
-        self.assertIn("['STABSOLIDS13', 'STAB13', 'STABSOLIDS15', 'STAB15'].includes(compact)) return 'Hold / Offsite'", inv_html)
+        self.assertIn("['STABSOLIDS13', 'STAB13', 'STABSOLIDS15', 'STAB15', 'OFFC'].includes(compact)) return 'Hold / Offsite'", inv_html)
         self.assertNotIn("if (!anyChecked && procAll) procAll.checked = true;", inv_html)
 
         # 2. Dedicated Landfill Disposals tab (?view=disposals) renders full batch table & metrics
@@ -426,6 +426,236 @@ class TestVpiLandfillEstimation(unittest.TestCase):
         self.assertIn('T-EXP-D', tracks_in_sheet)
         self.assertIn('T-EXP-P', tracks_in_sheet)
         wb.close()
+
+    def test_same_day_multiple_vpi_uploads_date_and_no_double_counting(self):
+        """
+        Verify multiple VPI uploads in the same day:
+        - 1st upload defaults to prior operating day
+        - 2nd upload (even submitted from a stale morning tab) shifts cleanly to today instead of stacking onto prior day
+        - 3rd identical upload logs 0 duplicates and preserves exact counts
+        """
+        from database import get_db_connection
+        from routes_stu import _get_default_processed_date
+        today_iso = date.today().isoformat()
+        with get_db_connection() as conn:
+            prior_op = _get_default_processed_date(conn, ref_date=today_iso, check_same_day_upload=False)
+            # Seed yesterday's inventory with 3 Final Coded drums
+            conn.executemany("""
+                INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, vpi_confirmed)
+                VALUES (?, 'P100', 'SOLIDIFY NORMAL', 1000.0, 7.0, 5, 10.0, 10000.0, ?, 'FINAL CODED', 'A-1', ?, 1)
+            """, [
+                ('SD-DRUM-1', prior_op, prior_op),
+                ('SD-DRUM-2', prior_op, prior_op),
+                ('SD-DRUM-3', prior_op, prior_op),
+            ])
+            conn.commit()
+            self.assertEqual(_get_default_processed_date(conn, ref_date=today_iso), prior_op)
+
+        # 1st upload today: SD-DRUM-1 was removed -> attributed to prior operating day
+        csv_1 = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            f"SD-DRUM-2,SOLIDIFY NORMAL,1000,7,P100,5,DM,A-1,{today_iso}\n"
+            f"SD-DRUM-3,SOLIDIFY NORMAL,1000,7,P100,5,DM,A-1,{today_iso}\n"
+        )
+        r1 = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_1.encode('utf-8')), 'vpi_am.csv'),
+            'processed_date': prior_op,
+            'auto_default_date': prior_op,
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data', follow_redirects=True)
+        self.assertEqual(r1.status_code, 200)
+
+        with get_db_connection() as conn:
+            # Now _get_default_processed_date must switch to today for same-day refreshes
+            self.assertEqual(_get_default_processed_date(conn, ref_date=today_iso), today_iso)
+            rows1 = conn.execute("SELECT track_no, processed_date FROM vpi_disposal_log ORDER BY track_no").fetchall()
+            self.assertEqual([(r['track_no'], r['processed_date']) for r in rows1], [('SD-DRUM-1', prior_op)])
+
+        # 2nd upload today (simulating stale morning tab that still sends prior_op as default):
+        # SD-DRUM-2 was cleared in WIN during the day -> MUST shift to today_iso, NOT stack onto prior_op!
+        csv_2 = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            f"SD-DRUM-3,SOLIDIFY NORMAL,1000,7,P100,5,DM,A-1,{today_iso}\n"
+        )
+        r2 = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_2.encode('utf-8')), 'vpi_pm.csv'),
+            'processed_date': prior_op,
+            'auto_default_date': prior_op,
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data', follow_redirects=True)
+        self.assertEqual(r2.status_code, 200)
+
+        # 3rd identical upload today -> 0 new disposals, no duplicates
+        r3 = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_2.encode('utf-8')), 'vpi_pm_again.csv'),
+            'processed_date': today_iso,
+            'auto_default_date': today_iso,
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data', follow_redirects=True)
+        self.assertEqual(r3.status_code, 200)
+        self.assertIn('0 New Disposals (No Duplicates)', r3.get_data(as_text=True))
+
+        with get_db_connection() as conn:
+            rows_final = conn.execute("SELECT track_no, processed_date FROM vpi_disposal_log ORDER BY track_no").fetchall()
+            self.assertEqual(
+                [(r['track_no'], r['processed_date']) for r in rows_final],
+                [('SD-DRUM-1', prior_op), ('SD-DRUM-2', today_iso)],
+            )
+
+    def test_case_insensitive_track_no_never_double_logged(self):
+        """A track already logged under different casing must never be inserted a second time."""
+        from database import get_db_connection
+        today_iso = date.today().isoformat()
+        with get_db_connection() as conn:
+            conn.execute("""
+                INSERT INTO vpi_disposal_log (
+                    batch_id, track_no, processed_date, upload_timestamp,
+                    inb_prof, process_type, item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product
+                ) VALUES ('VPI_PRIOR', 'a00case99', '2026-11-04', '2026-11-05T08:00:00', 'P100', 'SOLIDIFY NORMAL', 'DRUM', 800.0, 0.4, 0.0, 0.0)
+            """)
+            conn.execute("""
+                INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, vpi_confirmed)
+                VALUES ('A00CASE99', 'P100', 'SOLIDIFY NORMAL', 800.0, 7.0, 5, 0.0, 0.0, '2026-11-05', 'FINAL CODED', 'A-1', '2026-11-05', 1)
+            """)
+            conn.commit()
+
+        csv_new = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            f"OTHER-001,SOLIDIFY NORMAL,500,7,P100,1,DM,A-1,{today_iso}\n"
+        )
+        resp = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_new.encode('utf-8')), 'vpi_case.csv'),
+            'processed_date': today_iso,
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data', follow_redirects=True)
+        self.assertEqual(resp.status_code, 200)
+
+        with get_db_connection() as conn:
+            cnt = conn.execute("SELECT COUNT(*) FROM vpi_disposal_log WHERE TRIM(UPPER(track_no)) = 'A00CASE99'").fetchone()[0]
+            self.assertEqual(cnt, 1, "Same track_no with different casing must never be double-logged")
+
+    def test_stu_hub_mtd_disposals_gives_tonnage_report_precedence(self):
+        """STU Hub MTD disposals KPI must not double-count dates covered by TONNAGE-REPORT."""
+        from database import get_db_connection
+        mtd_date = date.today().strftime("%Y-%m-02")
+        with get_db_connection() as conn:
+            conn.execute("""
+                INSERT INTO vpi_disposal_log (
+                    batch_id, track_no, processed_date, upload_timestamp,
+                    inb_prof, process_type, item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product, vpi_filename
+                ) VALUES
+                ('VPI_20261203_080000_aaa111', 'EST-DRUM-1', ?, '2026-12-03T08:00:00', 'P100', 'SOLIDIFY NORMAL', 'DRUM', 20000.0, 10.0, 0.0, 0.0, 'vpi.csv'),
+                ('TONNAGE-REPORT-2026', 'TR-2026-12-02', ?, '2026-12-04T09:00:00', 'STU-DRUMS', 'STU TO 35', 'DRUM', 24000.0, 12.0, 0.0, 0.0, 'BUTTONWILLOW 2026 Tonnage Report.xlsx')
+            """, (mtd_date, mtd_date))
+            conn.commit()
+
+        resp = self.client.get('/stu/hub?view=disposals')
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn('~12.00', html)
+        self.assertNotIn('~22.00', html)
+        self.assertIn('Superseded by Report', html)
+
+    def test_retreat_and_fail_put_piles_excluded_from_landfill_disposal(self):
+        """
+        Verify Put Piles marked FAIL in drum_inventory or RETREAT / RELEASED_TO_STU on stu_put_piles
+        are automatically excluded from vpi_disposal_log when they drop off WIN VPI, while a PASS
+        put pile and normal SOLIDIFY NORMAL drum ARE credited.
+        """
+        from database import get_db_connection
+        today_iso = date.today().isoformat()
+        with get_db_connection() as conn:
+            conn.execute("DELETE FROM stu_put_piles")
+            conn.execute("DELETE FROM put_pile_retreats")
+            conn.executemany("""
+                INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, vpi_confirmed)
+                VALUES (?, 'P200', ?, ?, 8.0, 4, 0.0, 0.0, '2026-11-01', ?, 'Cell 34 Open', '2026-11-04', 1)
+            """, [
+                ('PILE-FAIL-01', 'PUT PILE', 32000.0, 'FAIL'),
+                ('PILE-RET-02', 'PUT PILE', 30000.0, 'FINAL CODED'),
+                ('PILE-REL-03', 'PUT PILE', 28000.0, 'FINAL CODED'),
+                ('PILE-PASS-04', 'PUT PILE', 34000.0, 'PASS'),
+                ('DRUM-SOLID-05', 'SOLIDIFY NORMAL', 800.0, 'FINAL CODED'),
+            ])
+            conn.executemany("""
+                INSERT INTO stu_put_piles (batch_number, track_no, weight_tons, weight_lbs, status, is_active_on_pad)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, [
+                ('B-RET-2', 'PILE-RET-02', 15.0, 30000.0, 'RETREAT', 1),
+                ('B-REL-3', 'PILE-REL-03', 14.0, 28000.0, 'RELEASED_TO_STU', 0),
+                ('B-PASS-4', 'PILE-PASS-04', 17.0, 34000.0, 'READY_TO_RELEASE', 1),
+            ])
+            conn.commit()
+
+        csv_after = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            f"KEPT-NEW-01,SOLIDIFY NORMAL,500,7,P200,1,DM,A-1,{today_iso}\n"
+        )
+        resp = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_after.encode('utf-8')), 'vpi_retreat_check.csv'),
+            'processed_date': today_iso,
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data', follow_redirects=True)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn('3 Retreated Pile(s) Auto-Excluded', html)
+
+        with get_db_connection() as conn:
+            logged = [r['track_no'] for r in conn.execute("SELECT track_no FROM vpi_disposal_log ORDER BY track_no").fetchall()]
+            self.assertEqual(logged, ['DRUM-SOLID-05', 'PILE-PASS-04'])
+
+    def test_exclude_single_retreated_put_pile_from_batch(self):
+        """
+        Verify POST /api/stu/vpi_disposals/exclude_item removes only the single retreated Put Pile
+        (keeping remaining drums in the batch intact), logs a put_pile_retreats audit entry,
+        recalculates Daily Report metrics, and blocks per-item deletion of official Tonnage Report rows.
+        """
+        from database import get_db_connection
+        from email_utils import compute_daily_eod_metrics
+        target_date = "2026-11-05"
+        with get_db_connection() as conn:
+            conn.execute("DELETE FROM put_pile_retreats")
+            conn.execute("""
+                INSERT INTO vpi_disposal_log (
+                    batch_id, track_no, processed_date, upload_timestamp,
+                    inb_prof, process_type, item_category, weight_lbs, weight_tons, voc_ppm, voc_weight_product
+                ) VALUES
+                ('VPI_RET_BATCH', 'A00YC66K', ?, '2026-11-06T08:00:00', '', 'PUT PILE', 'PUT_PILE', 23241.0, 11.6205, 0.0, 0.0),
+                ('VPI_RET_BATCH', 'A00YC66L', ?, '2026-11-06T08:00:00', '', 'PUT PILE', 'PUT_PILE', 23241.0, 11.6205, 0.0, 0.0),
+                ('VPI_RET_BATCH', 'A00Y539Q', ?, '2026-11-06T08:00:00', 'CBPS-INTER', 'SOLIDIFY NORMAL', 'DRUM', 500.0, 0.25, 0.0, 0.0),
+                ('TONNAGE-REPORT-2026', 'TR-2026-11-01', '2026-11-01', '2026-11-02T08:00:00', 'STU-DRUMS', 'STU TO 35', 'DRUM', 20000.0, 10.0, 0.0, 0.0)
+            """, (target_date, target_date, target_date))
+            conn.commit()
+            pile_id = conn.execute("SELECT id FROM vpi_disposal_log WHERE track_no = 'A00YC66K'").fetchone()['id']
+            rep_id = conn.execute("SELECT id FROM vpi_disposal_log WHERE track_no = 'TR-2026-11-01'").fetchone()['id']
+
+        # Official Tonnage Report row must be protected
+        r_block = self.client.post('/api/stu/vpi_disposals/exclude_item', json={'item_id': rep_id})
+        self.assertEqual(r_block.status_code, 400)
+
+        # Exclude just A00YC66K as a Retreat
+        r_excl = self.client.post('/api/stu/vpi_disposals/exclude_item', json={
+            'item_id': pile_id,
+            'reason': 'Retreated in STU',
+            'log_retreat': True,
+        })
+        self.assertEqual(r_excl.status_code, 200)
+        payload = r_excl.get_json()
+        self.assertTrue(payload['success'])
+        self.assertTrue(payload['logged_retreat'])
+        self.assertEqual(payload['remaining_items'], 2)
+        self.assertAlmostEqual(payload['remaining_tons'], 11.87, places=2)
+
+        with get_db_connection() as conn:
+            rem_tracks = [r['track_no'] for r in conn.execute("SELECT track_no FROM vpi_disposal_log WHERE batch_id = 'VPI_RET_BATCH' ORDER BY track_no").fetchall()]
+            self.assertEqual(rem_tracks, ['A00Y539Q', 'A00YC66L'])
+            ret_row = conn.execute("SELECT track_no, retreat_date, action_type FROM put_pile_retreats WHERE track_no = 'A00YC66K'").fetchone()
+            self.assertIsNotNone(ret_row)
+            self.assertEqual(ret_row['retreat_date'], target_date)
+            self.assertEqual(ret_row['action_type'], 'RETREAT')
+            metrics = compute_daily_eod_metrics(conn, target_date)
+            self.assertEqual(metrics['vpi_put_pile_count'], 1)
+            self.assertEqual(metrics['vpi_drum_count'], 1)
 
 
 if __name__ == '__main__':

@@ -28,7 +28,7 @@
             --ch-muted: #64748B;
         }
         body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: var(--font-sans);
             background-color: var(--ch-canvas);
             color: var(--ch-text);
             padding-bottom: 90px;
@@ -38,11 +38,11 @@
             margin: 0;
         }
         {{ render_workbench_sidebar_styles() }}
-        .mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+        .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
         .schedule-app-container { display: flex; min-height: 100vh; width: 100%; overflow-x: clip; }
         .schedule-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
         #topWorkbenchHeader { background: #FFFFFF; border-bottom: 1px solid var(--ch-border); padding: 0.6rem 1.25rem; position: sticky; top: 0; z-index: 1020; }
-        .workbench-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.02em; color: var(--ch-text); }
+        .workbench-title { font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.01em; color: var(--ch-text); }
         .workbench-eyebrow { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-muted); }
         .btn-crimson { background-color: var(--ch-crimson); border-color: var(--ch-crimson); color: #FFFFFF !important; font-weight: 600; }
         .btn-crimson:hover { background-color: var(--ch-crimson-dark); border-color: var(--ch-crimson-dark); }
@@ -93,14 +93,14 @@
             flex-shrink: 0;
             position: relative;
             line-height: 1.15;
-            font-family: 'JetBrains Mono', monospace;
+            font-family: var(--font-mono);
         }
 
         .jar-pill .jar-sub {
             font-size: 0.65rem;
             font-weight: 700;
             text-transform: uppercase;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--font-sans);
         }
 
         .jar-pill.done {
@@ -174,7 +174,7 @@
             justify-content: center;
             font-size: 1.75rem;
             font-weight: 900;
-            font-family: 'JetBrains Mono', monospace;
+            font-family: var(--font-mono);
             flex-shrink: 0;
         }
 
@@ -278,7 +278,7 @@
             background: #FFFFFF;
             font-size: 1.3rem;
             font-weight: 800;
-            font-family: 'JetBrains Mono', monospace;
+            font-family: var(--font-mono);
             color: #0F172A;
             display: flex;
             align-items: center;

@@ -16,13 +16,13 @@
             font-variant-numeric: tabular-nums !important;
         }
         .btn-crimson {
-            background-color: #970000 !important;
-            color: #ffffff !important;
-            border-color: #7a0000 !important;
+            background-color: var(--wb-accent, #970000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
+            border-color: var(--wb-accent-dark, #7a0000) !important;
         }
         .btn-crimson:hover {
-            background-color: #7a0000 !important;
-            color: #ffffff !important;
+            background-color: var(--wb-accent-dark, #7a0000) !important;
+            color: var(--wb-accent-contrast, #ffffff) !important;
         }
         .btn-xs {
             padding: 0.2rem 0.45rem;
@@ -92,6 +92,37 @@
             border-radius: 4px;
             cursor: pointer;
             transition: background-color 0.12s ease;
+        }
+        /* Keep Daily Reports command bar on a single uniform row at 1280px-1440px laptop viewports */
+        @media (max-width: 1519.98px) {
+            #topCommandBar {
+                padding-left: 0.65rem !important;
+                padding-right: 0.65rem !important;
+                gap: 0.35rem !important;
+            }
+            #reportsDatePicker {
+                width: 112px !important;
+                padding-left: 0.3rem !important;
+                padding-right: 0.2rem !important;
+                font-size: 0.74rem !important;
+            }
+            #reportsDayOfWeekBadge {
+                min-width: 36px !important;
+                padding-left: 0.3rem !important;
+                padding-right: 0.3rem !important;
+                font-size: 0.7rem !important;
+            }
+            #reportsViewTabs .btn {
+                padding-left: 0.45rem !important;
+                padding-right: 0.45rem !important;
+                font-size: 0.72rem !important;
+            }
+            #topCommandBar .btn-crimson,
+            #topCommandBar .dropdown-toggle {
+                padding-left: 0.5rem !important;
+                padding-right: 0.5rem !important;
+                font-size: 0.73rem !important;
+            }
         }
         .voc-driver-row:hover {
             background-color: #F1F5F9;
