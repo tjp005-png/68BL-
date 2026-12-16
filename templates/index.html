@@ -101,6 +101,14 @@
             vertical-align: middle;
             margin-right: 4px;
         }
+        @keyframes homeSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .home-refresh-spinning {
+            display: inline-block;
+            animation: homeSpin 0.65s linear infinite;
+        }
 
         /* 7-Day Forecast Grid */
         .forecast-grid {
@@ -534,9 +542,13 @@
                         {% if is_admin_logged_in %}
                         <a href="/admin" class="badge bg-danger text-white text-decoration-none fw-bold mono-num px-2 py-1" style="font-size: 0.7rem;" title="Signed in as Administrator — click to open Admin Portal">ADMIN ACTIVE</a>
                         {% endif %}
-                        <span class="badge bg-light text-dark border fw-bold mono-num px-2 py-1" style="font-size: 0.74rem; border-color: #CBD5E1 !important;">{{ today_display }}</span>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1" style="font-size: 0.7rem;">
-                            <span class="status-dot" style="background-color: #16A34A;"></span>ONLINE
+                        <span id="homeTodayDateHeaderBadge" class="badge bg-light text-dark border fw-bold mono-num px-2 py-1" style="font-size: 0.74rem; border-color: #CBD5E1 !important;">{{ today_display }}</span>
+                        <button type="button" id="btnHomeRefreshNow" class="btn btn-outline-secondary btn-sm bg-white text-dark fw-semibold d-inline-flex align-items-center gap-1 px-2 py-1" style="font-size: 0.7rem; border-color: #CBD5E1;" onclick="refreshHomeOverview({ manual: true })" title="Refresh Facility Overview now (auto-refreshes live on updates and every 60s)">
+                            <span id="homeRefreshIcon" aria-hidden="true">&#8635;</span>
+                            <span class="d-none d-md-inline">Refresh</span>
+                        </button>
+                        <span id="homeLiveStatusBadge" class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1 mono-num" style="font-size: 0.7rem;" title="Live auto-refresh active (real-time updates + 60s background sync)">
+                            <span id="homeLiveStatusDot" class="status-dot" style="background-color: #16A34A;"></span><span id="homeLiveStatusText">LIVE</span>
                         </span>
                     </div>
                 </div>
@@ -596,12 +608,15 @@
                                 </div>
 
                                 <!-- Admin Facility Advisory & 4-Zone Operational Status Strip -->
+                                <div id="homePadAdvisoryWrap">
                                 {% if pad_conditions and pad_conditions.advisory_note %}
                                 <div id="homePadAdvisoryBanner" class="mt-2 px-2 py-1 rounded border small fw-semibold" style="background-color: #FFFBEB; border-color: #F59E0B !important; color: #92400E; font-size: 0.78rem;">
                                     <span class="fw-bold text-uppercase me-1" style="font-size: 0.7rem;">FACILITY ADVISORY:</span>{{ pad_conditions.advisory_note }}
                                 </div>
                                 {% endif %}
+                                </div>
 
+                                <div id="homePadZonesWrap">
                                 {% if pad_conditions and pad_conditions.zone_list %}
                                 <div id="homePadZonesStrip" class="pt-2 mt-2 border-top wb-declutter-hide" style="border-color: #E2E8F0 !important;">
                                     <div class="d-flex align-items-center justify-content-between mb-1">
@@ -629,6 +644,7 @@
                                     </div>
                                 </div>
                                 {% endif %}
+                                </div>
                             </div>
 
                             <!-- 7-DAY FORECAST FOR THE WEEK -->
@@ -676,7 +692,7 @@
                                     </div>
                                 </div>
 
-                                <div class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top wb-declutter-hide" style="border-color: #F1F5F9 !important;">
+                                <div id="homePpeChipsRow" class="d-flex flex-wrap gap-2 mt-3 pt-2 border-top wb-declutter-hide" style="border-color: #F1F5F9 !important;">
                                     {% for chip in (safety_ppe_chips or ['PPE: Hard Hat • Glasses • Steel Toes', 'Multi-Gas Bump Tested', 'Hydration Station Ready']) %}
                                     <span class="badge bg-light text-dark border mono-num py-1 px-2" style="font-size: 0.72rem;">{{ chip }}</span>
                                     {% endfor %}
@@ -715,6 +731,7 @@
                 </div>
             </div>
 
+            <div id="homeDrumAlertsWrap">
             {% if enabled_modules.get('stu_hub', true) and drum_alerts and drum_alerts.total_alerts > 0 %}
             <!-- Compact STU / Drum Storage Clock & Action Alert Strip -->
             <div id="homeDrumAlertsStrip" class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2 mb-3 rounded border d-print-none" style="background: #F8FAFC; border-color: #CBD5E1 !important; border-left: 4px solid {{ '#DC2626' if (drum_alerts.aging_90_plus > 0 or drum_alerts.area3_open > 0 or drum_alerts.missed_in_win > 0) else '#D97706' }} !important;">
@@ -739,6 +756,7 @@
                 <a href="/stu/hub?view=inventory" class="text-decoration-none fw-semibold small" style="font-size: 0.73rem; color: #334155;">Open STU Hub &rarr;</a>
             </div>
             {% endif %}
+            </div>
 
             <!-- Full-Width At-a-Glance Workbench: Today's Inbound Schedule & Tonnage Progress -->
             <div class="row g-3">
@@ -779,27 +797,27 @@
                             <div class="home-kpi-cell">
                                 <div class="home-kpi-label">Loads (Recv / Sched)</div>
                                 <div class="d-flex align-items-baseline justify-content-between">
-                                    <span class="home-kpi-value mono-num">{{ s_sum.recv_loads }} <span class="text-muted fw-normal" style="font-size: 0.85rem;">/ {{ s_sum.sched_loads }}</span></span>
-                                    <span class="mono-num small fw-bold text-primary" style="font-size: 0.74rem;">{{ s_sum.loads_pct }}%</span>
+                                    <span id="homeKpiLoadsVal" class="home-kpi-value mono-num">{{ s_sum.recv_loads }} <span class="text-muted fw-normal" style="font-size: 0.85rem;">/ {{ s_sum.sched_loads }}</span></span>
+                                    <span id="homeKpiLoadsPct" class="mono-num small fw-bold text-primary" style="font-size: 0.74rem;">{{ s_sum.loads_pct }}%</span>
                                 </div>
                                 <div class="progress mt-1" style="height: 5px; background-color: #E2E8F0;">
-                                    <div class="progress-bar" role="progressbar" style="width: {{ s_sum.loads_pct }}%; background-color: #0284C7;"></div>
+                                    <div id="homeKpiLoadsBar" class="progress-bar" role="progressbar" style="width: {{ s_sum.loads_pct }}%; background-color: #0284C7;"></div>
                                 </div>
                             </div>
                             <div class="home-kpi-cell">
                                 <div class="home-kpi-label">Tonnage (Actual / Est.)</div>
                                 <div class="d-flex align-items-baseline justify-content-between">
-                                    <span class="home-kpi-value mono-num">{{ s_sum.recv_tons }} <span class="text-muted fw-normal" style="font-size: 0.82rem;">/ ~{{ s_sum.est_tons }} t</span></span>
-                                    <span class="mono-num small fw-bold text-success" style="font-size: 0.74rem;">{{ s_sum.tons_pct }}%</span>
+                                    <span id="homeKpiTonsVal" class="home-kpi-value mono-num">{{ s_sum.recv_tons }} <span class="text-muted fw-normal" style="font-size: 0.82rem;">/ ~{{ s_sum.est_tons }} t</span></span>
+                                    <span id="homeKpiTonsPct" class="mono-num small fw-bold text-success" style="font-size: 0.74rem;">{{ s_sum.tons_pct }}%</span>
                                 </div>
                                 <div class="progress mt-1" style="height: 5px; background-color: #E2E8F0;">
-                                    <div class="progress-bar bg-success" role="progressbar" style="width: {{ s_sum.tons_pct }}%;"></div>
+                                    <div id="homeKpiTonsBar" class="progress-bar bg-success" role="progressbar" style="width: {{ s_sum.tons_pct }}%;"></div>
                                 </div>
                             </div>
                             <div class="home-kpi-cell wb-declutter-kpi">
                                 <div class="home-kpi-label">Remaining Expected</div>
-                                <div class="home-kpi-value mono-num">{{ s_sum.rem_loads }} Loads</div>
-                                <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">~{{ s_sum.rem_tons }} Tons Est.</div>
+                                <div id="homeKpiRemLoads" class="home-kpi-value mono-num">{{ s_sum.rem_loads }} Loads</div>
+                                <div id="homeKpiRemTons" class="text-muted mono-num mt-1" style="font-size: 0.72rem;">~{{ s_sum.rem_tons }} Tons Est.</div>
                             </div>
                             <div class="home-kpi-cell" id="homeKpiU35Voc" title="Unit 35 Only — Weighted Avg VOC across {{ '%.1f'|format(home_u35_tons) }} t ({{ s_sum.u35_loads|default(0) }} load(s): {{ s_sum.u35_voc_loads|default(0) }} VOC / {{ '%.1f'|format(s_sum.u35_voc_tons|default(0.0)) }} t). Excludes Unit 31, STU, Drums, and VOID/REJECTED; matches Yellow Entry &amp; Reports.">
                                 <div class="home-kpi-label">Unit 35 VOCs</div>
@@ -810,12 +828,12 @@
                                         {{ '%.2f'|format(home_u35_voc) }} <span class="{% if not (home_u35_tons > 0 and home_u35_voc >= 50) %}text-muted fw-normal{% endif %}" style="font-size: 0.78rem;">ppm</span>
                                     </span>
                                 </div>
-                                <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">{{ '%.1f'|format(s_sum.u35_voc_tons|default(0.0)) }} t VOC / {{ '%.1f'|format(home_u35_tons) }} t U35</div>
+                                <div id="homeKpiU35VocSub" class="text-muted mono-num mt-1" style="font-size: 0.72rem;">{{ '%.1f'|format(s_sum.u35_voc_tons|default(0.0)) }} t VOC / {{ '%.1f'|format(home_u35_tons) }} t U35</div>
                             </div>
                             <div class="home-kpi-cell wb-declutter-kpi" id="homeKpiDrumsRecv" title="Containers received today (drum_receipt_history / drum_inventory) and scheduled drum trailer loads.">
                                 <div class="home-kpi-label"><span class="weekly-unit-dot" style="background-color: #7C3AED;"></span>Drums Received</div>
                                 <div class="home-kpi-value mono-num" id="homeKpiDrumsRecvValue">{{ s_sum.drums_received_count|default(0) }} Drums</div>
-                                <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">
+                                <div id="homeKpiDrumsRecvSub" class="text-muted mono-num mt-1" style="font-size: 0.72rem;">
                                     {% if s_sum.drums_received_jobs|default(0) > 0 %}
                                         {{ s_sum.drums_received_jobs }} Job{{ '' if s_sum.drums_received_jobs == 1 else 's' }}{% if s_sum.drums_received_tons|default(0) > 0 %} &bull; {{ '%.1f'|format(s_sum.drums_received_tons) }} t{% endif %}{% if s_sum.drum_loads_sched|default(0) > 0 %} &bull; {{ s_sum.drum_loads_recv|default(0) }}/{{ s_sum.drum_loads_sched }} Ld{% endif %}
                                     {% elif s_sum.drum_loads_sched|default(0) > 0 or s_sum.drum_loads_recv|default(0) > 0 %}
@@ -827,8 +845,8 @@
                             </div>
                             <div class="home-kpi-cell wb-declutter-kpi">
                                 <div class="home-kpi-label">LAS / Flagged Streams</div>
-                                <div class="home-kpi-value mono-num {% if s_sum.las_flagged_count > 0 %}text-warning-emphasis{% endif %}">{{ s_sum.las_flagged_count }} Streams</div>
-                                <div class="text-muted mono-num mt-1" style="font-size: 0.72rem;">Active Yard Trucks: {{ s_sum.in_yard_count }}</div>
+                                <div id="homeKpiLasCount" class="home-kpi-value mono-num {% if s_sum.las_flagged_count > 0 %}text-warning-emphasis{% endif %}">{{ s_sum.las_flagged_count }} Streams</div>
+                                <div id="homeKpiInYardCount" class="text-muted mono-num mt-1" style="font-size: 0.72rem;">Active Yard Trucks: {{ s_sum.in_yard_count }}</div>
                             </div>
                         </div>
 
@@ -1017,6 +1035,7 @@
     </div>
 
     <script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/socketio-4.7.5/socket.io.min.js"></script>
     <script src="/static/js/workbench.js?v={{ wb_asset_v }}"></script>
     {{ render_sidebar_pin_script('homeNavOffcanvas', 'homeDockedSidebar') | indent(4) }}
     <script>
@@ -1070,9 +1089,9 @@
         });
 
         // Admin-managed Facility Conditions & Rotating 68BL Daily Safety Topics
-        const PAD_CONDITIONS = {{ (pad_conditions or {})|tojson }};
+        let PAD_CONDITIONS = {{ (pad_conditions or {})|tojson }};
         const dbSafetyTips = {{ (tailgate_topics or [])|tojson }};
-        const safetyTips = (Array.isArray(dbSafetyTips) && dbSafetyTips.length > 0) ? dbSafetyTips : [
+        let safetyTips = (Array.isArray(dbSafetyTips) && dbSafetyTips.length > 0) ? dbSafetyTips : [
             {
                 title: '4-Gas / H2S & VOC Personal Monitor Bump Check Before Entering STU & Unloading Bays',
                 body: 'Verify calibration and perform a morning bump test on all personal multi-gas monitors prior to opening bulk tankers, sampling roll-off boxes, or working in the STU stabilization bays. Report any low-alarm readings immediately to the Shift Supervisor.',
@@ -1366,12 +1385,21 @@
             window.location.href = targetUrl;
         }
 
+        let currentHomeSchedFilter = 'all';
+
         function filterHomeSchedule(mode, btnEl) {
+            currentHomeSchedFilter = mode || 'all';
+            const btnMap = {
+                all: 'btnSchedFilterAll',
+                remaining: 'btnSchedFilterRem',
+                flagged: 'btnSchedFilterFlag'
+            };
+            const activeBtn = btnEl || document.getElementById(btnMap[currentHomeSchedFilter] || 'btnSchedFilterAll');
             const btnIds = ['btnSchedFilterAll', 'btnSchedFilterRem', 'btnSchedFilterFlag'];
             btnIds.forEach(id => {
                 const el = document.getElementById(id);
                 if (el) {
-                    el.className = (el === btnEl)
+                    el.className = (el === activeBtn)
                         ? 'btn btn-xs btn-slate-active fw-bold'
                         : 'btn btn-xs btn-outline-secondary bg-white text-dark fw-semibold';
                 }
@@ -1381,9 +1409,9 @@
             let visibleCount = 0;
             rows.forEach(row => {
                 let show = true;
-                if (mode === 'remaining') {
+                if (currentHomeSchedFilter === 'remaining') {
                     show = row.getAttribute('data-remaining') === 'true';
-                } else if (mode === 'flagged') {
+                } else if (currentHomeSchedFilter === 'flagged') {
                     show = row.getAttribute('data-flagged') === 'true';
                 }
                 row.style.display = show ? '' : 'none';
@@ -1612,6 +1640,514 @@
                 }
             });
         } catch (e) {}
+
+        // -----------------------------------------------------------
+        // 6. Live Automatic Refresh (Socket.IO Push + 60s Sync)
+        // -----------------------------------------------------------
+        const HOME_AUTO_REFRESH_MS = 60 * 1000;
+        const HOME_VISIBILITY_STALE_MS = 15 * 1000;
+        let homeRefreshInFlight = false;
+        let homeRefreshPendingAfterModal = false;
+        let homeRefreshDebounceTimer = null;
+        let lastHomeRefreshAt = Date.now();
+
+        function setHomeLiveBadgeState(state, timeLabel) {
+            const badge = document.getElementById('homeLiveStatusBadge');
+            const dot = document.getElementById('homeLiveStatusDot');
+            const text = document.getElementById('homeLiveStatusText');
+            const icon = document.getElementById('homeRefreshIcon');
+            if (icon) icon.classList.toggle('home-refresh-spinning', state === 'syncing');
+            if (!badge || !dot || !text) return;
+            if (state === 'syncing') {
+                badge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-bold px-2 py-1 mono-num';
+                dot.style.backgroundColor = '#D97706';
+                text.textContent = 'SYNCING';
+            } else if (state === 'offline') {
+                badge.className = 'badge bg-danger-subtle text-danger border border-danger-subtle fw-bold px-2 py-1 mono-num';
+                dot.style.backgroundColor = '#DC2626';
+                text.textContent = 'RETRYING';
+            } else {
+                badge.className = 'badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-1 mono-num';
+                dot.style.backgroundColor = '#16A34A';
+                text.textContent = timeLabel ? ('LIVE \u00b7 ' + timeLabel) : 'LIVE';
+            }
+        }
+
+        function isHomeModalBlockingRefresh() {
+            const shiftModal = document.getElementById('editShiftNoteModal');
+            const prefsModal = document.getElementById('wbCustomizeModal');
+            if (shiftModal && shiftModal.classList.contains('show')) return true;
+            if (prefsModal && prefsModal.classList.contains('show')) return true;
+            return false;
+        }
+
+        function renderHomeTodayKpis(sSum) {
+            if (!sSum) return;
+            const recvLoads = Number(sSum.recv_loads || 0);
+            const schedLoads = Number(sSum.sched_loads || 0);
+            const loadsPct = Number(sSum.loads_pct || 0);
+            const recvTons = Number(sSum.recv_tons || 0);
+            const estTons = Number(sSum.est_tons || 0);
+            const tonsPct = Number(sSum.tons_pct || 0);
+            const remLoads = Number(sSum.rem_loads || 0);
+            const remTons = Number(sSum.rem_tons || 0);
+            const u35Voc = Number(sSum.u35_weighted_voc_ppm || 0);
+            const u35Tons = Number(sSum.u35_tons || 0);
+            const u35Loads = Number(sSum.u35_loads || 0);
+            const u35VocLoads = Number(sSum.u35_voc_loads || 0);
+            const u35VocTons = Number(sSum.u35_voc_tons || 0);
+            const drumsCnt = Number(sSum.drums_received_count || 0);
+            const drumsJobs = Number(sSum.drums_received_jobs || 0);
+            const drumsTons = Number(sSum.drums_received_tons || 0);
+            const drumLoadsSched = Number(sSum.drum_loads_sched || 0);
+            const drumLoadsRecv = Number(sSum.drum_loads_recv || 0);
+            const lasCount = Number(sSum.las_flagged_count || 0);
+            const inYard = Number(sSum.in_yard_count || 0);
+            const lineCount = Number(sSum.line_items_count || 0);
+
+            const elLoadsVal = document.getElementById('homeKpiLoadsVal');
+            if (elLoadsVal) elLoadsVal.innerHTML = `${recvLoads} <span class="text-muted fw-normal" style="font-size: 0.85rem;">/ ${schedLoads}</span>`;
+            const elLoadsPct = document.getElementById('homeKpiLoadsPct');
+            if (elLoadsPct) elLoadsPct.textContent = `${loadsPct}%`;
+            const elLoadsBar = document.getElementById('homeKpiLoadsBar');
+            if (elLoadsBar) elLoadsBar.style.width = `${loadsPct}%`;
+
+            const elTonsVal = document.getElementById('homeKpiTonsVal');
+            if (elTonsVal) elTonsVal.innerHTML = `${recvTons} <span class="text-muted fw-normal" style="font-size: 0.82rem;">/ ~${estTons} t</span>`;
+            const elTonsPct = document.getElementById('homeKpiTonsPct');
+            if (elTonsPct) elTonsPct.textContent = `${tonsPct}%`;
+            const elTonsBar = document.getElementById('homeKpiTonsBar');
+            if (elTonsBar) elTonsBar.style.width = `${tonsPct}%`;
+
+            const elRemLoads = document.getElementById('homeKpiRemLoads');
+            if (elRemLoads) elRemLoads.textContent = `${remLoads} Loads`;
+            const elRemTons = document.getElementById('homeKpiRemTons');
+            if (elRemTons) elRemTons.textContent = `~${remTons} Tons Est.`;
+
+            const elU35Cell = document.getElementById('homeKpiU35Voc');
+            if (elU35Cell) {
+                elU35Cell.title = `Unit 35 Only — Weighted Avg VOC across ${u35Tons.toFixed(1)} t (${u35Loads} load(s): ${u35VocLoads} VOC / ${u35VocTons.toFixed(1)} t). Excludes Unit 31, STU, Drums, and VOID/REJECTED; matches Yellow Entry & Reports.`;
+            }
+            const elU35Val = document.getElementById('homeKpiU35VocValue');
+            if (elU35Val) {
+                const isHigh = u35Tons > 0 && u35Voc >= 500;
+                const isWarn = u35Tons > 0 && u35Voc >= 50;
+                elU35Val.className = `mono-num fw-bold ${isWarn ? 'badge px-2 py-0.5' : 'home-kpi-value'}`;
+                if (isHigh) {
+                    elU35Val.setAttribute('style', 'background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; font-size: 0.92rem;');
+                } else if (isWarn) {
+                    elU35Val.setAttribute('style', 'background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; font-size: 0.92rem;');
+                } else {
+                    elU35Val.removeAttribute('style');
+                }
+                elU35Val.innerHTML = `${u35Voc.toFixed(2)} <span class="${isWarn ? '' : 'text-muted fw-normal'}" style="font-size: 0.78rem;">ppm</span>`;
+            }
+            const elU35Sub = document.getElementById('homeKpiU35VocSub');
+            if (elU35Sub) elU35Sub.textContent = `${u35VocTons.toFixed(1)} t VOC / ${u35Tons.toFixed(1)} t U35`;
+
+            const elDrumsVal = document.getElementById('homeKpiDrumsRecvValue');
+            if (elDrumsVal) elDrumsVal.textContent = `${drumsCnt} Drums`;
+            const elDrumsSub = document.getElementById('homeKpiDrumsRecvSub');
+            if (elDrumsSub) {
+                if (drumsJobs > 0) {
+                    let sub = `${drumsJobs} Job${drumsJobs === 1 ? '' : 's'}`;
+                    if (drumsTons > 0) sub += ` \u2022 ${drumsTons.toFixed(1)} t`;
+                    if (drumLoadsSched > 0) sub += ` \u2022 ${drumLoadsRecv}/${drumLoadsSched} Ld`;
+                    elDrumsSub.textContent = sub;
+                } else if (drumLoadsSched > 0 || drumLoadsRecv > 0) {
+                    elDrumsSub.textContent = `Trailers: ${drumLoadsRecv} / ${drumLoadsSched} Sched`;
+                } else {
+                    elDrumsSub.textContent = '0 Jobs Today';
+                }
+            }
+
+            const elLas = document.getElementById('homeKpiLasCount');
+            if (elLas) {
+                elLas.className = `home-kpi-value mono-num ${lasCount > 0 ? 'text-warning-emphasis' : ''}`;
+                elLas.textContent = `${lasCount} Streams`;
+            }
+            const elInYard = document.getElementById('homeKpiInYardCount');
+            if (elInYard) elInYard.textContent = `Active Yard Trucks: ${inYard}`;
+
+            const btnAll = document.getElementById('btnSchedFilterAll');
+            if (btnAll) btnAll.textContent = `All (${lineCount})`;
+            const btnFlag = document.getElementById('btnSchedFilterFlag');
+            if (btnFlag) btnFlag.textContent = `Flagged / LAS (${lasCount})`;
+        }
+
+        function renderHomeScheduleRows(rows, todayStr) {
+            const tbody = document.getElementById('homeScheduleTableBody');
+            if (!tbody) return;
+            const scrollWrap = tbody.closest('.home-sched-table-wrap');
+            const prevScroll = scrollWrap ? scrollWrap.scrollTop : 0;
+
+            if (!Array.isArray(rows) || rows.length === 0) {
+                tbody.innerHTML = `
+                    <tr id="homeScheduleEmptyRow">
+                        <td colspan="7" class="text-center py-4 text-muted">
+                            No scheduled inbound loads recorded for ${escapeHomeHtml(todayStr || HOME_TODAY_STR)} yet.
+                            <a href="/schedule?date=${encodeURIComponent(todayStr || HOME_TODAY_STR)}" class="fw-bold ms-1">Open Daily Schedule &rarr;</a>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            const rowsHtml = rows.map(row => {
+                const prof = String(row.profile_number || '');
+                const profEsc = escapeHomeHtml(prof);
+                const profUrl = encodeURIComponent(prof);
+                const profJs = prof.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                const genEsc = escapeHomeHtml(row.generator || '');
+                const descEsc = escapeHomeHtml(row.waste_description || 'Standard Scheduled Stream');
+                const notesEsc = row.clean_notes ? `<span class="text-danger fw-semibold ms-1">&bull; ${escapeHomeHtml(row.clean_notes)}</span>` : '';
+                const routingEsc = escapeHomeHtml(row.routing_code || '');
+                const pStatus = String(row.profile_status || 'ACTIVE');
+                const lasTags = Array.isArray(row.las_tags) ? row.las_tags : [];
+                const isLas = Boolean(row.is_las);
+                const isComplete = Boolean(row.is_complete);
+                const recvCnt = Number(row.received_count || 0);
+                const loadCnt = Number(row.load_count || 0);
+                const recvTons = Number(row.received_tons || 0);
+                const estTons = Number(row.est_total_tons || 0);
+
+                let statusBadges = '';
+                if (pStatus === 'S' || pStatus === 'NEW') {
+                    statusBadges += '<span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.68rem;">NEW</span>';
+                    if (isLas) {
+                        statusBadges += lasTags.slice(0, 2).map(t => `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">${escapeHomeHtml(t)}</span>`).join('');
+                    }
+                } else if (pStatus === 'UNDER REVIEW' || pStatus === 'IN REVIEW') {
+                    statusBadges += '<span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.68rem;">UNDER REVIEW</span>';
+                    if (isLas) {
+                        statusBadges += lasTags.slice(0, 1).map(t => `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">${escapeHomeHtml(t)}</span>`).join('');
+                    }
+                } else if (pStatus !== 'ACTIVE') {
+                    statusBadges += `<span class="badge bg-danger-subtle text-danger border border-danger-subtle mono-num" style="font-size: 0.68rem;">${escapeHomeHtml(pStatus)}</span>`;
+                    if (isLas) {
+                        statusBadges += lasTags.slice(0, 1).map(t => `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">${escapeHomeHtml(t)}</span>`).join('');
+                    }
+                } else if (isLas) {
+                    statusBadges += lasTags.slice(0, 2).map(t => `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mono-num" style="font-size: 0.68rem;">${escapeHomeHtml(t)}</span>`).join('');
+                } else {
+                    statusBadges = '<span class="text-muted mono-num fw-semibold" style="font-size: 0.72rem;">Active</span>';
+                }
+
+                let countHtml = `<span class="text-dark">${recvCnt} / ${loadCnt}</span>`;
+                if (isComplete) {
+                    countHtml = `<span class="badge bg-success text-white mono-num" style="font-size: 0.72rem;">&#10003; ${recvCnt} / ${loadCnt}</span>`;
+                } else if (recvCnt > 0) {
+                    countHtml = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle mono-num" style="font-size: 0.72rem;">${recvCnt} / ${loadCnt}</span>`;
+                }
+
+                const tonsHtml = recvTons > 0
+                    ? `<span class="fw-bold text-success">${recvTons} t</span>`
+                    : `<span class="text-muted">~${estTons} t</span>`;
+
+                return `
+                    <tr class="home-sched-row"
+                        data-profile="${profEsc}"
+                        data-remaining="${!isComplete ? 'true' : 'false'}"
+                        data-flagged="${(isLas || pStatus !== 'ACTIVE') ? 'true' : 'false'}"
+                        onclick="openHomeScheduleRow(event, '${profJs}')"
+                        title="Open ${profEsc} in Profile &amp; WVI DB">
+                        <td class="mono-num fw-bold">
+                            <a href="/approvals/profiles?selected_profile=${profUrl}" class="text-primary text-decoration-none" title="View ${profEsc} in Profile &amp; WVI DB">${profEsc}</a>
+                        </td>
+                        <td class="fw-bold text-dark">${genEsc}</td>
+                        <td>
+                            <span class="text-secondary">${descEsc}</span>
+                            ${notesEsc}
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border mono-num" style="font-size: 0.7rem;">${routingEsc}</span>
+                        </td>
+                        <td><div class="d-flex flex-wrap gap-1 align-items-center">${statusBadges}</div></td>
+                        <td class="text-center mono-num fw-bold">${countHtml}</td>
+                        <td class="text-end mono-num">${tonsHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            tbody.innerHTML = rowsHtml + `
+                <tr id="homeScheduleFilterEmptyRow" class="d-none">
+                    <td colspan="7" class="text-center py-4 text-muted">
+                        No matching inbound streams for this filter.
+                    </td>
+                </tr>
+            `;
+
+            filterHomeSchedule(currentHomeSchedFilter);
+            if (scrollWrap) scrollWrap.scrollTop = prevScroll;
+        }
+
+        function renderHomeDrumAlerts(alerts, stuEnabled) {
+            const wrap = document.getElementById('homeDrumAlertsWrap');
+            if (!wrap) return;
+            if (!stuEnabled || !alerts || Number(alerts.total_alerts || 0) <= 0) {
+                wrap.innerHTML = '';
+                return;
+            }
+            const critical = Number(alerts.aging_90_plus || 0) > 0 || Number(alerts.area3_open || 0) > 0 || Number(alerts.missed_in_win || 0) > 0;
+            const borderColor = critical ? '#DC2626' : '#D97706';
+            let chips = '';
+            if (Number(alerts.aging_90_plus || 0) > 0) {
+                chips += `<a href="/stu/hub?view=inventory&alert=AGING_90" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-size: 0.71rem;">Age &ge; 90d: ${Number(alerts.aging_90_plus)}</a>`;
+            }
+            if (Number(alerts.aging_60_plus || 0) > 0) {
+                chips += `<a href="/stu/hub?view=inventory&alert=AGING_60" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; font-size: 0.71rem;">Age &ge; 60d: ${Number(alerts.aging_60_plus)}</a>`;
+            }
+            if (Number(alerts.uncoded_3_plus || 0) > 0) {
+                chips += `<a href="/stu/hub?view=inventory&alert=UNCODED_3" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FFF7ED; color: #9A3412; border: 1px solid #FDBA74; font-size: 0.71rem;">Uncoded &ge; 3d: ${Number(alerts.uncoded_3_plus)}</a>`;
+            }
+            if (Number(alerts.area3_open || 0) > 0) {
+                chips += `<a href="/stu/hub?view=inventory&alert=AREA3_OPEN" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-size: 0.71rem;">Area-3 Open: ${Number(alerts.area3_open)}</a>`;
+            }
+            if (Number(alerts.missed_in_win || 0) > 0) {
+                chips += `<a href="/stu/hub?view=inventory&alert=MISSED_IN_WIN" class="badge text-decoration-none mono-num fw-bold px-2 py-1" style="background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-size: 0.71rem;">Missed in WIN: ${Number(alerts.missed_in_win)}</a>`;
+            }
+            wrap.innerHTML = `
+                <div id="homeDrumAlertsStrip" class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2 mb-3 rounded border d-print-none" style="background: #F8FAFC; border-color: #CBD5E1 !important; border-left: 4px solid ${borderColor} !important;">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span class="fw-bold text-uppercase text-dark" style="font-size: 0.72rem; letter-spacing: 0.05em;">STU / Drum Storage Clock:</span>
+                        ${chips}
+                    </div>
+                    <a href="/stu/hub?view=inventory" class="text-decoration-none fw-semibold small" style="font-size: 0.73rem; color: #334155;">Open STU Hub &rarr;</a>
+                </div>
+            `;
+        }
+
+        function renderHomeSafetyAndPad(payload) {
+            const stack = document.getElementById('homeBulletinsStack');
+            if (stack) {
+                const bulletins = Array.isArray(payload.active_bulletins) ? payload.active_bulletins : [];
+                if (bulletins.length > 0) {
+                    stack.innerHTML = bulletins.map((b, idx) => {
+                        const sev = String(b.severity || 'INFO').toUpperCase();
+                        const border = sev === 'CRITICAL' ? '#DC2626' : (sev === 'CAUTION' ? '#D97706' : '#970000');
+                        const bg = sev === 'CRITICAL' ? '#FEF2F2' : (sev === 'CAUTION' ? '#FFFBEB' : '#F8FAFC');
+                        const sevPrefix = sev !== 'INFO' ? `[${escapeHomeHtml(sev)}] ` : '';
+                        const title = escapeHomeHtml(String(b.title || 'SHIFT BULLETIN').toUpperCase());
+                        const msg = escapeHomeHtml(b.message || '');
+                        const ts = escapeHomeHtml(b.updated_at || payload.shift_safety_updated || 'Today');
+                        return `
+                            <div class="d-flex align-items-center justify-content-between px-3 py-2 rounded" style="background-color: ${bg}; border: 1px solid #CBD5E1; border-left: 5px solid ${border}; font-size: 0.84rem;">
+                                <div class="text-dark me-2" style="min-width: 0;">
+                                    <span class="fw-bold text-uppercase me-2" style="color: ${border}; font-size: 0.72rem; letter-spacing: 0.05em;">${sevPrefix}${title}:</span>
+                                    <span ${idx === 0 ? 'id="shiftBulletinText"' : ''} class="fw-semibold">${msg}</span>
+                                </div>
+                                <span class="text-muted mono-num text-nowrap" style="font-size: 0.72rem;">${ts}</span>
+                            </div>
+                        `;
+                    }).join('');
+                } else {
+                    const msg = escapeHomeHtml(payload.shift_safety_bulletin || 'No active shift safety advisories.');
+                    const ts = escapeHomeHtml(payload.shift_safety_updated || 'Today');
+                    stack.innerHTML = `
+                        <div class="d-flex align-items-center justify-content-between px-3 py-2 rounded" style="background-color: #F8FAFC; border: 1px solid #CBD5E1; border-left: 5px solid #970000; font-size: 0.84rem;">
+                            <div class="text-dark text-truncate me-2">
+                                <span class="fw-bold text-uppercase me-2" style="color: #970000; font-size: 0.74rem; letter-spacing: 0.05em;">SHIFT BULLETIN:</span>
+                                <span id="shiftBulletinText" class="fw-semibold">${msg}</span>
+                            </div>
+                            <span class="text-muted mono-num text-nowrap" style="font-size: 0.74rem;">${ts}</span>
+                        </div>
+                    `;
+                }
+            }
+
+            if (Array.isArray(payload.safety_ppe_chips) && payload.safety_ppe_chips.length > 0) {
+                const chipsRow = document.getElementById('homePpeChipsRow');
+                if (chipsRow) {
+                    chipsRow.innerHTML = payload.safety_ppe_chips.map(ch =>
+                        `<span class="badge bg-light text-dark border mono-num py-1 px-2" style="font-size: 0.72rem;">${escapeHomeHtml(ch)}</span>`
+                    ).join('');
+                }
+            }
+
+            if (Array.isArray(payload.tailgate_topics) && payload.tailgate_topics.length > 0) {
+                const prevSig = JSON.stringify(safetyTips.map(t => [t.id, t.title, t.body, t.is_featured]));
+                const nextSig = JSON.stringify(payload.tailgate_topics.map(t => [t.id, t.title, t.body, t.is_featured]));
+                if (prevSig !== nextSig) {
+                    safetyTips = payload.tailgate_topics;
+                    const newFeat = safetyTips.findIndex(t => Number(t.is_featured) === 1);
+                    currentTip = newFeat >= 0 ? newFeat : (currentTip % safetyTips.length);
+                    renderSafetyTip();
+                }
+            }
+
+            if (payload.pad_conditions) {
+                const prevMode = PAD_CONDITIONS ? PAD_CONDITIONS.effective_mode : '';
+                PAD_CONDITIONS = payload.pad_conditions;
+                const badge = document.getElementById('wBadge');
+                if (badge && PAD_CONDITIONS.effective_mode === 'MANUAL') {
+                    badge.className = `badge ${PAD_CONDITIONS.overall_badge_class || 'bg-warning text-dark'} fw-bold`;
+                    badge.textContent = `${PAD_CONDITIONS.overall_label || 'FACILITY OVERRIDE'} (ADMIN)`;
+                    badge.title = 'Admin Manual Facility Override Active';
+                } else if (prevMode === 'MANUAL' && PAD_CONDITIONS.effective_mode !== 'MANUAL') {
+                    fetchButtonwillowWeather();
+                }
+
+                const advWrap = document.getElementById('homePadAdvisoryWrap');
+                if (advWrap) {
+                    advWrap.innerHTML = PAD_CONDITIONS.advisory_note
+                        ? `<div id="homePadAdvisoryBanner" class="mt-2 px-2 py-1 rounded border small fw-semibold" style="background-color: #FFFBEB; border-color: #F59E0B !important; color: #92400E; font-size: 0.78rem;"><span class="fw-bold text-uppercase me-1" style="font-size: 0.7rem;">FACILITY ADVISORY:</span>${escapeHomeHtml(PAD_CONDITIONS.advisory_note)}</div>`
+                        : '';
+                }
+
+                const zonesWrap = document.getElementById('homePadZonesWrap');
+                if (zonesWrap && Array.isArray(PAD_CONDITIONS.zone_list) && PAD_CONDITIONS.zone_list.length > 0) {
+                    const isAdmin = Boolean(payload.is_admin_logged_in);
+                    const zoneCards = PAD_CONDITIONS.zone_list.map(z => {
+                        const st = String(z.status || 'OPEN');
+                        const cls = st === 'OPEN'
+                            ? 'bg-success-subtle text-success border-success-subtle'
+                            : (st === 'CAUTION'
+                                ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
+                                : (st === 'RESTRICTED'
+                                    ? 'bg-danger-subtle text-danger border-danger-subtle'
+                                    : 'bg-danger text-white border-danger'));
+                        const shortLbl = String(z.label || '')
+                            .replace(' / Scale Pad', '')
+                            .replace(' Landfill', '')
+                            .replace(' Ponds', '')
+                            .replace('STU Pad', 'STU');
+                        const noteHtml = z.note
+                            ? `<div class="text-muted text-truncate" style="font-size: 0.64rem; margin-top: 2px;">${escapeHomeHtml(z.note)}</div>`
+                            : '';
+                        const titleAttr = z.note ? `title="${escapeHomeHtml(shortLbl + ': ' + z.note)}"` : '';
+                        return `
+                            <div class="col-6 col-sm-3">
+                                <div class="bg-white border rounded px-2 py-1 h-100" style="border-color: #E2E8F0 !important;" ${titleAttr}>
+                                    <div class="d-flex align-items-center justify-content-between gap-1">
+                                        <span class="fw-bold text-dark text-truncate" style="font-size: 0.69rem;">${escapeHomeHtml(shortLbl)}</span>
+                                        <span class="badge border mono-num ${cls}" style="font-size: 0.6rem; padding: 2px 5px;">${escapeHomeHtml(st)}</span>
+                                    </div>
+                                    ${noteHtml}
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                    zonesWrap.innerHTML = `
+                        <div id="homePadZonesStrip" class="pt-2 mt-2 border-top wb-declutter-hide" style="border-color: #E2E8F0 !important;">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <span class="instrument-label" style="color: #475569; font-size: 0.68rem;">FACILITY CONDITIONS &bull; SITE ZONES</span>
+                                <a href="/admin?tab=pad" class="text-decoration-none fw-semibold" style="font-size: 0.7rem; color: #475569;" title="Manage Facility Conditions in Administrator Portal">${isAdmin ? 'Edit Facility Status' : 'Admin Facility Controls'} &rarr;</a>
+                            </div>
+                            <div class="row g-1">${zoneCards}</div>
+                        </div>
+                    `;
+                }
+            }
+        }
+
+        function refreshHomeOverview(opts) {
+            const options = opts || {};
+            const isManual = Boolean(options.manual);
+            if (homeRefreshInFlight) return;
+            if (!isManual && isHomeModalBlockingRefresh()) {
+                homeRefreshPendingAfterModal = true;
+                return;
+            }
+
+            homeRefreshInFlight = true;
+            setHomeLiveBadgeState('syncing');
+
+            const wkStart = (currentWeeklyData && currentWeeklyData.week_start) ? currentWeeklyData.week_start : '';
+            const qs = new URLSearchParams();
+            if (wkStart) qs.set('week_start', wkStart);
+            qs.set('_t', String(Date.now()));
+
+            if (isManual) {
+                fetchButtonwillowWeather();
+            }
+
+            fetch(`/api/home/live-snapshot?${qs.toString()}`, { cache: 'no-store' })
+                .then(res => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(payload => {
+                    homeRefreshInFlight = false;
+                    if (!payload || !payload.success) {
+                        setHomeLiveBadgeState('offline');
+                        return;
+                    }
+                    // Clean midnight calendar rollover when page is left open overnight
+                    if (payload.today_str && payload.today_str !== HOME_TODAY_STR) {
+                        window.location.reload();
+                        return;
+                    }
+
+                    renderHomeTodayKpis(payload.schedule_summary);
+                    renderHomeScheduleRows(payload.schedule_rows, payload.today_str);
+                    if (payload.weekly_schedule) {
+                        currentWeeklyData = payload.weekly_schedule;
+                        if (homeSchedViewMode === 'weekly') {
+                            renderHomeWeeklySchedule(currentWeeklyData);
+                        }
+                    }
+                    renderHomeDrumAlerts(payload.drum_alerts, payload.stu_enabled);
+                    renderHomeSafetyAndPad(payload);
+
+                    lastHomeRefreshAt = Date.now();
+                    setHomeLiveBadgeState('live', payload.updated_time || '');
+                })
+                .catch(() => {
+                    homeRefreshInFlight = false;
+                    setHomeLiveBadgeState('offline');
+                });
+        }
+
+        function scheduleHomeLiveRefresh(reason) {
+            if (homeRefreshDebounceTimer) clearTimeout(homeRefreshDebounceTimer);
+            homeRefreshDebounceTimer = setTimeout(() => {
+                homeRefreshDebounceTimer = null;
+                if (!document.hidden) {
+                    refreshHomeOverview({ source: reason || 'socket' });
+                }
+            }, 750);
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // Live real-time Socket.IO sync (schedule, trucks, drums, lab, safety/pad updates)
+            if (typeof io !== 'undefined') {
+                try {
+                    const homeSocket = io({ reconnection: true, reconnectionDelay: 2000 });
+                    homeSocket.on('schedule_update', () => scheduleHomeLiveRefresh('schedule_update'));
+                    homeSocket.on('truck_update', () => scheduleHomeLiveRefresh('truck_update'));
+                    homeSocket.on('drum_update', () => scheduleHomeLiveRefresh('drum_update'));
+                    homeSocket.on('lab_update', () => scheduleHomeLiveRefresh('lab_update'));
+                    homeSocket.on('home_update', () => scheduleHomeLiveRefresh('home_update'));
+                } catch (e) {}
+            }
+
+            // Periodic 60-second fallback sync (pauses automatically when tab is hidden)
+            setInterval(function() {
+                if (!document.hidden) {
+                    refreshHomeOverview({ source: 'timer' });
+                }
+            }, HOME_AUTO_REFRESH_MS);
+
+            // Immediate refresh when returning to an idle Facility Overview tab
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden && (Date.now() - lastHomeRefreshAt) >= HOME_VISIBILITY_STALE_MS) {
+                    refreshHomeOverview({ source: 'visibility' });
+                }
+            });
+
+            // Flush any deferred refresh once modals close
+            ['editShiftNoteModal', 'wbCustomizeModal'].forEach(modalId => {
+                const mEl = document.getElementById(modalId);
+                if (mEl) {
+                    mEl.addEventListener('hidden.bs.modal', function() {
+                        if (homeRefreshPendingAfterModal) {
+                            homeRefreshPendingAfterModal = false;
+                            refreshHomeOverview({ source: 'modal_close' });
+                        }
+                    });
+                }
+            });
+        });
     </script>
 </body>
 </html>

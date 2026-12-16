@@ -294,6 +294,43 @@ class TestHomeLandingDesign(unittest.TestCase):
         self.assertIn('3 Drums', html)
         self.assertIn('2 Jobs', html)
 
+    def test_07_live_snapshot_api_and_auto_refresh_hooks(self):
+        """Verifies GET /api/home/live-snapshot returns live KPIs/rows/weekly/pad/bulletins and index.html wires Socket.IO + 60s auto-refresh."""
+        res_html = self.client.get('/')
+        self.assertEqual(res_html.status_code, 200)
+        html = res_html.get_data(as_text=True)
+
+        self.assertIn('/static/vendor/socketio-4.7.5/socket.io.min.js', html)
+        self.assertIn('id="btnHomeRefreshNow"', html)
+        self.assertIn('id="homeLiveStatusBadge"', html)
+        self.assertIn('/api/home/live-snapshot', html)
+        self.assertIn("homeSocket.on('schedule_update'", html)
+        self.assertIn("homeSocket.on('truck_update'", html)
+        self.assertIn("homeSocket.on('drum_update'", html)
+        self.assertIn("homeSocket.on('home_update'", html)
+        self.assertIn('visibilitychange', html)
+
+        snap_res = self.client.get('/api/home/live-snapshot')
+        self.assertEqual(snap_res.status_code, 200)
+        payload = snap_res.get_json()
+        self.assertTrue(payload.get('success'))
+        self.assertEqual(payload.get('today_str'), date.today().isoformat())
+        self.assertIn('updated_time', payload)
+        self.assertIn('schedule_rows', payload)
+        self.assertIn('schedule_summary', payload)
+        self.assertIn('weekly_schedule', payload)
+        self.assertIn('active_bulletins', payload)
+        self.assertIn('pad_conditions', payload)
+        self.assertIn('drum_alerts', payload)
+        self.assertGreaterEqual(len(payload['schedule_rows']), 1)
+
+        # Verify week_start parameter passes through cleanly for Weekly view refresh
+        wk_res = self.client.get('/api/home/live-snapshot?week_start=2026-12-07')
+        self.assertEqual(wk_res.status_code, 200)
+        wk_payload = wk_res.get_json()
+        self.assertTrue(wk_payload.get('success'))
+        self.assertEqual(wk_payload['weekly_schedule']['week_start'], '2026-12-07')
+
 
 if __name__ == '__main__':
     unittest.main()

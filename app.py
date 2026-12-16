@@ -1082,11 +1082,8 @@ def _build_home_weekly_schedule(conn, anchor_date_str=None):
     }
 
 
-@app.route('/')
-def portal_hub(): 
-    today_str = date.today().isoformat()
-    today_display = date.today().strftime('%a, %b %d, %Y').upper()
-
+def _collect_home_overview_data(conn, today_str, week_start=None, *, include_specs=True, stu_enabled=True):
+    """Collect authoritative Facility Overview data shared by GET / and GET /api/home/live-snapshot."""
     from admin_services import (
         get_active_safety_bulletins,
         get_active_tailgate_topics,
@@ -1094,40 +1091,101 @@ def portal_hub():
         get_safety_ppe_chips,
     )
 
-    with closing(get_db_connection()) as conn:
-        active_bulletins = get_active_safety_bulletins(conn)
-        tailgate_topics = get_active_tailgate_topics(conn)
-        safety_ppe_chips = get_safety_ppe_chips(conn)
-        pad_conditions = get_pad_conditions(conn)
+    active_bulletins = get_active_safety_bulletins(conn)
+    tailgate_topics = get_active_tailgate_topics(conn)
+    safety_ppe_chips = get_safety_ppe_chips(conn)
+    pad_conditions = get_pad_conditions(conn)
 
-        if active_bulletins:
-            shift_safety_bulletin = active_bulletins[0]['message']
-            shift_safety_updated = active_bulletins[0].get('updated_at') or 'Today'
-        else:
-            bulletin_row = conn.execute("SELECT value, updated_at FROM app_settings WHERE key = 'shift_safety_bulletin'").fetchone()
-            shift_safety_bulletin = bulletin_row['value'] if bulletin_row and bulletin_row['value'] else "No active shift safety advisories."
-            shift_safety_updated = bulletin_row['updated_at'] if bulletin_row and bulletin_row['updated_at'] else "Today"
+    if active_bulletins:
+        shift_safety_bulletin = active_bulletins[0]['message']
+        shift_safety_updated = active_bulletins[0].get('updated_at') or 'Today'
+    else:
+        bulletin_row = conn.execute(
+            "SELECT value, updated_at FROM app_settings WHERE key = 'shift_safety_bulletin'"
+        ).fetchone()
+        shift_safety_bulletin = (
+            bulletin_row['value']
+            if bulletin_row and bulletin_row['value']
+            else "No active shift safety advisories."
+        )
+        shift_safety_updated = (
+            bulletin_row['updated_at']
+            if bulletin_row and bulletin_row['updated_at']
+            else "Today"
+        )
 
-        schedule_rows, schedule_summary, profile_specs_map, initial_profile = _build_home_schedule_snapshot(conn, today_str)
-        weekly_schedule = _build_home_weekly_schedule(conn, today_str)
+    schedule_rows, schedule_summary, profile_specs_map, initial_profile = _build_home_schedule_snapshot(conn, today_str)
+    weekly_schedule = _build_home_weekly_schedule(conn, week_start or today_str)
+    if stu_enabled:
         from routes_stu import compute_drum_aging_alerts
         drum_alerts = compute_drum_aging_alerts(conn)
+    else:
+        drum_alerts = None
+
+    result = {
+        'shift_safety_bulletin': shift_safety_bulletin,
+        'shift_safety_updated': shift_safety_updated,
+        'active_bulletins': active_bulletins,
+        'tailgate_topics': tailgate_topics,
+        'safety_ppe_chips': safety_ppe_chips,
+        'pad_conditions': pad_conditions,
+        'schedule_rows': schedule_rows,
+        'schedule_summary': schedule_summary,
+        'weekly_schedule': weekly_schedule,
+        'drum_alerts': drum_alerts,
+    }
+    if include_specs:
+        result['profile_specs_map'] = profile_specs_map
+        result['initial_profile'] = initial_profile
+    return result
+
+
+@app.route('/')
+def portal_hub(): 
+    today_str = date.today().isoformat()
+    today_display = date.today().strftime('%a, %b %d, %Y').upper()
+
+    with closing(get_db_connection()) as conn:
+        home_data = _collect_home_overview_data(conn, today_str, include_specs=True, stu_enabled=True)
 
     return render_template('index.html', 
                            today_str=today_str,
                            today_display=today_display,
-                           shift_safety_bulletin=shift_safety_bulletin,
-                           shift_safety_updated=shift_safety_updated,
-                           active_bulletins=active_bulletins,
-                           tailgate_topics=tailgate_topics,
-                           safety_ppe_chips=safety_ppe_chips,
-                           pad_conditions=pad_conditions,
-                           schedule_rows=schedule_rows,
-                           schedule_summary=schedule_summary,
-                           weekly_schedule=weekly_schedule,
-                           profile_specs_map=profile_specs_map,
-                           initial_profile=initial_profile,
-                           drum_alerts=drum_alerts)
+                           **home_data)
+
+
+@app.route('/api/home/live-snapshot')
+def api_home_live_snapshot():
+    """Return live Facility Overview KPIs, schedule rows, weekly grid, drum alerts, bulletins, and pad status."""
+    today_obj = date.today()
+    today_str = today_obj.isoformat()
+    today_display = today_obj.strftime('%a, %b %d, %Y').upper()
+    week_start = (request.args.get('week_start') or '').strip()
+
+    nav_cfg = _get_request_nav_config()
+    enabled_map = {m['key']: bool(m.get('enabled', True)) for m in nav_cfg.get('modules', [])}
+    stu_enabled = bool(enabled_map.get('stu_hub', True))
+
+    with closing(get_db_connection()) as conn:
+        home_data = _collect_home_overview_data(
+            conn,
+            today_str,
+            week_start=week_start or None,
+            include_specs=False,
+            stu_enabled=stu_enabled,
+        )
+
+    now_dt = datetime.now()
+    updated_time = now_dt.strftime('%I:%M %p').lstrip('0')
+    return jsonify({
+        'success': True,
+        'today_str': today_str,
+        'today_display': today_display,
+        'updated_time': updated_time,
+        'stu_enabled': stu_enabled,
+        'is_admin_logged_in': is_admin_authenticated(),
+        **home_data,
+    })
 
 
 @app.route('/api/home/weekly-schedule')
@@ -1196,6 +1254,10 @@ def save_safety_bulletin():
             saved = update_primary_shift_bulletin(conn, bulletin_text, ip_address=request.remote_addr or '')
         except ValueError as exc:
             return jsonify({'status': 'error', 'message': str(exc)}), 400
+    try:
+        socketio.emit('home_update', {'source': 'safety_bulletin'})
+    except Exception:
+        pass
     return jsonify({'status': 'success', 'bulletin': saved['bulletin'], 'updated_at': saved['updated_at']})
 
 

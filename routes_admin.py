@@ -255,6 +255,14 @@ def admin_portal():
     )
 
 
+def _emit_home_update(source: str) -> None:
+    try:
+        from shared_state import socketio
+        socketio.emit("home_update", {"source": source})
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------------------
 # SAFETY BULLETINS, TAILGATE TOPICS & PPE CHIPS API
 # ---------------------------------------------------------------------------
@@ -268,6 +276,7 @@ def api_admin_bulletins():
         payload = request.get_json(silent=True) or request.form.to_dict()
         try:
             saved = upsert_safety_bulletin(conn, payload, ip_address=_client_ip())
+            _emit_home_update("bulletins")
             return jsonify(
                 {
                     "status": "success",
@@ -286,6 +295,7 @@ def api_admin_delete_bulletin(bulletin_id: int):
     with closing(get_db_connection()) as conn:
         try:
             delete_safety_bulletin(conn, bulletin_id, ip_address=_client_ip())
+            _emit_home_update("bulletins")
             return jsonify(
                 {
                     "status": "success",
@@ -306,6 +316,7 @@ def api_admin_tailgate_topics():
         payload = request.get_json(silent=True) or request.form.to_dict()
         try:
             saved = upsert_tailgate_topic(conn, payload, ip_address=_client_ip())
+            _emit_home_update("tailgate_topics")
             return jsonify(
                 {
                     "status": "success",
@@ -325,6 +336,7 @@ def api_admin_feature_topic(topic_id: int):
     with closing(get_db_connection()) as conn:
         try:
             updated = set_featured_tailgate_topic(conn, topic_id, featured=bool(featured), ip_address=_client_ip())
+            _emit_home_update("tailgate_topics")
             return jsonify(
                 {
                     "status": "success",
@@ -342,6 +354,7 @@ def api_admin_delete_topic(topic_id: int):
     with closing(get_db_connection()) as conn:
         try:
             delete_tailgate_topic(conn, topic_id, ip_address=_client_ip())
+            _emit_home_update("tailgate_topics")
             return jsonify({"status": "success", "topics": list_all_tailgate_topics(conn)})
         except ValueError as exc:
             return jsonify({"status": "error", "message": str(exc)}), 404
@@ -357,6 +370,7 @@ def api_admin_safety_chips():
     with closing(get_db_connection()) as conn:
         try:
             saved = save_safety_ppe_chips(conn, chips or [], ip_address=_client_ip())
+            _emit_home_update("safety_chips")
             return jsonify({"status": "success", "chips": saved})
         except ValueError as exc:
             return jsonify({"status": "error", "message": str(exc)}), 400
@@ -375,6 +389,7 @@ def api_admin_pad_conditions():
         payload = request.get_json(silent=True) or {}
         try:
             saved = save_pad_conditions(conn, payload, ip_address=_client_ip())
+            _emit_home_update("pad_conditions")
             return jsonify({"status": "success", "pad_conditions": saved})
         except ValueError as exc:
             return jsonify({"status": "error", "message": str(exc)}), 400
@@ -385,6 +400,7 @@ def api_admin_pad_conditions():
 def api_admin_pad_conditions_reset():
     with closing(get_db_connection()) as conn:
         saved = reset_pad_conditions(conn, ip_address=_client_ip())
+    _emit_home_update("pad_conditions")
     return jsonify({"status": "success", "pad_conditions": saved})
 
 
