@@ -724,6 +724,10 @@ def _lookup_t_90(df):
     return round(T_TABLE_90_CONFIDENCE[lower] + frac * (T_TABLE_90_CONFIDENCE[upper] - T_TABLE_90_CONFIDENCE[lower]), 3)
 
 
+REACTIVE_SULFIDE_TRIGGER_PPM = 500.0
+REACTIVE_SULFIDE_LIMIT_PPM = 500.0
+
+
 def calculate_sulfide_summary_stats(logs):
     """Compute 90% confidence interval statistics for sulfide test results.
 
@@ -733,25 +737,34 @@ def calculate_sulfide_summary_stats(logs):
 
         CI_90 = mean + (s * t_{df, 0.90})
 
-    Approval requires n >= 5 samples and reactive sulfide CI_90 <= 500.0 mg/kg.
+    Reactive sulfide testing is required whenever total sulfide >= 500.0 mg/kg.
+    Approval requires n >= 5 samples, no missing required reactive measurements,
+    and reactive sulfide CI_90 <= 500.0 mg/kg.
     """
     tot_samples = []
     react_samples = []
+    missing_reactive_count = 0
     
     for l in logs:
         t_val_item = l.get('total_sulfide')
         r_val_item = l.get('reactive_sulfide')
         
         if t_val_item is not None and str(t_val_item).strip() != '':
+            tot_parsed = None
             try:
-                tot_samples.append(float(t_val_item))
+                tot_parsed = float(t_val_item)
+                tot_samples.append(tot_parsed)
             except (ValueError, TypeError):
                 pass
+            has_react_val = False
             if r_val_item is not None and str(r_val_item).strip() != '':
                 try:
                     react_samples.append(float(r_val_item))
+                    has_react_val = True
                 except (ValueError, TypeError):
                     pass
+            if tot_parsed is not None and tot_parsed >= REACTIVE_SULFIDE_TRIGGER_PPM and not has_react_val:
+                missing_reactive_count += 1
         elif l.get('total_sulfide_samples'):
             try:
                 raw_tot = json.loads(l['total_sulfide_samples']) if isinstance(l['total_sulfide_samples'], str) else l['total_sulfide_samples']
@@ -772,6 +785,8 @@ def calculate_sulfide_summary_stats(logs):
             'total_sulfide': {'mean': 0.0, 'stddev': 0.0, 'ci90': 0.0},
             'reactive_sulfide': {'mean': 0.0, 'stddev': 0.0, 'ci90': 0.0},
             'reactive_pass': False,
+            'reactive_trigger_ppm': REACTIVE_SULFIDE_TRIGGER_PPM,
+            'missing_reactive_count': 0,
             'approval_status': 'AWAITING_DATA',
             'tests_remaining': 5
         }
@@ -795,9 +810,20 @@ def calculate_sulfide_summary_stats(logs):
     tot_mean, tot_stddev, tot_ci90 = calc(tot_samples)
     react_mean, react_stddev, react_ci90 = calc(react_samples)
     
-    is_approved = (n >= 5) and (len(react_samples) == 0 or react_ci90 <= 500.0)
+    is_approved = (
+        (n >= 5)
+        and (missing_reactive_count == 0)
+        and (len(react_samples) == 0 or react_ci90 <= REACTIVE_SULFIDE_LIMIT_PPM)
+    )
     reactive_pass = 1 if is_approved else 0
-    approval_status = "APPROVED" if is_approved else ("IN_PROGRESS" if n < 5 else "FAILED")
+    if is_approved:
+        approval_status = "APPROVED"
+    elif n < 5:
+        approval_status = "IN_PROGRESS"
+    elif missing_reactive_count > 0:
+        approval_status = "MISSING_REACTIVE"
+    else:
+        approval_status = "FAILED"
     tests_remaining = max(0, 5 - n)
     
     return {
@@ -810,6 +836,8 @@ def calculate_sulfide_summary_stats(logs):
         'total_sulfide': {'mean': tot_mean, 'stddev': tot_stddev, 'ci90': tot_ci90},
         'reactive_sulfide': {'mean': react_mean, 'stddev': react_stddev, 'ci90': react_ci90},
         'reactive_pass': bool(reactive_pass),
+        'reactive_trigger_ppm': REACTIVE_SULFIDE_TRIGGER_PPM,
+        'missing_reactive_count': missing_reactive_count,
         'approval_status': approval_status,
         'tests_remaining': tests_remaining
     }

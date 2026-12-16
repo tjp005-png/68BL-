@@ -1906,7 +1906,7 @@
                                         </div>
                                         <div class="col-md-3">
                                             <label class="form-label small fw-bold mb-1 text-danger">Reactive Sulfide (mg/kg)</label>
-                                            <input type="number" step="0.01" id="sulfideSampleReact" class="form-control form-control-sm fw-bold bg-secondary bg-opacity-10 text-muted" disabled placeholder="N/A (&lt;=1000)">
+                                            <input type="number" step="0.01" id="sulfideSampleReact" class="form-control form-control-sm fw-bold bg-secondary bg-opacity-10 text-muted" disabled placeholder="N/A (&lt;500)">
                                         </div>
                                         <div class="col-md-9 mt-2">
                                             <input type="text" id="sulfideSampleNotes" class="form-control form-control-sm" placeholder="Testing notes / observations...">
@@ -4513,13 +4513,15 @@
 
         let currentSulfideLogs = [];
 
+        const REACTIVE_SULFIDE_TRIGGER_PPM = 500;
+
         function onSingleTotInputChange() {
             const totInp = document.getElementById('sulfideSampleTot');
             const reactInp = document.getElementById('sulfideSampleReact');
             if (!totInp || !reactInp) return;
             
             const val = parseFloat(totInp.value);
-            if (!isNaN(val) && val > 1000) {
+            if (!isNaN(val) && val >= REACTIVE_SULFIDE_TRIGGER_PPM) {
                 reactInp.disabled = false;
                 reactInp.classList.remove('bg-secondary', 'bg-opacity-10', 'text-muted');
                 reactInp.placeholder = 'Reactive mg/kg';
@@ -4527,7 +4529,7 @@
                 reactInp.disabled = true;
                 reactInp.value = '';
                 reactInp.classList.add('bg-secondary', 'bg-opacity-10', 'text-muted');
-                reactInp.placeholder = 'N/A (≤1000)';
+                reactInp.placeholder = 'N/A (<500)';
             }
         }
 
@@ -4573,7 +4575,7 @@
             
             const hasReact = (stats.reactive_n !== undefined ? stats.reactive_n > 0 : stats.reactive_sulfide.mean > 0);
             const reactMeanEl = document.getElementById('calcReactMean');
-            if (reactMeanEl) reactMeanEl.innerText = hasReact ? stats.reactive_sulfide.mean.toFixed(2) : 'N/A (<=1000)';
+            if (reactMeanEl) reactMeanEl.innerText = hasReact ? stats.reactive_sulfide.mean.toFixed(2) : 'N/A (<500)';
             
             const totStdEl = document.getElementById('calcTotStddev');
             if (totStdEl) totStdEl.innerText = stats.total_sulfide.stddev.toFixed(2);
@@ -4597,7 +4599,7 @@
             if (tot90El) tot90El.innerText = stats.total_sulfide.ci90.toFixed(2) + ' mg/kg';
             
             const react90El = document.getElementById('calcReact90CI');
-            if (react90El) react90El.innerText = hasReact ? stats.reactive_sulfide.ci90.toFixed(2) + ' mg/kg' : 'N/A (<=1000 mg/kg)';
+            if (react90El) react90El.innerText = hasReact ? stats.reactive_sulfide.ci90.toFixed(2) + ' mg/kg' : 'N/A (<500 mg/kg)';
             
             const badgeEl = document.getElementById('sulfideProgressBadge');
             if (badgeEl) {
@@ -4616,6 +4618,8 @@
                     conclusionEl.innerHTML = '<span class="wa-neutral-pill">Awaiting Sample Data</span>';
                 } else if (stats.n < 5) {
                     conclusionEl.innerHTML = `<span class="wa-tag-amber">${stats.n}/5 Samples Logged — ${stats.tests_remaining} More Required Before Approval</span>`;
+                } else if (stats.approval_status === 'MISSING_REACTIVE' || (stats.missing_reactive_count || 0) > 0) {
+                    conclusionEl.innerHTML = `<span class="wa-tag-amber">PENDING: ${stats.missing_reactive_count} Sample(s) ≥ 500 mg/kg Missing Reactive Sulfide</span>`;
                 } else if (stats.reactive_pass) {
                     conclusionEl.innerHTML = `<span class="wa-tag-quiet-active">APPROVED: 5/5 Samples Logged — No Further Sulfide Testing Required</span>`;
                 } else {
@@ -4645,8 +4649,8 @@
             }
             
             const totNum = parseFloat(totVal);
-            if (totNum > 1000 && (!reactVal || isNaN(parseFloat(reactVal)))) {
-                alert('Total Sulfide exceeds 1000 mg/kg. Please enter the Reactive Sulfide test measurement.');
+            if (totNum >= REACTIVE_SULFIDE_TRIGGER_PPM && (!reactVal || isNaN(parseFloat(reactVal)))) {
+                alert('Total Sulfide is 500 mg/kg or higher. Please enter the Reactive Sulfide test measurement.');
                 document.getElementById('sulfideSampleReact').focus();
                 return;
             }
@@ -4755,7 +4759,12 @@
                 const labStr = l.lab_number || l.cp1_number || '---';
                 const wtStr = l.weight_ticket || '---';
                 const totStr = l.total_sulfide !== null && l.total_sulfide !== undefined ? `${l.total_sulfide} mg/kg` : ((l.total_sulfide_90ci !== null && l.total_sulfide_90ci !== undefined) ? `${l.total_sulfide_90ci} mg/kg (90% CI)` : '---');
-                const reactStr = l.reactive_sulfide !== null && l.reactive_sulfide !== undefined ? `${l.reactive_sulfide} mg/kg` : '<span class="text-muted fst-italic">N/A (≤1000)</span>';
+                const totNumRow = l.total_sulfide !== null && l.total_sulfide !== undefined ? parseFloat(l.total_sulfide) : NaN;
+                const reactStr = l.reactive_sulfide !== null && l.reactive_sulfide !== undefined
+                    ? `${l.reactive_sulfide} mg/kg`
+                    : (!isNaN(totNumRow) && totNumRow >= REACTIVE_SULFIDE_TRIGGER_PPM
+                        ? '<span class="text-warning-emphasis fw-semibold fst-italic">Missing (≥500)</span>'
+                        : '<span class="text-muted fst-italic">N/A (&lt;500)</span>');
                 
                 tbody.innerHTML += `
                     <tr>

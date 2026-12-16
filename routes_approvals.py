@@ -1,4 +1,4 @@
-from profile_services import calculate_sulfide_summary_stats, T_TABLE_90_CONFIDENCE, parse_ph_range, get_voc_ppm, get_merged_profile_data
+from profile_services import calculate_sulfide_summary_stats, REACTIVE_SULFIDE_TRIGGER_PPM, T_TABLE_90_CONFIDENCE, parse_ph_range, get_voc_ppm, get_merged_profile_data
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify, send_from_directory, send_file
 import os
 from werkzeug.utils import secure_filename
@@ -2558,7 +2558,7 @@ def api_profile_voc_analyzer(profile_number):
             return jsonify([dict(l) for l in logs])
 
 
-from profile_services import calculate_sulfide_summary_stats
+from profile_services import calculate_sulfide_summary_stats, REACTIVE_SULFIDE_TRIGGER_PPM
 
 @approvals_bp.route('/api/profile/<path:profile_number>/sulfide_log', methods=['GET', 'POST'])
 def api_profile_sulfide_log(profile_number):
@@ -2587,6 +2587,10 @@ def api_profile_sulfide_log(profile_number):
                 
             tot_num = float(tot_val)
             react_num = float(react_val) if (react_val is not None and str(react_val).strip() != '') else None
+            if tot_num >= REACTIVE_SULFIDE_TRIGGER_PPM and react_num is None:
+                return jsonify({
+                    'error': f'Total Sulfide is {int(REACTIVE_SULFIDE_TRIGGER_PPM)} mg/kg or higher. Reactive Sulfide (mg/kg) is required.'
+                }), 400
             
             if test_date_input:
                 conn.execute('''
@@ -2664,6 +2668,10 @@ def api_profile_sulfide_log_item(log_id):
             
             tot_num = float(tot_val) if (tot_val is not None and str(tot_val).strip() != '') else log['total_sulfide']
             react_num = float(react_val) if (react_val is not None and str(react_val).strip() != '') else None
+            if tot_num is not None and float(tot_num) >= REACTIVE_SULFIDE_TRIGGER_PPM and react_num is None:
+                return jsonify({
+                    'error': f'Total Sulfide is {int(REACTIVE_SULFIDE_TRIGGER_PPM)} mg/kg or higher. Reactive Sulfide (mg/kg) is required.'
+                }), 400
             
             conn.execute('''
                 UPDATE sulfide_testing_logs

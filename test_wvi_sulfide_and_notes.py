@@ -375,6 +375,85 @@ class TestWviSulfideAndNotes(unittest.TestCase):
         self.assertEqual(kv2.get("pH Range:"), ">=12.5")
         self.assertEqual(kv2.get("Unloading & Handling Instructions:"), "DIRECT WASTE TO LANDFILL")
 
+    def test_07_sulfide_reactive_required_at_500ppm(self):
+        """Reactive sulfide must be required at >= 500 mg/kg (not 1000 mg/kg) across UI, API, and stats."""
+        from profile_services import calculate_sulfide_summary_stats, REACTIVE_SULFIDE_TRIGGER_PPM
+
+        self.assertEqual(REACTIVE_SULFIDE_TRIGGER_PPM, 500.0)
+        prof = "SULFIDE-500-TEST"
+
+        # 1. Total < 500 saves cleanly without reactive sulfide
+        res_ok_low = self.client.post(
+            f"/api/profile/{prof}/sulfide_log",
+            json={"total_sulfide": 499.9, "reactive_sulfide": None, "lab_number": "LAB-1"},
+        )
+        self.assertEqual(res_ok_low.status_code, 200)
+        self.assertTrue(res_ok_low.get_json()["success"])
+
+        # 2. Total == 500 without reactive sulfide is rejected (400)
+        res_block_500 = self.client.post(
+            f"/api/profile/{prof}/sulfide_log",
+            json={"total_sulfide": 500.0, "reactive_sulfide": None, "lab_number": "LAB-2"},
+        )
+        self.assertEqual(res_block_500.status_code, 400)
+        self.assertIn("500", res_block_500.get_json().get("error", ""))
+
+        # 3. Total == 650 (previously <= 1000!) without reactive sulfide is rejected (400)
+        res_block_650 = self.client.post(
+            f"/api/profile/{prof}/sulfide_log",
+            json={"total_sulfide": 650.0, "reactive_sulfide": "", "lab_number": "LAB-3"},
+        )
+        self.assertEqual(res_block_650.status_code, 400)
+
+        # 4. Total == 650 WITH reactive sulfide saves cleanly (200)
+        res_ok_650 = self.client.post(
+            f"/api/profile/{prof}/sulfide_log",
+            json={"total_sulfide": 650.0, "reactive_sulfide": 210.0, "lab_number": "LAB-3"},
+        )
+        self.assertEqual(res_ok_650.status_code, 200)
+        body_650 = res_ok_650.get_json()
+        self.assertTrue(body_650["success"])
+        log_650_id = body_650["logs"][-1]["id"]
+
+        # 5. PUT trying to clear reactive_sulfide on a >= 500 row is rejected (400)
+        res_put_bad = self.client.put(
+            f"/api/profile/sulfide_log/{log_650_id}",
+            json={"total_sulfide": 650.0, "reactive_sulfide": None},
+        )
+        self.assertEqual(res_put_bad.status_code, 400)
+
+        # 6. Stats safeguard: 5 legacy samples with one >= 500 missing reactive must NOT approve
+        stats_missing = calculate_sulfide_summary_stats([
+            {"total_sulfide": 300.0, "reactive_sulfide": None},
+            {"total_sulfide": 350.0, "reactive_sulfide": None},
+            {"total_sulfide": 400.0, "reactive_sulfide": None},
+            {"total_sulfide": 450.0, "reactive_sulfide": None},
+            {"total_sulfide": 600.0, "reactive_sulfide": None},
+        ])
+        self.assertEqual(stats_missing["missing_reactive_count"], 1)
+        self.assertFalse(stats_missing["reactive_pass"])
+        self.assertEqual(stats_missing["approval_status"], "MISSING_REACTIVE")
+
+        # 5 samples all < 500 with no reactive still approve cleanly
+        stats_all_low = calculate_sulfide_summary_stats([
+            {"total_sulfide": 300.0, "reactive_sulfide": None},
+            {"total_sulfide": 350.0, "reactive_sulfide": None},
+            {"total_sulfide": 400.0, "reactive_sulfide": None},
+            {"total_sulfide": 450.0, "reactive_sulfide": None},
+            {"total_sulfide": 499.0, "reactive_sulfide": None},
+        ])
+        self.assertEqual(stats_all_low["missing_reactive_count"], 0)
+        self.assertTrue(stats_all_low["reactive_pass"])
+        self.assertEqual(stats_all_low["approval_status"], "APPROVED")
+
+        # 7. UI renders 500 ppm threshold and zero stale 1000 ppm sulfide labels
+        html = self.client.get("/approvals").get_data(as_text=True)
+        self.assertIn("const REACTIVE_SULFIDE_TRIGGER_PPM = 500;", html)
+        self.assertIn("N/A (&lt;500)", html)
+        self.assertNotIn("<=1000", html)
+        self.assertNotIn("≤1000", html)
+        self.assertNotIn("exceeds 1000 mg/kg", html)
+
 
 if __name__ == "__main__":
     unittest.main()
