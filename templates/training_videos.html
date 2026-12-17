@@ -1,0 +1,1102 @@
+{% extends "dept_base.html" %}
+
+{% block dept_tools_menu %}
+<li><h6 class="dropdown-header text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Video Library Controls</h6></li>
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="rescanVideoFolder()">Rescan Video Folder</button></li>
+{% if is_admin_logged_in %}
+<li><button type="button" class="dropdown-item py-1.5 fw-semibold" onclick="openFolderSettingsModal()">Configure Folder Path</button></li>
+{% else %}
+<li><a class="dropdown-item py-1.5 fw-semibold" href="/admin/login?next=/training">Sign In as Admin (Edit Metadata)</a></li>
+{% endif %}
+<li><hr class="dropdown-divider"></li>
+<li><a class="dropdown-item py-1.5 fw-semibold" href="/safety?tab=sops">Safety SOP Library</a></li>
+{% endblock %}
+
+{% block dept_primary_cta %}
+{% if is_admin_logged_in %}
+<button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm text-nowrap" id="btnTopPrimaryCta" style="font-size: 0.78rem;" onclick="rescanVideoFolder()">
+    Rescan I:\ Folder
+</button>
+{% else %}
+<button type="button" class="btn btn-crimson btn-sm fw-bold px-3 py-1 shadow-sm text-nowrap" id="btnTopPrimaryCta" style="font-size: 0.78rem;" onclick="toggleVideoViewMode()">
+    Browse Library Grid
+</button>
+{% endif %}
+{% endblock %}
+
+{% block dept_head_extra %}
+<style>
+    .vid-tab-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+    .vid-tab-btn {
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: #64748B;
+        font-family: var(--font-heading);
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 0.58rem 0.85rem;
+        cursor: pointer;
+        transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .vid-tab-btn:hover { color: #0F172A; }
+    .vid-tab-btn.active {
+        color: #0F172A;
+        border-bottom-color: var(--ch-red);
+        background-color: #FFFFFF;
+    }
+    .dept-filter-pill {
+        border: 1px solid #CBD5E1;
+        background: #FFFFFF;
+        color: #334155;
+        font-size: 0.74rem;
+        font-weight: 600;
+        padding: 0.22rem 0.6rem;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: all 0.12s ease;
+    }
+    .dept-filter-pill:hover {
+        border-color: #94A3B8;
+        color: #0F172A;
+    }
+    .dept-filter-pill.active {
+        background: #15181E;
+        border-color: #15181E;
+        color: #FFFFFF;
+    }
+    .kpi-clickable {
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+    }
+    .kpi-clickable:hover { background-color: #F8FAFC; }
+
+    .video-stage-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        background: #0F1217;
+        overflow: hidden;
+    }
+    .video-stage-wrap video {
+        width: 100%;
+        height: 100%;
+        display: block;
+        background: #0F1217;
+        object-fit: contain;
+    }
+    .vid-speed-pill {
+        border: none;
+        background: transparent;
+        color: #475569;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 3px;
+        cursor: pointer;
+    }
+    .vid-speed-pill:hover { color: #0F172A; }
+    .vid-speed-pill.active {
+        background: #15181E;
+        color: #FFFFFF;
+        font-weight: 700;
+    }
+    .vid-chapter-chip {
+        border: 1px solid #CBD5E1;
+        background: #FFFFFF;
+        color: #334155;
+        border-radius: 4px;
+        padding: 3px 8px;
+        font-size: 0.74rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.12s ease;
+    }
+    .vid-chapter-chip:hover {
+        border-color: var(--ch-red);
+        color: #0F172A;
+    }
+    .vid-chapter-chip.active {
+        background: #FEF2F2;
+        border-color: var(--ch-red);
+        color: #7A0000;
+        font-weight: 700;
+    }
+    .vid-queue-item {
+        padding: 0.65rem 0.75rem;
+        border-bottom: 1px solid #E2E8F0;
+        border-left: 3px solid transparent;
+        cursor: pointer;
+        transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+    .vid-queue-item:last-child { border-bottom: none; }
+    .vid-queue-item:hover { background-color: #F8FAFC; }
+    .vid-queue-item.active {
+        background-color: #FEF2F2;
+        border-left-color: var(--ch-red);
+    }
+    .vid-thumb-mini {
+        width: 68px;
+        height: 42px;
+        border-radius: 4px;
+        background: #14171D;
+        border: 1px solid #334155;
+        overflow: hidden;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+    }
+    .vid-thumb-mini img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+    .vid-grid-card {
+        background: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-radius: 6px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+    .vid-grid-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+        border-color: #94A3B8;
+    }
+    .vid-grid-poster {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        background: #14171D;
+        border-bottom: 2px solid var(--ch-red);
+        cursor: pointer;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 0.6rem;
+    }
+    .vid-grid-poster img.vid-poster-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0.72;
+    }
+    .vid-play-circle {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--ch-red);
+        color: #FFFFFF;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        position: relative;
+        z-index: 2;
+        transition: transform 0.14s ease;
+    }
+    .vid-grid-poster:hover .vid-play-circle {
+        transform: scale(1.07);
+    }
+</style>
+{% endblock %}
+
+{% block dept_content %}
+<!-- 4-Column Precision KPI Strip -->
+<div class="kpi-strip-panel mb-3 shadow-xs">
+    <div class="row g-0">
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchVideoView('library'); setVideoCategory('ALL');">
+            <div class="kpi-label">Available Videos</div>
+            <div class="kpi-value mono-num" id="kpiVideoAvailable">{{ initial_catalog.kpi.available_count }}</div>
+            <div class="kpi-subtext">MP4 (H.264) &amp; WebM native</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchVideoView('library'); setVideoCategory('ALL');">
+            <div class="kpi-label">Categories</div>
+            <div class="kpi-value mono-num" id="kpiVideoCategories">{{ initial_catalog.kpi.category_count }}</div>
+            <div class="kpi-subtext">Auto-mapped from subfolders</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchVideoView('library'); setVideoCategory('PINNED');">
+            <div class="kpi-label">Pinned / Featured</div>
+            <div class="kpi-value mono-num" style="color: var(--ch-red);" id="kpiVideoPinned">{{ initial_catalog.kpi.pinned_count }}</div>
+            <div class="kpi-subtext">Prioritized for shift onboarding</div>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
+            <div class="kpi-label">Video Source Status</div>
+            <div class="d-flex align-items-baseline gap-2">
+                <span class="kpi-value mono-num {% if initial_catalog.drive_reachable %}text-success{% else %}text-danger{% endif %}" id="kpiDriveState" style="font-size: 1.2rem;">
+                    {% if initial_catalog.drive_reachable %}CONNECTED{% else %}UNREACHABLE{% endif %}
+                </span>
+                <span class="fw-bold mono-num {% if initial_catalog.drive_reachable %}text-success{% else %}text-danger{% endif %}" style="font-size: 0.72rem;">READ-ONLY</span>
+            </div>
+            <div class="kpi-subtext text-truncate" id="kpiRootPath" title="{{ initial_catalog.root_path }}">{{ initial_catalog.root_path }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Drive Unreachable Alert -->
+<div id="driveUnreachableBanner" class="alert alert-warning border mb-3 py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 {% if initial_catalog.drive_reachable %}d-none{% endif %}" style="font-size: 0.82rem;">
+    <div>
+        <strong>Video folder currently unreachable:</strong>
+        <code class="mono-num ms-1" id="unreachableRootText">{{ initial_catalog.root_path }}</code>
+        <span class="ms-1 text-muted">Existing titles and metadata are safely preserved until the folder is accessible.</span>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" onclick="rescanVideoFolder()">Retry Connection</button>
+</div>
+
+<!-- Admin Management & Unsupported Format Strip -->
+{% if is_admin_logged_in %}
+<div class="workbench-card mb-3" id="adminVideoControlsCard" style="border-left: 3px solid var(--ch-red);">
+    <div class="px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: #FEF2F2; border-bottom: 1px solid #FECACA;">
+        <div class="d-flex flex-wrap align-items-center gap-2" style="font-size: 0.78rem;">
+            <span class="badge text-uppercase" style="background: var(--ch-red); font-size: 0.65rem; letter-spacing: 0.05em;">Admin Unlocked</span>
+            <span class="text-dark">
+                Drop <code class="mono-num fw-bold">.mp4</code> / <code class="mono-num fw-bold">.webm</code> files into subfolders to auto-categorize. Metadata edits save to local <code class="mono-num">database.db</code> only.
+            </span>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-semibold py-0 px-2" style="font-size: 0.74rem;" onclick="openFolderSettingsModal()">Folder Path</button>
+            <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-semibold py-0 px-2" style="font-size: 0.74rem;" onclick="rescanVideoFolder()">Rescan Folder</button>
+            <button type="button" class="btn btn-sm btn-crimson fw-semibold py-0 px-2 d-none" id="btnAdminEditActive" style="font-size: 0.74rem;" onclick="openEditActiveVideo()">Edit Active Video</button>
+        </div>
+    </div>
+    <div id="unsupportedFilesBanner" class="px-3 py-2 d-none" style="background: #FFFBEB; font-size: 0.78rem; color: #92400E;"></div>
+</div>
+{% endif %}
+
+<!-- Main Unified Tabbed Card Shell -->
+<div class="workbench-card mb-3">
+    <div class="px-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="vid-tab-bar">
+            <button type="button" id="tabBtnPlayer" class="vid-tab-btn active" onclick="switchVideoView('player')">
+                Theater Player
+            </button>
+            <button type="button" id="tabBtnLibrary" class="vid-tab-btn" onclick="switchVideoView('library')">
+                Video Library (<span id="tabCountLibrary" class="mono-num">{{ initial_catalog.kpi.available_count }}</span>)
+            </button>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            {% if is_admin_logged_in %}
+            <label class="form-check form-switch mb-0 d-flex align-items-center gap-1" style="font-size: 0.73rem;">
+                <input class="form-check-input mt-0" type="checkbox" id="chkShowAdminOnly" checked onchange="renderAllVideoViews()">
+                <span class="text-muted fw-semibold">Show Hidden/Missing</span>
+            </label>
+            {% endif %}
+            <span class="badge bg-white border text-secondary mono-num d-none d-md-inline-block" style="font-size: 0.68rem;">
+                HTTP 206 Range Stream &bull; I:\ Read-Only
+            </span>
+        </div>
+    </div>
+
+    <!-- PANEL 1: THEATER PLAYER + QUEUE -->
+    <div id="panelPlayer" class="p-3 bg-white">
+        <div id="emptyLibraryState" class="d-none text-center py-5 px-3">
+            <div class="mx-auto" style="max-width: 520px;">
+                <div class="mb-2">
+                    <span class="badge bg-dark text-uppercase mono-num px-2 py-1" style="font-size: 0.7rem;">Training Video Library Ready</span>
+                </div>
+                <h5 class="fw-bold text-dark mt-2">No Training Videos Found Yet</h5>
+                <p class="text-muted mb-3" style="font-size: 0.84rem; line-height: 1.6;">
+                    Drop standard H.264 <code class="mono-num">.mp4</code> or <code class="mono-num">.webm</code> training clips into the configured folder (use subfolders like <code class="mono-num">Safety\</code>, <code class="mono-num">Lab\</code>, or <code class="mono-num">Portal How-To\</code> for automatic categories), then click <strong>Rescan</strong>.
+                </p>
+                <div class="p-2 bg-light border rounded mono-num text-dark mb-3" style="font-size: 0.76rem; word-break: break-all;" id="emptyFolderPathDisplay">
+                    {{ initial_catalog.root_path }}
+                </div>
+                <button type="button" class="btn btn-crimson btn-sm fw-bold px-3" onclick="rescanVideoFolder()">Rescan Folder Now</button>
+            </div>
+        </div>
+
+        <div id="theaterPlayerLayout" class="row g-3 align-items-start">
+            <!-- Left 8 Cols: Active Video Player Card -->
+            <div class="col-12 col-lg-8">
+                <div class="workbench-card shadow-xs">
+                    <div class="workbench-card-header">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <span class="workbench-card-title text-truncate" id="playerCardHeader">NOW PLAYING</span>
+                            <span id="playerPinnedBadge" class="badge d-none text-uppercase" style="background: var(--ch-red); font-size: 0.64rem;">Pinned</span>
+                            <span id="playerHiddenBadge" class="badge bg-warning text-dark d-none text-uppercase" style="font-size: 0.64rem;">Hidden</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 text-muted mono-num" style="font-size: 0.72rem;">
+                            <span id="playerFileMeta"></span>
+                            {% if is_admin_logged_in %}
+                            <button type="button" class="btn btn-xs btn-outline-secondary bg-white py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="openEditActiveVideo()">Edit</button>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Native Offline HTML5 Video Stage -->
+                    <div class="video-stage-wrap">
+                        <video id="trainingVideoPlayer" controls controlsList="nodownload" preload="metadata" playsinline>
+                            Your browser does not support HTML5 video playback.
+                        </video>
+                    </div>
+
+                    <!-- Workbench Quick Controls Bar -->
+                    <div class="p-2.5 bg-light border-top">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-semibold mono-num py-0 px-2" style="font-size: 0.75rem;" onclick="seekRelative(-10)" title="Rewind 10 seconds">-10s</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-semibold mono-num py-0 px-2" style="font-size: 0.75rem;" onclick="seekRelative(10)" title="Forward 10 seconds">+10s</button>
+                                <span id="playerTimecode" class="mono-num fw-bold text-secondary ms-1" style="font-size: 0.75rem;">0:00 / 0:00</span>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="d-inline-flex align-items-center bg-white border rounded p-0.5" style="border-color: #CBD5E1 !important;">
+                                    <button type="button" class="vid-speed-pill active" data-speed="1" onclick="setPlaybackSpeed(1)">1x</button>
+                                    <button type="button" class="vid-speed-pill" data-speed="1.25" onclick="setPlaybackSpeed(1.25)">1.25x</button>
+                                    <button type="button" class="vid-speed-pill" data-speed="1.5" onclick="setPlaybackSpeed(1.5)">1.5x</button>
+                                    <button type="button" class="vid-speed-pill" data-speed="2" onclick="setPlaybackSpeed(2)">2x</button>
+                                </div>
+
+                                <button type="button" id="btnToggleCaptions" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-semibold mono-num py-0 px-2 d-none" style="font-size: 0.74rem;" onclick="toggleVideoCaptions()">CC</button>
+
+                                <button type="button" class="btn btn-sm btn-outline-secondary bg-white text-dark fw-semibold py-0 px-2" style="font-size: 0.75rem;" onclick="copyActiveVideoLink()">Copy Link</button>
+                            </div>
+                        </div>
+
+                        <!-- Chapter Jump Strip (shown when chapters are configured) -->
+                        <div id="playerChaptersWrap" class="mt-2 pt-2 border-top d-none">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <span class="text-uppercase fw-bold text-muted" style="font-size: 0.66rem; letter-spacing: 0.05em;">Chapters (Click to Jump)</span>
+                                <span id="activeChapterLabel" class="fw-bold" style="font-size: 0.72rem; color: var(--ch-red);"></span>
+                            </div>
+                            <div id="playerChaptersList" class="d-flex flex-wrap gap-1"></div>
+                        </div>
+                    </div>
+
+                    <!-- Video Details Footer -->
+                    <div class="p-3 bg-white border-top">
+                        <h5 id="playerVideoTitle" class="fw-bold text-dark mb-1" style="font-size: 1rem;"></h5>
+                        <p id="playerVideoDesc" class="text-muted mb-2" style="font-size: 0.83rem; line-height: 1.5;"></p>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top text-muted" style="font-size: 0.74rem;">
+                            <div class="d-flex flex-wrap align-items-center gap-3 mono-num">
+                                <span id="playerRelPath"></span>
+                                <span id="playerViewCount"></span>
+                            </div>
+                            <div id="playerTagsList" class="d-flex flex-wrap gap-1"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right 4 Cols: Library Queue -->
+            <div class="col-12 col-lg-4">
+                <div class="workbench-card shadow-xs">
+                    <div class="workbench-card-header">
+                        <h3 class="workbench-card-title">Library Queue</h3>
+                        <span id="queueCountLabel" class="mono-num fw-bold text-muted" style="font-size: 0.7rem;">0 VIDEOS</span>
+                    </div>
+                    <div class="p-2.5 bg-light border-bottom">
+                        <input type="search" id="railSearchInput" class="form-control form-control-sm mb-2" placeholder="Search SOP, lab test, tag..." oninput="syncVideoSearch(this.value)">
+                        <div id="railCategoryPills" class="d-flex flex-wrap gap-1"></div>
+                    </div>
+                    <div id="videoQueueList" style="max-height: 540px; overflow-y: auto;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANEL 2: VIDEO LIBRARY GRID -->
+    <div id="panelLibrary" class="d-none bg-white">
+        <div class="p-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div id="gridCategoryPills" class="d-flex flex-wrap gap-1"></div>
+            <div style="min-width: 240px;">
+                <input type="search" id="gridSearchInput" class="form-control form-control-sm" placeholder="Filter videos by title, category, tag..." oninput="syncVideoSearch(this.value)">
+            </div>
+        </div>
+        <div class="p-3">
+            <div id="videoCardsGrid" class="row g-3"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ADMIN MODAL 1: EDIT VIDEO METADATA -->
+<div class="modal fade" id="videoEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white py-2.5" style="background-color: #1B202A; border-bottom: 2px solid var(--ch-red);">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0">Edit Video Metadata (Local DB Only)</h6>
+                    <div id="editModalRelPath" class="mono-num text-white-50" style="font-size: 0.72rem;"></div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <input type="hidden" id="editVideoId">
+                <div class="row g-2.5">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-dark mb-1">Display Title <span class="text-danger">*</span></label>
+                        <input type="text" id="editVideoTitle" class="form-control form-control-sm" maxlength="180">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold text-dark mb-1">Category</label>
+                        <input type="text" id="editVideoCategory" class="form-control form-control-sm" list="videoCategoryDatalist" maxlength="80" placeholder="e.g. Lab, Safety, Portal How-To">
+                        <datalist id="videoCategoryDatalist"></datalist>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold text-dark mb-1">Tags (comma-separated)</label>
+                        <input type="text" id="editVideoTags" class="form-control form-control-sm" maxlength="400" placeholder="e.g. VOC, Subpart CC, WVI">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-dark mb-1">Sort Order</label>
+                        <input type="number" id="editVideoSortOrder" class="form-control form-control-sm mono-num" value="0">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-dark mb-1">Description</label>
+                        <textarea id="editVideoDescription" class="form-control form-control-sm" rows="2" maxlength="2000" placeholder="Brief summary shown under the player..."></textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-dark mb-1">Chapter Jump Points <span class="text-muted fw-normal">(optional, one per line: <code>MM:SS Chapter Title</code>)</span></label>
+                        <textarea id="editVideoChapters" class="form-control form-control-sm mono-num" rows="4" placeholder="0:00 Safety &amp; PPE Check&#10;1:15 Calibration Verification&#10;2:40 Logging in 68BL Portal"></textarea>
+                    </div>
+                    <div class="col-12 d-flex flex-wrap align-items-center gap-4 pt-1">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="editVideoPinned">
+                            <label class="form-check-label small fw-bold text-dark" for="editVideoPinned">Pin to Top (Featured)</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="editVideoHidden">
+                            <label class="form-check-label small fw-bold text-dark" for="editVideoHidden">Hide from Staff</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-crimson fw-bold px-3" id="btnSaveVideoMeta" onclick="saveVideoMetadata()">Save Metadata</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ADMIN MODAL 2: LIBRARY FOLDER SETTINGS -->
+<div class="modal fade" id="folderSettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white py-2.5" style="background-color: #1B202A; border-bottom: 2px solid var(--ch-red);">
+                <h6 class="modal-title fw-bold mb-0">Read-Only Video Library Folder</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <p class="small text-muted mb-2">
+                    Configure the local or network folder (e.g. <code class="mono-num">I:\Buttonwillow\LAB\Operations App\videos</code>) that Flask scans read-only. Leave blank to use the default path.
+                </p>
+                <label class="form-label small fw-bold text-dark mb-1">Folder Path</label>
+                <input type="text" id="inputVideoRootPath" class="form-control form-control-sm mono-num" placeholder="I:\Buttonwillow\LAB\Operations App\videos">
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-crimson fw-bold px-3" id="btnSaveFolderSettings" onclick="saveFolderSettings()">Save &amp; Rescan</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block dept_scripts %}
+<script>
+    const INITIAL_VIDEO_CATALOG = {{ initial_catalog | tojson }};
+    const INITIAL_DEEP_VIDEO_ID = {{ initial_video_id | tojson }};
+    const IS_VIDEO_ADMIN = {{ 'true' if is_admin_logged_in else 'false' }};
+
+    const videoState = {
+        catalog: INITIAL_VIDEO_CATALOG || { videos: [], categories: [], kpi: {}, root_path: '', drive_reachable: false, unsupported_files: [] },
+        view: 'player',
+        category: 'ALL',
+        search: '',
+        activeVideoId: INITIAL_DEEP_VIDEO_ID || null,
+        playbackRate: 1,
+        viewedSessionIds: new Set(),
+        captionsEnabled: true,
+    };
+
+    function formatClock(sec) {
+        if (sec === null || sec === undefined || isNaN(sec) || !isFinite(sec)) return '0:00';
+        const s = Math.max(0, Math.floor(Number(sec)));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        if (h > 0) return `${h}:${m < 10 ? '0' : ''}${m}:${r < 10 ? '0' : ''}${r}`;
+        return `${m}:${r < 10 ? '0' : ''}${r}`;
+    }
+
+    function getAllCatalogVideos() {
+        return Array.isArray(videoState.catalog.videos) ? videoState.catalog.videos : [];
+    }
+
+    function getFilteredVideos() {
+        const showAdminOnlyEl = document.getElementById('chkShowAdminOnly');
+        const showAdminOnly = IS_VIDEO_ADMIN && (!showAdminOnlyEl || showAdminOnlyEl.checked);
+        const q = (videoState.search || '').trim().toLowerCase();
+        return getAllCatalogVideos().filter(v => {
+            if (!showAdminOnly && (!v.is_available || v.is_hidden)) return false;
+            if (videoState.category === 'PINNED' && !v.is_pinned) return false;
+            if (videoState.category !== 'ALL' && videoState.category !== 'PINNED') {
+                if ((v.category || '').toLowerCase() !== videoState.category.toLowerCase()) return false;
+            }
+            if (q) {
+                const hay = `${v.title || ''} ${v.category || ''} ${v.description || ''} ${v.tags || ''} ${v.filename || ''} ${v.rel_path || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }
+
+    function getActiveVideoObj() {
+        const all = getAllCatalogVideos();
+        if (videoState.activeVideoId) {
+            const match = all.find(v => Number(v.id) === Number(videoState.activeVideoId));
+            if (match && match.is_available) return match;
+        }
+        const playable = all.find(v => v.is_available && (IS_VIDEO_ADMIN || !v.is_hidden));
+        return playable || null;
+    }
+
+    function stopAndUnloadPlayer() {
+        const player = document.getElementById('trainingVideoPlayer');
+        if (!player) return;
+        try {
+            player.pause();
+            player.removeAttribute('src');
+            player.querySelectorAll('track').forEach(t => t.remove());
+            player.load();
+        } catch (_) {}
+    }
+
+    function switchVideoView(viewName) {
+        videoState.view = (viewName === 'library') ? 'library' : 'player';
+        document.getElementById('panelPlayer')?.classList.toggle('d-none', videoState.view !== 'player');
+        document.getElementById('panelLibrary')?.classList.toggle('d-none', videoState.view !== 'library');
+        document.getElementById('tabBtnPlayer')?.classList.toggle('active', videoState.view === 'player');
+        document.getElementById('tabBtnLibrary')?.classList.toggle('active', videoState.view === 'library');
+        if (videoState.view === 'library') {
+            const p = document.getElementById('trainingVideoPlayer');
+            if (p && !p.paused) p.pause();
+        }
+        const cta = document.getElementById('btnTopPrimaryCta');
+        if (cta && !IS_VIDEO_ADMIN) {
+            cta.textContent = (videoState.view === 'player') ? 'Browse Library Grid' : 'Back to Player';
+        }
+    }
+
+    function toggleVideoViewMode() {
+        switchVideoView(videoState.view === 'player' ? 'library' : 'player');
+    }
+
+    function syncVideoSearch(val) {
+        videoState.search = val || '';
+        const r = document.getElementById('railSearchInput');
+        const g = document.getElementById('gridSearchInput');
+        if (r && r.value !== videoState.search) r.value = videoState.search;
+        if (g && g.value !== videoState.search) g.value = videoState.search;
+        renderListsOnly();
+    }
+
+    function setVideoCategory(cat) {
+        videoState.category = cat || 'ALL';
+        renderListsOnly();
+    }
+
+    function selectAndLoadVideo(videoId, autoPlay) {
+        const v = getAllCatalogVideos().find(item => Number(item.id) === Number(videoId));
+        if (!v || !v.is_available) {
+            window.showWorkbenchToast('This video file is currently missing from the source folder.', 'warning');
+            return;
+        }
+        videoState.activeVideoId = v.id;
+        switchVideoView('player');
+        loadActiveVideoIntoStage(Boolean(autoPlay));
+        renderListsOnly();
+
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('v', String(v.id));
+            window.history.replaceState({}, '', url.toString());
+        } catch (_) {}
+    }
+
+    function loadActiveVideoIntoStage(autoPlay) {
+        const v = getActiveVideoObj();
+        const emptyEl = document.getElementById('emptyLibraryState');
+        const layoutEl = document.getElementById('theaterPlayerLayout');
+        const adminEditBtn = document.getElementById('btnAdminEditActive');
+
+        if (!v) {
+            stopAndUnloadPlayer();
+            emptyEl?.classList.remove('d-none');
+            layoutEl?.classList.add('d-none');
+            adminEditBtn?.classList.add('d-none');
+            return;
+        }
+
+        videoState.activeVideoId = v.id;
+        emptyEl?.classList.add('d-none');
+        layoutEl?.classList.remove('d-none');
+        adminEditBtn?.classList.remove('d-none');
+
+        document.getElementById('playerCardHeader').textContent = `NOW PLAYING — ${(v.category || 'General').toUpperCase()}`;
+        document.getElementById('playerPinnedBadge')?.classList.toggle('d-none', !v.is_pinned);
+        document.getElementById('playerHiddenBadge')?.classList.toggle('d-none', !v.is_hidden);
+        document.getElementById('playerFileMeta').textContent = `${v.file_size_label || ''}${v.has_captions ? ' • CC' : ''}`;
+        document.getElementById('playerVideoTitle').textContent = v.title || v.filename;
+        document.getElementById('playerVideoDesc').textContent = v.description || 'No description added yet.';
+        document.getElementById('playerRelPath').textContent = v.rel_path || v.filename;
+        document.getElementById('playerViewCount').textContent = `${v.view_count || 0} views`;
+
+        const tagsWrap = document.getElementById('playerTagsList');
+        tagsWrap.innerHTML = (v.tags_list || []).map(t =>
+            `<span class="badge bg-light text-dark border" style="font-size:0.68rem;">${window.escapeHtml(t)}</span>`
+        ).join('');
+
+        // Render chapters
+        const chWrap = document.getElementById('playerChaptersWrap');
+        const chList = document.getElementById('playerChaptersList');
+        const chapters = Array.isArray(v.chapters) ? v.chapters : [];
+        if (chapters.length > 0) {
+            chWrap?.classList.remove('d-none');
+            chList.innerHTML = chapters.map((ch, idx) => `
+                <button type="button" class="vid-chapter-chip" data-ch-sec="${Number(ch.seconds || 0)}" onclick="jumpToChapter(${Number(ch.seconds || 0)})">
+                    <span class="mono-num fw-bold me-1" style="color: var(--ch-red);">${window.escapeHtml(formatClock(ch.seconds))}</span>
+                    <span>${window.escapeHtml(ch.label || '')}</span>
+                </button>
+            `).join('');
+            document.getElementById('activeChapterLabel').textContent = chapters[0].label || '';
+        } else {
+            chWrap?.classList.add('d-none');
+            chList.innerHTML = '';
+            document.getElementById('activeChapterLabel').textContent = '';
+        }
+
+        // Load into <video>
+        const player = document.getElementById('trainingVideoPlayer');
+        const expectedSrc = v.stream_url;
+        const alreadyLoaded = player.dataset.loadedVideoId === String(v.id);
+        if (!alreadyLoaded) {
+            player.pause();
+            player.querySelectorAll('track').forEach(t => t.remove());
+            player.poster = v.poster_url || '';
+            player.src = expectedSrc;
+            player.dataset.loadedVideoId = String(v.id);
+
+            const ccBtn = document.getElementById('btnToggleCaptions');
+            if (v.has_captions && v.captions_url) {
+                const track = document.createElement('track');
+                track.kind = 'captions';
+                track.label = 'English';
+                track.srclang = 'en';
+                track.src = v.captions_url;
+                track.default = videoState.captionsEnabled;
+                player.appendChild(track);
+                ccBtn?.classList.remove('d-none');
+                syncCaptionsButtonStyle();
+            } else {
+                ccBtn?.classList.add('d-none');
+            }
+            player.load();
+            player.playbackRate = videoState.playbackRate;
+            document.getElementById('playerTimecode').textContent = `0:00 / ${formatClock(v.duration_seconds || 0)}`;
+        }
+
+        if (autoPlay) {
+            player.play().catch(() => {});
+        }
+    }
+
+    function seekRelative(deltaSec) {
+        const player = document.getElementById('trainingVideoPlayer');
+        if (!player || !player.src) return;
+        const dur = isFinite(player.duration) ? player.duration : 0;
+        const next = Math.max(0, Math.min(dur || (player.currentTime + deltaSec), player.currentTime + deltaSec));
+        player.currentTime = next;
+    }
+
+    function jumpToChapter(sec) {
+        const player = document.getElementById('trainingVideoPlayer');
+        if (!player || !player.src) return;
+        player.currentTime = Math.max(0, Number(sec) || 0);
+        player.play().catch(() => {});
+    }
+
+    function setPlaybackSpeed(rate) {
+        videoState.playbackRate = Number(rate) || 1;
+        const player = document.getElementById('trainingVideoPlayer');
+        if (player) player.playbackRate = videoState.playbackRate;
+        document.querySelectorAll('.vid-speed-pill').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.speed) === videoState.playbackRate);
+        });
+    }
+
+    function syncCaptionsButtonStyle() {
+        const btn = document.getElementById('btnToggleCaptions');
+        if (!btn) return;
+        btn.classList.toggle('btn-dark', videoState.captionsEnabled);
+        btn.classList.toggle('text-white', videoState.captionsEnabled);
+        btn.classList.toggle('btn-outline-secondary', !videoState.captionsEnabled);
+        btn.classList.toggle('bg-white', !videoState.captionsEnabled);
+        btn.classList.toggle('text-dark', !videoState.captionsEnabled);
+    }
+
+    function toggleVideoCaptions() {
+        const player = document.getElementById('trainingVideoPlayer');
+        videoState.captionsEnabled = !videoState.captionsEnabled;
+        if (player && player.textTracks && player.textTracks.length > 0) {
+            player.textTracks[0].mode = videoState.captionsEnabled ? 'showing' : 'hidden';
+        }
+        syncCaptionsButtonStyle();
+    }
+
+    function copyActiveVideoLink() {
+        const v = getActiveVideoObj();
+        if (!v) return;
+        const url = `${window.location.origin}/training?v=${v.id}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(() => {
+                window.showWorkbenchToast(`Copied link: ${url}`, 'info', 3000);
+            }).catch(() => {
+                window.prompt('Copy direct video link:', url);
+            });
+        } else {
+            window.prompt('Copy direct video link:', url);
+        }
+    }
+
+    function renderKpisAndBanners() {
+        const cat = videoState.catalog || {};
+        const kpi = cat.kpi || {};
+        document.getElementById('kpiVideoAvailable').textContent = kpi.available_count ?? 0;
+        document.getElementById('kpiVideoCategories').textContent = kpi.category_count ?? 0;
+        document.getElementById('kpiVideoPinned').textContent = kpi.pinned_count ?? 0;
+        document.getElementById('tabCountLibrary').textContent = kpi.available_count ?? 0;
+
+        const reachable = Boolean(cat.drive_reachable);
+        const stateEl = document.getElementById('kpiDriveState');
+        if (stateEl) {
+            stateEl.textContent = reachable ? 'CONNECTED' : 'UNREACHABLE';
+            stateEl.classList.toggle('text-success', reachable);
+            stateEl.classList.toggle('text-danger', !reachable);
+        }
+        const rootEl = document.getElementById('kpiRootPath');
+        if (rootEl) {
+            rootEl.textContent = cat.root_path || '';
+            rootEl.title = cat.root_path || '';
+        }
+        const emptyPath = document.getElementById('emptyFolderPathDisplay');
+        if (emptyPath) emptyPath.textContent = cat.root_path || '';
+        const unrText = document.getElementById('unreachableRootText');
+        if (unrText) unrText.textContent = cat.root_path || '';
+        document.getElementById('driveUnreachableBanner')?.classList.toggle('d-none', reachable);
+
+        // Admin-only unsupported format advisory
+        const unsupEl = document.getElementById('unsupportedFilesBanner');
+        const unsup = Array.isArray(cat.unsupported_files) ? cat.unsupported_files : [];
+        if (unsupEl) {
+            if (IS_VIDEO_ADMIN && unsup.length > 0) {
+                unsupEl.classList.remove('d-none');
+                const sampleNames = unsup.slice(0, 4).map(f => `<code class="mono-num bg-white border rounded px-1">${window.escapeHtml(f.rel_path)}</code>`).join(' ');
+                const extra = unsup.length > 4 ? ` <span class="fw-semibold">+${unsup.length - 4} more</span>` : '';
+                unsupEl.innerHTML = `<strong>${unsup.length} Skipped Unsupported File${unsup.length === 1 ? '' : 's'} (Hidden from Staff):</strong> ${sampleNames}${extra} &mdash; Convert to H.264 <strong>.mp4</strong> for native browser streaming.`;
+            } else {
+                unsupEl.classList.add('d-none');
+                unsupEl.innerHTML = '';
+            }
+        }
+
+        // Update datalist for category input
+        const dl = document.getElementById('videoCategoryDatalist');
+        if (dl) {
+            dl.innerHTML = (cat.categories || []).map(c => `<option value="${window.escapeHtml(c)}"></option>`).join('');
+        }
+    }
+
+    function renderListsOnly() {
+        const filtered = getFilteredVideos();
+        const cats = ['ALL', 'PINNED', ...(videoState.catalog.categories || [])];
+        const pillsHtml = cats.map(c => {
+            const label = c === 'ALL' ? 'All' : (c === 'PINNED' ? 'Pinned' : c);
+            const active = videoState.category.toLowerCase() === c.toLowerCase();
+            return `<button type="button" class="dept-filter-pill${active ? ' active' : ''}" onclick="setVideoCategory(${JSON.stringify(c).replace(/"/g, '&quot;')})">${window.escapeHtml(label)}</button>`;
+        }).join('');
+        document.getElementById('railCategoryPills').innerHTML = pillsHtml;
+        document.getElementById('gridCategoryPills').innerHTML = pillsHtml;
+        document.getElementById('queueCountLabel').textContent = `${filtered.length} VIDEO${filtered.length === 1 ? '' : 'S'}`;
+
+        // Render Queue List
+        const qList = document.getElementById('videoQueueList');
+        if (!filtered.length) {
+            qList.innerHTML = `<div class="p-4 text-center small text-muted">No videos match your filter.</div>`;
+        } else {
+            qList.innerHTML = filtered.map(v => {
+                const isCur = Number(v.id) === Number(videoState.activeVideoId);
+                const thumbInner = v.poster_url
+                    ? `<img src="${window.escapeHtml(v.poster_url)}" alt="">`
+                    : `<span class="fw-bold" style="font-size:0.65rem; color:${isCur ? '#F87171' : '#FFFFFF'};">${isCur ? 'ACTIVE' : '&#9654;'}</span><span class="mono-num text-white-50" style="font-size:0.64rem;">${v.duration_seconds ? window.escapeHtml(formatClock(v.duration_seconds)) : window.escapeHtml(v.file_size_label)}</span>`;
+                const badges = [
+                    v.is_pinned ? `<span class="fw-bold" style="color:var(--ch-red);">&bull; Pinned</span>` : '',
+                    v.is_hidden ? `<span class="fw-bold text-warning-emphasis">&bull; Hidden</span>` : '',
+                    !v.is_available ? `<span class="fw-bold text-danger">&bull; Missing</span>` : ''
+                ].filter(Boolean).join(' ');
+                return `
+                    <div class="vid-queue-item d-flex align-items-start gap-2${isCur ? ' active' : ''}" onclick="selectAndLoadVideo(${v.id}, true)">
+                        <div class="vid-thumb-mini">${thumbInner}</div>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="fw-bold text-dark" style="font-size:0.79rem; line-height:1.3;">${window.escapeHtml(v.title)}</div>
+                            <div class="text-muted mt-1" style="font-size:0.7rem;">
+                                <span class="fw-semibold text-dark">${window.escapeHtml(v.category)}</span>
+                                &bull; <span class="mono-num">${window.escapeHtml(v.file_size_label)}</span>
+                                ${badges}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Render Grid Cards
+        const grid = document.getElementById('videoCardsGrid');
+        if (!filtered.length) {
+            grid.innerHTML = `<div class="col-12 text-center py-5 text-muted small">No training videos match the current filter.</div>`;
+        } else {
+            grid.innerHTML = filtered.map(v => {
+                const posterImg = v.poster_url ? `<img class="vid-poster-img" src="${window.escapeHtml(v.poster_url)}" alt="">` : '';
+                const chaptersCnt = Array.isArray(v.chapters) ? v.chapters.length : 0;
+                const durChip = v.duration_seconds ? formatClock(v.duration_seconds) : v.file_size_label;
+                const adminBtns = IS_VIDEO_ADMIN ? (
+                    v.is_available
+                        ? `<button type="button" class="btn btn-xs btn-outline-secondary bg-white fw-semibold py-0 px-2" style="font-size:0.72rem;" onclick="openEditModal(${v.id})">Edit</button>`
+                        : `<button type="button" class="btn btn-xs btn-outline-danger bg-white fw-semibold py-0 px-2" style="font-size:0.72rem;" onclick="deleteMissingVideo(${v.id})">Remove Stale</button>`
+                ) : '';
+                const watchBtn = v.is_available
+                    ? `<button type="button" class="btn btn-xs btn-crimson fw-semibold py-0 px-2" style="font-size:0.72rem;" onclick="selectAndLoadVideo(${v.id}, true)">Watch</button>`
+                    : `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">File Missing</span>`;
+                return `
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <div class="vid-grid-card">
+                            <div class="vid-grid-poster" onclick="${v.is_available ? `selectAndLoadVideo(${v.id}, true)` : ''}">
+                                ${posterImg}
+                                <div class="d-flex align-items-center justify-content-between gap-1" style="position:relative; z-index:2;">
+                                    <span class="badge bg-white text-dark fw-bold text-uppercase" style="font-size:0.65rem;">${window.escapeHtml(v.category)}</span>
+                                    <div class="d-flex gap-1">
+                                        ${v.is_pinned ? `<span class="badge text-uppercase" style="background:var(--ch-red); font-size:0.64rem;">Pinned</span>` : ''}
+                                        ${v.is_hidden ? `<span class="badge bg-warning text-dark text-uppercase" style="font-size:0.64rem;">Hidden</span>` : ''}
+                                        ${!v.is_available ? `<span class="badge bg-danger text-uppercase" style="font-size:0.64rem;">Missing</span>` : ''}
+                                    </div>
+                                </div>
+                                <div class="text-center">
+                                    <span class="vid-play-circle">&#9654;</span>
+                                </div>
+                                <div class="d-flex align-items-center justify-content-between mono-num" style="position:relative; z-index:2; font-size:0.68rem;">
+                                    <span class="badge bg-dark bg-opacity-75 text-light">${chaptersCnt > 0 ? `${chaptersCnt} ch.` : (v.has_captions ? 'CC .vtt' : 'MP4')}</span>
+                                    <span class="badge bg-dark bg-opacity-75 text-white">${window.escapeHtml(durChip)}</span>
+                                </div>
+                            </div>
+                            <div class="p-3 d-flex flex-column justify-content-between flex-grow-1 gap-2">
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-1" style="font-size:0.86rem; cursor:pointer;" onclick="${v.is_available ? `selectAndLoadVideo(${v.id}, true)` : ''}">${window.escapeHtml(v.title)}</h6>
+                                    <p class="text-muted mb-0" style="font-size:0.77rem; line-height:1.4;">${window.escapeHtml(v.description || v.rel_path)}</p>
+                                </div>
+                                <div class="d-flex align-items-center justify-content-between pt-2 border-top text-muted" style="font-size:0.72rem;">
+                                    <span class="mono-num">${window.escapeHtml(v.file_size_label)} &bull; ${v.view_count || 0} views</span>
+                                    <div class="d-flex align-items-center gap-1">${adminBtns}${watchBtn}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    function renderAllVideoViews() {
+        renderKpisAndBanners();
+        renderListsOnly();
+        loadActiveVideoIntoStage(false);
+    }
+
+    async function rescanVideoFolder() {
+        try {
+            const resp = await fetch('/api/videos/rescan', { method: 'POST' });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) {
+                window.showWorkbenchToast(data.error || 'Failed to rescan video folder.', 'danger');
+                return;
+            }
+            videoState.catalog = data;
+            // Force reload active video metadata
+            const player = document.getElementById('trainingVideoPlayer');
+            if (player) delete player.dataset.loadedVideoId;
+            renderAllVideoViews();
+            window.showWorkbenchToast(
+                `Scanned folder: ${data.scanned_count || 0} video(s) ready${data.added_count ? `, ${data.added_count} newly added` : ''}.`,
+                data.drive_reachable ? 'success' : 'warning'
+            );
+        } catch (err) {
+            window.showWorkbenchToast('Network error rescanning video folder.', 'danger');
+        }
+    }
+
+    function openEditActiveVideo() {
+        const v = getActiveVideoObj();
+        if (v) openEditModal(v.id);
+    }
+
+    function openEditModal(videoId) {
+        const v = getAllCatalogVideos().find(item => Number(item.id) === Number(videoId));
+        if (!v) return;
+        document.getElementById('editVideoId').value = String(v.id);
+        document.getElementById('editModalRelPath').textContent = v.rel_path || v.filename;
+        document.getElementById('editVideoTitle').value = v.title || '';
+        document.getElementById('editVideoCategory').value = v.category || 'General';
+        document.getElementById('editVideoTags').value = v.tags || '';
+        document.getElementById('editVideoSortOrder').value = String(v.sort_order || 0);
+        document.getElementById('editVideoDescription').value = v.description || '';
+        const chLines = (v.chapters || []).map(c => `${formatClock(c.seconds)} ${c.label || ''}`.trim()).join('\n');
+        document.getElementById('editVideoChapters').value = chLines;
+        document.getElementById('editVideoPinned').checked = Boolean(v.is_pinned);
+        document.getElementById('editVideoHidden').checked = Boolean(v.is_hidden);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('videoEditModal')).show();
+    }
+
+    async function saveVideoMetadata() {
+        const videoId = document.getElementById('editVideoId').value;
+        const btn = document.getElementById('btnSaveVideoMeta');
+        const payload = {
+            title: document.getElementById('editVideoTitle').value.trim(),
+            category: document.getElementById('editVideoCategory').value.trim() || 'General',
+            tags: document.getElementById('editVideoTags').value.trim(),
+            sort_order: parseInt(document.getElementById('editVideoSortOrder').value || '0', 10) || 0,
+            description: document.getElementById('editVideoDescription').value.trim(),
+            chapters_text: document.getElementById('editVideoChapters').value,
+            is_pinned: document.getElementById('editVideoPinned').checked,
+            is_hidden: document.getElementById('editVideoHidden').checked,
+        };
+        if (!payload.title) {
+            window.showWorkbenchToast('Display Title is required.', 'warning');
+            return;
+        }
+        await window.withButtonSpinner(btn, async () => {
+            const resp = await fetch(`/api/videos/${videoId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) {
+                window.showWorkbenchToast(data.error || 'Could not save video metadata.', 'danger');
+                return;
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('videoEditModal')).hide();
+            const listResp = await fetch('/api/videos');
+            const listData = await listResp.json();
+            if (listData.success) videoState.catalog = listData;
+            renderAllVideoViews();
+            window.showWorkbenchToast(`Saved metadata for "${payload.title}".`, 'success');
+        }, 'Saving...');
+    }
+
+    async function deleteMissingVideo(videoId) {
+        if (!window.confirm('Remove this missing video record from the portal database? (No files on disk are touched.)')) return;
+        const resp = await fetch(`/api/videos/${videoId}`, { method: 'DELETE' });
+        const data = await resp.json();
+        if (!resp.ok || !data.success) {
+            window.showWorkbenchToast(data.error || 'Failed to remove record.', 'danger');
+            return;
+        }
+        const listResp = await fetch('/api/videos');
+        const listData = await listResp.json();
+        if (listData.success) videoState.catalog = listData;
+        renderAllVideoViews();
+        window.showWorkbenchToast('Removed missing video record.', 'info');
+    }
+
+    function openFolderSettingsModal() {
+        document.getElementById('inputVideoRootPath').value = videoState.catalog.root_path || '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('folderSettingsModal')).show();
+    }
+
+    async function saveFolderSettings() {
+        const btn = document.getElementById('btnSaveFolderSettings');
+        const rootPath = document.getElementById('inputVideoRootPath').value.trim();
+        await window.withButtonSpinner(btn, async () => {
+            const resp = await fetch('/api/videos/settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ root_path: rootPath }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) {
+                window.showWorkbenchToast(data.error || 'Failed to save folder path.', 'danger');
+                return;
+            }
+            videoState.catalog = data;
+            const player = document.getElementById('trainingVideoPlayer');
+            if (player) delete player.dataset.loadedVideoId;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('folderSettingsModal')).hide();
+            renderAllVideoViews();
+            window.showWorkbenchToast('Updated video library folder path.', 'success');
+        }, 'Saving...');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const player = document.getElementById('trainingVideoPlayer');
+        if (player) {
+            player.addEventListener('timeupdate', () => {
+                const dur = isFinite(player.duration) ? player.duration : 0;
+                document.getElementById('playerTimecode').textContent = `${formatClock(player.currentTime)} / ${formatClock(dur)}`;
+                const v = getActiveVideoObj();
+                if (v && Array.isArray(v.chapters) && v.chapters.length > 0) {
+                    let cur = v.chapters[0];
+                    for (const ch of v.chapters) {
+                        if (player.currentTime >= Number(ch.seconds || 0)) cur = ch;
+                    }
+                    document.getElementById('activeChapterLabel').textContent = cur ? (cur.label || '') : '';
+                    document.querySelectorAll('#playerChaptersList .vid-chapter-chip').forEach(btn => {
+                        btn.classList.toggle('active', Number(btn.dataset.chSec) === Number(cur.seconds || 0));
+                    });
+                }
+            });
+            player.addEventListener('loadedmetadata', () => {
+                const dur = isFinite(player.duration) ? player.duration : 0;
+                document.getElementById('playerTimecode').textContent = `${formatClock(player.currentTime)} / ${formatClock(dur)}`;
+                if (player.textTracks && player.textTracks.length > 0) {
+                    player.textTracks[0].mode = videoState.captionsEnabled ? 'showing' : 'hidden';
+                }
+            });
+            player.addEventListener('play', () => {
+                const v = getActiveVideoObj();
+                if (!v || videoState.viewedSessionIds.has(v.id)) return;
+                videoState.viewedSessionIds.add(v.id);
+                const dur = isFinite(player.duration) && player.duration > 0 ? player.duration : null;
+                fetch(`/api/videos/${v.id}/view`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ duration_seconds: dur }),
+                }).then(r => r.json()).then(d => {
+                    if (d && d.success) {
+                        v.view_count = d.view_count;
+                        document.getElementById('playerViewCount').textContent = `${v.view_count} views`;
+                    }
+                }).catch(() => {});
+            });
+        }
+
+        renderAllVideoViews();
+    });
+</script>
+{% endblock %}

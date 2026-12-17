@@ -1693,22 +1693,29 @@ def get_operational_watchlist(conn):
     except Exception as exc:
         print(f"Warning reading compliance_tracker watchlist: {exc}")
 
-    # 2. Recent Lab VOC Analyzer logs >= 50 ppmw (Subpart CC actionable)
+    # 2. Recent Lab VOC Log readings (Analyzer & GC) >= 50 ppmw (Subpart CC actionable)
     try:
         va_rows = conn.execute(
             """
-            SELECT profile_number, cp1_number, voc_analyzer_value, original_voc_value, tested_by, test_date, notes
+            SELECT profile_number, cp1_number, voc_analyzer_value, gc_voc_value, original_voc_value, tested_by, test_date, notes
             FROM voc_analyzer_logs
-            WHERE COALESCE(voc_analyzer_value, 0) >= 50 OR COALESCE(original_voc_value, 0) >= 50
+            WHERE COALESCE(voc_analyzer_value, 0) >= 50
+               OR COALESCE(gc_voc_value, 0) >= 50
+               OR COALESCE(original_voc_value, 0) >= 50
             ORDER BY test_date DESC, id DESC
             LIMIT 30
             """
         ).fetchall()
         for r in va_rows:
-            val = max(float(r['voc_analyzer_value'] or 0.0), float(r['original_voc_value'] or 0.0))
+            val = max(
+                float(r['voc_analyzer_value'] or 0.0),
+                float(r['gc_voc_value'] or 0.0),
+                float(r['original_voc_value'] or 0.0),
+            )
             is_viol = bool(val >= 500.0)
+            src_label = 'Lab VOC Log (GC)' if r['gc_voc_value'] is not None else 'Lab VOC Log'
             voc_alerts.append({
-                'source': 'Lab VOC Analyzer',
+                'source': src_label,
                 'date': str(r['test_date'] or '')[:16],
                 'profile': r['profile_number'] or '---',
                 'ref_id': f"CP1 #{r['cp1_number']}" if r['cp1_number'] else 'Lab Sample',

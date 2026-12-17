@@ -310,5 +310,47 @@ class TestChemistDrumEntry(unittest.TestCase):
         html_reload = res_reload.data.decode('utf-8')
         self.assertIn('DRUM-004', html_reload)
 
+    def test_09_gc_mode_routes_to_gc_voc_value_preserving_analyzer(self):
+        with closing(get_db_connection()) as conn:
+            r2 = conn.execute("SELECT id FROM drum_lab_queue WHERE drum_id = 'DRUM-002'").fetchone()
+
+        # First log an Analyzer reading on DRUM-002
+        res_an = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r2['id'],
+            'ph_result': '8.2',
+            'flashpoint': '>140 (PASS)',
+            'voc_result': '490',
+            'voc_mode': 'ANALYZER',
+            'status': 'COMPLETED',
+            'notes': 'Analyzer screen'
+        })
+        self.assertEqual(res_an.status_code, 200)
+
+        # Follow up with confirmatory GC result on DRUM-002 — must preserve voc_analyzer_value
+        res_gc = self.client.post('/api/chemist/save_single_drum', json={
+            'job_id': 'TEST_JOB_BENCH',
+            'drum_db_id': r2['id'],
+            'ph_result': '8.2',
+            'flashpoint': '>140 (PASS)',
+            'voc_result': '38.5',
+            'voc_mode': 'GC',
+            'cp1_number': 'CP1-GC99',
+            'status': 'COMPLETED',
+            'notes': 'GC confirmation'
+        })
+        self.assertEqual(res_gc.status_code, 200)
+
+        with closing(get_db_connection()) as conn:
+            q_row = conn.execute("SELECT voc_mode, voc_result FROM drum_lab_queue WHERE id = ?", (r2['id'],)).fetchone()
+            self.assertEqual(q_row['voc_mode'], 'GC')
+            self.assertEqual(q_row['voc_result'], 38.5)
+            vlog = conn.execute(
+                "SELECT voc_analyzer_value, gc_voc_value, cp1_number FROM voc_analyzer_logs WHERE profile_number = 'PROF_VOC' ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            self.assertEqual(vlog['voc_analyzer_value'], 490.0)
+            self.assertEqual(vlog['gc_voc_value'], 38.5)
+            self.assertEqual(vlog['cp1_number'], 'CP1-GC99')
+
 if __name__ == '__main__':
     unittest.main()

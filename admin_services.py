@@ -1419,6 +1419,21 @@ DEFAULT_NAV_MODULES: list[dict[str, Any]] = [
         "description": "Safety tailgate briefs, active bulletins, and SDS library.",
     },
     {
+        "key": "training_videos",
+        "label": "Training & Videos",
+        "href": "/training",
+        "icon": "bi-play-btn",
+        "department": "safety",
+        "default_department": "safety",
+        "enabled": True,
+        "order": 175,
+        "active_pages": ["training_videos"],
+        "route_prefixes": ["/training", "/videos"],
+        "is_dept_landing": False,
+        "locked_enabled": False,
+        "description": "Offline Training & SOP video library streamed read-only from I:\\.",
+    },
+    {
         "key": "admin",
         "label": "Admin Portal",
         "href": "/admin",
@@ -1729,6 +1744,7 @@ _MODULE_WRITE_API_PREFIXES: list[tuple[str, str]] = [
     ("/api/lab/inventory", "lab_inventory"),
     ("/api/compliance", "compliance"),
     ("/api/safety", "safety"),
+    ("/api/videos", "training_videos"),
 ]
 
 

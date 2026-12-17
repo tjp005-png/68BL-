@@ -36,6 +36,8 @@ print("[DEBUG] 2.86 Importing routes_departments...")
 from routes_departments import departments_bp
 print("[DEBUG] 2.87 Importing routes_safety...")
 from routes_safety import safety_bp
+print("[DEBUG] 2.875 Importing routes_videos...")
+from routes_videos import videos_bp
 print("[DEBUG] 2.88 Importing routes_admin...")
 from routes_admin import admin_bp, is_admin_authenticated
 print("[DEBUG] 2.9 All imports complete.")
@@ -460,6 +462,7 @@ app.register_blueprint(backups_bp)
 app.register_blueprint(lab_inventory_bp)
 app.register_blueprint(departments_bp)
 app.register_blueprint(safety_bp)
+app.register_blueprint(videos_bp)
 app.register_blueprint(admin_bp)
 
 

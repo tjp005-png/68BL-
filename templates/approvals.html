@@ -1767,51 +1767,69 @@
                         </div>
                     </div>
 
-                    <!-- VOC Analyzer Log Card (Required if VOC >= 50 ppm) -->
-                    <div class="card premium-card border d-none" id="vocAnalyzerCard" style="border-color: #CBD5E1 !important; border-left: 4px solid #D97706 !important;">
+                    <!-- VOC Log Card (Analyzer & GC Results — Always Available; Auto-Expands when VOC >= 50 ppm or Readings Exist) -->
+                    <div class="card premium-card border" id="vocAnalyzerCard" style="border-color: #CBD5E1 !important; border-left: 4px solid #D97706 !important;">
                         <div class="card-header wa-card-header d-flex justify-content-between align-items-center">
-                            <span>VOC Analyzer Test Log</span>
-                            <span class="wa-tag-amber mono-num" style="font-size: 0.68rem;" id="vocAnalyzerBadge">VOC >= 50 ppm</span>
-                        </div>
-                        <div class="card-body p-3 bg-light">
-                            <div class="row g-3">
-                                <div class="col-md-3">
-                                    <label class="form-label small fw-bold text-dark mb-1">CP1 Lab Number <span class="text-danger">*</span></label>
-                                    <input type="text" id="vocCp1Number" class="form-control form-control-sm text-uppercase" style="border-color:#CBD5E1;" placeholder="e.g. CP1-98765">
-                                </div>
-                                <div class="col-md-3">
-                                    <label class="form-label small fw-bold text-dark mb-1">VOC Analyzer Value (ppm) <span class="text-danger">*</span></label>
-                                    <input type="number" inputmode="decimal" step="any" min="0" id="vocAnalyzerValue" class="form-control form-control-sm" style="border-color:#CBD5E1;" placeholder="e.g. 125.0">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold text-dark mb-1">Tester / Notes</label>
-                                    <input type="text" id="vocAnalyzerNotes" class="form-control form-control-sm" style="border-color:#CBD5E1;" placeholder="Optional testing notes...">
-                                </div>
-                                <div class="col-md-2 d-flex align-items-end">
-                                    <button class="btn btn-sm btn-crimson text-white fw-bold w-100 shadow-sm" onclick="saveVocAnalyzerLog()">
-                                        Record VOC
-                                    </button>
-                                </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span>VOC Log</span>
+                                <span class="wa-tag-amber mono-num d-none" style="font-size: 0.68rem;" id="vocAnalyzerBadge">VOC >= 50 ppm</span>
+                                <span class="wa-neutral-pill mono-num" style="font-size: 0.68rem;" id="vocLogCountBadge">0 Readings</span>
                             </div>
-                            
-                            <div class="mt-3">
-                                <h6 class="fw-bold text-dark small mb-2 border-bottom pb-1">Historical VOC Analyzer Readings:</h6>
-                                <div class="table-responsive" style="max-height: 200px;">
-                                    <table class="table table-sm table-bordered table-hover bg-white mb-0 text-nowrap align-middle">
-                                        <thead class="small">
-                                            <tr>
-                                                <th>Date / Time</th>
-                                                <th>CP1 Number</th>
-                                                <th>Analyzer VOC (ppm)</th>
-                                                <th>Recorded Profile VOC</th>
-                                                <th>Tested By</th>
-                                                <th>Notes</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="vocAnalyzerHistoryBody" class="small">
-                                            <tr><td colspan="6" class="text-center text-muted py-3">No analyzer readings recorded</td></tr>
-                                        </tbody>
-                                    </table>
+                            <button class="btn btn-sm wb-btn-nav py-0 px-2" style="font-size: 0.72rem;" type="button" id="btnToggleVocLog" data-bs-toggle="collapse" data-bs-target="#vocLogCollapse" aria-expanded="false">
+                                Toggle Log
+                            </button>
+                        </div>
+                        <div class="collapse" id="vocLogCollapse">
+                            <div class="card-body p-3 bg-light">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-bold text-dark" id="vocFormTitle">Record VOC Analyzer &amp; GC Reading</span>
+                                    <button class="btn btn-xs wb-btn-nav d-none" id="btnCancelVocEdit" type="button" onclick="resetVocLogForm()">Cancel Edit</button>
+                                </div>
+                                <input type="hidden" id="vocEditingLogId" value="">
+                                <div class="row g-2 align-items-end">
+                                    <div class="col-md-2">
+                                        <label class="form-label small fw-bold text-dark mb-1 text-nowrap">CP1 Lab # <span class="text-danger">*</span></label>
+                                        <input type="text" id="vocCp1Number" class="form-control form-control-sm text-uppercase" style="border-color:#CBD5E1;" placeholder="e.g. 134170">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-bold text-dark mb-1 text-nowrap">Analyzer VOC (ppm)</label>
+                                        <input type="number" inputmode="decimal" step="any" min="0" id="vocAnalyzerValue" class="form-control form-control-sm" style="border-color:#CBD5E1;" placeholder="e.g. 125.0">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label small fw-bold text-primary mb-1 text-nowrap">GC VOC (ppm)</label>
+                                        <input type="number" inputmode="decimal" step="any" min="0" id="vocGcValue" class="form-control form-control-sm" style="border-color:#CBD5E1;" placeholder="e.g. 18.5">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-bold text-dark mb-1 text-nowrap">Notes</label>
+                                        <input type="text" id="vocAnalyzerNotes" class="form-control form-control-sm" style="border-color:#CBD5E1;" placeholder="Optional notes...">
+                                    </div>
+                                    <div class="col-md-2 d-flex align-items-end">
+                                        <button class="btn btn-sm btn-crimson text-white fw-bold w-100 shadow-sm text-nowrap" id="btnSaveVocLog" type="button" onclick="saveVocAnalyzerLog()">
+                                            Record VOC
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-3">
+                                    <h6 class="fw-bold text-dark small mb-2 border-bottom pb-1">Historical VOC &amp; GC Readings:</h6>
+                                    <div class="table-responsive" style="max-height: 220px;">
+                                        <table class="table table-sm table-bordered table-hover bg-white mb-0 text-nowrap align-middle">
+                                            <thead class="small">
+                                                <tr>
+                                                    <th>Date / Time</th>
+                                                    <th>CP1 Number</th>
+                                                    <th>Analyzer VOC (ppm)</th>
+                                                    <th>GC VOC (ppm)</th>
+                                                    <th>Profile VOC</th>
+                                                    <th>Notes</th>
+                                                    <th class="text-center">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="vocAnalyzerHistoryBody" class="small">
+                                                <tr><td colspan="7" class="text-center text-muted py-3">No VOC or GC readings recorded</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1932,12 +1950,11 @@
                                                     <th>Weight Ticket</th>
                                                     <th>Total Sulfide</th>
                                                     <th>Reactive Sulfide</th>
-                                                    <th>Tested By</th>
                                                     <th>Actions</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="sulfideHistoryBody" class="small text-center">
-                                                <tr><td colspan="8" class="text-center text-muted py-3">No sample logs recorded</td></tr>
+                                                <tr><td colspan="7" class="text-center text-muted py-3">No sample logs recorded</td></tr>
                                             </tbody>
                                         </table>
                                     </div>
@@ -2993,7 +3010,8 @@
             loadAttachments();
             loadDrumHistory();
             
-            // Conditional Log Cards Toggle (VOC >= 50 ppm & Sulfide = Yes/Quant Required)
+            // Conditional Log Cards Toggle (VOC Log auto-expand & Sulfide Suite visible for all except 'No')
+            clearVocLogDisplay();
             toggleConditionalLogCards();
             
             // Pre-fill Sulfide per-sample metadata defaults
@@ -3043,6 +3061,7 @@
             const promoBannerEl = document.getElementById('labelPromotionBanner');
             if (promoBannerEl) promoBannerEl.classList.add('d-none');
             window.currentSelectedProfileObj = null;
+            clearVocLogDisplay();
             toggleTreatmentRecipe();
             toggleLdrOption();
             toggleConditionalLogCards();
@@ -4179,7 +4198,35 @@
 
         function requiresSulfideAcceptanceLog(val) {
             const norm = (val || '').toString().trim().toUpperCase();
-            return norm === 'YES' || norm === 'QUANT REQUIRED';
+            return norm !== '' && norm !== 'NO' && norm !== 'NEGATIVE' && norm !== 'NEG';
+        }
+
+        function hasDraftVocInput() {
+            return Boolean(
+                (document.getElementById('vocEditingLogId')?.value || '').trim() ||
+                (document.getElementById('vocCp1Number')?.value || '').trim() ||
+                (document.getElementById('vocAnalyzerValue')?.value || '').trim() ||
+                (document.getElementById('vocGcValue')?.value || '').trim()
+            );
+        }
+
+        function syncVocCardCollapseState() {
+            const vocInp = document.getElementById('form-voc');
+            const vocCard = document.getElementById('vocAnalyzerCard');
+            const vocBadge = document.getElementById('vocAnalyzerBadge');
+            const vocCollapse = document.getElementById('vocLogCollapse');
+            const toggleBtn = document.getElementById('btnToggleVocLog');
+            const vocVal = vocInp ? parseFloat(vocInp.value || 0) : 0;
+            const isHighVoc = !isNaN(vocVal) && vocVal >= 50.0;
+
+            if (vocCard) vocCard.classList.remove('d-none');
+            if (vocBadge) vocBadge.classList.toggle('d-none', !isHighVoc);
+
+            if (vocCollapse) {
+                const shouldExpand = isHighVoc || (Array.isArray(currentVocLogs) && currentVocLogs.length > 0) || hasDraftVocInput();
+                vocCollapse.classList.toggle('show', shouldExpand);
+                if (toggleBtn) toggleBtn.setAttribute('aria-expanded', shouldExpand ? 'true' : 'false');
+            }
         }
 
         function clearSulfideHistoryDisplay() {
@@ -4196,21 +4243,12 @@
             renderSulfideHistoryTable([]);
         }
 
-        // Toggle VOC Analyzer Card (>= 50 ppm) & Sulfide Suite Card (Yes or Quant Required; hidden for No / No Quant Required)
+        // Toggle VOC Log auto-expand state & Sulfide Suite visibility (shown for every option except 'No')
         function toggleConditionalLogCards() {
-            // 1. VOC Analyzer Card toggle (>= 50 ppm)
-            const vocInp = document.getElementById('form-voc');
-            const vocCard = document.getElementById('vocAnalyzerCard');
-            if (vocCard) {
-                const vocVal = vocInp ? parseFloat(vocInp.value || 0) : 0;
-                if (vocVal >= 50.0) {
-                    vocCard.classList.remove('d-none');
-                } else {
-                    vocCard.classList.add('d-none');
-                }
-            }
+            // 1. VOC Log card is always visible; auto-expands when Profile VOC >= 50 ppm or readings exist
+            syncVocCardCollapseState();
 
-            // 2. Sulfide Suite Card toggle ('Yes', 'Quant Required' only; 'No' and 'No Quant Required' do not populate)
+            // 2. Sulfide Suite Card toggle (visible for every dropdown option except 'No')
             const sulfideSelect = document.getElementById('form-sulfide');
             const sulfideCard = document.getElementById('sulfideSuiteCard');
             if (sulfideCard) {
@@ -4512,6 +4550,7 @@
 
 
         let currentSulfideLogs = [];
+        let currentVocLogs = [];
 
         const REACTIVE_SULFIDE_TRIGGER_PPM = 500;
 
@@ -4749,7 +4788,7 @@
             if (countText) countText.innerText = logs ? logs.length : 0;
             
             if (!logs || logs.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No sample logs recorded for this profile</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No sample logs recorded for this profile</td></tr>';
                 return;
             }
             
@@ -4774,7 +4813,6 @@
                         <td class="fw-bold text-primary">${wtStr}</td>
                         <td class="fw-bold text-primary">${totStr}</td>
                         <td class="fw-bold text-danger">${reactStr}</td>
-                        <td>${l.tested_by || 'Lab Chemist'}</td>
                         <td>
                             <button class="btn btn-xs wb-btn-nav px-2 py-0 me-1" onclick="editSulfideSample(${l.id})" title="Edit Sample Entry">Edit</button>
                             <button class="btn btn-xs wb-btn-nav wa-btn-del px-2 py-0" onclick="deleteSulfideSample(${l.id})" title="Delete Sample Entry">Del</button>
@@ -4804,80 +4842,194 @@
                 .catch(err => console.error('Error loading sulfide history:', err));
         }
 
+        function resetVocLogForm() {
+            const editInp = document.getElementById('vocEditingLogId');
+            if (editInp) editInp.value = '';
+            const cp1Inp = document.getElementById('vocCp1Number');
+            if (cp1Inp) cp1Inp.value = '';
+            const anInp = document.getElementById('vocAnalyzerValue');
+            if (anInp) anInp.value = '';
+            const gcInp = document.getElementById('vocGcValue');
+            if (gcInp) gcInp.value = '';
+            const notesInp = document.getElementById('vocAnalyzerNotes');
+            if (notesInp) notesInp.value = '';
+            const titleEl = document.getElementById('vocFormTitle');
+            if (titleEl) titleEl.innerText = 'Record VOC Analyzer & GC Reading';
+            const saveBtn = document.getElementById('btnSaveVocLog');
+            if (saveBtn) saveBtn.innerText = 'Record VOC';
+            const cancelBtn = document.getElementById('btnCancelVocEdit');
+            if (cancelBtn) cancelBtn.classList.add('d-none');
+        }
+
+        function clearVocLogDisplay() {
+            currentVocLogs = [];
+            resetVocLogForm();
+            const cntBadge = document.getElementById('vocLogCountBadge');
+            if (cntBadge) cntBadge.innerText = '0 Readings';
+            const tbody = document.getElementById('vocAnalyzerHistoryBody');
+            if (tbody) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No VOC or GC readings recorded</td></tr>';
+            }
+        }
+
+        function editVocLog(logId) {
+            const item = currentVocLogs.find(l => l.id == logId);
+            if (!item) return;
+
+            const vocCollapse = document.getElementById('vocLogCollapse');
+            if (vocCollapse) vocCollapse.classList.add('show');
+            const toggleBtn = document.getElementById('btnToggleVocLog');
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+
+            document.getElementById('vocEditingLogId').value = item.id;
+            document.getElementById('vocCp1Number').value = item.cp1_number || '';
+            document.getElementById('vocAnalyzerValue').value = (item.voc_analyzer_value !== null && item.voc_analyzer_value !== undefined) ? item.voc_analyzer_value : '';
+            document.getElementById('vocGcValue').value = (item.gc_voc_value !== null && item.gc_voc_value !== undefined) ? item.gc_voc_value : '';
+            document.getElementById('vocAnalyzerNotes').value = item.notes || '';
+
+            const titleEl = document.getElementById('vocFormTitle');
+            if (titleEl) titleEl.innerText = `Edit VOC / GC Entry (CP1 ${item.cp1_number || '#' + item.id})`;
+            const saveBtn = document.getElementById('btnSaveVocLog');
+            if (saveBtn) saveBtn.innerText = 'Update VOC';
+            const cancelBtn = document.getElementById('btnCancelVocEdit');
+            if (cancelBtn) cancelBtn.classList.remove('d-none');
+            document.getElementById('vocGcValue').focus();
+        }
+
+        function deleteVocLog(logId) {
+            if (!confirm(`Are you sure you want to delete VOC log entry #${logId}?`)) return;
+            fetch(`/api/profile/voc_analyzer/${logId}`, { method: 'DELETE' })
+                .then(r => r.json().then(data => ({ status: r.status, data })))
+                .then(({ status, data }) => {
+                    if (status === 401) {
+                        alert('Admin authentication is required to delete VOC log entries.');
+                        return;
+                    }
+                    if (data.success) {
+                        resetVocLogForm();
+                        loadVocAnalyzerHistory(currentProfile);
+                    } else {
+                        alert('Error deleting VOC log: ' + (data.error || 'Unknown error'));
+                    }
+                })
+                .catch(() => alert('Network error while deleting VOC log.'));
+        }
+
         function saveVocAnalyzerLog() {
             if (!currentProfile) {
                 alert('Please select a profile first.');
                 return;
             }
-            const cp1 = document.getElementById('vocCp1Number').value.trim();
-            const vocVal = document.getElementById('vocAnalyzerValue').value.trim();
-            const notes = document.getElementById('vocAnalyzerNotes').value.trim();
+            const editingId = (document.getElementById('vocEditingLogId')?.value || '').trim();
+            const cp1 = (document.getElementById('vocCp1Number')?.value || '').trim();
+            const vocVal = (document.getElementById('vocAnalyzerValue')?.value || '').trim();
+            const gcVal = (document.getElementById('vocGcValue')?.value || '').trim();
+            const notes = (document.getElementById('vocAnalyzerNotes')?.value || '').trim();
             
             if (!cp1) {
                 alert('Please enter a CP1 Lab Number.');
                 document.getElementById('vocCp1Number').focus();
                 return;
             }
-            if (!vocVal || isNaN(parseFloat(vocVal))) {
-                alert('Please enter a valid numeric VOC Analyzer Reading.');
+            const hasAnalyzer = vocVal !== '' && !isNaN(parseFloat(vocVal));
+            const hasGc = gcVal !== '' && !isNaN(parseFloat(gcVal));
+            if (!hasAnalyzer && !hasGc) {
+                alert('Please enter an Analyzer VOC (ppm) or GC VOC (ppm) reading.');
                 document.getElementById('vocAnalyzerValue').focus();
                 return;
             }
+            if ((hasAnalyzer && parseFloat(vocVal) < 0) || (hasGc && parseFloat(gcVal) < 0)) {
+                alert('VOC readings cannot be negative.');
+                return;
+            }
             
-            const origVoc = parseFloat(document.getElementById('dashVoc')?.innerText || 0);
+            const origRaw = document.getElementById('form-voc')?.value;
+            const origVoc = (origRaw !== undefined && origRaw !== '' && !isNaN(parseFloat(origRaw)))
+                ? parseFloat(origRaw)
+                : (isNaN(parseFloat(document.getElementById('dashVoc')?.innerText)) ? null : parseFloat(document.getElementById('dashVoc')?.innerText));
+
+            const url = editingId
+                ? `/api/profile/voc_analyzer/${editingId}`
+                : `/api/profile/${encodeURIComponent(currentProfile)}/voc_analyzer`;
+            const method = editingId ? 'PUT' : 'POST';
             
-            fetch(`/api/profile/${encodeURIComponent(currentProfile)}/voc_analyzer`, {
-                method: 'POST',
+            fetch(url, {
+                method: method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     cp1_number: cp1,
-                    voc_analyzer_value: parseFloat(vocVal),
+                    voc_analyzer_value: hasAnalyzer ? parseFloat(vocVal) : null,
+                    gc_voc_value: hasGc ? parseFloat(gcVal) : null,
                     original_voc_value: origVoc,
-                    notes: notes,
-                    tested_by: 'Lab Chemist'
+                    notes: notes
                 })
             })
             .then(r => r.json())
             .then(data => {
                 if (data.success) {
-                    document.getElementById('vocCp1Number').value = '';
-                    document.getElementById('vocAnalyzerValue').value = '';
-                    document.getElementById('vocAnalyzerNotes').value = '';
+                    resetVocLogForm();
                     loadVocAnalyzerHistory(currentProfile);
-                    alert('VOC Analyzer log saved successfully!');
+                    alert(editingId ? 'VOC log updated successfully!' : 'VOC log saved successfully!');
                 } else {
-                    alert('Error saving VOC Analyzer log: ' + (data.error || 'Unknown error'));
+                    alert('Error saving VOC log: ' + (data.error || 'Unknown error'));
                 }
             })
-            .catch(err => alert('Network error while saving VOC Analyzer log.'));
+            .catch(() => alert('Network error while saving VOC log.'));
         }
 
         function loadVocAnalyzerHistory(profNum) {
             if (!profNum) return;
             const tbody = document.getElementById('vocAnalyzerHistoryBody');
             if (!tbody) return;
+            const requestedProf = String(profNum).trim().toUpperCase();
             
             fetch(`/api/profile/${encodeURIComponent(profNum)}/voc_analyzer?_t=${Date.now()}`)
                 .then(r => r.json())
                 .then(logs => {
-                    if (logs.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No analyzer readings recorded</td></tr>';
+                    if (String(currentProfile || '').trim().toUpperCase() !== requestedProf) {
+                        return;
+                    }
+                    currentVocLogs = Array.isArray(logs) ? logs : [];
+                    const cntBadge = document.getElementById('vocLogCountBadge');
+                    if (cntBadge) {
+                        cntBadge.innerText = `${currentVocLogs.length} Reading${currentVocLogs.length === 1 ? '' : 's'}`;
+                    }
+                    syncVocCardCollapseState();
+
+                    if (currentVocLogs.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No VOC or GC readings recorded</td></tr>';
                         return;
                     }
                     const escH = (typeof window.escapeHtml === 'function')
                         ? window.escapeHtml
                         : (v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
-                    tbody.innerHTML = logs.map(l => `
+                    tbody.innerHTML = currentVocLogs.map(l => {
+                        const anCell = (l.voc_analyzer_value !== null && l.voc_analyzer_value !== undefined)
+                            ? `<span class="fw-bold text-dark mono-num">${escH(l.voc_analyzer_value)} ppm</span>`
+                            : '<span class="text-muted">&mdash;</span>';
+                        const gcCell = (l.gc_voc_value !== null && l.gc_voc_value !== undefined)
+                            ? `<span class="fw-bold text-primary mono-num">${escH(l.gc_voc_value)} ppm</span>`
+                            : '<span class="text-muted">&mdash;</span>';
+                        const origCell = (l.original_voc_value !== null && l.original_voc_value !== undefined)
+                            ? `${escH(l.original_voc_value)} ppm`
+                            : '&mdash;';
+                        return `
                             <tr>
-                                <td>${escH(l.test_date ? String(l.test_date).split('.')[0] : '---')}</td>
-                                <td class="fw-bold text-primary">${escH(l.cp1_number || '---')}</td>
-                                <td class="fw-bold text-dark">${escH(l.voc_analyzer_value)} ppm</td>
-                                <td class="text-muted">${l.original_voc_value !== null ? escH(l.original_voc_value) + ' ppm' : '---'}</td>
-                                <td>${escH(l.tested_by || 'Lab Chemist')}</td>
+                                <td class="mono-num">${escH(l.test_date ? String(l.test_date).split('.')[0] : '---')}</td>
+                                <td class="fw-bold text-primary mono-num">${escH(l.cp1_number || '---')}</td>
+                                <td>${anCell}</td>
+                                <td>${gcCell}</td>
+                                <td class="text-muted mono-num">${origCell}</td>
                                 <td class="text-muted fst-italic">${escH(l.notes || '---')}</td>
+                                <td class="text-center">
+                                    <button class="btn btn-xs wb-btn-nav px-2 py-0 me-1" type="button" onclick="editVocLog(${l.id})" title="Edit VOC / GC Entry">Edit</button>
+                                    <button class="btn btn-xs wb-btn-nav wa-btn-del px-2 py-0" type="button" onclick="deleteVocLog(${l.id})" title="Delete VOC / GC Entry">Del</button>
+                                </td>
                             </tr>
-                        `).join('');
-                });
+                        `;
+                    }).join('');
+                })
+                .catch(err => console.error('Error loading VOC log history:', err));
         }
 
         // =========================================================================

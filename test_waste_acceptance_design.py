@@ -152,13 +152,17 @@ class TestWasteAcceptanceDesignConsistency(unittest.TestCase):
         self.assertIn('attachmentList', html)
         self.assertIn('historyTableBody', html)
 
-        # Drum Audit & VOC Suite & Sulfide Suite
+        # Drum Audit & VOC Log (Analyzer + GC) & Sulfide Suite
         self.assertIn('drumAuditCard', html)
         self.assertIn('drumHistoryTableBody', html)
         self.assertIn('vocAnalyzerCard', html)
+        self.assertIn('<span>VOC Log</span>', html)
+        self.assertIn('vocLogCollapse', html)
         self.assertIn('vocCp1Number', html)
         self.assertIn('vocAnalyzerValue', html)
+        self.assertIn('vocGcValue', html)
         self.assertIn('vocAnalyzerNotes', html)
+        self.assertIn('GC VOC (ppm)', html)
         self.assertIn('sulfideSuiteCard', html)
         self.assertIn('calcTot90CI', html)
         self.assertIn('calcReact90CI', html)
@@ -167,15 +171,18 @@ class TestWasteAcceptanceDesignConsistency(unittest.TestCase):
         self.assertIn('sulfideSampleReact', html)
         self.assertIn('btnSaveSulfideSample', html)
 
+        # Tested By ("Lab Chemist") column removed from both VOC Log and Sulfide Acceptance Suite
+        self.assertNotIn('<th>Tested By</th>', html)
+
         # Review Notes Modal
         self.assertIn('reviewNotesModal', html)
         self.assertIn('modalLogId', html)
         self.assertIn('modalLogNotes', html)
 
-        # Sulfide Acceptance Suite gating: shown for Yes / Quant Required, excluded for No Quant Required
+        # Sulfide Acceptance Suite gating: shown for every option except 'No'
         self.assertIn('requiresSulfideAcceptanceLog', html)
+        self.assertIn("norm !== 'NO'", html)
         self.assertIn('clearSulfideHistoryDisplay', html)
-        self.assertNotIn("['Yes', 'Quant Required', 'No Quant Required']", html)
 
         # Drum WVI New Profile 1-click promotion into #profileEntryForm + status normalization
         self.assertIn('id="labelPromotionBanner"', html)

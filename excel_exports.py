@@ -264,12 +264,17 @@ def generate_wvi_excel(profile_number):
     try:
         with closing(get_db_connection()) as conn:
             voc_analyzer_row = conn.execute('''
-                SELECT voc_analyzer_value FROM voc_analyzer_logs
-                WHERE TRIM(UPPER(profile_number)) = ? AND voc_analyzer_value IS NOT NULL AND voc_analyzer_value > 0
-                ORDER BY test_date DESC LIMIT 1
+                SELECT voc_analyzer_value, gc_voc_value FROM voc_analyzer_logs
+                WHERE TRIM(UPPER(profile_number)) = ?
+                  AND (gc_voc_value IS NOT NULL OR voc_analyzer_value IS NOT NULL)
+                ORDER BY test_date DESC, id DESC LIMIT 1
             ''', (profile_clean,)).fetchone()
-            if voc_analyzer_row and voc_analyzer_row['voc_analyzer_value'] is not None:
-                voc_from_log = float(voc_analyzer_row['voc_analyzer_value'])
+            if voc_analyzer_row is not None:
+                # Prefer confirmatory GC reading (preserving 0.0 non-detect) over Analyzer reading on the newest row
+                if voc_analyzer_row['gc_voc_value'] is not None:
+                    voc_from_log = float(voc_analyzer_row['gc_voc_value'])
+                elif voc_analyzer_row['voc_analyzer_value'] is not None:
+                    voc_from_log = float(voc_analyzer_row['voc_analyzer_value'])
             else:
                 truck_log_row = conn.execute('''
                     SELECT measured_voc FROM truck_logs

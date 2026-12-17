@@ -291,6 +291,7 @@
         if (path.indexOf('/compliance') === 0) return 'compliance';
         if (path.indexOf('/reports') === 0) return 'reports';
         if (path.indexOf('/safety') === 0) return 'safety';
+        if (path.indexOf('/training') === 0 || path.indexOf('/videos') === 0) return 'training_videos';
         if (path.indexOf('/receiving') === 0 || path.indexOf('/departments/receiving') === 0) return 'receiving_log';
         if (path.indexOf('/chemist') === 0 || path.indexOf('/lab') === 0 || path.indexOf('/departments/lab') === 0) return 'chemist';
         if (path.indexOf('/admin') === 0 || path.indexOf('/backups') === 0) return 'admin';
@@ -309,6 +310,7 @@
             { key: 'master_profile', label: 'Master Profile', href: '/approvals?view=registry', pages: ['approvals'] },
             { key: 'stu_hub', label: 'STU & Drum Hub', href: '/stu/hub', pages: ['stu_hub'] },
             { key: 'reports', label: 'Daily Reports', href: '/reports', pages: ['reports'] },
+            { key: 'training_videos', label: 'Training & Videos', href: '/training', pages: ['training_videos'] },
             { key: 'quick_peek', label: 'Schedule Peek', href: '#quick-peek', isPeek: true }
         ];
     }

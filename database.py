@@ -58,7 +58,7 @@ def _ensure_profile_sync_columns(conn):
         tables = {
             r[0]
             for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('profiles', 'waste_acceptance_log', 'profile_wvi')"
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('profiles', 'waste_acceptance_log', 'profile_wvi', 'voc_analyzer_logs')"
             ).fetchall()
         }
         if 'profiles' in tables:
@@ -82,6 +82,10 @@ def _ensure_profile_sync_columns(conn):
                 conn.execute("UPDATE waste_acceptance_log SET status_updated_at = COALESCE(last_updated, date_added) WHERE status_updated_at IS NULL")
             if 'status_updated_epoch' not in w_cols:
                 conn.execute("ALTER TABLE waste_acceptance_log ADD COLUMN status_updated_epoch REAL")
+        if 'voc_analyzer_logs' in tables:
+            v_cols = {r[1] for r in conn.execute("PRAGMA table_info(voc_analyzer_logs)").fetchall()}
+            if 'gc_voc_value' not in v_cols:
+                conn.execute("ALTER TABLE voc_analyzer_logs ADD COLUMN gc_voc_value REAL")
         conn.commit()
     except Exception:
         pass

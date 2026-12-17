@@ -2519,6 +2519,18 @@ T_TABLE_90_CONFIDENCE = {
     4: 1.533
 }
 
+def _parse_optional_nonneg_voc(raw_val, field_label):
+    if raw_val is None or str(raw_val).strip() == '':
+        return None, None
+    try:
+        parsed = float(raw_val)
+    except (ValueError, TypeError):
+        return None, f'Invalid {field_label} reading.'
+    if parsed < 0:
+        return None, f'{field_label} reading cannot be negative.'
+    return parsed, None
+
+
 @approvals_bp.route('/api/profile/<path:profile_number>/voc_analyzer', methods=['GET', 'POST'])
 def api_profile_voc_analyzer(profile_number):
     profile_clean = str(profile_number).strip().upper()
@@ -2526,36 +2538,89 @@ def api_profile_voc_analyzer(profile_number):
         if request.method == 'POST':
             data = request.json or request.form
             cp1_number = str(data.get('cp1_number', '')).strip().upper()
-            try:
-                voc_val = float(data.get('voc_analyzer_value'))
-            except (ValueError, TypeError):
-                return jsonify({'error': 'Invalid VOC Analyzer reading'}), 400
-                
+
+            voc_val, voc_err = _parse_optional_nonneg_voc(data.get('voc_analyzer_value'), 'Analyzer VOC')
+            if voc_err:
+                return jsonify({'error': voc_err}), 400
+
+            gc_val, gc_err = _parse_optional_nonneg_voc(data.get('gc_voc_value'), 'GC VOC')
+            if gc_err:
+                return jsonify({'error': gc_err}), 400
+
+            if voc_val is None and gc_val is None:
+                return jsonify({'error': 'Enter at least one valid VOC reading (Analyzer VOC or GC VOC).'}), 400
+
             orig_voc = data.get('original_voc_value')
             try:
-                orig_voc = float(orig_voc) if orig_voc is not None else None
+                orig_voc = float(orig_voc) if (orig_voc is not None and str(orig_voc).strip() != '') else None
             except (ValueError, TypeError):
                 orig_voc = None
-                
-            tested_by = str(data.get('tested_by', 'Lab Chemist')).strip()
-            notes = str(data.get('notes', '')).strip()
-            
-            conn.execute('''
+
+            tested_by = str(data.get('tested_by', '') or '').strip()
+            notes = str(data.get('notes', '') or '').strip()
+
+            cur = conn.execute('''
                 INSERT INTO voc_analyzer_logs (
-                    profile_number, cp1_number, voc_analyzer_value, original_voc_value, tested_by, notes
-                ) VALUES (?, ?, ?, ?, ?, ?)
-            ''', (profile_clean, cp1_number, voc_val, orig_voc, tested_by, notes))
+                    profile_number, cp1_number, voc_analyzer_value, gc_voc_value, original_voc_value, tested_by, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ''', (profile_clean, cp1_number, voc_val, gc_val, orig_voc, tested_by, notes))
             conn.commit()
-            return jsonify({'success': True})
-            
+            return jsonify({'success': True, 'id': cur.lastrowid})
+
         else:
             logs = conn.execute('''
-                SELECT id, cp1_number, voc_analyzer_value, original_voc_value, tested_by, test_date, notes
+                SELECT id, cp1_number, voc_analyzer_value, gc_voc_value, original_voc_value, tested_by, test_date, notes
                 FROM voc_analyzer_logs
                 WHERE TRIM(UPPER(profile_number)) = ?
-                ORDER BY test_date DESC
+                ORDER BY test_date DESC, id DESC
             ''', (profile_clean,)).fetchall()
             return jsonify([dict(l) for l in logs])
+
+
+@approvals_bp.route('/api/profile/voc_analyzer/<int:log_id>', methods=['PUT', 'DELETE'])
+def api_profile_voc_analyzer_item(log_id):
+    with closing(get_db_connection()) as conn:
+        existing = conn.execute('SELECT * FROM voc_analyzer_logs WHERE id = ?', (log_id,)).fetchone()
+        if not existing:
+            return jsonify({'error': 'VOC log entry not found'}), 404
+
+        if request.method == 'DELETE':
+            from routes_admin import is_admin_authenticated
+            if not is_admin_authenticated():
+                return jsonify({
+                    'status': 'error',
+                    'success': False,
+                    'error': 'Admin authentication required.',
+                    'login_url': '/admin/login',
+                }), 401
+            conn.execute('DELETE FROM voc_analyzer_logs WHERE id = ?', (log_id,))
+            conn.commit()
+            return jsonify({'success': True})
+
+        data = request.json or request.form
+        cp1_number = str(data.get('cp1_number', existing['cp1_number'] or '')).strip().upper()
+        if not cp1_number:
+            return jsonify({'error': 'CP1 Lab Number is required.'}), 400
+
+        voc_val, voc_err = _parse_optional_nonneg_voc(data.get('voc_analyzer_value'), 'Analyzer VOC')
+        if voc_err:
+            return jsonify({'error': voc_err}), 400
+
+        gc_val, gc_err = _parse_optional_nonneg_voc(data.get('gc_voc_value'), 'GC VOC')
+        if gc_err:
+            return jsonify({'error': gc_err}), 400
+
+        if voc_val is None and gc_val is None:
+            return jsonify({'error': 'Enter at least one valid VOC reading (Analyzer VOC or GC VOC).'}), 400
+
+        notes = str(data.get('notes', '') or '').strip()
+        conn.execute('''
+            UPDATE voc_analyzer_logs
+            SET cp1_number = ?, voc_analyzer_value = ?, gc_voc_value = ?, notes = ?
+            WHERE id = ?
+        ''', (cp1_number, voc_val, gc_val, notes, log_id))
+        conn.commit()
+        return jsonify({'success': True, 'id': log_id})
 
 
 from profile_services import calculate_sulfide_summary_stats, REACTIVE_SULFIDE_TRIGGER_PPM

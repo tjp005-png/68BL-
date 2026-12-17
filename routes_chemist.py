@@ -845,11 +845,13 @@ def api_chemist_save_single_drum():
 
                 SET status = ?, ph_result = ?, voc_result = ?, flashpoint = ?,
 
-                    cyanide = ?, sulfide = ?, oxidation = ?, notes = ?
+                    cyanide = ?, sulfide = ?, oxidation = ?, notes = ?,
+
+                    voc_mode = CASE WHEN ? != '' THEN ? ELSE voc_mode END
 
                 WHERE id = ?
 
-            ''', (effective_status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, d_id))
+            ''', (effective_status, ph_result, voc_result, flashpoint, cyanide, sulfide, oxidation, notes, voc_mode, voc_mode, d_id))
 
             # If CP-1 stamp data or cp1_number was provided for this drum, upsert cp1_lab_stamps
             trig = str(row['tests_required'] or '').upper()
@@ -996,22 +998,37 @@ def api_chemist_save_single_drum():
                     note_tag = f"{drum_prefix} [{voc_mode or 'VOC'}]"
                     if notes:
                         note_tag += f" - {notes}"
+                    is_gc_mode = (voc_mode == 'GC')
                     existing_vlog = conn.execute(
                         "SELECT id FROM voc_analyzer_logs WHERE TRIM(UPPER(profile_number)) = ? AND notes LIKE ? ORDER BY id DESC LIMIT 1",
                         (prof_clean, f"{drum_prefix}%"),
                     ).fetchone()
                     if existing_vlog:
-                        conn.execute('''
-                            UPDATE voc_analyzer_logs
-                            SET cp1_number = ?, voc_analyzer_value = ?, notes = ?, test_date = CURRENT_TIMESTAMP
-                            WHERE id = ?
-                        ''', (cp1_number, voc_result, note_tag, existing_vlog['id']))
+                        if is_gc_mode:
+                            conn.execute('''
+                                UPDATE voc_analyzer_logs
+                                SET cp1_number = COALESCE(NULLIF(?, ''), cp1_number), gc_voc_value = ?, notes = ?, test_date = CURRENT_TIMESTAMP
+                                WHERE id = ?
+                            ''', (cp1_number, voc_result, note_tag, existing_vlog['id']))
+                        else:
+                            conn.execute('''
+                                UPDATE voc_analyzer_logs
+                                SET cp1_number = COALESCE(NULLIF(?, ''), cp1_number), voc_analyzer_value = ?, notes = ?, test_date = CURRENT_TIMESTAMP
+                                WHERE id = ?
+                            ''', (cp1_number, voc_result, note_tag, existing_vlog['id']))
                     else:
-                        conn.execute('''
-                            INSERT INTO voc_analyzer_logs (
-                                profile_number, cp1_number, voc_analyzer_value, tested_by, notes
-                            ) VALUES (?, ?, ?, ?, ?)
-                        ''', (prof_clean, cp1_number, voc_result, 'Bench Hood', note_tag))
+                        if is_gc_mode:
+                            conn.execute('''
+                                INSERT INTO voc_analyzer_logs (
+                                    profile_number, cp1_number, voc_analyzer_value, gc_voc_value, tested_by, notes
+                                ) VALUES (?, ?, NULL, ?, ?, ?)
+                            ''', (prof_clean, cp1_number, voc_result, 'Bench Hood', note_tag))
+                        else:
+                            conn.execute('''
+                                INSERT INTO voc_analyzer_logs (
+                                    profile_number, cp1_number, voc_analyzer_value, gc_voc_value, tested_by, notes
+                                ) VALUES (?, ?, ?, NULL, ?, ?)
+                            ''', (prof_clean, cp1_number, voc_result, 'Bench Hood', note_tag))
 
         conn.commit()
 

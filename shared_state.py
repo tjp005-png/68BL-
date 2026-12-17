@@ -55,6 +55,14 @@ if not os.path.exists(UPLOADS_DIR):
     except Exception:
         pass
 
+DEFAULT_I_DRIVE_VIDEOS_DIR = r"I:\Buttonwillow\LAB\Operations App\videos"
+if os.environ.get("VIDEO_LIBRARY_DIR", "").strip():
+    VIDEOS_DIR = os.path.abspath(os.environ.get("VIDEO_LIBRARY_DIR", "").strip())
+elif is_test_sandbox_mode():
+    VIDEOS_DIR = os.path.join(APP_DIR, 'test_videos')
+else:
+    VIDEOS_DIR = DEFAULT_I_DRIVE_VIDEOS_DIR
+
 # Master Profile Excel File Path Resolution with multi-level fallback chain:
 # 1. Environment Variable override: OS env 'MASTER_EXCEL_PATH'
 # 2. Explicit known workstation paths (pruettj1, PEREIRT446445, etc.) with standard hyphens and unicode en-dashes

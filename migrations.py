@@ -9,7 +9,7 @@ def column_exists(cursor, table_name, column_name):
     columns = [row['name'] for row in cursor.fetchall()]
     return column_name in columns
 
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 31
 
 def upgrade_db(force=False):
     with closing(get_db_connection()) as conn:
@@ -320,13 +320,14 @@ def upgrade_db(force=False):
             )
         ''')
 
-        # 10. VOC ANALYZER LOGS TABLE (> 50 PPM)
+        # 10. VOC LOGS TABLE (ANALYZER & GC)
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS voc_analyzer_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 profile_number TEXT,
                 cp1_number TEXT,
                 voc_analyzer_value REAL,
+                gc_voc_value REAL,
                 original_voc_value REAL,
                 tested_by TEXT,
                 test_date DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -337,6 +338,7 @@ def upgrade_db(force=False):
             ('profile_number', 'TEXT'),
             ('cp1_number', 'TEXT'),
             ('voc_analyzer_value', 'REAL'),
+            ('gc_voc_value', 'REAL'),
             ('original_voc_value', 'REAL'),
             ('tested_by', 'TEXT'),
             ('test_date', 'DATETIME DEFAULT CURRENT_TIMESTAMP'),
@@ -1093,6 +1095,35 @@ def upgrade_db(force=False):
                 if not column_exists(cursor, 'drum_lab_queue', col):
                     cursor.execute(f"ALTER TABLE drum_lab_queue ADD COLUMN {col} {col_def}")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_drum_queue_win_sync ON drum_lab_queue (win_sync_flag)")
+
+        # 27. TRAINING & SOP VIDEO LIBRARY (Read-Only I:\ Media Metadata)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS training_videos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                rel_path TEXT NOT NULL UNIQUE,
+                filename TEXT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                category TEXT DEFAULT 'General',
+                tags TEXT DEFAULT '',
+                chapters_json TEXT DEFAULT '[]',
+                duration_seconds REAL,
+                file_size INTEGER DEFAULT 0,
+                file_mtime REAL DEFAULT 0,
+                mime_type TEXT DEFAULT 'video/mp4',
+                has_poster INTEGER DEFAULT 0,
+                has_captions INTEGER DEFAULT 0,
+                is_pinned INTEGER DEFAULT 0,
+                is_hidden INTEGER DEFAULT 0,
+                is_available INTEGER DEFAULT 1,
+                sort_order INTEGER DEFAULT 0,
+                view_count INTEGER DEFAULT 0,
+                last_viewed_at TEXT,
+                created_at TEXT,
+                updated_at TEXT
+            )
+        ''')
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_training_videos_cat_avail ON training_videos (is_available, is_hidden, category)")
 
         cursor.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()

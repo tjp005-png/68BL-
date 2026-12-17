@@ -454,6 +454,88 @@ class TestWviSulfideAndNotes(unittest.TestCase):
         self.assertNotIn("≤1000", html)
         self.assertNotIn("exceeds 1000 mg/kg", html)
 
+    def test_08_voc_log_gc_dual_entry_edit_delete_and_compliance(self):
+        """VOC Log supports Analyzer-only, GC-only, both on same CP1, edit/admin-delete, GC=0.0 WVI precedence, and compliance watchlist."""
+        import io
+        from database import get_db_connection
+        from excel_exports import generate_wvi_excel
+
+        prof = "VOC-GC-TEST-1"
+        with closing(get_db_connection()) as conn:
+            conn.execute("DELETE FROM voc_analyzer_logs WHERE profile_number = ?", (prof,))
+            conn.execute(
+                "INSERT OR REPLACE INTO profiles (profile_number, generator, win_code, voc_percentage, status, is_user_modified) "
+                "VALUES (?, 'GC GEN', 'CBP', 25.0, 'ACTIVE', 1)",
+                (prof,),
+            )
+            conn.commit()
+
+        # 1. Rejects POST with neither Analyzer VOC nor GC VOC
+        res_empty = self.client.post(
+            f"/api/profile/{prof}/voc_analyzer",
+            json={"cp1_number": "134900", "voc_analyzer_value": "", "gc_voc_value": None, "notes": "Missing"},
+        )
+        self.assertEqual(res_empty.status_code, 400)
+
+        # 2. GC-only entry succeeds (even with 0.0 or decimal)
+        res_gc_only = self.client.post(
+            f"/api/profile/{prof}/voc_analyzer",
+            json={"cp1_number": "134901", "voc_analyzer_value": None, "gc_voc_value": 612.5, "notes": "GC confirmation"},
+        )
+        self.assertEqual(res_gc_only.status_code, 200)
+        gc_only_id = res_gc_only.get_json()["id"]
+
+        # 3. Analyzer-only entry succeeds, then PUT adds GC confirmation (0.0 non-detect) onto same row
+        res_an = self.client.post(
+            f"/api/profile/{prof}/voc_analyzer",
+            json={"cp1_number": "134902", "voc_analyzer_value": 120.0, "gc_voc_value": None, "notes": "Initial screen"},
+        )
+        self.assertEqual(res_an.status_code, 200)
+        an_id = res_an.get_json()["id"]
+
+        res_put = self.client.put(
+            f"/api/profile/voc_analyzer/{an_id}",
+            json={"cp1_number": "134902", "voc_analyzer_value": 120.0, "gc_voc_value": 0.0, "notes": "GC confirmed ND"},
+        )
+        self.assertEqual(res_put.status_code, 200)
+
+        # Verify GET returns both rows with gc_voc_value intact
+        rows = self.client.get(f"/api/profile/{prof}/voc_analyzer").get_json()
+        by_cp1 = {r["cp1_number"]: r for r in rows}
+        self.assertIsNone(by_cp1["134901"]["voc_analyzer_value"])
+        self.assertEqual(by_cp1["134901"]["gc_voc_value"], 612.5)
+        self.assertEqual(by_cp1["134902"]["voc_analyzer_value"], 120.0)
+        self.assertEqual(by_cp1["134902"]["gc_voc_value"], 0.0)
+
+        # 4. Compliance watchlist detects GC-only >= 500 ppmw as violation with Lab VOC Log (GC) source
+        ov_res = self.client.get("/api/compliance/overview")
+        self.assertEqual(ov_res.status_code, 200)
+        wl = ov_res.get_json()["watchlist"]
+        gc_alerts = [a for a in wl["voc_alerts"] if a.get("profile") == prof and a.get("ref_id") == "CP1 #134901"]
+        self.assertEqual(len(gc_alerts), 1)
+        self.assertEqual(gc_alerts[0]["source"], "Lab VOC Log (GC)")
+        self.assertTrue(gc_alerts[0]["is_violation"])
+        self.assertAlmostEqual(gc_alerts[0]["voc_ppm"], 612.5, places=1)
+
+        # 5. DELETE requires Admin auth (401 unauthenticated, 200 when Admin)
+        res_del_unauth = self.client.delete(f"/api/profile/voc_analyzer/{gc_only_id}")
+        self.assertEqual(res_del_unauth.status_code, 401)
+
+        with self.client.session_transaction() as sess:
+            sess["admin_logged_in"] = True
+        res_del_ok = self.client.delete(f"/api/profile/voc_analyzer/{gc_only_id}")
+        self.assertEqual(res_del_ok.status_code, 200)
+        rows_after = self.client.get(f"/api/profile/{prof}/voc_analyzer").get_json()
+        self.assertEqual(len(rows_after), 1)
+        self.assertEqual(rows_after[0]["cp1_number"], "134902")
+
+        # 6. WVI Excel export prefers newest row's confirmatory GC=0.0 over 120.0 Analyzer screen (uses profile 25 ppm, never 120 ppm)
+        buf, _ = generate_wvi_excel(prof)
+        wb = openpyxl.load_workbook(io.BytesIO(buf.getvalue()), data_only=True)
+        ws = wb.active
+        all_text = " ".join(str(c) for r in ws.iter_rows(values_only=True) for c in r if c is not None)
+        self.assertNotIn("120", all_text)
+
 
 if __name__ == "__main__":
     unittest.main()
