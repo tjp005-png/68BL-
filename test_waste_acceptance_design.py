@@ -59,6 +59,8 @@ class TestWasteAcceptanceDesignConsistency(unittest.TestCase):
         self.assertIn('addLogInput', html)
         self.assertIn('logFilterSearch', html)
         self.assertIn('logFilterStatus', html)
+        self.assertIn('logClearFiltersBtn', html)
+        self.assertIn('resetLogFilters()', html)
         self.assertIn('wa-status-select', html)
         self.assertIn('wa-status-pending-las', html)
         self.assertIn('wa-status-pending-lab', html)

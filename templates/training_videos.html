@@ -220,37 +220,6 @@
 {% endblock %}
 
 {% block dept_content %}
-<!-- 4-Column Precision KPI Strip -->
-<div class="kpi-strip-panel mb-3 shadow-xs">
-    <div class="row g-0">
-        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchVideoView('library'); setVideoCategory('ALL');">
-            <div class="kpi-label">Available Videos</div>
-            <div class="kpi-value mono-num" id="kpiVideoAvailable">{{ initial_catalog.kpi.available_count }}</div>
-            <div class="kpi-subtext">MP4 (H.264) &amp; WebM native</div>
-        </div>
-        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchVideoView('library'); setVideoCategory('ALL');">
-            <div class="kpi-label">Categories</div>
-            <div class="kpi-value mono-num" id="kpiVideoCategories">{{ initial_catalog.kpi.category_count }}</div>
-            <div class="kpi-subtext">Auto-mapped from subfolders</div>
-        </div>
-        <div class="col-12 col-sm-6 col-lg-3 kpi-cell kpi-clickable" onclick="switchVideoView('library'); setVideoCategory('PINNED');">
-            <div class="kpi-label">Pinned / Featured</div>
-            <div class="kpi-value mono-num" style="color: var(--ch-red);" id="kpiVideoPinned">{{ initial_catalog.kpi.pinned_count }}</div>
-            <div class="kpi-subtext">Prioritized for shift onboarding</div>
-        </div>
-        <div class="col-12 col-sm-6 col-lg-3 kpi-cell">
-            <div class="kpi-label">Video Source Status</div>
-            <div class="d-flex align-items-baseline gap-2">
-                <span class="kpi-value mono-num {% if initial_catalog.drive_reachable %}text-success{% else %}text-danger{% endif %}" id="kpiDriveState" style="font-size: 1.2rem;">
-                    {% if initial_catalog.drive_reachable %}CONNECTED{% else %}UNREACHABLE{% endif %}
-                </span>
-                <span class="fw-bold mono-num {% if initial_catalog.drive_reachable %}text-success{% else %}text-danger{% endif %}" style="font-size: 0.72rem;">READ-ONLY</span>
-            </div>
-            <div class="kpi-subtext text-truncate" id="kpiRootPath" title="{{ initial_catalog.root_path }}">{{ initial_catalog.root_path }}</div>
-        </div>
-    </div>
-</div>
-
 <!-- Drive Unreachable Alert -->
 <div id="driveUnreachableBanner" class="alert alert-warning border mb-3 py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 {% if initial_catalog.drive_reachable %}d-none{% endif %}" style="font-size: 0.82rem;">
     <div>
@@ -268,10 +237,11 @@
         <div class="d-flex flex-wrap align-items-center gap-2" style="font-size: 0.78rem;">
             <span class="badge text-uppercase" style="background: var(--ch-red); font-size: 0.65rem; letter-spacing: 0.05em;">Admin Unlocked</span>
             <span class="text-dark">
-                Drop <code class="mono-num fw-bold">.mp4</code> / <code class="mono-num fw-bold">.webm</code> files into subfolders to auto-categorize. Metadata edits save to local <code class="mono-num">database.db</code> only.
+                Drop <code class="mono-num fw-bold">.mp4</code> / <code class="mono-num fw-bold">.mov</code> / <code class="mono-num fw-bold">.webm</code> files into subfolders to auto-categorize. Metadata edits save to local <code class="mono-num">database.db</code> only.
             </span>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-danger bg-white fw-semibold py-0 px-2 d-none" id="btnClearMissingVideos" style="font-size: 0.74rem;" onclick="clearAllMissingVideos()">Clear Missing (<span id="clearMissingCount">0</span>)</button>
             <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-semibold py-0 px-2" style="font-size: 0.74rem;" onclick="openFolderSettingsModal()">Folder Path</button>
             <button type="button" class="btn btn-sm btn-outline-dark bg-white fw-semibold py-0 px-2" style="font-size: 0.74rem;" onclick="rescanVideoFolder()">Rescan Folder</button>
             <button type="button" class="btn btn-sm btn-crimson fw-semibold py-0 px-2 d-none" id="btnAdminEditActive" style="font-size: 0.74rem;" onclick="openEditActiveVideo()">Edit Active Video</button>
@@ -299,8 +269,8 @@
                 <span class="text-muted fw-semibold">Show Hidden/Missing</span>
             </label>
             {% endif %}
-            <span class="badge bg-white border text-secondary mono-num d-none d-md-inline-block" style="font-size: 0.68rem;">
-                HTTP 206 Range Stream &bull; I:\ Read-Only
+            <span id="videoSourceStatusBadge" class="badge bg-white border mono-num d-none d-md-inline-block {% if initial_catalog.drive_reachable %}text-success{% else %}text-danger{% endif %}" style="font-size: 0.68rem;" title="{{ initial_catalog.root_path }}">
+                {% if initial_catalog.drive_reachable %}I:\ Read-Only Connected{% else %}Folder Unreachable{% endif %}
             </span>
         </div>
     </div>
@@ -314,7 +284,7 @@
                 </div>
                 <h5 class="fw-bold text-dark mt-2">No Training Videos Found Yet</h5>
                 <p class="text-muted mb-3" style="font-size: 0.84rem; line-height: 1.6;">
-                    Drop standard H.264 <code class="mono-num">.mp4</code> or <code class="mono-num">.webm</code> training clips into the configured folder (use subfolders like <code class="mono-num">Safety\</code>, <code class="mono-num">Lab\</code>, or <code class="mono-num">Portal How-To\</code> for automatic categories), then click <strong>Rescan</strong>.
+                    Drop standard H.264 <code class="mono-num">.mp4</code>, <code class="mono-num">.mov</code>, or <code class="mono-num">.webm</code> training clips into the configured folder (use subfolders like <code class="mono-num">Safety\</code>, <code class="mono-num">Lab\</code>, or <code class="mono-num">Portal How-To\</code> for automatic categories), then click <strong>Rescan</strong>.
                 </p>
                 <div class="p-2 bg-light border rounded mono-num text-dark mb-3" style="font-size: 0.76rem; word-break: break-all;" id="emptyFolderPathDisplay">
                     {{ initial_catalog.root_path }}
@@ -780,28 +750,31 @@
     function renderKpisAndBanners() {
         const cat = videoState.catalog || {};
         const kpi = cat.kpi || {};
-        document.getElementById('kpiVideoAvailable').textContent = kpi.available_count ?? 0;
-        document.getElementById('kpiVideoCategories').textContent = kpi.category_count ?? 0;
-        document.getElementById('kpiVideoPinned').textContent = kpi.pinned_count ?? 0;
-        document.getElementById('tabCountLibrary').textContent = kpi.available_count ?? 0;
+        const tabCnt = document.getElementById('tabCountLibrary');
+        if (tabCnt) tabCnt.textContent = kpi.available_count ?? 0;
 
         const reachable = Boolean(cat.drive_reachable);
-        const stateEl = document.getElementById('kpiDriveState');
-        if (stateEl) {
-            stateEl.textContent = reachable ? 'CONNECTED' : 'UNREACHABLE';
-            stateEl.classList.toggle('text-success', reachable);
-            stateEl.classList.toggle('text-danger', !reachable);
-        }
-        const rootEl = document.getElementById('kpiRootPath');
-        if (rootEl) {
-            rootEl.textContent = cat.root_path || '';
-            rootEl.title = cat.root_path || '';
+        const statusBadge = document.getElementById('videoSourceStatusBadge');
+        if (statusBadge) {
+            statusBadge.textContent = reachable ? 'I:\\ Read-Only Connected' : 'Folder Unreachable';
+            statusBadge.title = cat.root_path || '';
+            statusBadge.classList.toggle('text-success', reachable);
+            statusBadge.classList.toggle('text-danger', !reachable);
         }
         const emptyPath = document.getElementById('emptyFolderPathDisplay');
         if (emptyPath) emptyPath.textContent = cat.root_path || '';
         const unrText = document.getElementById('unreachableRootText');
         if (unrText) unrText.textContent = cat.root_path || '';
         document.getElementById('driveUnreachableBanner')?.classList.toggle('d-none', reachable);
+
+        // Admin-only Clear Missing button
+        const clearBtn = document.getElementById('btnClearMissingVideos');
+        const clearCnt = document.getElementById('clearMissingCount');
+        const missingN = Number(kpi.missing_count || 0);
+        if (clearBtn && clearCnt) {
+            clearCnt.textContent = String(missingN);
+            clearBtn.classList.toggle('d-none', !(IS_VIDEO_ADMIN && missingN > 0));
+        }
 
         // Admin-only unsupported format advisory
         const unsupEl = document.getElementById('unsupportedFilesBanner');
@@ -844,16 +817,21 @@
         } else {
             qList.innerHTML = filtered.map(v => {
                 const isCur = Number(v.id) === Number(videoState.activeVideoId);
-                const thumbInner = v.poster_url
+                const thumbInner = (v.is_available && v.poster_url)
                     ? `<img src="${window.escapeHtml(v.poster_url)}" alt="">`
-                    : `<span class="fw-bold" style="font-size:0.65rem; color:${isCur ? '#F87171' : '#FFFFFF'};">${isCur ? 'ACTIVE' : '&#9654;'}</span><span class="mono-num text-white-50" style="font-size:0.64rem;">${v.duration_seconds ? window.escapeHtml(formatClock(v.duration_seconds)) : window.escapeHtml(v.file_size_label)}</span>`;
+                    : (!v.is_available
+                        ? `<span class="fw-bold text-danger" style="font-size:0.6rem;">MISSING</span>`
+                        : `<span class="fw-bold" style="font-size:0.65rem; color:${isCur ? '#F87171' : '#FFFFFF'};">${isCur ? 'ACTIVE' : '&#9654;'}</span><span class="mono-num text-white-50" style="font-size:0.64rem;">${v.duration_seconds ? window.escapeHtml(formatClock(v.duration_seconds)) : window.escapeHtml(v.file_size_label)}</span>`);
                 const badges = [
                     v.is_pinned ? `<span class="fw-bold" style="color:var(--ch-red);">&bull; Pinned</span>` : '',
                     v.is_hidden ? `<span class="fw-bold text-warning-emphasis">&bull; Hidden</span>` : '',
                     !v.is_available ? `<span class="fw-bold text-danger">&bull; Missing</span>` : ''
                 ].filter(Boolean).join(' ');
+                const removeBtn = (IS_VIDEO_ADMIN && !v.is_available)
+                    ? `<button type="button" class="btn btn-xs btn-outline-danger bg-white fw-semibold py-0 px-1.5 flex-shrink-0" style="font-size:0.68rem;" onclick="event.stopPropagation(); deleteMissingVideo(${v.id});" title="Remove missing record from portal database">Remove</button>`
+                    : '';
                 return `
-                    <div class="vid-queue-item d-flex align-items-start gap-2${isCur ? ' active' : ''}" onclick="selectAndLoadVideo(${v.id}, true)">
+                    <div class="vid-queue-item d-flex align-items-start gap-2${isCur ? ' active' : ''}" onclick="${v.is_available ? `selectAndLoadVideo(${v.id}, true)` : ''}">
                         <div class="vid-thumb-mini">${thumbInner}</div>
                         <div class="min-w-0 flex-grow-1">
                             <div class="fw-bold text-dark" style="font-size:0.79rem; line-height:1.3;">${window.escapeHtml(v.title)}</div>
@@ -863,6 +841,7 @@
                                 ${badges}
                             </div>
                         </div>
+                        ${removeBtn}
                     </div>
                 `;
             }).join('');
@@ -874,8 +853,9 @@
             grid.innerHTML = `<div class="col-12 text-center py-5 text-muted small">No training videos match the current filter.</div>`;
         } else {
             grid.innerHTML = filtered.map(v => {
-                const posterImg = v.poster_url ? `<img class="vid-poster-img" src="${window.escapeHtml(v.poster_url)}" alt="">` : '';
+                const posterImg = (v.is_available && v.poster_url) ? `<img class="vid-poster-img" src="${window.escapeHtml(v.poster_url)}" alt="">` : '';
                 const chaptersCnt = Array.isArray(v.chapters) ? v.chapters.length : 0;
+                const formatLabel = (v.filename || '').toLowerCase().endsWith('.mov') ? 'MOV' : ((v.filename || '').toLowerCase().endsWith('.webm') ? 'WebM' : 'MP4');
                 const durChip = v.duration_seconds ? formatClock(v.duration_seconds) : v.file_size_label;
                 const adminBtns = IS_VIDEO_ADMIN ? (
                     v.is_available
@@ -902,7 +882,7 @@
                                     <span class="vid-play-circle">&#9654;</span>
                                 </div>
                                 <div class="d-flex align-items-center justify-content-between mono-num" style="position:relative; z-index:2; font-size:0.68rem;">
-                                    <span class="badge bg-dark bg-opacity-75 text-light">${chaptersCnt > 0 ? `${chaptersCnt} ch.` : (v.has_captions ? 'CC .vtt' : 'MP4')}</span>
+                                    <span class="badge bg-dark bg-opacity-75 text-light">${chaptersCnt > 0 ? `${chaptersCnt} ch.` : (v.has_captions ? 'CC .vtt' : formatLabel)}</span>
                                     <span class="badge bg-dark bg-opacity-75 text-white">${window.escapeHtml(durChip)}</span>
                                 </div>
                             </div>
@@ -1023,6 +1003,24 @@
         if (listData.success) videoState.catalog = listData;
         renderAllVideoViews();
         window.showWorkbenchToast('Removed missing video record.', 'info');
+    }
+
+    async function clearAllMissingVideos() {
+        const missingN = Number((videoState.catalog.kpi || {}).missing_count || 0);
+        if (!missingN) return;
+        if (!window.confirm(`Clear all ${missingN} missing video record${missingN === 1 ? '' : 's'} from the portal database? (No files on disk are touched.)`)) return;
+        const btn = document.getElementById('btnClearMissingVideos');
+        await window.withButtonSpinner(btn, async () => {
+            const resp = await fetch('/api/videos/missing', { method: 'DELETE' });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) {
+                window.showWorkbenchToast(data.error || 'Failed to clear missing records.', 'danger');
+                return;
+            }
+            videoState.catalog = data;
+            renderAllVideoViews();
+            window.showWorkbenchToast(`Cleared ${data.deleted_count || 0} missing video record(s).`, 'success');
+        }, 'Clearing...');
     }
 
     function openFolderSettingsModal() {

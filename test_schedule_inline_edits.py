@@ -621,6 +621,26 @@ class TestScheduleInlineEdits(unittest.TestCase):
         self.assertEqual(wvi['drum_wvi_text'], 'BLWVI-TEST: STAGE AREA 3 ROW B')
         self.assertEqual(wvi['master_profile_url'], f'/approvals/profiles?selected_profile={test_prof}')
         self.assertEqual(wvi['wvi_download_url'], f'/api/profile/{test_prof}/wvi')
+        self.assertEqual(wvi['voc_ppm'], 120.0)
+        self.assertFalse(wvi['voc_is_tbd'])
+
+        # Canonical profiles.voc_percentage must override stale profile_wvi.voc_ppm (0.0) even when is_user_modified=0
+        stale_prof = 'TEST-WVI-STALE-VOC'
+        with closing(get_db_connection()) as conn:
+            conn.execute('DELETE FROM profiles WHERE profile_number = ?', (stale_prof,))
+            conn.execute('DELETE FROM profile_wvi WHERE profile = ?', (stale_prof,))
+            conn.execute(
+                'INSERT INTO profiles (profile_number, generator, win_code, status, voc_percentage, is_user_modified) VALUES (?, ?, ?, ?, ?, 0)',
+                (stale_prof, 'STALE WVI GEN', 'CBP', 'ACTIVE', 63.0),
+            )
+            conn.execute(
+                'INSERT INTO profile_wvi (profile, voc_ppm, physical_description) VALUES (?, ?, ?)',
+                (stale_prof, 0.0, 'SOIL'),
+            )
+            conn.commit()
+        stale_data = self.client.get(f'/api/get_profile_details/{stale_prof}?include_wvi=1').get_json()
+        self.assertEqual(stale_data['wvi']['voc_ppm'], 63.0)
+        self.assertFalse(stale_data['wvi']['voc_is_tbd'])
 
     def test_16_edit_modal_wvi_viewer_and_hover_pill_markup(self):
         resp = self.client.get(f'/schedule?date={self.TEST_DATE_1}')

@@ -430,6 +430,12 @@ def get_profile_details(profile_number):
                 if not drum_wvi_text and isinstance(resolved_drum, dict) and resolved_drum.get('is_drum_profile'):
                     drum_wvi_text = _clean_wvi_str(resolved_drum.get('text'))
 
+                from profile_services import get_voc_ppm
+                db_voc_val = p_dict.get('voc_db_value')
+                merged_voc_val = get_voc_ppm(merged.get('voc_ppm'))
+                resolved_wvi_voc = db_voc_val if db_voc_val is not None else merged_voc_val
+                resolved_wvi_voc_tbd = (resolved_wvi_voc is None) and bool(p_dict.get('voc_is_tbd'))
+
                 encoded_prof = quote(clean_profile, safe='')
                 p_dict['wvi'] = {
                     'profile_number': clean_profile,
@@ -445,8 +451,8 @@ def get_profile_details(profile_number):
                     'ph_max': ph_max,
                     'color': _clean_wvi_str(merged.get('color')),
                     'flash_point': _clean_wvi_str(merged.get('flash_point')),
-                    'voc_ppm': merged.get('voc_ppm') if merged.get('voc_ppm') is not None else p_dict.get('voc_db_value'),
-                    'voc_is_tbd': bool(p_dict.get('voc_is_tbd')),
+                    'voc_ppm': resolved_wvi_voc,
+                    'voc_is_tbd': resolved_wvi_voc_tbd,
                     'cyanide': _clean_wvi_str(merged.get('cyanide')),
                     'sulfide': _clean_wvi_str(merged.get('sulfide')),
                     'free_liquids': _clean_wvi_str(merged.get('free_liquids')),

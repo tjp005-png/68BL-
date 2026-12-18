@@ -25,12 +25,13 @@ import shared_state
 SUPPORTED_VIDEO_MIMES: dict[str, str] = {
     ".mp4": "video/mp4",
     ".m4v": "video/mp4",
+    ".mov": "video/mp4",
     ".webm": "video/webm",
     ".ogv": "video/ogg",
 }
 SUPPORTED_VIDEO_EXTS: frozenset[str] = frozenset(SUPPORTED_VIDEO_MIMES.keys())
 UNSUPPORTED_VIDEO_ADVISORY_EXTS: frozenset[str] = frozenset({
-    ".mov", ".avi", ".wmv", ".mkv", ".flv", ".mts", ".m2ts", ".3gp", ".mpg", ".mpeg",
+    ".avi", ".wmv", ".mkv", ".flv", ".mts", ".m2ts", ".3gp", ".mpg", ".mpeg",
 })
 POSTER_MIMES: dict[str, str] = {
     ".jpg": "image/jpeg",
@@ -143,15 +144,12 @@ def get_video_library_root(conn=None) -> str:
 
     Precedence:
     1. `VIDEO_LIBRARY_DIR` env var (isolated tests & explicit runtime overrides)
-    2. Test sandbox mode (`:5002` / `test_database.db`) -> `<APP_DIR>\\test_videos`
-    3. Admin setting `app_settings['video_library_root']` (if non-empty)
-    4. Default `I:\\Buttonwillow\\LAB\\Operations App\\videos`
+    2. Admin setting `app_settings['video_library_root']` (if non-empty; works on sandbox & live)
+    3. Default: `<APP_DIR>\\test_videos` in sandbox/testing mode, or `I:\\Buttonwillow\\LAB\\Operations App\\videos` in production
     """
-    env_dir = os.environ.get("VIDEO_LIBRARY_DIR", "").strip()
+    env_dir = os.environ.get("VIDEO_LIBRARY_DIR", "").strip().strip('"').strip("'")
     if env_dir:
         return os.path.abspath(env_dir)
-    if shared_state.is_test_sandbox_mode() or os.environ.get("TESTING", "").strip().lower() == "true":
-        return os.path.abspath(os.path.join(shared_state.APP_DIR, "test_videos"))
     if conn is not None:
         try:
             _ensure_video_schema(conn)
@@ -159,16 +157,20 @@ def get_video_library_root(conn=None) -> str:
                 "SELECT value FROM app_settings WHERE key = 'video_library_root'"
             ).fetchone()
             if row and row["value"] and str(row["value"]).strip():
-                return os.path.abspath(str(row["value"]).strip())
+                saved_clean = str(row["value"]).strip().strip('"').strip("'").strip()
+                if saved_clean:
+                    return os.path.abspath(saved_clean)
         except Exception:
             pass
+    if shared_state.is_test_sandbox_mode() or os.environ.get("TESTING", "").strip().lower() == "true":
+        return os.path.abspath(os.path.join(shared_state.APP_DIR, "test_videos"))
     return getattr(shared_state, "DEFAULT_I_DRIVE_VIDEOS_DIR", r"I:\Buttonwillow\LAB\Operations App\videos")
 
 
 def set_video_library_root(conn, new_path: str, ip_address: str = "") -> dict[str, Any]:
     """Persist a custom read-only video folder path in local `app_settings`."""
     _ensure_video_schema(conn)
-    cleaned = (new_path or "").strip()
+    cleaned = (new_path or "").strip().strip('"').strip("'").strip()
     if cleaned:
         cleaned = os.path.abspath(cleaned)
     now_s = _now_str()
@@ -767,6 +769,28 @@ def delete_missing_video_record(conn, video_id: int, ip_address: str = "") -> bo
     except Exception:
         pass
     return True
+
+
+def clear_missing_video_records(conn, ip_address: str = "") -> int:
+    """Bulk-delete all stale SQLite metadata rows whose files are missing from disk (never touches disk)."""
+    _ensure_video_schema(conn)
+    cur = conn.execute("DELETE FROM training_videos WHERE COALESCE(is_available, 0) = 0")
+    deleted_count = int(cur.rowcount or 0)
+    conn.commit()
+    if deleted_count > 0:
+        try:
+            from admin_services import log_admin_action
+            log_admin_action(
+                conn,
+                action="CLEAR_MISSING_VIDEO_RECORDS",
+                module="TRAINING_VIDEOS",
+                summary=f"Cleared {deleted_count} missing training video record(s)",
+                details=f"deleted_count={deleted_count}",
+                ip_address=ip_address,
+            )
+        except Exception:
+            pass
+    return deleted_count
 
 
 def record_video_view(conn, video_id: int, duration_seconds: float | None = None) -> int:

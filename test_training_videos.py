@@ -38,8 +38,10 @@ class TestTrainingVideos(unittest.TestCase):
             f.write("WEBVTT\n\n00:00.000 --> 00:05.000\nVerify zero-air baseline.\n")
         with open(os.path.join(self.video_root, "Lab", "voc_analyzer_sop.jpg"), "wb") as f:
             f.write(b"\xff\xd8\xff\xe0MOCKJPEG")
-        with open(os.path.join(self.video_root, "Safety", "iphone_clip.mov"), "wb") as f:
-            f.write(b"UNSUPPORTED_MOV_BYTES")
+        with open(os.path.join(self.video_root, "Safety", "camcorder_clip.mov"), "wb") as f:
+            f.write(self.sample_bytes)
+        with open(os.path.join(self.video_root, "Safety", "legacy_clip.avi"), "wb") as f:
+            f.write(b"UNSUPPORTED_AVI_BYTES")
         with open(os.path.join(self.video_root, ".hidden_temp.mp4"), "wb") as f:
             f.write(b"SHOULD_BE_IGNORED")
 
@@ -76,14 +78,16 @@ class TestTrainingVideos(unittest.TestCase):
         data = res.get_json()
         self.assertTrue(data["success"])
         self.assertTrue(data["drive_reachable"])
-        # Staff sees only the 2 supported videos, never unsupported .mov or dotfiles
-        self.assertEqual(len(data["videos"]), 2)
+        # Staff sees only the 3 supported videos (.mp4 + .mov), never unsupported .avi or dotfiles
+        self.assertEqual(len(data["videos"]), 3)
         self.assertEqual(data["unsupported_files"], [])
 
         by_rel = {v["rel_path"]: v for v in data["videos"]}
         self.assertIn("portal_quickstart.mp4", by_rel)
         self.assertEqual(by_rel["portal_quickstart.mp4"]["category"], "General")
         self.assertEqual(by_rel["portal_quickstart.mp4"]["title"], "Portal Quickstart")
+        self.assertIn("Safety/camcorder_clip.mov", by_rel)
+        self.assertEqual(by_rel["Safety/camcorder_clip.mov"]["mime_type"], "video/mp4")
 
         lab_v = by_rel["Lab/voc_analyzer_sop.mp4"]
         self.assertEqual(lab_v["category"], "Lab")
@@ -91,11 +95,11 @@ class TestTrainingVideos(unittest.TestCase):
         self.assertTrue(lab_v["has_poster"])
         self.assertTrue(lab_v["has_captions"])
 
-        # Admin view sees unsupported .mov advisory
+        # Admin view sees unsupported .avi advisory
         self._login_admin()
         admin_data = self.client.get("/api/videos").get_json()
         self.assertEqual(len(admin_data["unsupported_files"]), 1)
-        self.assertEqual(admin_data["unsupported_files"][0]["rel_path"], "Safety/iphone_clip.mov")
+        self.assertEqual(admin_data["unsupported_files"][0]["rel_path"], "Safety/legacy_clip.avi")
 
     def test_02_byte_range_206_streaming_sidecars_and_views(self):
         data = self.client.get("/api/videos").get_json()
@@ -200,11 +204,11 @@ class TestTrainingVideos(unittest.TestCase):
     def test_04_drive_disconnect_guard_and_path_traversal_blocked(self):
         # Seed initial discovery
         init = self.client.get("/api/videos").get_json()
-        self.assertEqual(len(init["videos"]), 2)
+        self.assertEqual(len(init["videos"]), 3)
 
         # Path traversal attempts rejected
         self.assertIsNone(resolve_safe_video_path(self.video_root, "../secret.mp4"))
-        self.assertIsNone(resolve_safe_video_path(self.video_root, "Safety/iphone_clip.mov"))
+        self.assertIsNone(resolve_safe_video_path(self.video_root, "Safety/legacy_clip.avi"))
         self.assertIsNone(resolve_safe_video_path(self.video_root, ".hidden_temp.mp4"))
 
         # Simulate disconnected I:\ drive -> existing DB rows remain available (not wiped/flagged missing)
@@ -212,7 +216,7 @@ class TestTrainingVideos(unittest.TestCase):
         invalidate_video_sync_cache()
         res = self.client.get("/api/videos").get_json()
         self.assertFalse(res["drive_reachable"])
-        self.assertEqual(len(res["videos"]), 2)
+        self.assertEqual(len(res["videos"]), 3)
 
     def test_05_page_routes_navigation_and_safety_crosslink(self):
         r_train = self.client.get("/training")
@@ -233,6 +237,39 @@ class TestTrainingVideos(unittest.TestCase):
         s_html = r_safety.get_data(as_text=True)
         self.assertIn("Safety SOP Library Ready", s_html)
         self.assertIn('href="/training"', s_html)
+
+    def test_06_admin_custom_folder_path_persists_in_sandbox_mode_and_strips_quotes(self):
+        # Unset env override so DB app_settings['video_library_root'] is exercised in TESTING/sandbox mode
+        os.environ.pop("VIDEO_LIBRARY_DIR", None)
+        invalidate_video_sync_cache()
+        self._login_admin()
+
+        with tempfile.TemporaryDirectory() as alt_dir:
+            with open(os.path.join(alt_dir, "custom_sop_clip.mp4"), "wb") as f:
+                f.write(self.sample_bytes)
+
+            # Simulate Windows Explorer "Copy as path" with surrounding quotes
+            res = self.client.put("/api/videos/settings", json={"root_path": f'"{alt_dir}"'})
+            self.assertEqual(res.status_code, 200)
+            payload = res.get_json()
+            self.assertTrue(payload["success"])
+            self.assertEqual(os.path.normcase(payload["root_path"]), os.path.normcase(os.path.abspath(alt_dir)))
+            self.assertTrue(payload["drive_reachable"])
+            self.assertTrue(any(v["filename"] == "custom_sop_clip.mp4" for v in payload["videos"]))
+
+            # Subsequent GET /api/videos continues using the saved custom path
+            res2 = self.client.get("/api/videos").get_json()
+            self.assertEqual(os.path.normcase(res2["root_path"]), os.path.normcase(os.path.abspath(alt_dir)))
+
+            # Bulk-clear missing videos from previous folder (only stale rows deleted; live custom_sop_clip kept)
+            unauth_clear = app.test_client().delete("/api/videos/missing")
+            self.assertEqual(unauth_clear.status_code, 401)
+            clear_res = self.client.delete("/api/videos/missing")
+            self.assertEqual(clear_res.status_code, 200)
+            clear_data = clear_res.get_json()
+            self.assertTrue(clear_data["success"])
+            self.assertEqual(clear_data["kpi"]["missing_count"], 0)
+            self.assertEqual(clear_data["kpi"]["available_count"], 1)
 
 
 if __name__ == "__main__":

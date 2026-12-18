@@ -4329,7 +4329,7 @@
             const n = parseFloat(s);
             if (!isNaN(n)) {
                 const isHigh = n >= 50;
-                const cleanNum = Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
+                const cleanNum = Number.isInteger(n) ? String(n) : parseFloat(n.toPrecision(6)).toString();
                 return { text: `${cleanNum} ppmw`, isHigh };
             }
             return { text: s, isHigh: false };
@@ -4481,18 +4481,19 @@
             };
 
             const vocRaw = wviData.voc_ppm;
+            const vocStr = String(vocRaw ?? '').trim();
             let vocDisplay = '---';
             let vocIsHigh = false;
-            if (wviData.voc_is_tbd || vocRaw === null || vocRaw === undefined || vocRaw === '') {
+            if (vocRaw === null || vocRaw === undefined || vocStr === '' || vocStr.toUpperCase() === 'TBD' || vocStr === '?') {
                 vocDisplay = 'TBD';
             } else {
-                const vn = parseFloat(vocRaw);
+                const vn = parseFloat(vocStr);
                 if (!isNaN(vn)) {
                     vocIsHigh = vn >= 50;
-                    const cleanN = Number.isInteger(vn) ? String(vn) : vn.toFixed(1).replace(/\.0$/, '');
+                    const cleanN = Number.isInteger(vn) ? String(vn) : parseFloat(vn.toPrecision(6)).toString();
                     vocDisplay = `${cleanN} ppmw${vocIsHigh ? ' (HIGH VOC)' : ''}`;
                 } else {
-                    vocDisplay = String(vocRaw);
+                    vocDisplay = vocStr;
                 }
             }
 
@@ -5416,7 +5417,11 @@
                     else if (p.status === 'EXPIRED') statusBadge = 'bg-danger';
                     else if ((p.status || '').includes('PENDING') || p.status === 'S') statusBadge = 'bg-warning text-dark';
 
-                    const vocDisplay = (p.voc_percentage !== null && p.voc_percentage !== undefined && String(p.voc_percentage).trim() !== '') ? `${p.voc_percentage} ppm` : 'TBD';
+                    const vocDisplay = p.voc_is_tbd
+                        ? 'TBD'
+                        : ((p.voc_db_value !== null && p.voc_db_value !== undefined)
+                            ? `${p.voc_db_value} ppm`
+                            : ((p.voc_percentage !== null && p.voc_percentage !== undefined && String(p.voc_percentage).trim() !== '') ? `${p.voc_percentage} ppm` : 'TBD'));
 
                     document.getElementById('mpmModalBody').innerHTML = `
                         <div class="row g-3">
@@ -5668,11 +5673,19 @@
                         }
 
                         const wviObj = data.wvi || null;
+                        const resolvedDbVoc = (data.voc_db_value !== null && data.voc_db_value !== undefined)
+                            ? String(data.voc_db_value)
+                            : ((wviObj && wviObj.voc_ppm !== null && wviObj.voc_ppm !== undefined) ? String(wviObj.voc_ppm) : '');
+                        const rowVocVal = (document.getElementById('edit_voc')?.value || '').trim();
+                        const rowVocIsBlankOrZero = !rowVocVal || rowVocVal.toUpperCase() === 'TBD' || parseFloat(rowVocVal) === 0;
+                        const displayHeaderVoc = resolvedDbVoc !== ''
+                            ? resolvedDbVoc
+                            : (data.voc_is_tbd ? (rowVocIsBlankOrZero ? 'TBD' : rowVocVal) : (rowVocVal || '0'));
                         syncEditModalHeaderAndMeta({
                             profile: prof,
                             generator: applyFieldUpdates ? (data.generator || '') : (document.getElementById('edit_generator')?.value || data.generator || ''),
                             win: applyFieldUpdates ? (data.win_code || '') : (document.getElementById('edit_win')?.value || data.win_code || ''),
-                            voc: applyFieldUpdates ? (data.voc_percentage !== undefined ? String(data.voc_percentage) : '0') : (document.getElementById('edit_voc')?.value || ''),
+                            voc: applyFieldUpdates ? (resolvedDbVoc !== '' ? resolvedDbVoc : (data.voc_is_tbd ? 'TBD' : '0')) : displayHeaderVoc,
                             expDate: data.expiration_date || (wviObj && wviObj.expiration_date) || '---',
                             expWarn: tags.length > 0,
                             masterUrl: wviObj ? wviObj.master_profile_url : undefined,

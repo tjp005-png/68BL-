@@ -1007,6 +1007,10 @@
                                 <option value="Rejected">Rejected</option>
                             </select>
 
+                            <button type="button" id="logClearFiltersBtn" class="btn btn-sm btn-outline-danger fw-bold px-2 py-1 d-none text-nowrap" onclick="resetLogFilters()" style="height: 30px; font-size: 0.75rem;">
+                                Clear
+                            </button>
+
                             <select id="logRefreshSelect" class="form-select form-select-sm border fw-semibold px-2" style="width: 106px; height: 30px; font-size: 0.77rem; border-color: #CBD5E1 !important;" onchange="setupLogRefresh()">
                                 <option value="0">Refresh: Off</option>
                                 <option value="15">Refresh: 15s</option>
@@ -3641,6 +3645,14 @@
             return map[st] || 'wa-status-default';
         }
 
+        function resetLogFilters() {
+            const searchEl = document.getElementById('logFilterSearch');
+            const statusEl = document.getElementById('logFilterStatus');
+            if (searchEl) searchEl.value = '';
+            if (statusEl) statusEl.value = 'ALL';
+            applyLogFilters();
+        }
+
         function applyLogFilters() {
             const searchText = (document.getElementById('logFilterSearch')?.value || '').toLowerCase().trim();
             const statusSelect = document.getElementById('logFilterStatus');
@@ -3649,6 +3661,10 @@
                 statusSelect.className = statusFilter === 'ALL'
                     ? 'form-select form-select-sm fw-semibold border'
                     : `form-select form-select-sm fw-bold border ${getReviewLogStatusClass(statusFilter)}`;
+            }
+            const clearBtn = document.getElementById('logClearFiltersBtn');
+            if (clearBtn) {
+                clearBtn.classList.toggle('d-none', !(searchText || statusFilter !== 'ALL'));
             }
 
             const filtered = (window.activeLogData || []).filter(log => {
@@ -3965,6 +3981,8 @@
             if (searchInput) searchInput.value = '';
             const statusSelect = document.getElementById('logFilterStatus');
             if (statusSelect) statusSelect.value = 'ALL';
+            const clearBtn = document.getElementById('logClearFiltersBtn');
+            if (clearBtn) clearBtn.classList.add('d-none');
 
             loadReviewLog(true);
         }

@@ -20,6 +20,7 @@ from flask import Blueprint, Response, abort, jsonify, render_template, request,
 from database import get_db_connection
 from routes_admin import is_admin_authenticated
 from video_services import (
+    clear_missing_video_records,
     delete_missing_video_record,
     get_video_by_id,
     get_video_library_root,
@@ -34,8 +35,8 @@ from video_services import (
 
 videos_bp = Blueprint("videos_bp", __name__)
 
-STREAM_CHUNK_BYTES = 256 * 1024        # 256 KB per generator yield
-RANGE_WINDOW_BYTES = 4 * 1024 * 1024   # 4 MB max per open-ended HTTP 206 response
+STREAM_CHUNK_BYTES = 1024 * 1024        # 1 MB per generator yield (reduces SMB I:\ read round-trips)
+RANGE_WINDOW_BYTES = 16 * 1024 * 1024   # 16 MB max per open-ended HTTP 206 response (~6s buffer on 22 Mbps MOVs)
 _PUBLIC_RESCAN_COOLDOWN_SEC = 10.0
 _last_public_rescan_ts = 0.0
 
@@ -200,6 +201,22 @@ def api_update_video(video_id: int):
         return jsonify({"success": True, "video": updated})
     except ValueError as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
+
+
+@videos_bp.route("/api/videos/missing", methods=["DELETE"])
+def api_clear_missing_videos():
+    auth_err = _require_admin_json()
+    if auth_err:
+        return auth_err
+    with closing(get_db_connection()) as conn:
+        deleted_count = clear_missing_video_records(conn, ip_address=_client_ip())
+        catalog = list_videos(
+            conn,
+            include_hidden=True,
+            include_missing=True,
+            force_sync=False,
+        )
+    return jsonify({"success": True, "deleted_count": deleted_count, **catalog})
 
 
 @videos_bp.route("/api/videos/<int:video_id>", methods=["DELETE"])
