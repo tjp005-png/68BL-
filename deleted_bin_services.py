@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-ALLOWED_BIN_TABLES: frozenset[str] = frozenset({"daily_schedule", "truck_logs"})
+ALLOWED_BIN_TABLES: frozenset[str] = frozenset({"daily_schedule", "truck_logs", "drum_inventory"})
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 _BIN_SCHEMA_LOCK = threading.Lock()
@@ -85,6 +85,19 @@ def _build_record_metadata(source_table: str, row_dict: dict[str, Any]) -> tuple
         loads = row_dict.get("load_count") or 1
         gen = str(row_dict.get("generator") or "Unknown").strip()
         summary = f"{record_date or 'N/A'} • {profile_number or 'N/A'} ({loads} ld) — {gen}"
+        return record_date, profile_number, summary
+
+    if source_table == "drum_inventory":
+        record_date = str(row_dict.get("import_date") or "").strip()
+        profile_number = str(row_dict.get("inb_prof") or "").strip().upper()
+        track_no = str(row_dict.get("track_no") or row_dict.get("id") or "").strip().upper()
+        proc = str(row_dict.get("process_type") or "N/A").strip()
+        raw_wt = row_dict.get("weight")
+        try:
+            wt_val = float(raw_wt or 0)
+        except (TypeError, ValueError):
+            wt_val = 0.0
+        summary = f"{track_no} • {profile_number or 'N/A'} • {proc} ({wt_val:g} lbs)"
         return record_date, profile_number, summary
 
     record_date = str(row_dict.get("date_received") or "").strip()
@@ -214,6 +227,26 @@ def restore_deleted_records(
             if id_taken:
                 filtered.pop("id", None)
 
+        if table == "drum_inventory":
+            track_no = str(payload.get("track_no") or "").strip().upper()
+            if track_no:
+                existing_track = conn.execute(
+                    "SELECT id FROM drum_inventory WHERE TRIM(UPPER(track_no)) = ?",
+                    (track_no,),
+                ).fetchone()
+                if existing_track:
+                    restored_meta.append(
+                        {
+                            "bin_id": item_dict["id"],
+                            "restored_id": existing_track[0],
+                            "record_date": item_dict.get("record_date") or "",
+                            "profile_number": item_dict.get("profile_number") or "",
+                            "summary": item_dict.get("summary") or "",
+                        }
+                    )
+                    conn.execute("DELETE FROM deleted_records_bin WHERE id = ?", (item_dict["id"],))
+                    continue
+
         cols_to_insert = [c for c in table_cols if c in filtered]
         if not cols_to_insert:
             continue
@@ -234,3 +267,33 @@ def restore_deleted_records(
 
     conn.commit()
     return True, f"Restored {len(restored_meta)} record(s).", restored_meta
+
+
+def get_deleted_drum_track_numbers(conn) -> set[str]:
+    """Return upper-cased track numbers currently held in the drum_inventory deleted bin."""
+    _ensure_deleted_bin_schema(conn)
+    tracks: set[str] = set()
+    try:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT TRIM(UPPER(json_extract(row_json, '$.track_no')))
+            FROM deleted_records_bin
+            WHERE source_table = 'drum_inventory'
+            """
+        ).fetchall()
+        for r in rows:
+            if r and r[0]:
+                tracks.add(str(r[0]).strip().upper())
+    except Exception:
+        rows = conn.execute(
+            "SELECT row_json FROM deleted_records_bin WHERE source_table = 'drum_inventory'"
+        ).fetchall()
+        for r in rows:
+            try:
+                payload = json.loads(r[0]) if r and r[0] else {}
+                t_val = str(payload.get("track_no") or "").strip().upper()
+                if t_val:
+                    tracks.add(t_val)
+            except Exception:
+                continue
+    return tracks

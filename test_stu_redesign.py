@@ -1745,5 +1745,120 @@ class TestSTURedesignFlow(unittest.TestCase):
         self.assertIn('pill-rejected-btn', html)
         self.assertIn("'OFFC_HOLD', 'ON_PICKLIST', 'REJECTED_ONLY'", html)
 
+    def test_30_delete_restore_drums_and_vpi_exclusion(self):
+        """Single/bulk delete archives drums to Recently Deleted, excludes from VPI re-import & disposal log, and restores cleanly."""
+        import io
+        conn = original_connect(TEST_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'DELTEST%'")
+        conn.execute("DELETE FROM vpi_disposal_log WHERE track_no LIKE 'DELTEST%'")
+        try:
+            conn.execute("DELETE FROM deleted_records_bin WHERE source_table = 'drum_inventory'")
+        except sqlite3.OperationalError:
+            pass
+        conn.execute("""
+            INSERT INTO drum_inventory (track_no, inb_prof, process_type, weight, ph, age, voc_ppm, voc_weight, import_date, status, location, last_scan_date, vpi_confirmed)
+            VALUES ('DELTEST01', 'P100', 'SOLIDIFY NORMAL', 400.0, 7, 1, 0, 0, '2026-12-10', 'FINAL CODED', 'A-1', '2026-12-10', 1),
+                   ('DELTEST02', 'P100', 'UNCODED', 350.0, 0, 1, 0, 0, '2026-12-10', 'PLANT RECEIVED', 'A-2', '2026-12-10', 1),
+                   ('DELTEST03', 'P100', 'SOLIDIFY NORMAL', 500.0, 7, 2, 0, 0, '2026-12-10', 'FINAL CODED', 'A-1', '2026-12-10', 1),
+                   ('DELTEST04', 'P100', 'SOLIDIFY NORMAL', 420.0, 7, 2, 0, 0, '2026-12-10', 'FINAL CODED', 'A-1', '2026-12-10', 1)
+        """)
+        conn.commit()
+        rows = {
+            r['track_no']: str(r['id'])
+            for r in conn.execute("SELECT id, track_no FROM drum_inventory WHERE track_no LIKE 'DELTEST%'").fetchall()
+        }
+        conn.close()
+
+        # 1. Single delete removes DELTEST01 and archives it
+        r1 = self.client.post('/stu/delete_drums', json={'drum_ids': [rows['DELTEST01']]})
+        self.assertEqual(r1.status_code, 200)
+        d1 = r1.get_json()
+        self.assertEqual(d1['status'], 'success')
+        self.assertEqual(d1['deleted_count'], 1)
+        self.assertEqual(d1['deleted_tracks'], ['DELTEST01'])
+        self.assertEqual(d1['deleted_bin_count'], 1)
+
+        # 2. Bulk delete removes DELTEST02 & DELTEST03 with shared batch_token
+        r2 = self.client.post('/stu/delete_drums', json={'drum_ids': [rows['DELTEST02'], rows['DELTEST03']]})
+        self.assertEqual(r2.status_code, 200)
+        d2 = r2.get_json()
+        self.assertEqual(d2['deleted_count'], 2)
+        self.assertTrue(d2['batch_token'])
+        self.assertEqual(d2['deleted_bin_count'], 3)
+
+        # 3. Validation checks
+        self.assertEqual(self.client.post('/stu/delete_drums', json={'drum_ids': []}).status_code, 400)
+
+        # 4. Deleted bin list contains all 3
+        r_bin = self.client.get('/api/stu/inventory/deleted_bin')
+        self.assertEqual(r_bin.status_code, 200)
+        bin_data = r_bin.get_json()
+        self.assertEqual(bin_data['count'], 3)
+        del1_bin_id = next(item['id'] for item in bin_data['items'] if 'DELTEST01' in item['summary'])
+
+        # 5. Inventory page renders Delete controls and bin count
+        r_page = self.client.get('/stu/hub?view=inventory')
+        self.assertEqual(r_page.status_code, 200)
+        html = r_page.get_data(as_text=True)
+        self.assertIn('Delete Selected Drums', html)
+        self.assertIn('Recently Deleted', html)
+        self.assertIn('deleteSingleDrum(', html)
+        self.assertIn('drumDeletedBinModal', html)
+
+        # 6. Upload VPI containing DELTEST01, DELTEST02, DELTEST03, and DELTEST04:
+        #    deleted tracks must NOT reappear and must NOT be logged to vpi_disposal_log
+        csv_reupload = (
+            "Track No,Process Type,Weight,pH,Inb Prof,Age,Type,Area,Last Scan Date\n"
+            "DELTEST01,SOLIDIFY NORMAL,400,7,P100,2,DM,A-1,12/12/2026\n"
+            "DELTEST02,UNCODED,350,0,P100,2,DM,A-2,12/12/2026\n"
+            "DELTEST03,SOLIDIFY NORMAL,500,7,P100,3,DM,A-1,12/12/2026\n"
+            "DELTEST04,SOLIDIFY NORMAL,420,7,P100,3,DM,A-1,12/12/2026\n"
+        )
+        r_vpi = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_reupload.encode('utf-8')), 'vpi_del_guard.csv'),
+            'processed_date': '2026-12-12',
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+        self.assertIn(r_vpi.status_code, (200, 302))
+
+        conn = original_connect(TEST_DB_PATH)
+        inv_tracks = {r[0] for r in conn.execute("SELECT track_no FROM drum_inventory WHERE track_no LIKE 'DELTEST%'").fetchall()}
+        disp_tracks = {r[0] for r in conn.execute("SELECT track_no FROM vpi_disposal_log WHERE track_no LIKE 'DELTEST%'").fetchall()}
+        conn.close()
+        self.assertEqual(inv_tracks, {'DELTEST04'})
+        self.assertEqual(disp_tracks, set())
+
+        # 7. Restore single drum (DELTEST01) via bin_id and bulk batch (DELTEST02 & DELTEST03) via batch_token
+        r_res1 = self.client.post('/api/stu/inventory/restore_deleted', json={'bin_id': del1_bin_id})
+        self.assertEqual(r_res1.status_code, 200)
+        self.assertEqual(r_res1.get_json()['count'], 2)
+
+        r_res2 = self.client.post('/api/stu/inventory/restore_deleted', json={'batch_token': d2['batch_token']})
+        self.assertEqual(r_res2.status_code, 200)
+        self.assertEqual(r_res2.get_json()['count'], 0)
+
+        conn = original_connect(TEST_DB_PATH)
+        inv_tracks_after = {r[0] for r in conn.execute("SELECT track_no FROM drum_inventory WHERE track_no LIKE 'DELTEST%'").fetchall()}
+        conn.close()
+        self.assertEqual(inv_tracks_after, {'DELTEST01', 'DELTEST02', 'DELTEST03', 'DELTEST04'})
+
+        # 8. After restore, VPI upload includes DELTEST01 again
+        r_vpi2 = self.client.post('/upload_vpi', data={
+            'vpi_file': (io.BytesIO(csv_reupload.encode('utf-8')), 'vpi_after_restore.csv'),
+            'processed_date': '2026-12-12',
+            'preserve_pipeline': '1',
+        }, content_type='multipart/form-data')
+        self.assertIn(r_vpi2.status_code, (200, 302))
+
+        conn = original_connect(TEST_DB_PATH)
+        inv_tracks_final = {r[0] for r in conn.execute("SELECT track_no FROM drum_inventory WHERE track_no LIKE 'DELTEST%'").fetchall()}
+        conn.execute("DELETE FROM drum_inventory WHERE track_no LIKE 'DELTEST%'")
+        conn.execute("DELETE FROM vpi_disposal_log WHERE track_no LIKE 'DELTEST%'")
+        conn.execute("DELETE FROM deleted_records_bin WHERE source_table = 'drum_inventory'")
+        conn.commit()
+        conn.close()
+        self.assertEqual(inv_tracks_final, {'DELTEST01', 'DELTEST02', 'DELTEST03', 'DELTEST04'})
+
 if __name__ == '__main__':
     unittest.main()

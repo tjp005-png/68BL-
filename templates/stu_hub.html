@@ -2361,6 +2361,12 @@
                                             <li><button type="button" class="dropdown-item py-1 fw-semibold" onclick="applyBulkStatus('FINAL CODED')">Set Final Coded</button></li>
                                             <li><hr class="dropdown-divider my-1"></li>
                                             <li><button type="button" class="dropdown-item py-1 text-secondary" onclick="applyBulkStatus('MISSING')">Set Missing</button></li>
+                                            <li><hr class="dropdown-divider my-1"></li>
+                                            <li><button type="button" class="dropdown-item py-1 fw-semibold text-danger" onclick="deleteSelectedDrums()">Delete Selected Drums</button></li>
+                                            <li><button type="button" class="dropdown-item py-1 text-secondary d-flex justify-content-between align-items-center" onclick="openDrumDeletedBinModal()">
+                                                <span>Recently Deleted</span>
+                                                <span class="badge bg-secondary-subtle text-dark ms-2" id="drumDeletedBinCount">{{ deleted_drum_count or 0 }}</span>
+                                            </button></li>
                                         </ul>
                                     </div>
                                     <div class="btn-group btn-group-sm">
@@ -2416,6 +2422,17 @@
                         <span class="badge bg-white text-dark border mono-code" id="drum-counter">{{ drums|length }} Drums</span>
                     </div>
                     <div class="card-body p-0">
+                        <div id="drumUndoBanner" class="alert alert-dark d-none align-items-center justify-content-between py-2 px-3 mb-0 rounded-0 border-0 border-bottom" style="font-size: 0.8rem;">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span id="drumUndoBannerText">Moved container(s) to Recently Deleted.</span>
+                                <span class="text-white-50">(Excluded from future VPI uploads until restored.)</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-warning btn-sm fw-bold py-0 px-2" onclick="undoLastDrumDelete()">Undo</button>
+                                <button type="button" class="btn btn-outline-light btn-sm py-0 px-2" onclick="openDrumDeletedBinModal()">Recently Deleted</button>
+                                <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Dismiss" onclick="document.getElementById('drumUndoBanner').classList.add('d-none'); document.getElementById('drumUndoBanner').classList.remove('d-flex');"></button>
+                            </div>
+                        </div>
                         <form id="exportForm" action="/export_stu" method="POST">
                             <input type="hidden" name="category_name" id="exportCategory" value="Inventory Export">
 
@@ -2591,12 +2608,16 @@
                                                         <button type="button" onclick="togglePutPilePass('{{ drum.id }}')" class="wb-row-link {% if status == 'PASS' %}text-success fw-bold{% endif %}" id="btn-pass-{{ drum.id }}">Pass</button>
                                                         <span class="wb-row-sep">&middot;</span>
                                                         <button type="button" onclick="openFailPileModal('{{ drum.id }}', '{{ drum.track_no|upper }}')" class="wb-row-link wb-row-link-danger {% if status == 'FAIL' %}fw-bold{% endif %}" id="btn-fail-{{ drum.id }}">Fail</button>
+                                                        <span class="wb-row-sep">&middot;</span>
+                                                        <button type="button" onclick="deleteSingleDrum('{{ drum.id }}', '{{ drum.track_no|upper }}')" class="wb-row-link wb-row-link-danger" id="btn-delete-{{ drum.id }}" title="Delete container from Drum Inventory (recoverable in Recently Deleted)">Del</button>
                                                     </span>
                                                 {% else %}
                                                     <span class="wb-row-actions">
                                                         <button type="button" onclick="toggleResampleSingle('{{ drum.id }}')" class="wb-row-link {% if status == 'RESAMPLE' %}text-warning-emphasis fw-bold{% endif %}" id="btn-resample-{{ drum.id }}">Resample</button>
                                                         <span class="wb-row-sep">&middot;</span>
                                                         <button type="button" onclick="openRejectModal('{{ drum.id }}', '{{ drum.track_no|upper }}')" class="wb-row-link wb-row-link-danger {% if status == 'REJECTED' %}fw-bold{% endif %}" id="btn-reject-{{ drum.id }}">Reject</button>
+                                                        <span class="wb-row-sep">&middot;</span>
+                                                        <button type="button" onclick="deleteSingleDrum('{{ drum.id }}', '{{ drum.track_no|upper }}')" class="wb-row-link wb-row-link-danger" id="btn-delete-{{ drum.id }}" title="Delete container from Drum Inventory (recoverable in Recently Deleted)">Del</button>
                                                     </span>
                                                 {% endif %}
                                             </td>
@@ -2683,6 +2704,40 @@
                                 <button type="submit" class="btn btn-danger fw-bold px-4" id="sharedFailSubmitBtn">Mark Failed &amp; Log Retreat</button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal: Recently Deleted Drum Inventory Entries -->
+            <div class="modal fade text-start" id="drumDeletedBinModal" tabindex="-1" aria-labelledby="drumDeletedBinModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                    <div class="modal-content shadow-lg border-0">
+                        <div class="modal-header bg-white border-bottom py-2.5">
+                            <div>
+                                <h6 class="modal-title fw-bold mb-0 text-dark" id="drumDeletedBinModalLabel">Recently Deleted Drum Inventory</h6>
+                                <div class="small text-muted" style="font-size: 0.74rem;">Archived automatically for 30 days and excluded from VPI re-imports &amp; landfill disposal counts while in this bin. Restore any container in 1 click.</div>
+                            </div>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-hover table-sm align-middle mb-0" style="font-size: 0.82rem;">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th class="ps-3" style="width: 155px;">Deleted At</th>
+                                            <th>Container</th>
+                                            <th class="text-end pe-3" style="width: 110px;">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="drumDeletedBinBody">
+                                        <tr><td colspan="3" class="text-center py-4 text-muted">Loading recently deleted containers...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="modal-footer bg-light py-2">
+                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -3683,6 +3738,173 @@
             .catch(error => {
                 console.error('Error:', error);
                 alert('Error connecting to the server.');
+            });
+        }
+
+        let lastDeletedDrumBatchToken = null;
+
+        function escapeDrumBinHtml(val) {
+            return String(val == null ? '' : val)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function deleteDrumsByIds(ids, labelText) {
+            if (!ids || ids.length === 0) {
+                alert('Please select one or more drums first.');
+                return;
+            }
+            const ok = window.confirm(
+                `Delete ${labelText} from Drum Inventory?\n\n` +
+                `They will be moved to Recently Deleted (recoverable for 30 days) and excluded from future VPI re-imports and landfill disposal counts while deleted.`
+            );
+            if (!ok) return;
+
+            fetch('/stu/delete_drums', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ drum_ids: ids })
+            })
+            .then(res => res.json().then(body => ({ ok: res.ok, body })))
+            .then(({ ok: respOk, body }) => {
+                if (!respOk || body.status !== 'success') {
+                    alert('Error deleting drum(s): ' + (body.error || 'unknown error'));
+                    return;
+                }
+                const deletedIds = body.deleted_ids || [];
+                deletedIds.forEach(dId => {
+                    const row = document.getElementById('row-' + dId);
+                    if (row) row.remove();
+                });
+                const selectAll = document.getElementById('selectAll');
+                if (selectAll) selectAll.checked = false;
+
+                const binBadge = document.getElementById('drumDeletedBinCount');
+                if (binBadge && typeof body.deleted_bin_count !== 'undefined') {
+                    binBadge.textContent = String(body.deleted_bin_count);
+                }
+
+                lastDeletedDrumBatchToken = body.batch_token || null;
+                const undoBanner = document.getElementById('drumUndoBanner');
+                const undoText = document.getElementById('drumUndoBannerText');
+                if (undoBanner && undoText && lastDeletedDrumBatchToken) {
+                    const cnt = body.deleted_count || deletedIds.length;
+                    undoText.textContent = `Moved ${cnt} container${cnt === 1 ? '' : 's'} to Recently Deleted.`;
+                    undoBanner.classList.remove('d-none');
+                    undoBanner.classList.add('d-flex');
+                }
+
+                refreshStatusChips();
+                applyFilters();
+                if (typeof window.showWorkbenchToast === 'function') {
+                    window.showWorkbenchToast(`Deleted ${body.deleted_count || deletedIds.length} container(s) — undo available.`, 'info', 3000);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Connection error while deleting drum(s).');
+            });
+        }
+
+        function deleteSingleDrum(drumId, trackNo) {
+            deleteDrumsByIds([String(drumId)], trackNo || `drum #${drumId}`);
+        }
+
+        function deleteSelectedDrums() {
+            const checkboxes = document.querySelectorAll('.drum-checkbox:checked');
+            if (checkboxes.length === 0) {
+                alert('Please check one or more drums first.');
+                return;
+            }
+            const selectedIds = Array.from(checkboxes).map(chk => chk.value);
+            deleteDrumsByIds(selectedIds, `${selectedIds.length} selected container(s)`);
+        }
+
+        function undoLastDrumDelete() {
+            if (!lastDeletedDrumBatchToken) return;
+            fetch('/api/stu/inventory/restore_deleted', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ batch_token: lastDeletedDrumBatchToken })
+            })
+            .then(res => res.json().then(body => ({ ok: res.ok, body })))
+            .then(({ ok: respOk, body }) => {
+                if (!respOk || body.status !== 'success') {
+                    alert('Unable to undo delete: ' + (body.error || 'unknown error'));
+                    return;
+                }
+                window.location.reload();
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Connection error while restoring container(s).');
+            });
+        }
+
+        function openDrumDeletedBinModal() {
+            const modalEl = document.getElementById('drumDeletedBinModal');
+            const tbody = document.getElementById('drumDeletedBinBody');
+            if (!modalEl || !tbody) return;
+            tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-muted">Loading recently deleted containers...</td></tr>';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+            fetch('/api/stu/inventory/deleted_bin', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(res => res.json())
+            .then(data => {
+                const items = (data && data.items) || [];
+                const binBadge = document.getElementById('drumDeletedBinCount');
+                if (binBadge && typeof data.count !== 'undefined') {
+                    binBadge.textContent = String(data.count);
+                }
+                if (items.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-muted"><em>No recently deleted containers.</em></td></tr>';
+                    return;
+                }
+                tbody.innerHTML = items.map(item => `
+                    <tr>
+                        <td class="ps-3 text-muted mono-code" style="font-size: 0.76rem;">${escapeDrumBinHtml(item.deleted_at || '')}</td>
+                        <td class="fw-semibold mono-code" style="font-size: 0.78rem;">${escapeDrumBinHtml(item.summary || '')}</td>
+                        <td class="text-end pe-3">
+                            <button type="button" class="btn btn-sm btn-outline-success fw-semibold py-0 px-2" onclick="restoreDeletedDrum(${Number(item.id)})">Restore</button>
+                        </td>
+                    </tr>
+                `).join('');
+            })
+            .catch(err => {
+                console.error(err);
+                tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-danger">Error loading recently deleted containers.</td></tr>';
+            });
+        }
+
+        function restoreDeletedDrum(binId) {
+            fetch('/api/stu/inventory/restore_deleted', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ bin_id: binId })
+            })
+            .then(res => res.json().then(body => ({ ok: res.ok, body })))
+            .then(({ ok: respOk, body }) => {
+                if (!respOk || body.status !== 'success') {
+                    alert('Error restoring container: ' + (body.error || 'unknown error'));
+                    return;
+                }
+                window.location.reload();
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Connection error while restoring container.');
             });
         }
 

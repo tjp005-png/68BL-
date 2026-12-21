@@ -634,6 +634,7 @@ def stu_hub():
     drums_count = 0
     pipeline_count = 0
     missed_in_win_inv_count = 0
+    deleted_drum_count = 0
     drum_alerts = {
         'aging_60_89': 0,
         'aging_60_plus': 0,
@@ -898,6 +899,11 @@ def stu_hub():
             last_upload = last_upload_row[0] if last_upload_row and last_upload_row[0] else 'NO DATA'
             vpi_uploaded_today = _has_vpi_upload_on_date(conn, date.today().isoformat())
             default_processed_date = _get_default_processed_date(conn)
+            try:
+                from deleted_bin_services import count_deleted_records
+                deleted_drum_count = count_deleted_records(conn, 'drum_inventory')
+            except Exception:
+                deleted_drum_count = 0
 
         elif view == 'disposals':
             vpi_uploaded_today = _has_vpi_upload_on_date(conn, date.today().isoformat())
@@ -963,6 +969,7 @@ def stu_hub():
                            pipeline_tab=pipeline_tab,
                            pipeline_kpis=pipeline_kpis,
                            missed_in_win_inv_count=missed_in_win_inv_count,
+                           deleted_drum_count=deleted_drum_count,
                            drum_alerts=drum_alerts)
 
 @stu_bp.route('/stu/put_piles')
@@ -1445,6 +1452,16 @@ def upload_vpi():
             df['Age'] = pd.to_numeric(df['Age'], errors='coerce').fillna(0)
             
             df = df.drop_duplicates(subset=['Track No'], keep='last')
+
+            # Exclude track numbers intentionally deleted into the Recently Deleted bin
+            # so mis-scans or small bulk loads do not reappear on subsequent VPI uploads.
+            try:
+                from deleted_bin_services import get_deleted_drum_track_numbers
+                deleted_tracks = get_deleted_drum_track_numbers(conn)
+                if deleted_tracks:
+                    df = df[~df['Track No'].isin(deleted_tracks)]
+            except Exception as del_ex:
+                print(f"Warning checking deleted drum track numbers during VPI upload: {del_ex}")
             
             # Determine active pipeline jobs (loads that are not yet final coded)
             active_jobs_rows = conn.execute('''
@@ -2518,6 +2535,103 @@ def bulk_status():
         conn.commit()
 
     return jsonify({"status": "success", "updated": updated})
+
+
+@stu_bp.route('/stu/delete_drums', methods=['POST'])
+def delete_drums():
+    """Soft-delete one or more containers from drum_inventory into Recently Deleted bin."""
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        raw_ids = data.get('drum_ids')
+        if raw_ids is None:
+            raw_ids = data.get('selected_drums') or []
+    else:
+        raw_ids = request.form.getlist('selected_drums')
+        if not raw_ids and request.form.get('drum_id'):
+            raw_ids = [request.form.get('drum_id')]
+
+    drum_ids = []
+    seen_ids = set()
+    for val in raw_ids:
+        try:
+            d_int = int(str(val).strip())
+        except (TypeError, ValueError):
+            continue
+        if d_int > 0 and d_int not in seen_ids:
+            seen_ids.add(d_int)
+            drum_ids.append(d_int)
+
+    if not drum_ids:
+        return jsonify({"status": "error", "error": "No valid drums selected."}), 400
+
+    from deleted_bin_services import archive_rows_before_delete, count_deleted_records
+    with closing(get_db_connection()) as conn:
+        placeholders = ','.join(['?'] * len(drum_ids))
+        rows = conn.execute(
+            f"SELECT * FROM drum_inventory WHERE id IN ({placeholders})",
+            drum_ids,
+        ).fetchall()
+        if not rows:
+            return jsonify({"status": "error", "error": "Selected drum(s) not found."}), 404
+
+        batch_token = archive_rows_before_delete(
+            conn, 'drum_inventory', rows, request.remote_addr or ''
+        )
+        found_ids = [int(r['id']) for r in rows]
+        del_placeholders = ','.join(['?'] * len(found_ids))
+        conn.execute(f"DELETE FROM drum_inventory WHERE id IN ({del_placeholders})", found_ids)
+        conn.commit()
+        bin_count = count_deleted_records(conn, 'drum_inventory')
+
+    return jsonify({
+        "status": "success",
+        "deleted_ids": [str(r['id']) for r in rows],
+        "deleted_tracks": [str(r['track_no'] or '').strip().upper() for r in rows],
+        "deleted_count": len(rows),
+        "batch_token": batch_token,
+        "deleted_bin_count": bin_count,
+    })
+
+
+@stu_bp.route('/api/stu/inventory/deleted_bin', methods=['GET'])
+def api_stu_inventory_deleted_bin():
+    from deleted_bin_services import count_deleted_records, list_deleted_records
+    with closing(get_db_connection()) as conn:
+        items = list_deleted_records(conn, 'drum_inventory', limit=50)
+        count = count_deleted_records(conn, 'drum_inventory')
+    return jsonify({"status": "success", "items": items, "count": count})
+
+
+@stu_bp.route('/api/stu/inventory/restore_deleted', methods=['POST'])
+def api_stu_inventory_restore_deleted():
+    from deleted_bin_services import count_deleted_records, restore_deleted_records
+    data = request.get_json(silent=True) or {}
+    bin_id = data.get('bin_id')
+    batch_token = data.get('batch_token')
+    parsed_bin_id = None
+    if bin_id is not None and str(bin_id).strip() != '':
+        try:
+            parsed_bin_id = int(bin_id)
+        except (TypeError, ValueError):
+            return jsonify({"status": "error", "error": "Invalid deleted record ID."}), 400
+
+    with closing(get_db_connection()) as conn:
+        ok, msg, restored = restore_deleted_records(
+            conn,
+            'drum_inventory',
+            bin_id=parsed_bin_id,
+            batch_token=batch_token,
+        )
+        remaining_count = count_deleted_records(conn, 'drum_inventory')
+
+    if not ok:
+        return jsonify({"status": "error", "error": msg, "count": remaining_count}), 404
+    return jsonify({
+        "status": "success",
+        "message": msg,
+        "restored": restored,
+        "count": remaining_count,
+    })
 
 @stu_bp.route('/stu/audit_trail')
 def stu_audit_trail():
